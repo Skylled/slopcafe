@@ -237,5 +237,5 @@ envelopes are deliberately not OpenAPI components), no migration, no new depende
   slug returns the envelope, error paths are code-prefixed, and discovery advertises the
   extension.
 - Live-host verification (tunnel + Claude custom connector) is a manual step, per the build
-  guide: `npx cloudflared tunnel --url http://localhost:8787`, add as a custom connector, ask
+  guide: `npx cloudflared tunnel --post-quantum --url http://localhost:8787`, add as a custom connector, ask
   Claude to view a document.
