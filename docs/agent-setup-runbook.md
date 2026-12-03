@@ -49,7 +49,7 @@ binding (`META`), not by name, so renaming a resource means updating
 ## Phase 0 — preflight (local machine)
 
 ```sh
-node --version      # expect ≥ v22.6.0 (the test suite uses --experimental-strip-types)
+node --version      # expect ≥ v24.0.0 (the project floor; the test suite uses --experimental-strip-types)
 cargo --version     # any recent stable
 wasm-pack --version # any
 rustup target list --installed | grep wasm32-unknown-unknown   # must print it

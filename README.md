@@ -56,7 +56,7 @@ Reads are governed by two orthogonal axes, and what the anonymous web gets is pi
 
 **Prerequisites:**
 - A Cloudflare account, Wrangler installed (`npm i`)
-- Node 22.6+ (the test runner and the OpenAPI build use `--experimental-strip-types`)
+- Node 24+ (the project floor; the test runner and the OpenAPI build use `--experimental-strip-types`)
 - Rust + `wasm-pack` (needed for `npm run build:wasm`, which deploys run automatically and which `npm run dev` needs once first — install via [rustup](https://rustup.rs) with the `wasm32-unknown-unknown` target, plus `wasm-pack`)
 
 **1. Configure the Worker.** Copy the templates and fill in your own values. `wrangler.toml` is gitignored, so your account/resource IDs stay out of version control:

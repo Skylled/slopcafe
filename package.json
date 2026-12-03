@@ -3,7 +3,7 @@
   "version": "3.0.2",
   "private": true,
   "engines": {
-    "node": ">=22.6"
+    "node": ">=24"
   },
   "description": "A Cloudflare Worker that lets authenticated agents publish HTML at unguessable URLs.",
   "main": "src/index.ts",
