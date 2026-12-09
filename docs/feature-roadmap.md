@@ -23,13 +23,16 @@ under discussion, no committed design).
 
 **Status:** Deferred — post-V1 · **Design:** [`content-domain-design.md`](design/content-domain-design.md)
 
-Serve document bytes from a **separate registrable content domain**
-(`slopcafe.tech`, distinct from the `slopcafe.com` app origin), so a document
-can never reach the app's cookies, session, or DOM. The mechanism is one Worker
-bound to two custom domains with an outermost exact-host dispatch branch, gated
-by a single `CONTENT_ORIGIN` switch: **single-domain stays the default and
-changes nothing**; two-domain is opt-in. On its own this is invisible to users
-— its purpose is to be the security prerequisite for scripted documents
+Serve every document's bytes from its own stable **per-document origin on a
+separate registrable content domain** (`<docid>.slopcafe.tech`, distinct from
+the `slopcafe.com` app origin), so a document can never reach the app's cookies,
+session, or DOM and never shares origin storage with another document. The
+mechanism is one Worker bound to `slopcafe.com` (Custom Domain) and
+`*.slopcafe.tech/*` (wildcard Workers Route over proxied wildcard DNS + free
+Universal SSL) with outermost fail-closed host dispatch, gated by a single
+`CONTENT_ORIGIN` switch: **single-domain stays the default and changes
+nothing**; multi-origin is opt-in. On its own this is invisible to users — its
+purpose is to be the security and storage foundation for scripted documents
 (below), landing incrementally behind the `CONTENT_ORIGIN` /
 `ALLOW_DOCUMENT_SCRIPTS` config ladder.
 
@@ -38,16 +41,18 @@ changes nothing**; two-domain is opt-in. On its own this is invisible to users
 **Status:** Deferred — post-V1 (gated on multi-domain) · **Design:** [`content-domain-design.md`](design/content-domain-design.md) (serving half) + [issue #3](https://github.com/Skylled/slopcafe/issues/3) (authoring/sanitizer half)
 
 Documents are static today (no scripts). This adds an **opt-in, per-version**
-tier where a doc may run sandboxed JavaScript — but only on the isolated content
-origin, with `allow-scripts` (no `allow-same-origin`, no popups in v1, enforced
-in both the iframe attribute and response CSP `sandbox`) under
-`connect-src 'none'`: the script gets interactivity over its own inert DOM with
-no app origin, no cookies, and no `fetch`/XHR/`WebSocket` network access.
-**Private docs stay scriptable, not forced public**, via a short-lived
-content-origin capability token minted after an app-origin access check. The
-origin/serving layer is fully designed in the content-domain note; the separate,
-larger piece — letting `<script>` of a safe shape through the ammonia allowlist
-— is tracked as issue #3.
+tier where a doc may run sandboxed JavaScript — but only on its own isolated
+per-document origin (`<docid>.slopcafe.tech`), with
+`sandbox="allow-scripts allow-same-origin"` (no popups in v1, enforced in both
+the iframe attribute and HTTP CSP `sandbox`) under `connect-src 'none'`: the
+script gets interactivity over its own DOM plus **per-document `localStorage`
+and `IndexedDB`** (for stateful tools such as calculators), with no app origin,
+no app cookies, no sibling-document storage access, and no `fetch`/XHR/
+`WebSocket` network access. **Private docs stay scriptable, not forced public**,
+via a short-lived content-origin capability token minted after an app-origin
+access check. The origin/serving layer is fully designed in the content-domain
+note; the separate, larger piece — letting `<script>` of a safe shape through
+the ammonia allowlist — is tracked as issue #3.
 
 ### Curated font library
 
