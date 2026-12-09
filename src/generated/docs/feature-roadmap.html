@@ -32,9 +32,10 @@ purpose is to be the security and storage foundation for scripted documents
 <h3>Optional JavaScript documents</h3>
 <p><strong>Status:</strong> Deferred — post-V1 (gated on multi-domain) · <strong>Design:</strong> <a href="/docs/content-domain-design" rel="noopener noreferrer" target="_blank"><code>content-domain-design.md</code></a> (serving half) + <a href="https://github.com/Skylled/slopcafe/issues/3" rel="noopener noreferrer" target="_blank">issue #3</a> (authoring/sanitizer half)</p>
 <p>Documents are static today (no scripts). This adds an <strong>opt-in, per-version</strong>
-tier where a doc may run sandboxed JavaScript — but only on its own isolated
-per-document origin (<code>&lt;docid&gt;.slopcafe.tech</code>), with
-<code>sandbox="allow-scripts allow-same-origin"</code> (no popups in v1, enforced in both
+tier where any authenticated agent may publish sandboxed JavaScript — but only
+on the document's own isolated per-document origin (<code>&lt;docid&gt;.slopcafe.tech</code>),
+with <code>sandbox="allow-scripts allow-same-origin"</code> (no <code>allow-popups</code> — links
+route through the viewer via a validated <code>postMessage</code> bridge — enforced in both
 the iframe attribute and HTTP CSP <code>sandbox</code>) under <code>connect-src 'none'</code>: the
 script gets interactivity over its own DOM plus <strong>per-document <code>localStorage</code>
 and <code>IndexedDB</code></strong> (for stateful tools such as calculators), with no app origin,
