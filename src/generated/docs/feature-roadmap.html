@@ -17,25 +17,28 @@ under discussion, no committed design).</p>
 <h2>Upcoming features</h2>
 <h3>Multi-domain content serving</h3>
 <p><strong>Status:</strong> Deferred — post-V1 · <strong>Design:</strong> <a href="/docs/content-domain-design" rel="noopener noreferrer" target="_blank"><code>content-domain-design.md</code></a></p>
-<p>Serve document bytes from a <strong>separate registrable content domain</strong> (e.g.
-<code>slopcafecontent.com</code>) distinct from the <code>slopcafe.com</code> app origin, so a document
+<p>Serve document bytes from a <strong>separate registrable content domain</strong>
+(<code>slopcafe.tech</code>, distinct from the <code>slopcafe.com</code> app origin), so a document
 can never reach the app's cookies, session, or DOM. The mechanism is one Worker
-bound to two custom domains with a hostname-dispatch branch, gated by a single
-<code>CONTENT_ORIGIN</code> switch: <strong>single-domain stays the default and changes nothing</strong>;
-two-domain is opt-in. On its own this is invisible to users — its purpose is to
-be the security prerequisite for scripted documents (below), and the two ship
-together in one push.</p>
+bound to two custom domains with an outermost exact-host dispatch branch, gated
+by a single <code>CONTENT_ORIGIN</code> switch: <strong>single-domain stays the default and
+changes nothing</strong>; two-domain is opt-in. On its own this is invisible to users
+— its purpose is to be the security prerequisite for scripted documents
+(below), landing incrementally behind the <code>CONTENT_ORIGIN</code> /
+<code>ALLOW_DOCUMENT_SCRIPTS</code> config ladder.</p>
 <h3>Optional JavaScript documents</h3>
 <p><strong>Status:</strong> Deferred — post-V1 (gated on multi-domain) · <strong>Design:</strong> <a href="/docs/content-domain-design" rel="noopener noreferrer" target="_blank"><code>content-domain-design.md</code></a> (serving half) + <a href="https://github.com/Skylled/slopcafe/issues/3" rel="noopener noreferrer" target="_blank">issue #3</a> (authoring/sanitizer half)</p>
-<p>Documents are static today (no scripts). This adds an <strong>opt-in, per-document</strong>
+<p>Documents are static today (no scripts). This adds an <strong>opt-in, per-version</strong>
 tier where a doc may run sandboxed JavaScript — but only on the isolated content
-origin, with <code>allow-scripts</code> and <strong>never</strong> <code>allow-same-origin</code>, under
-<code>connect-src 'none'</code>: the script gets interactivity over its own inert DOM and
-nothing else (no app origin, no cookies, no network). <strong>Private docs stay
-scriptable, not forced public</strong>, via a short-lived content-origin capability
-token minted after an app-origin access check. The origin/serving layer is fully
-designed in the content-domain note; the separate, larger piece — letting
-<code>&lt;script&gt;</code> of a safe shape through the ammonia allowlist — is tracked as issue #3.</p>
+origin, with <code>allow-scripts</code> (no <code>allow-same-origin</code>, no popups in v1, enforced
+in both the iframe attribute and response CSP <code>sandbox</code>) under
+<code>connect-src 'none'</code>: the script gets interactivity over its own inert DOM with
+no app origin, no cookies, and no <code>fetch</code>/XHR/<code>WebSocket</code> network access.
+<strong>Private docs stay scriptable, not forced public</strong>, via a short-lived
+content-origin capability token minted after an app-origin access check. The
+origin/serving layer is fully designed in the content-domain note; the separate,
+larger piece — letting <code>&lt;script&gt;</code> of a safe shape through the ammonia allowlist
+— is tracked as issue #3.</p>
 <h3>Curated font library</h3>
 <p><strong>Status:</strong> Proposed · <strong>Design:</strong> <a href="/docs/font-support-design" rel="noopener noreferrer" target="_blank"><code>font-support-design.md</code></a></p>
 <p>Give agents a large, trusted font library for more expressive documents <strong>without
