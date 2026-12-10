@@ -203,3 +203,43 @@ DEFAULT_DOCUMENT_VISIBILITY = "private"
 # Verify what's live: `curl https://<your-host>/.well-known/assetlinks.json`
 # and `curl https://<your-host>/.well-known/apple-app-site-association` — both
 # must return 200 with no redirect for the OS-level verifier to accept them.
+
+# Per-document content origins (QL-871) — OPTIONAL, and NOT YET ACTIVE: this
+# build only validates these values (src/content-origin.ts); the request path
+# starts using them when host dispatch lands. See
+# docs/design/content-domain-design.md §5 and §12.
+#
+# EMPTY OR UNSET (the default — leave these commented out) = single-domain
+# mode: documents render from this Worker's own origin, exactly as today.
+#
+# When set, every document is served from its own origin,
+# https://<label>.<CONTENT_ORIGIN host>, where <label> is a 26-character keyed
+# one-way hash of its public_id. CONTENT_ORIGIN must be a different
+# registrable domain from APP_ORIGIN (https only, except loopback for local
+# dev), and the ORIGIN_LABEL_KEY secret must be set. If anything is missing or
+# malformed the configuration is treated as INVALID — logged as
+# content_origin.misconfigured with a reason — and fails closed: no content
+# host is served and scripts stay off. It never silently falls back.
+#
+#   APP_ORIGIN = "https://slopcafe.com"      # this Worker's app origin, exact
+#   CONTENT_ORIGIN = "https://slopcafe.tech" # BASE origin; documents live on <label>.slopcafe.tech
+#
+# Local dev (wrangler dev) — Chrome/Firefox resolve *.localhost to loopback:
+#   APP_ORIGIN = "http://127.0.0.1:8787"
+#   CONTENT_ORIGIN = "http://localhost:8787"
+#
+# Scripted documents: only exactly "true" counts, and only when CONTENT_ORIGIN
+# is validly configured — a single-domain deploy refuses it.
+#   ALLOW_DOCUMENT_SCRIPTS = "false"
+#
+# Content capability-token epoch — a rotation counter, NOT a secret. Bump it to
+# invalidate every outstanding private-document/version token at once.
+# Defaults to "1".
+#   CAP_EPOCH = "1"
+#
+# Also required whenever CONTENT_ORIGIN is set — a SECRET, never a [var]:
+#   npx wrangler secret put ORIGIN_LABEL_KEY
+# At least 32 characters (generate it like HMAC_PEPPER). It is PERMANENT:
+# rotating or losing it moves every document to a new origin and orphans all
+# browser storage saved by scripted documents. Back it up with your
+# disaster-recovery secrets, and never reuse HMAC_PEPPER or OPERATOR_TOKEN.

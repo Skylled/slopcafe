@@ -17,3 +17,9 @@ HMAC_PEPPER="replace-with-a-long-random-string"
 # — generate it the same way as HMAC_PEPPER above, never hand-pick or reuse a
 # password. Rotating it also ends every operator browser session.
 OPERATOR_TOKEN="replace-with-a-long-random-string"
+
+# OPTIONAL — only when testing per-document content origins locally
+# (CONTENT_ORIGIN in wrangler.toml [vars]; QL-871). Keys the one-way document
+# origin label; at least 32 characters. In production it is PERMANENT: rotating
+# it moves every document's origin and orphans saved browser storage.
+# ORIGIN_LABEL_KEY="replace-with-a-long-random-string"
