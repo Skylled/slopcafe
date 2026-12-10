@@ -68,7 +68,7 @@ mcp() { # mcp <method> [<params-json>]
   out=$(curl -sS -X POST "$B/mcp?toolset=full" -H "authorization: Bearer $KEY" \
         -H 'content-type: application/json' \
         -H 'accept: application/json, text/event-stream' \
-        -H "Mcp-Method: $1" "${name_header[@]}" \
+        -H "MCP-Protocol-Version: 2026-07-28" -H "Mcp-Method: $1" "${name_header[@]}" \
         --data-binary "$body")
   case "$out" in
     "{"*) printf '%s\n' "$out" ;;
@@ -98,7 +98,7 @@ done
 # And the viewer is genuinely absent from a default connection.
 DEFAULT_TOOLS=$(curl -sS -X POST "$B/mcp" -H "authorization: Bearer $KEY" \
   -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
-  -H 'Mcp-Method: tools/list' \
+  -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/list' \
   --data-binary '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}')
 ck "an unnarrowed connection does NOT advertise view_document" "false" \
   "$(echo "$DEFAULT_TOOLS" | jq -r '[.result.tools[].name] | contains(["view_document"])')"
