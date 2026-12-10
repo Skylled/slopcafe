@@ -40,6 +40,7 @@ source.
   - [Byte-exact integrity (`X-Content-SHA256`)](#byte-exact-integrity-x-content-sha256)
   - [Identifiers, slugs, pagination](#identifiers-slugs-pagination)
   - [Per-document content origins](#per-document-content-origins) (off by default)
+  - [Script profiles](#script-profiles) (every document is `static` today)
 - [Document endpoints](#document-endpoints) — publish, list, search, packs, update, read, source, links, curate (tags/status), revoke
 - [Listing & search](#listing--search) — list, hybrid search, vectors backfill, link-graph backfill + orphans, docs seed, **corpus backup + restore**, operator authoring (publish/update), read one document, version history + restore, set visibility, publish a version (promote), set slug, set tags, set lifecycle status
 - [Admin endpoints](#admin-endpoints) — agents, keys, key pruning, OAuth clients, slug redirects, the audit ledger
@@ -332,7 +333,8 @@ and everything else reads back as `null` with *no error and no warning*. This
 API exposes:
 
 ```
-etag, link, location, x-converter-version, x-doc-current-version, x-sanitizer-version
+etag, link, location, x-converter-version, x-doc-current-script-profile,
+x-doc-current-version, x-sanitizer-version, x-script-profile
 ```
 
 Two of those are functional, not cosmetic: `etag` is how a client knows which
@@ -660,6 +662,56 @@ the API and MCP. What changes for an API client:
 
 Use `/text`, `/source`, MCP, or a Bearer `/raw` for programmatic reads; none of
 them change in either mode.
+
+### Script profiles
+
+Every **version** carries a `script_profile`: `"static"` or `"scripted"`
+(migration 0022, contract `3.2.0`). It names the sanitizer allowlist the
+version's bytes were produced under, and it is the switch a later release uses
+to decide whether a document may run script.
+
+- **`static`** — the allowlist this API has always enforced. Every existing
+  version is `static`, and every write is `static` today.
+- **`scripted`** — a separate allowlist (sanitizer stamp
+  `ammonia-scripted-v1.0`): the static set plus **inline** `<script>` and the
+  interactive elements `button`, `input`, `select`/`option`/`optgroup`,
+  `textarea`, `canvas`, `dialog`. `<script src>` is dropped (nothing external
+  ever loads), and any `type` that isn't classic JavaScript or a data block
+  (`application/json`, `application/ld+json`, `text/plain`) is rewritten to
+  `text/plain`, so module scripts and import maps never run. `on*=` handlers,
+  `<form>`, and every URL-scheme rule stay exactly as strict as `static`.
+
+**Nothing selects `scripted` yet**, and no surface runs script. This release
+only records and reports the profile, so the readers below are ready when the
+write doors arrive. Until then every field and header here reads `static`.
+
+**Inheritance.** The profile is per version, not per document. A write that
+omits it inherits the current version's profile, which applies to updates,
+edits and restores (a restore re-publishes the old version's profile along with
+its source). A profile change counts as a real change, so an otherwise
+identical re-write that changes the profile writes a new version instead of
+being collapsed to `unchanged: true`.
+
+**Where it shows up.**
+
+| Surface | Field / header |
+|---|---|
+| [`DocumentListing`](#documentlisting) (list, search, packs, backlinks, detail) | `current_script_profile`, `published_script_profile` |
+| [`VersionListing`](#versionlisting) (history) | `script_profile` |
+| `/text` JSON envelope, [`ReadSourceOk`](#readsourceok) | `script_profile` (the version read) |
+| `/raw`, `/v/:n/raw`, Bearer `/d/:id`, Bearer `/s/:slug`, `/source` | `X-Script-Profile`: the **served** version's profile, on the `200` and the `304` |
+| `/raw`, Bearer `/d/:id`, Bearer `/s/:slug` | `X-Doc-Current-Script-Profile`: `current_ver`'s profile, **credentialed callers only** (beside `x-doc-current-version`, and absent for anonymous callers for the same reason) |
+
+A client that renders `/raw` bytes itself must branch on `X-Script-Profile` and
+must never inject a `scripted` version's bytes into its own DOM. The MCP
+`view_document` tool already does this: for a scripted version it withholds the
+body and shows an "Open on the web" card.
+
+**Reading text from a scripted version.** `/text` and `read_document` derive
+Markdown from the **static** markup only. Scripts and form controls are dropped
+from the text channel, and whatever a script draws at runtime isn't there. A
+scripted write whose static text is sparse or empty gets a `will_not_render`
+advisory saying so.
 
 ## Document endpoints
 
@@ -1088,6 +1140,12 @@ both the `200` and the `304`. It is **absent for an anonymous caller** by design
 not clamped: see [optimistic
 concurrency](#optimistic-concurrency-if-match--etag) for the full preflight rule
 and why silence beats a number that would later read as a lie.
+
+**`x-script-profile` / `x-doc-current-script-profile`.** These name the
+[script profile](#script-profiles) of the served version (sent to every caller
+that passes the gate) and of the current version (credentialed callers only, on
+the same terms as `x-doc-current-version`). Both are sent on the `200` and the
+`304`.
 
 **Conditional GET (`If-None-Match` → `304`).** Send `If-None-Match: "v<n>"`
 (the `ETag` from a prior response) and, if it still names the version this
@@ -1766,12 +1824,12 @@ attachment`, streamed. One JSON object per line, discriminated on `kind`:
 
 | `kind` | When | Fields |
 |---|---|---|
-| `header` | first line of page 1 | `format: "slopcafe-backup"`, `version: 1`, `exported_at`, `instance` (origin), `contract_version`, `sanitizer_v`, `converter_v` |
+| `header` | first line of page 1 | `format: "slopcafe-backup"`, `version: 2` (restore also accepts `1`), `exported_at`, `instance` (origin), `contract_version`, `sanitizer_v`, `converter_v` |
 | `agent` | | `id`, `name`, `created_at` |
 | `agent_key` | | `id`, `agent_id`, `key_prefix`, `key_hash` (HMAC under the pepper — **treat the file like the keys table**), `revoked_at`, `expires_at`, `created_at` |
 | `oauth_client` | | `client_id`, `agent_id`, `created_at` — the D1 binding only; the provider's KV half is not exported |
 | `document` | | `id`, `public_id`, `current_ver`, `published_ver`, `created_by`, `created_by_kind`, `revoked_at`, `created_at`, `updated_at`, `slug`, `visibility`, `tags` (array), `status`, `superseded_by` |
-| `version` | after its document | `document_id`, `version_no`, `size_bytes`, `sanitizer_v`, `source_format`, `source_size_bytes`, `source_sha256`, `title`, `description`, `author_kind`, `author_agent_id`, `created_at`, `r2_key`, `source_r2_key`, **`html_b64`**, **`source_b64`** — both blobs, standard base64; `null` for a revoked document (its bytes were purged), and `source_b64` also `null` for a pre-0008 version |
+| `version` | after its document | `document_id`, `version_no`, `size_bytes`, `sanitizer_v`, `source_format`, `script_profile` (format v2; omitted in a v1 file and restored as `static`. Restore re-renders `S` under that profile's allowlist), `source_size_bytes`, `source_sha256`, `title`, `description`, `author_kind`, `author_agent_id`, `created_at`, `r2_key`, `source_r2_key`, **`html_b64`**, **`source_b64`** — both blobs, standard base64; `null` for a revoked document (its bytes were purged), and `source_b64` also `null` for a pre-0008 version |
 | `document_link` | after its document's versions | `src_doc_id`, `position`, `target_kind`, `target_value` |
 | `slug_tombstone` | | `slug`, `document_id`, `retired_at`, `reason`, `redirect_to` |
 | `footer` | last page only | `counts` — `count(*)` per table at export end, to check a concatenated file against |
@@ -1996,6 +2054,8 @@ list or scrape the manage page. [`GET /d/:public_id`](#get-dpublic_id) is the
   "current_size": 4096,
   "current_source_sha256": "e3b0c4…b855",
   "published_source_sha256": "a94a8f…3b0f",
+  "current_script_profile": "static",
+  "published_script_profile": "static",
   "title": "My document",
   "description": null
 }
@@ -2054,13 +2114,13 @@ see [`VersionListing`](#versionlisting) for the row shape.
   "versions": [
     { "version_no": 4, "created_at": "2026-07-20T09:12:03.221Z", "size_bytes": 4096,
       "source_size_bytes": 3910, "sanitizer_v": "1.2.3", "source_format": "markdown",
-      "title": "My document", "is_current": true, "is_published": false,
+      "script_profile": "static", "title": "My document", "is_current": true, "is_published": false,
       "source_present": true, "source_sha256": "e3b0c4…b855",
       "author_kind": "agent", "author_id": "<uuid>", "author_name": "my-app",
       "author_client_id": "<oauth client_id>" },
     { "version_no": 3, "created_at": "2026-07-18T14:02:55.107Z", "size_bytes": 3980,
       "source_size_bytes": 3801, "sanitizer_v": "1.2.3", "source_format": "markdown",
-      "title": "My document", "is_current": false, "is_published": true,
+      "script_profile": "static", "title": "My document", "is_current": false, "is_published": true,
       "source_present": true, "source_sha256": "a94a8f…3b0f",
       "author_kind": "operator", "author_id": null, "author_name": null,
       "author_client_id": null }
@@ -2647,6 +2707,7 @@ first, cursor-paginated on `(at DESC, id DESC)` like every other list here.
 | Credentials | `agent_key_minted`, `agent_key_revoked`, `agent_keys_pruned`, `agent_revoked`, `oauth_client_minted`, `oauth_client_deleted` |
 | Documents | `document_revoked`, `document_visibility_changed`, `document_promoted`, `slug_redirect_set`, `slug_redirect_cleared`, `slug_released` |
 | Write refusals | `write_conflict`, `slug_locked` |
+| Script profiles | `script_profile_written` (a version written under the `scripted` profile, or a write that changed the profile. `detail` carries `version`, `script_profile` and `previous_script_profile`) |
 
 **What it deliberately does not record.** Successful tool calls and document
 reads — that is traffic, and recording it would make the ledger's volume a
@@ -3042,7 +3103,7 @@ committed `openapi.json` at the repo root is the CI freshness target.
 ### Versioning (`info.version`)
 
 The spec's `info.version` follows semver. The contract went stable at `1.0.0` at
-the public launch and is **currently `3.1.0`** (`3.0.0` shipped 2026-09-05).
+the public launch and is **currently `3.2.0`** (`3.0.0` shipped 2026-09-05).
 Outside
 an explicitly declared breaking-change window it uses **strict semver**, so read
 the bump rules literally:
@@ -3086,6 +3147,14 @@ nullable and scalar-union fields from `anyOf: [{type: X}, {type: "null"}]` to
 block (per-document content origins, QL-871). The serving changes behind it
 are off unless the operator sets `CONTENT_ORIGIN`; see
 [Per-document content origins](#per-document-content-origins).
+
+`3.2.0` (2026-12-10) is a **MINOR**: every version gains a `script_profile`
+(`static` | `scripted`) — new required fields on `DocumentListing`
+(`current_script_profile`, `published_script_profile`), `VersionListing`, the
+`/text` JSON and `/source` envelopes, new `X-Script-Profile` /
+`X-Doc-Current-Script-Profile` response headers, backup format v2, and the
+`script_profile_written` audit kind. No write door can select `scripted` yet, so
+every document reads `static`; see [Script profiles](#script-profiles).
 
 The first-party Dart CLI re-pinned at the landing (`cli/tool/CONTRACT_VERSION`
 is `3.0.1`).
@@ -3308,6 +3377,8 @@ by `GET /s/:slug`'s backing lookup, and (as the base of each hit) by search.
 | `current_size` | number \| null | bytes of the **current** version; null when revoked (bytes purged) |
 | `current_source_sha256` | string \| null | SHA-256 of the current version's **retained source** (migration 0015); null when revoked (bytes purged) or on a pre-0015 version. The cheap currency check: `sha256sum` a local copy and compare — a match means it's the current source, so an edit can skip the source re-read (#35). For a byte-exact publish this equals the file's `sha256sum` (well-formed UTF-8 only; a reformatted/non-UTF-8 file is a safe miss → just re-read). |
 | `published_ver` | number \| null | **What a `public` document renders**, to every reader (migration 0018); `null` = nothing published. Only the operator moves it ([promote](#post-admindocumentspublic_idpromote)), so a value **below** `current_ver` means bytes are stored but not yet facing the world — the write landed, the page didn't change. Read it together with `visibility`: a **private** document always renders `current_ver` whatever this says, so a pointer there is a choice *staged* for the moment it goes public, not a description of what is being served. See [published vs current](#published-vs-current-version). |
+| `current_script_profile` | `"static" \| "scripted"` \| null | the current version's [script profile](#script-profiles); null only when the version join misses |
+| `published_script_profile` | `"static" \| "scripted"` \| null | the **published** version's script profile; null when nothing is published. Differs from `current_script_profile` when a staged version changes the profile |
 | `published_source_sha256` | string \| null | SHA-256 of the **published** version's retained source — the `published_ver` twin of `current_source_sha256`, answering "is the copy the world has the copy I have?" without a second read. Null when nothing is published, or when that version predates source retention/hashing. It equals `current_source_sha256` exactly when the published and current versions carry identical source bytes (the common case); an inequality is the cheap signal that a promote is pending. |
 | `revoked_at` | string \| null | ISO timestamp when revoked, else null |
 | `title` | string \| null | current version's title |
@@ -3365,6 +3436,7 @@ The one-call Markdown read envelope: returned by
 | `text` | string | the GFM Markdown derivation of the sanitized HTML — the same bytes the `text/markdown` branch returns as the whole body |
 | `version_no` | number | the version read (matches the `ETag`) |
 | `sanitizer_v` | string | sanitizer profile that produced the stored bytes |
+| `script_profile` | `"static" \| "scripted"` | the read version's [script profile](#script-profiles); for `scripted`, `text` covers static markup only |
 | `converter_v` | string | HTML→Markdown converter version; compare across reads to detect a converter policy change |
 | `title` | string \| null | the version's title |
 | `description` | string \| null | the version's description |
@@ -3389,6 +3461,7 @@ and (trimmed) by MCP `read_document include_history`.
 | `source_size_bytes` | number \| null | retained-source byte count; null on a pre-0008 version |
 | `sanitizer_v` | string | sanitizer profile that produced this version's bytes |
 | `source_format` | `"markdown" \| "html"` | the language this version's source was authored in |
+| `script_profile` | `"static" \| "scripted"` | this version's [script profile](#script-profiles); history may mix them |
 | `title` | string \| null | this version's title |
 | `is_current` | boolean | true for the document's **current** version — the one written last, and the one the next write builds on. Not necessarily the one on screen: see `is_published`. |
 | `is_published` | boolean | true for the version [`published_ver`](#published-vs-current-version) names — **what a `public` document serves**. Orthogonal to `is_current`: the two land on different rows exactly when a document has staged work, which is the state a reviewer opens this history to see. False on every row when nothing is published. It describes the **pointer**, not the bytes on screen — a private document renders its current version whatever this says. |
@@ -3421,6 +3494,7 @@ the generated component is named `ReadSourceResponse`, not `ReadSourceOk`.
 | `source_format` | `"markdown" \| "html"` | the language `source` is authored in / the pipeline `edit_document` re-renders it through |
 | `version_no` | number | the version the source belongs to |
 | `sanitizer_v` | string | sanitizer profile stamped on the current version (not a re-sanitize of `S`) |
+| `script_profile` | `"static" \| "scripted"` | the [script profile](#script-profiles) this source was sanitized under, which an update/edit that omits a profile inherits (also the `X-Script-Profile` header) |
 | `source_sha256` | string \| null | SHA-256 of these exact `source` bytes (null on a pre-0015 version) — the currency token to cache; see `current_source_sha256` on [`DocumentListing`](#documentlisting) |
 | `stripped` | string[] | constructs the sanitizer removes from `S` (re-derived at read time) |
 | `will_not_render` | string[] | constructs that survive sanitization but the render CSP blocks (re-derived at read time) |
@@ -3553,8 +3627,13 @@ post-publish preview is **withdrawn** for the same layout reason, and a write
 result is now ordinary structured content on every host. A
 retired-but-redirecting slug is a `slug_retired` **error**
 naming the target — unlike `read_document`, there is no `redirected` envelope
-(a viewer wants one shape; the hop stays explicit). Rationale and wiring:
-`docs/design/mcp-apps-design.md`.
+(a viewer wants one shape; the hop stays explicit). **A `scripted` version is
+never rendered inline** ([script profiles](#script-profiles)): the envelope
+carries `script_profile: "scripted"` with an **empty** `content`, and the viewer
+shows a metadata card whose "Open on the web" link opens the document's page.
+The template refuses a scripted envelope on its own as well. `read_document`
+echoes `script_profile` on every read and on each `include_history` row.
+Rationale and wiring: `docs/design/mcp-apps-design.md`.
 
 **`set_document_tags` and `set_document_status` are the two classification
 writes** — they change no bytes and bump no version, so an agent re-files or

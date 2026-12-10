@@ -10,6 +10,7 @@
 
 import {
   BACKUP_DEFAULT_LIMIT,
+  BACKUP_FORMAT_VERSION,
   BACKUP_MAX_LIMIT,
   BACKUP_PHASES,
   base64ToBytes,
@@ -164,7 +165,15 @@ check("a JSON array line → invalid", invalidFor("[1,2,3]") === "not a JSON obj
 check("a JSON scalar line → invalid", invalidFor("42") === "not a JSON object");
 check("unknown kind → invalid (names the discriminator)", (invalidFor({ kind: "settings", x: 1 }) ?? "").startsWith("kind:"));
 check("missing kind → invalid", invalidFor({ id: AG }) !== null);
-check("a v2 header → invalid at the header line", (invalidFor({ ...header, version: 2 }) ?? "").includes("version"));
+// QL-871 PR 3: format v2 adds per-version `script_profile`; v1 files still restore.
+check("this build writes format v2", BACKUP_FORMAT_VERSION === 2);
+check("a v1 header still validates (older backups restore)", invalidFor({ ...header, version: 1 }) === null);
+check("a v2 header validates", invalidFor({ ...header, version: 2 }) === null);
+check("a v3 header → invalid at the header line", (invalidFor({ ...header, version: 3 }) ?? "").includes("version"));
+check("a v1 version record (no script_profile) validates — restores as static", invalidFor(ver) === null && !("script_profile" in ver));
+check("a version with script_profile static validates", invalidFor({ ...ver, script_profile: "static" }) === null);
+check("a version with script_profile scripted validates", invalidFor({ ...ver, script_profile: "scripted" }) === null);
+check("an unknown script_profile → invalid", (invalidFor({ ...ver, script_profile: "module" }) ?? "").includes("script_profile"));
 check("a foreign format → invalid", (invalidFor({ ...header, format: "other-backup" }) ?? "").includes("format"));
 check("bad public_id shape → invalid", (invalidFor({ ...doc, public_id: "too-short" }) ?? "").includes("public_id"));
 check("bad uuid shape → invalid", (invalidFor({ ...agent, id: "AG-not-a-uuid" }) ?? "").includes("id"));

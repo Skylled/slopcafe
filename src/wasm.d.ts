@@ -39,6 +39,13 @@ declare module "*/pkg/sanitizer.js" {
   /** Version tag for the active allowlist; the single source of truth for the
    *  sanitizer version (stamped on writes and surfaced by the health endpoint). */
   export function sanitizer_version(): string;
+  /** Sanitize HTML against the SCRIPTED allowlist (QL-871 PR 3): the static
+   *  allowlist + inline <script> (filtered `type`, no `src`) + the six
+   *  interactive elements. Call after `initSync`. */
+  export function sanitize_scripted(html: string): string;
+  /** Version tag for the scripted allowlist (`ammonia-scripted-v…`), stamped on
+   *  scripted versions in place of `sanitizer_version()`. */
+  export function scripted_sanitizer_version(): string;
   /** Parse Markdown (CommonMark + GFM) to HTML. NOT a trust boundary — pipe through `sanitize`. */
   export function markdown_to_html(md: string): string;
   /** Version tag for the active Markdown-input parser configuration. */

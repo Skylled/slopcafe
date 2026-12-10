@@ -148,6 +148,13 @@ impl Emitter {
                     // Shouldn't survive the sanitizer; never emit their
                     // contents if they somehow do.
                     "script" | "style" | "noscript" => {}
+                    // Scripted-profile controls (QL-871 PR 3, awh-md-v3): no
+                    // prose lives in a control's value, a canvas's pixels or a
+                    // select's option list, so they emit nothing. (A select's
+                    // option labels would otherwise run together as one word.)
+                    "canvas" | "input" | "select" | "option" | "optgroup" | "textarea" => {}
+                    // A button's label is inline text; walk it transparently.
+                    "button" => self.walk_children(node),
 
                     // Headings — `#` count matches the level.
                     "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
@@ -165,7 +172,7 @@ impl Emitter {
                     // Paragraph-ish blocks.
                     "p" | "div" | "section" | "article" | "aside" | "header"
                     | "footer" | "nav" | "hgroup" | "figure" | "figcaption"
-                    | "details" | "summary" => {
+                    | "details" | "summary" | "dialog" => {
                         self.start_block();
                         self.walk_children(node);
                         self.end_block();

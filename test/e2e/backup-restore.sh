@@ -98,7 +98,7 @@ while :; do
     ck "export: content-type is application/x-ndjson" "true" "$(grep -qi '^content-type: application/x-ndjson' "$WORK/hdr" && echo true || echo false)"
     ck "export: served as an attachment" "true" "$(grep -qi '^content-disposition: attachment; filename="slopcafe-backup-' "$WORK/hdr" && echo true || echo false)"
     ck "export: page 1 opens with the header record" "header" "$(head -n1 "$WORK/page.ndjson" | jq -r '.kind')"
-    ck "  ...format + version pinned" "slopcafe-backup/1" "$(head -n1 "$WORK/page.ndjson" | jq -r '"\(.format)/\(.version)"')"
+    ck "  ...format + version pinned (v2 since QL-871 PR 3)" "slopcafe-backup/2" "$(head -n1 "$WORK/page.ndjson" | jq -r '"\(.format)/\(.version)"')"
     ck "  ...instance is this deployment's origin" "$ORIGIN" "$(head -n1 "$WORK/page.ndjson" | jq -r '.instance')"
     ck "  ...sanitizer_v is the live one" "$SAN_V" "$(head -n1 "$WORK/page.ndjson" | jq -r '.sanitizer_v')"
   fi

@@ -130,6 +130,18 @@ export type ErrorEnvelope = z.infer<typeof ErrorEnvelopeSchema>;
 export const SourceFormatSchema = z.enum(["html", "markdown"]);
 export type SourceFormat = z.infer<typeof SourceFormatSchema>;
 
+/**
+ * Per-VERSION script profile (migration 0022, QL-871 PR 3). `static` = the
+ * scriptless allowlist every document has always had; `scripted` = the
+ * `sanitize_scripted` allowlist (inline `<script>` + interactive elements),
+ * stamped `ammonia-scripted-v…`. Per version like `source_format`, so a
+ * document's history can mix both. As of 3.2.0 no door can select `scripted`
+ * (an operator door arrives in 4a, agent doors in 4b) and no render surface
+ * runs script: every version still renders under the scriptless CSP.
+ */
+export const ScriptProfileSchema = z.enum(["static", "scripted"]);
+export type ScriptProfile = z.infer<typeof ScriptProfileSchema>;
+
 /** Per-document public/private axis (migration 0011). Mirrors access.ts. */
 export const VisibilitySchema = z.enum(["public", "private"]);
 /** Compile-time guard: fails `tsc` if VisibilitySchema drifts from access.ts's Visibility. */
@@ -296,6 +308,15 @@ export const DocumentListingSchema = z.object({
   // current versions carry identical source bytes — which is the common case, and
   // an inequality is the signal that a promote is pending.
   published_source_sha256: z.string().nullable(),
+  // Script profiles of the CURRENT and PUBLISHED versions (migration 0022,
+  // QL-871 PR 3) — per version, so the two can differ exactly when a promote is
+  // pending. Null only when the pointer itself is null.
+  current_script_profile: ScriptProfileSchema.nullable().describe(
+    "Script profile of current_ver: \"static\" (scriptless) or \"scripted\" (inline script + interactive elements).",
+  ),
+  published_script_profile: ScriptProfileSchema.nullable().describe(
+    "Script profile of published_ver (null when nothing is published).",
+  ),
   revoked_at: z.string().nullable(),
   ...metadataEcho,
   ...statusEcho,
@@ -354,6 +375,9 @@ export const VersionListingSchema = z.object({
   source_size_bytes: z.number().nullable(), // null for pre-0008 versions
   sanitizer_v: z.string(),
   source_format: SourceFormatSchema,
+  // Per-version script profile (migration 0022, QL-871). Which allowlist
+  // produced THIS row's render; history rows may mix both.
+  script_profile: ScriptProfileSchema,
   title: z.string().nullable(),
   is_current: z.boolean(),
   // Whether THIS row is the one `documents.published_ver` names (migration 0018).
@@ -515,6 +539,7 @@ export const ReadOkSchema = z.object({
   sanitizer_v: z.string(),
   source_format: SourceFormatSchema,
   source_r2_key: z.string().nullable(), // null on legacy/un-backfilled rows
+  script_profile: ScriptProfileSchema,
   ...metadataEcho,
   ...statusEcho,
 });
@@ -527,6 +552,10 @@ export const ReadTextOkSchema = z.object({
   version_no: z.number(),
   sanitizer_v: z.string(),
   converter_v: z.string(),
+  script_profile: ScriptProfileSchema.describe(
+    "The version's script profile. A \"scripted\" version's text is extracted from its " +
+      "static markup only — content its script would build is absent here.",
+  ),
   ...metadataEcho,
   ...statusEcho,
 });
@@ -537,6 +566,9 @@ export const ReadSourceOkSchema = z.object({
   ok: z.literal(true),
   source: z.string(),
   source_format: SourceFormatSchema,
+  // The profile this source was sanitized under (migration 0022). An omitted
+  // profile on a later update/edit inherits the CURRENT version's.
+  script_profile: ScriptProfileSchema,
   version_no: z.number(),
   sanitizer_v: z.string(),
   // SHA-256 of these exact source bytes (migration 0015; null on a pre-0015
@@ -853,6 +885,7 @@ export const McpHistoryEntrySchema = z.object({
   created_at: z.string(),
   size_bytes: z.number(),
   source_format: SourceFormatSchema,
+  script_profile: ScriptProfileSchema.describe("This version's script profile (per version; history may mix)."),
   title: z.string().nullable(),
   is_current: z.boolean(),
   author_kind: z
@@ -910,6 +943,11 @@ export const McpReadDocumentResponseSchema = z
       .describe("Encoding of `content`; a source read echoes the doc's source_format."),
     version: z.number().optional(),
     sanitizer_v: z.string().optional(),
+    script_profile: ScriptProfileSchema.optional().describe(
+      "Script profile of the version in this envelope (rendered AND source reads). " +
+        "\"scripted\" = inline <script> + interactive elements; its text read covers " +
+        "static markup only. An update/edit that omits a profile inherits the current one.",
+    ),
     converter_v: z
       .string()
       .nullable()
@@ -1079,11 +1117,17 @@ export const McpViewDocumentResponseSchema = z.object({
   // version newer than the promoted one, can differ from the live /d/<id> page.
   published_version: mcpPublishedVersionEcho,
   version: z.number().int().describe("The version this view renders (the current one unless pinned)."),
+  script_profile: ScriptProfileSchema.describe(
+    "The viewed version's script profile. A \"scripted\" version is NEVER rendered " +
+      "inline: `content` is empty and the viewer shows a metadata card whose " +
+      "\"Open on the web\" link opens `url`.",
+  ),
   content: z
     .string()
     .describe(
-      "The FULL sanitized HTML the app template renders. For ingesting a doc as " +
-        "context use read_document format:\"markdown\" instead — much smaller.",
+      "The FULL sanitized HTML the app template renders — EMPTY for a scripted " +
+        "version (withheld; see script_profile). For ingesting a doc as context use " +
+        "read_document format:\"markdown\" instead — much smaller.",
     ),
   format: z.literal("html").describe("Always \"html\" — the viewer renders the stored bytes."),
   sanitizer_v: z.string(),
@@ -1419,6 +1463,10 @@ export const AuditKindSchema = z.enum([
   "write_conflict",
   /** An agent tried to rename or clear a PUBLIC document's slug (issue #43). */
   "slug_locked",
+  // --- script profile (QL-871 PR 3, migration 0022) ---
+  /** A version was written under the scripted allowlist, or a write changed the
+   *  document's script profile (either direction). */
+  "script_profile_written",
 ]);
 export type AuditKind = z.infer<typeof AuditKindSchema>;
 
@@ -1667,7 +1715,9 @@ const BackupAuthorKind = z.enum(["agent", "operator"]);
 export const BackupHeaderRecordSchema = z.object({
   kind: z.literal("header"),
   format: z.literal("slopcafe-backup"),
-  version: z.literal(1),
+  // 2 since QL-871 PR 3 (per-version `script_profile`); 1 still restores, its
+  // versions read as static. Anything else is a format this build can't vouch for.
+  version: z.union([z.literal(1), z.literal(2)]),
   exported_at: z.string(),
   instance: z.string().describe("The exporting deployment's origin."),
   contract_version: z.string().describe("`info.version` of the exporting build's openapi.json."),
@@ -1750,6 +1800,12 @@ export const BackupVersionRecordSchema = z.object({
   size_bytes: z.number().int().nonnegative(),
   sanitizer_v: z.string().max(64),
   source_format: SourceFormatSchema,
+  // Per-version script profile (migration 0022, format v2). Optional on input:
+  // a v1 file omits it, and every version that existed then was static, so
+  // restore defaults an omitted profile to "static". The profile picks the
+  // allowlist the restore RE-RENDERS the source under (H is never trusted from
+  // the file), so it can't smuggle scripted bytes past the scripted sanitizer.
+  script_profile: ScriptProfileSchema.optional(),
   source_size_bytes: z.number().int().nonnegative().nullable(),
   source_sha256: z.string().regex(BACKUP_SHA256_RE).nullable(),
   title: z.string().max(1000).nullable(),

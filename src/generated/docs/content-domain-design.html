@@ -745,7 +745,28 @@ in <code>CORS_EXPOSED_RESPONSE_HEADERS</code>), <code>test/contract.test.mjs</co
 <code>read_document</code> <code>script_profile</code> echo for both <code>rendered</code> and <code>source</code>, plus
 <code>/d/:id/source</code>), <code>test/docs-bundle.test.mjs</code>, <code>test/lockstep</code>, and no-op
 collapse test (profile change writes a new version; identical static re-push
-still collapses).</li>
+still collapses).
+<em>As built (PR 3), where the code differed from this plan:</em> the contract bump
+is <strong><code>3.1.0</code> → <code>3.2.0</code></strong>, since PR 2 already took <code>3.1.0</code> for the <code>/healthz</code>
+block. 4a and 4b shift to <code>3.3.0</code> and <code>3.4.0</code>. The new audit kind
+(<code>script_profile_written</code>) needed <code>0022</code> to <strong>rebuild <code>audit_events</code></strong>,
+because SQLite can't alter the 0020 kind CHECK. ammonia accepts only <strong>one</strong>
+<code>attribute_filter</code>, so the scripted <code>&lt;script type&gt;</code> rule lives in the static
+builder's filter, where it is inert because <code>&lt;script&gt;</code> is a clean-content tag
+there. JS MIME types are dropped (classic script), the data-block types
+<code>application/json</code>, <code>application/ld+json</code> and <code>text/plain</code> are kept, and
+every other type (<code>module</code>, <code>importmap</code>, <code>speculationrules</code>, …) is rewritten
+to <code>text/plain</code>. The sparse/empty-text advisory goes in <code>will_not_render</code> (no
+new array). <code>X-Script-Profile</code> goes to every caller that passes the <code>/raw</code>
+gate; only <code>X-Doc-Current-Script-Profile</code> is credentialed. <code>view_document</code>
+keeps one envelope shape: <code>script_profile</code> is a new required field and
+<code>content</code> is <code>""</code> for a scripted version, and the template refuses a scripted
+envelope on its own as well. The backup restore path re-renders under the
+record's profile but doesn't emit the audit event, since it bypasses the
+write cores, as it does for every other audit-on-write kind. The no-op
+collapse e2e can't create a scripted version through a document door yet.
+The collapse key is pinned by source and covered by the backup-restore e2e
+(see the PR).</li>
 <li><strong>PR 4a — Scripted render gate, CSP/sandbox activation, viewer link &amp;
 fragment bridge, badge, storage reset route, promotion/console UI
 transparency &amp; operator write door ONLY</strong>

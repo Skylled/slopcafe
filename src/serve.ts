@@ -63,6 +63,7 @@ import { isMultiOrigin, rawSrc } from "./content-origin.js";
 import { findDocumentBySlugCore, resolvePublicIdBySlug } from "./document-query.js";
 import { readDocumentSourceCore, readDocumentTextCore } from "./document-read.js";
 import { findSlugTombstoneCore, resolveRedirectTarget } from "./document-slug.js";
+import type { ScriptProfile } from "./contract.js";
 import type { Env } from "./env.js";
 import { PUBLIC_ID_RE } from "./ids.js";
 import { documentLinksCore } from "./links-core.js";
@@ -240,11 +241,16 @@ export async function serveRaw(publicId: string, req: Request, env: Env): Promis
   // (HTML — author owns presentation), and is read from the SAME row, so a
   // document that changed format between versions renders under the format its
   // served version was written in. `visibility` drives the access gate below;
-  // `current_ver` feeds the writer preflight header.
+  // `current_ver` feeds the writer preflight header. `v.script_profile` is the
+  // SERVED version's profile (`X-Script-Profile`); the LEFT JOIN on `cv` gives
+  // the CURRENT version's (`X-Doc-Current-Script-Profile`, the preflight
+  // sibling) — migration 0022, QL-871 PR 3.
   const row = await env.META.prepare(
-    `select d.revoked_at, d.visibility, d.current_ver, v.r2_key, v.version_no, v.source_format
+    `select d.revoked_at, d.visibility, d.current_ver, v.r2_key, v.version_no, v.source_format,
+       v.script_profile, cv.script_profile as current_script_profile
      from documents d
      join versions v on v.document_id = d.id and v.version_no = ${SERVED_VER_SQL}
+     left join versions cv on cv.document_id = d.id and cv.version_no = d.current_ver
      where d.public_id = ?`,
   )
     .bind(publicId)
@@ -255,6 +261,8 @@ export async function serveRaw(publicId: string, req: Request, env: Env): Promis
       r2_key: string;
       version_no: number;
       source_format: string;
+      script_profile: ScriptProfile;
+      current_script_profile: ScriptProfile | null;
     }>();
   // The `revoked_at` half of this guard is now SOLELY load-bearing, where it used
   // to be doubly covered. `revokeDocumentCore` nulls `current_ver` but leaves
@@ -284,10 +292,22 @@ export async function serveRaw(publicId: string, req: Request, env: Env): Promis
   // to any tool that later gains a credential. (`current_ver` is non-null on a
   // live document — revoke nulls it and 404s above — but the column is nullable,
   // so fall back to the served version rather than emit "null".)
+  //
+  // `x-doc-current-script-profile` (QL-871 PR 3) is the same preflight for the
+  // profile an omitted one on the next PUT would inherit — credentialed only,
+  // for the same reason: on a public doc it describes the UNPUBLISHED version.
   const writerHeaders: Record<string, string> =
     principal.kind === "anonymous"
       ? {}
-      : { "x-doc-current-version": String(row.current_ver ?? row.version_no) };
+      : {
+          "x-doc-current-version": String(row.current_ver ?? row.version_no),
+          "x-doc-current-script-profile": row.current_script_profile ?? row.script_profile,
+        };
+  // The SERVED version's profile (QL-871 PR 3), on the 200 and the 304. Any
+  // principal that passed the gate: it describes the bytes this URL returns,
+  // which that caller can read anyway. A consumer that renders H itself (the
+  // mobile app, a CORS web client) branches on it before trusting the bytes.
+  const profileHeaders: Record<string, string> = { "x-script-profile": row.script_profile };
 
   // Conditional GET: if the client already holds this version, answer a bodyless
   // 304 and skip the R2 GET + body transfer. MUST stay AFTER the revoke +
@@ -305,7 +325,7 @@ export async function serveRaw(publicId: string, req: Request, env: Env): Promis
   if (ifNoneMatchSatisfied(req.headers.get("if-none-match"), row.version_no)) {
     return new Response(null, {
       status: 304,
-      headers: { etag: etagForVersion(row.version_no), ...writerHeaders, ...COMMON_HEADERS },
+      headers: { etag: etagForVersion(row.version_no), ...profileHeaders, ...writerHeaders, ...COMMON_HEADERS },
     });
   }
 
@@ -316,6 +336,7 @@ export async function serveRaw(publicId: string, req: Request, env: Env): Promis
     "content-type": "text/html; charset=utf-8",
     "content-security-policy": multi ? BEARER_RAW_CSP : RAW_CSP,
     etag: etagForVersion(row.version_no),
+    ...profileHeaders,
     ...writerHeaders,
     ...COMMON_HEADERS,
   };
@@ -371,13 +392,13 @@ export async function serveVersionRaw(
   if (multi && auth.via !== "bearer") return notFound(); // rung 2: Bearer only
 
   const row = await env.META.prepare(
-    `select v.r2_key, v.version_no, v.source_format
+    `select v.r2_key, v.version_no, v.source_format, v.script_profile
        from documents d
        join versions v on v.document_id = d.id and v.version_no = ?
       where d.public_id = ? and d.revoked_at is null`,
   )
     .bind(versionNo, publicId)
-    .first<{ r2_key: string; version_no: number; source_format: string }>();
+    .first<{ r2_key: string; version_no: number; source_format: string; script_profile: ScriptProfile }>();
   if (!row) return notFound();
 
   // Conditional GET (see serveRaw). Operator-gated + row-resolved above, so a
@@ -386,7 +407,11 @@ export async function serveVersionRaw(
   if (ifNoneMatchSatisfied(req.headers.get("if-none-match"), row.version_no)) {
     return new Response(null, {
       status: 304,
-      headers: { etag: etagForVersion(row.version_no), ...COMMON_HEADERS },
+      headers: {
+        etag: etagForVersion(row.version_no),
+        "x-script-profile": row.script_profile,
+        ...COMMON_HEADERS,
+      },
     });
   }
 
@@ -397,6 +422,8 @@ export async function serveVersionRaw(
     "content-type": "text/html; charset=utf-8",
     "content-security-policy": multi ? BEARER_RAW_CSP : RAW_CSP,
     etag: etagForVersion(row.version_no),
+    // THIS historical version's profile (QL-871 PR 3).
+    "x-script-profile": row.script_profile,
     ...COMMON_HEADERS,
   };
   // Same reader-theme injection as serveRaw, keyed on THIS version's format.
@@ -496,6 +523,7 @@ async function renderTextResponse(publicId: string, env: Env, asJson: boolean): 
       version_no: result.version_no,
       sanitizer_v: result.sanitizer_v,
       converter_v: result.converter_v,
+      script_profile: result.script_profile,
       title: result.title,
       description: result.description,
       tags: result.tags,
@@ -676,6 +704,9 @@ export async function serveSource(publicId: string, req: Request, env: Env): Pro
     JSON.stringify({
       source: result.source,
       source_format: result.source_format,
+      // The profile this source was sanitized under (migration 0022) — what an
+      // omitted profile on the next update/edit inherits.
+      script_profile: result.script_profile,
       version_no: result.version_no,
       sanitizer_v: result.sanitizer_v,
       // SHA-256 of these source bytes (migration 0015) — the currency token an
@@ -700,6 +731,7 @@ export async function serveSource(publicId: string, req: Request, env: Env): Pro
         "content-type": "application/json; charset=utf-8",
         etag: `"v${result.version_no}"`,
         "x-sanitizer-version": result.sanitizer_v,
+        "x-script-profile": result.script_profile,
         ...COMMON_HEADERS,
       },
     },

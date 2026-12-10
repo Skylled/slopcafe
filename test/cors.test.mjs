@@ -234,6 +234,9 @@ for (const h of [
   "x-converter-version",
   "x-sanitizer-version",
   "link",
+  // QL-871 PR 3: a cross-origin renderer must see a version's script profile.
+  "x-script-profile",
+  "x-doc-current-script-profile",
 ]) {
   check(`exposed response header: ${h}`, CORS_EXPOSED_RESPONSE_HEADERS.includes(h));
 }
@@ -246,7 +249,13 @@ check(
 // serveRaw / renderTextResponse / serveSource) actually emits — a rename there
 // with no rename here is exactly the silent degradation described above.
 const serveSrc = readFileSync(`${srcDir}/serve.ts`, "utf8");
-for (const h of ["x-doc-current-version", "x-converter-version", "x-sanitizer-version"]) {
+for (const h of [
+  "x-doc-current-version",
+  "x-converter-version",
+  "x-sanitizer-version",
+  "x-script-profile",
+  "x-doc-current-script-profile",
+]) {
   check(`src/serve.ts still emits ${h}`, serveSrc.includes(`"${h}"`));
 }
 

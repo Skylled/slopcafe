@@ -58,6 +58,7 @@ export const DOCUMENT_LISTING_COLUMNS = `d.id, d.public_id, d.current_ver, d.pub
        v.author_kind as current_author_kind, v.author_agent_id as current_author_id,
        va.name as current_author_name, v.author_client_id as current_author_client_id,
        pv.source_sha256 as published_source_sha256,
+       v.script_profile as current_script_profile, pv.script_profile as published_script_profile,
        v.title, v.description`;
 
 export const DOCUMENT_LISTING_JOINS = `from documents d

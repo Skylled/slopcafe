@@ -739,6 +739,27 @@ shared Worker request budget.)*
    `/d/:id/source`), `test/docs-bundle.test.mjs`, `test/lockstep`, and no-op
    collapse test (profile change writes a new version; identical static re-push
    still collapses).
+   *As built (PR 3), where the code differed from this plan:* the contract bump
+   is **`3.1.0` → `3.2.0`**, since PR 2 already took `3.1.0` for the `/healthz`
+   block. 4a and 4b shift to `3.3.0` and `3.4.0`. The new audit kind
+   (`script_profile_written`) needed `0022` to **rebuild `audit_events`**,
+   because SQLite can't alter the 0020 kind CHECK. ammonia accepts only **one**
+   `attribute_filter`, so the scripted `<script type>` rule lives in the static
+   builder's filter, where it is inert because `<script>` is a clean-content tag
+   there. JS MIME types are dropped (classic script), the data-block types
+   `application/json`, `application/ld+json` and `text/plain` are kept, and
+   every other type (`module`, `importmap`, `speculationrules`, …) is rewritten
+   to `text/plain`. The sparse/empty-text advisory goes in `will_not_render` (no
+   new array). `X-Script-Profile` goes to every caller that passes the `/raw`
+   gate; only `X-Doc-Current-Script-Profile` is credentialed. `view_document`
+   keeps one envelope shape: `script_profile` is a new required field and
+   `content` is `""` for a scripted version, and the template refuses a scripted
+   envelope on its own as well. The backup restore path re-renders under the
+   record's profile but doesn't emit the audit event, since it bypasses the
+   write cores, as it does for every other audit-on-write kind. The no-op
+   collapse e2e can't create a scripted version through a document door yet.
+   The collapse key is pinned by source and covered by the backup-restore e2e
+   (see the PR).
 4. **PR 4a — Scripted render gate, CSP/sandbox activation, viewer link &
    fragment bridge, badge, storage reset route, promotion/console UI
    transparency & operator write door ONLY**

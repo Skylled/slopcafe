@@ -46,7 +46,9 @@ export function registerViewDocumentTool(
         "VISIBILITY: the in-app view is authenticated through this connector, so a " +
         "PRIVATE document renders fine for the user HERE while its URL still 404s for " +
         "them logged-out — check the echoed `visibility` before telling them to open " +
-        "the link. PUBLICATION: `published_version` matches read_document's semantics — " +
+        "the link. SCRIPTED versions are never rendered inline: the viewer shows a card " +
+        "linking to the web page instead. " +
+        "PUBLICATION: `published_version` matches read_document's semantics — " +
         "the view can differ from what the live /d/<id> page shows. " +
         "ERRORS are code-prefixed (\"<code>: <message>\"): not_found; " +
         "version_not_found; slug_retired (incl. a retired slug that redirects — the " +
@@ -168,7 +170,14 @@ export function registerViewDocumentTool(
           visibility,
           published_version,
           version: result.version_no,
-          content: new TextDecoder().decode(result.bytes),
+          script_profile: result.script_profile,
+          // GUARDRAIL (QL-871 PR 3, design §11.3): a SCRIPTED version's H is never
+          // shipped to the viewer. The template's degraded path injects H via
+          // innerHTML into `#doc-fallback`, and the host sandbox is not ours to
+          // reason about — so the body is withheld here (the template ALSO
+          // refuses to render a scripted envelope, independently) and the viewer
+          // shows a metadata card with "Open on the web" instead.
+          content: result.script_profile === "scripted" ? "" : new TextDecoder().decode(result.bytes),
           format: "html" as const,
           sanitizer_v: result.sanitizer_v,
         };
@@ -176,8 +185,12 @@ export function registerViewDocumentTool(
         return structuredOkAppSummary(envelope, {
           ...summary,
           note:
-            "the document body was delivered to the inline viewer and is not " +
-            "included here — call read_document to read the content",
+            result.script_profile === "scripted"
+              ? "this version is SCRIPTED, so it is not rendered inline — the viewer " +
+                "shows a card linking to `url` (open it on the web). Call " +
+                "read_document to read its static text."
+              : "the document body was delivered to the inline viewer and is not " +
+                "included here — call read_document to read the content",
         });
       } catch (err) {
         logUnexpectedMcpThrow("view_document", err);

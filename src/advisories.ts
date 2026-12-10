@@ -57,7 +57,34 @@ export type Advisories = {
  * Returns empty arrays if nothing notable changed. Cheap (regex-only), safe
  * to call on every write.
  */
-export function detectAdvisories(input: string, cleaned: string): Advisories {
+/**
+ * Scripted-profile context (QL-871 PR 3). Omitted (or `profile: "static"`) for
+ * every static write, which keeps the static advisories byte-identical.
+ */
+export type AdvisoryOptions = {
+  profile?: "static" | "scripted";
+  /**
+   * Length of the text the version yields to the text channels (`/text`, FTS,
+   * embeddings, packs) — `htmlToMarkdown(cleaned)`, measured by the caller
+   * (this module is regex-only and never loads the WASM). Consulted only for a
+   * scripted version.
+   */
+  extractedTextLength?: number;
+};
+
+/**
+ * Below this many non-whitespace characters of extracted text a scripted
+ * version is "sparse": its visible body is presumably built by script, which
+ * the text channels never run. Accepted, not refused (design §11.2) — the
+ * advisory is the authoring nudge.
+ */
+export const SPARSE_TEXT_CHARS = 80;
+
+export function detectAdvisories(
+  input: string,
+  cleaned: string,
+  opts: AdvisoryOptions = {},
+): Advisories {
   const stripped: string[] = [];
   const will_not_render: string[] = [];
 
@@ -86,7 +113,56 @@ export function detectAdvisories(input: string, cleaned: string): Advisories {
     will_not_render.push(rule.message(outCount));
   }
 
+  if (opts.profile === "scripted") {
+    scriptedAdvisories(input, cleaned, opts.extractedTextLength, stripped, will_not_render);
+  }
+
   return { stripped, will_not_render };
+}
+
+// --- scripted profile (QL-871 PR 3) -----------------------------------------
+
+/** A `<script …>` start tag carrying a `src` attribute. */
+const SCRIPT_SRC = /<script\b[^>]*\bsrc\s*=/gi;
+/** A `<script>` start tag whose type is the inert `text/plain`. */
+const SCRIPT_TEXT_PLAIN = /<script\b[^>]*\btype\s*=\s*["']?\s*text\/plain\b/gi;
+
+/**
+ * The scripted allowlist keeps `<script>` but (a) drops `src`, and (b) rewrites
+ * any `type` other than classic JavaScript or a JSON/plain data block to the
+ * inert `text/plain` (no modules, import maps or speculation rules). Both leave
+ * the element in place — so the static `<script>` rule never fires — and both
+ * change what runs, so each gets its own line. Sparse extracted text is a
+ * `will_not_render` entry: it is the TEXT channels that will not see a body
+ * built by script.
+ */
+function scriptedAdvisories(
+  input: string,
+  cleaned: string,
+  extractedTextLength: number | undefined,
+  stripped: string[],
+  will_not_render: string[],
+): void {
+  const srcIn = countMatches(input, SCRIPT_SRC);
+  const srcOut = countMatches(cleaned, SCRIPT_SRC);
+  if (srcIn > srcOut) {
+    stripped.push(
+      `${srcIn - srcOut} <script src> (external scripts are never loaded; inline script only — the src was dropped)`,
+    );
+  }
+  const neutralized = countMatches(cleaned, SCRIPT_TEXT_PLAIN) - countMatches(input, SCRIPT_TEXT_PLAIN);
+  if (neutralized > 0) {
+    stripped.push(
+      `${neutralized} <script type> rewritten to text/plain (no modules, import maps or speculation rules; it will not run)`,
+    );
+  }
+  if (extractedTextLength !== undefined && extractedTextLength < SPARSE_TEXT_CHARS) {
+    will_not_render.push(
+      extractedTextLength === 0
+        ? "scripted version has NO extracted text: /text, search, context packs and embeddings never run script, so they see an empty document — put headings and prose in the static HTML and set a title/description"
+        : `scripted version has sparse extracted text (${extractedTextLength} chars): /text, search, context packs and embeddings never run script — put headings and prose in the static HTML and set a title/description`,
+    );
+  }
 }
 
 /**

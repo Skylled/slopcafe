@@ -235,6 +235,7 @@ export function registerReadDocumentTool(
             created_at: string;
             size_bytes: number;
             source_format: string;
+            script_profile: "static" | "scripted";
             title: string | null;
             is_current: boolean;
             author_kind: "agent" | "operator";
@@ -254,6 +255,7 @@ export function registerReadDocumentTool(
                 created_at: v.created_at,
                 size_bytes: v.size_bytes,
                 source_format: v.source_format,
+                script_profile: v.script_profile,
                 title: v.title,
                 is_current: v.is_current,
                 author_kind: v.author_kind,
@@ -352,6 +354,7 @@ export function registerReadDocumentTool(
                 sanitizer_v: result.sanitizer_v,
                 // No converter runs on a source read; null keeps the shape stable.
                 converter_v: null,
+                script_profile: result.script_profile,
                 title: result.title,
                 description: result.description,
                 tags: result.tags,
@@ -396,6 +399,7 @@ export function registerReadDocumentTool(
                 // No conversion happens on the HTML path; null keeps the
                 // response shape stable across formats.
                 converter_v: null,
+                script_profile: result.script_profile,
                 title: result.title,
                 description: result.description,
                 tags: result.tags,
@@ -432,6 +436,7 @@ export function registerReadDocumentTool(
               version: result.version_no,
               sanitizer_v: result.sanitizer_v,
               converter_v: result.converter_v,
+              script_profile: result.script_profile,
               title: result.title,
               description: result.description,
               tags: result.tags,

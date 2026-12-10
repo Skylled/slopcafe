@@ -330,7 +330,25 @@ import {
  * design note's PR plan assigned 3.1.0 to PR 3; strict per-change semver gives
  * it to the first additive change, so PR 3 takes the next minor.)
  */
-export const OPENAPI_INFO_VERSION = "3.1.0";
+/**
+ * 3.2.0 (2026-12-10) — MINOR, additive (QL-871 implementation PR 3). Every
+ * version gains a per-version `script_profile` (`"static" | "scripted"`,
+ * migration 0022), surfaced as new REQUIRED response fields:
+ * `DocumentListing.current_script_profile` / `published_script_profile` (hence
+ * `SearchHit`, `PackDocument`, backlinks), `VersionListing.script_profile`,
+ * and `script_profile` on the `/text` JSON and `/source` envelopes. New
+ * response headers `X-Script-Profile` (the served version's profile, on `/raw`,
+ * `/v/:n/raw`, the Bearer `/d/:id` and `/s/:slug` byte paths and `/source`) and
+ * credentialed-only `X-Doc-Current-Script-Profile` (current_ver's, beside
+ * `X-Doc-Current-Version`), both CORS-exposed. Backup format v2 (per-version
+ * `script_profile`; v1 files still restore, as static). One new audit kind,
+ * `script_profile_written` — an exhaustive `AuditKind` switch adds a case.
+ * Nothing can SELECT `scripted` yet (operator door: 4a; agent doors: 4b) and no
+ * surface runs script, so every existing document reads `"static"`. (The
+ * design plan's numbering shifts by one: it assigned 3.1.0 to this PR, and 4a
+ * now takes 3.3.0, 4b 3.4.0.)
+ */
+export const OPENAPI_INFO_VERSION = "3.2.0";
 
 /** The server URL baked into the committed openapi.json (overridable per-request). */
 export const DEFAULT_SERVER_URL = "https://slopcafe.com";
@@ -988,7 +1006,7 @@ const ROUTES: Route[] = [
       "`published_ver` to every caller alike — anonymous, agent and operator — while a private one " +
       "serves `current_ver`. The shell's title, description and version banner describe those same " +
       "bytes, so they too can trail `current_ver`; the bytes branch delegates to /raw and inherits " +
-      "its ETag and `x-doc-current-version` header.",
+      "its ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers.",
     security: SEC.agentOptional,
     responses: [
       html(200, "HTML shell (no auth) or sanitized bytes (agent key or operator token) — the served version in both cases."),
@@ -1104,12 +1122,17 @@ const ROUTES: Route[] = [
       "private document, correctly falls back to the ETag. PER-DOCUMENT CONTENT ORIGINS (off unless " +
       "the deployment sets CONTENT_ORIGIN; `/healthz` `content_origin.mode` says which): with them on, " +
       "this route is Bearer-only — no Authorization, or a cookie session alone, is the opaque 404 — " +
-      "and its 200 adds a bare CSP `sandbox`; browsers load the bytes from the document's own origin.",
+      "and its 200 adds a bare CSP `sandbox`; browsers load the bytes from the document's own origin. " +
+      "SCRIPT PROFILE (3.2.0): `x-script-profile` (`static` | `scripted`) names the SERVED version's " +
+      "profile on the 200 and 304 — a client that renders these bytes itself must branch on it; " +
+      "`x-doc-current-script-profile` is its credentialed-only preflight sibling, naming `current_ver`'s " +
+      "profile (what an omitted profile on the next write inherits). No version is `scripted` until a " +
+      "write door for it exists, and no surface runs script yet.",
     security: SEC.agentOptional,
     params: [{ name: "If-None-Match", in: "header", description: 'Send `"v<n>"` — the SERVED version, i.e. whatever the last ETag said; a match returns a bodyless 304.', schema: { type: "string" } }],
     responses: [
-      html(200, "Sanitized HTML of the served version (Markdown docs get a reading-theme prefix). `ETag` set; `x-doc-current-version` set for a credentialed caller."),
-      empty(304, "If-None-Match satisfied (checked AFTER the visibility gate — never an oracle). Carries `ETag` + `x-doc-current-version` (credentialed only), so a preflight need not fetch the body."),
+      html(200, "Sanitized HTML of the served version (Markdown docs get a reading-theme prefix). `ETag` + `x-script-profile` set; `x-doc-current-version` + `x-doc-current-script-profile` set for a credentialed caller."),
+      empty(304, "If-None-Match satisfied (checked AFTER the visibility gate — never an oracle). Carries `ETag` + `x-script-profile`, plus `x-doc-current-version` + `x-doc-current-script-profile` (credentialed only), so a preflight need not fetch the body."),
       html(404, "Plain-text 'Not Found' (opaque for missing/revoked/private)."),
     ],
   },
@@ -1142,10 +1165,12 @@ const ROUTES: Route[] = [
     tag: "Documents",
     summary:
       "The retained, UNSANITIZED source S + advisories re-derived from it (the read before edit_document). " +
-      "Requires a credential — an agent key OR operator (token/session); operator ≥ agent.",
+      "Requires a credential — an agent key OR operator (token/session); operator ≥ agent. " +
+      "`script_profile` (also the `x-script-profile` header) is the profile this source was sanitized " +
+      "under — what an omitted profile on the next update/edit inherits.",
     security: SEC.reader,
     responses: [
-      ok(ReadSourceResponseSchema, "Source returned with an explicit `unsanitized: true` provenance marker."),
+      ok(ReadSourceResponseSchema, "Source returned with an explicit `unsanitized: true` provenance marker and an `x-script-profile` header."),
       err(401, "unauthorized"),
       err(404, "not_found (opaque for missing/revoked/private; `message` may name `GET /d?slug=…` when the path segment is slug-shaped)"),
       err(409, "source_unavailable (un-backfilled/legacy doc with no retained source)."),
@@ -1178,7 +1203,8 @@ const ROUTES: Route[] = [
       "keeping the pretty slug in the address bar (no 302). Retired slugs forward loudly or 410. Renders the " +
       "SERVED version like every byte surface (migration 0018): a public document shows `published_ver`, and " +
       "the shell's title/description come from that same version. The bytes branch delegates to " +
-      "/d/{public_id}/raw, so it inherits that route's served-version ETag and `x-doc-current-version` header.",
+      "/d/{public_id}/raw, so it inherits that route's served-version ETag, `x-script-profile`, and " +
+      "`x-doc-current-version` / `x-doc-current-script-profile` headers.",
     security: SEC.agentOptional,
     params: [FOLLOW_REDIRECTS_PARAM],
     responses: [
@@ -1231,8 +1257,8 @@ const ROUTES: Route[] = [
     security: SEC.operatorOptional,
     params: [{ name: "If-None-Match", in: "header", description: 'Send `"v<n>"` for a 304.', schema: { type: "string" } }],
     responses: [
-      html(200, "Sanitized HTML of version n. `ETag` set."),
-      empty(304, "If-None-Match satisfied."),
+      html(200, "Sanitized HTML of version n. `ETag` + `x-script-profile` (THIS version's profile) set."),
+      empty(304, "If-None-Match satisfied. Carries `ETag` + `x-script-profile`."),
       html(404, "Plain-text 'Not Found' (also the non-operator opaque 404)."),
     ],
   },

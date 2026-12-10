@@ -240,7 +240,7 @@ Only a single tag is accepted — no weak (`W/`) tags, no comma-separated lists.
 
 **Successful response (200):** same shape as POST, with `version` incremented and `ETag: "v<n+1>"` in the headers. The previous bytes stay in storage (append-only).
 
-**An identical re-write is collapsed to a no-op.** If your content, `title`, `description`, `tags` **and** `slug` all match what the document already holds, the server stores nothing: you still get a **200**, but with **`unchanged: true`** and `version` naming the version that was already there. This exists because a write loop that re-pushes an unchanged file — a retry after a timeout, or a scheduled job that doesn't diff first — used to append a duplicate version every time, and one agent did that a thousand times before anyone noticed. What it means for you:
+**An identical re-write is collapsed to a no-op.** If your content, `title`, `description`, `tags` **and** `slug` (and the inherited [script profile](#script-profiles)) all match what the document already holds, the server stores nothing: you still get a **200**, but with **`unchanged: true`** and `version` naming the version that was already there. This exists because a write loop that re-pushes an unchanged file — a retry after a timeout, or a scheduled job that doesn't diff first — used to append a duplicate version every time, and one agent did that a thousand times before anyone noticed. What it means for you:
 
 - **Retrying a write is safe.** If a `PUT` times out and you don't know whether it landed, just send it again.
 - **A version number that didn't go up is a success, not a failure.** Don't re-send on seeing it, and don't assert `version + 1` after a write — read `unchanged`.
@@ -251,7 +251,7 @@ Publishing a *new* document is never collapsed: two documents holding identical 
 
 **Updating a public document does not publish it.** The new version is stored and is what every credentialed read returns, but the *rendered* page keeps serving the operator-published version — so `GET /d/${public_id}`, `/d/${public_id}/raw` and `/s/${slug}` can hand back older bytes than you just wrote, and their `ETag` names that older version. Check `published_version` on the response (over MCP) or `published_ver` on a listing row *before* you report the page as changed, and see [Publication](#publication-what-readers-see-is-the-version-the-operator-published) for what to say when it's behind. On a **private** document none of this applies — your new version is what the document renders.
 
-**Reading version history.** Prior versions are retained, so `read_document` can reach them: pass `version: <n>` to read a specific historical version (any `representation`/`format`; a missing one → `version_not_found`), or `include_history: true` to get `current_version` plus a newest-first `history[]` (`{version, created_at, size_bytes, source_format, title, is_current, author_kind, author_id, author_name, author_client_id}`, up to the 200 most recent) without fetching bodies. `author_kind` is `"agent"` or `"operator"` (the operator can author/edit too, via the browser or app); `author_id`/`author_name` name the writing agent and are null for an operator-written version; `author_client_id` names the OAuth client that authorized the write (null for an operator write, a static `awh_`-key write, or a version written before this was recorded) — the only way to tell two connectors sharing one agent apart. Use it to see what changed, who wrote each version, or to find the version you want. On a version-pinned read the body, `title`, and `description` are that version's, but `tags` and `slug` are the document's **current** values (both are document-level, not part of a version's content). **Restoring a version is operator-only** — you can read history and *propose* a restore (e.g. "v5 was the last good one"), but the operator performs it (it re-publishes that version as a new one). Revoke purges all bytes, so history exists only while the document is live.
+**Reading version history.** Prior versions are retained, so `read_document` can reach them: pass `version: <n>` to read a specific historical version (any `representation`/`format`; a missing one → `version_not_found`), or `include_history: true` to get `current_version` plus a newest-first `history[]` (`{version, created_at, size_bytes, source_format, script_profile, title, is_current, author_kind, author_id, author_name, author_client_id}`, up to the 200 most recent) without fetching bodies. `author_kind` is `"agent"` or `"operator"` (the operator can author/edit too, via the browser or app); `author_id`/`author_name` name the writing agent and are null for an operator-written version; `author_client_id` names the OAuth client that authorized the write (null for an operator write, a static `awh_`-key write, or a version written before this was recorded) — the only way to tell two connectors sharing one agent apart. Use it to see what changed, who wrote each version, or to find the version you want. On a version-pinned read the body, `title`, and `description` are that version's, but `tags` and `slug` are the document's **current** values (both are document-level, not part of a version's content). **Restoring a version is operator-only** — you can read history and *propose* a restore (e.g. "v5 was the last good one"), but the operator performs it (it re-publishes that version as a new one). Revoke purges all bytes, so history exists only while the document is live.
 
 **Markdown updates work the same way.** Send `Content-Type: text/markdown` and the body is parsed (CommonMark + GFM) before sanitization — see [Publishing as Markdown](#publishing-as-markdown). The two formats are interchangeable per-update: a doc originally published as HTML can be updated with a Markdown body, and vice versa. The `versions.source_format` column records which path each version took, but the stored bytes are always sanitized HTML.
 
@@ -712,6 +712,18 @@ Documents have a lifecycle `status` (`active` | `deprecated`) orthogonal to revo
 
 ---
 
+## Script profiles
+
+Every version records a **`script_profile`**: `"static"` or `"scripted"`. It shows up as `current_script_profile` / `published_script_profile` on listing rows, as `script_profile` on reads, source reads and history entries, and as the `X-Script-Profile` header on byte reads.
+
+**Everything you can write today is `static`**, so the allowlist below is the whole contract. No tool or endpoint accepts a profile yet, and no surface runs script, so a `<script>` you send is still stripped. The field exists so the platform can later host interactive documents. Those will use a separate `scripted` allowlist that adds inline `<script>` and form controls (`button`, `input`, `select`, `textarea`, `canvas`, `dialog`). It still drops `<script src>`, `on*=` handlers and `<form>`, and it rewrites non-classic script types such as `type="module"` to inert `text/plain`.
+
+What this means for you now:
+
+- **Updates inherit the profile.** An `update_document` / `edit_document` (or HTTP `PUT`) carries the current version's profile forward, and a restore brings back the restored version's profile.
+- **Text reads cover static markup only.** For a `scripted` version, `read_document` / `/text` returns the static HTML's text. Scripts and form controls are dropped, and anything a script draws at runtime is missing. Keep the meaning of the document in real markup, not in script output. A scripted write whose static text is sparse or empty gets a `will_not_render` advisory saying so.
+- **Never inject a scripted version's bytes into your own page.** Check `X-Script-Profile` / `script_profile` and open the document's `/d/<public_id>` URL instead.
+
 ## What HTML is permitted
 
 The sanitizer (Ammonia 4.x with a tuned allowlist) keeps a curated list of tags and attributes and **silently drops everything else**. Knowing the list saves you from authoring content that disappears.
@@ -1088,7 +1100,7 @@ The two axes are independent. `representation` picks *which artifact* — the sa
 
 Version-pinned reads. `tags` and `slug` are document-level, so a pinned read still reports the document's **current** values, not the ones in force when that version was written. The same is true of `include_links`: the link graph reflects each linking document's current version.
 
-`include_history` fields. Each entry is `{version, created_at, size_bytes, source_format, title, is_current, author_kind, author_id, author_name}`. `author_kind` is `"agent"` or `"operator"` (the operator authors through the browser or app, never MCP); `author_id` / `author_name` are null on an operator-written version. Restore is operator-only — an agent reads history and proposes, it does not restore.
+`include_history` fields. Each entry is `{version, created_at, size_bytes, source_format, script_profile, title, is_current, author_kind, author_id, author_name}`. `author_kind` is `"agent"` or `"operator"` (the operator authors through the browser or app, never MCP); `author_id` / `author_name` are null on an operator-written version. Restore is operator-only — an agent reads history and proposes, it does not restore.
 
 ### view_document
 
@@ -1097,6 +1109,8 @@ Version-pinned reads. `tags` and `slug` are document-level, so a pinned read sti
 It is **not in the default toolset**, so on most connections you will not see it at all: current viewers lay out long documents badly, so the embedded render is opt-in via `?toolset=full` or an exact `?tools=` list. Publishing and updating no longer render a preview either — a write result is an ordinary envelope. If the tool is absent, hand the human the `/d/<public_id>` URL from the write or read envelope.
 
 The full sanitized HTML rides the structured result for the viewer and is deliberately kept out of your context; that split is the point of the tool. If you need the content, that is a `read_document` call.
+
+A **scripted** version (see [Script profiles](#script-profiles)) is never rendered inline. The envelope has `script_profile: "scripted"` and an empty `content`, and the viewer shows a card with an "Open on the web" link. Give the human the `url`.
 
 ### list_documents
 

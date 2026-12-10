@@ -40,6 +40,7 @@ this page is built from it at deploy time and served at <code>/docs/http-api</co
 <li><a href="#byte-exact-integrity-x-content-sha256" rel="noopener noreferrer">Byte-exact integrity (<code>X-Content-SHA256</code>)</a></li>
 <li><a href="#identifiers-slugs-pagination" rel="noopener noreferrer">Identifiers, slugs, pagination</a></li>
 <li><a href="#per-document-content-origins" rel="noopener noreferrer">Per-document content origins</a> (off by default)</li>
+<li><a href="#script-profiles" rel="noopener noreferrer">Script profiles</a> (every document is <code>static</code> today)</li>
 </ul>
 </li>
 <li><a href="#document-endpoints" rel="noopener noreferrer">Document endpoints</a> — publish, list, search, packs, update, read, source, links, curate (tags/status), revoke</li>
@@ -278,7 +279,8 @@ belongs to the cookie session, which cannot exist cross-origin.</p>
 exposes only the seven CORS-safelisted headers unless the server says otherwise,
 and everything else reads back as <code>null</code> with <em>no error and no warning</em>. This
 API exposes:</p>
-<pre><code>etag, link, location, x-converter-version, x-doc-current-version, x-sanitizer-version
+<pre><code>etag, link, location, x-converter-version, x-doc-current-script-profile,
+x-doc-current-version, x-sanitizer-version, x-script-profile
 </code></pre>
 <p>Two of those are functional, not cosmetic: <code>etag</code> is how a client knows which
 version's bytes it holds (and drives <code>If-None-Match</code> revalidation), and
@@ -581,6 +583,49 @@ host.</li>
 </ul>
 <p>Use <code>/text</code>, <code>/source</code>, MCP, or a Bearer <code>/raw</code> for programmatic reads; none of
 them change in either mode.</p>
+<h3>Script profiles</h3>
+<p>Every <strong>version</strong> carries a <code>script_profile</code>: <code>"static"</code> or <code>"scripted"</code>
+(migration 0022, contract <code>3.2.0</code>). It names the sanitizer allowlist the
+version's bytes were produced under, and it is the switch a later release uses
+to decide whether a document may run script.</p>
+<ul>
+<li><strong><code>static</code></strong> — the allowlist this API has always enforced. Every existing
+version is <code>static</code>, and every write is <code>static</code> today.</li>
+<li><strong><code>scripted</code></strong> — a separate allowlist (sanitizer stamp
+<code>ammonia-scripted-v1.0</code>): the static set plus <strong>inline</strong> <code>&lt;script&gt;</code> and the
+interactive elements <code>button</code>, <code>input</code>, <code>select</code>/<code>option</code>/<code>optgroup</code>,
+<code>textarea</code>, <code>canvas</code>, <code>dialog</code>. <code>&lt;script src&gt;</code> is dropped (nothing external
+ever loads), and any <code>type</code> that isn't classic JavaScript or a data block
+(<code>application/json</code>, <code>application/ld+json</code>, <code>text/plain</code>) is rewritten to
+<code>text/plain</code>, so module scripts and import maps never run. <code>on*=</code> handlers,
+<code>&lt;form&gt;</code>, and every URL-scheme rule stay exactly as strict as <code>static</code>.</li>
+</ul>
+<p><strong>Nothing selects <code>scripted</code> yet</strong>, and no surface runs script. This release
+only records and reports the profile, so the readers below are ready when the
+write doors arrive. Until then every field and header here reads <code>static</code>.</p>
+<p><strong>Inheritance.</strong> The profile is per version, not per document. A write that
+omits it inherits the current version's profile, which applies to updates,
+edits and restores (a restore re-publishes the old version's profile along with
+its source). A profile change counts as a real change, so an otherwise
+identical re-write that changes the profile writes a new version instead of
+being collapsed to <code>unchanged: true</code>.</p>
+<p><strong>Where it shows up.</strong></p>
+<table><thead><tr><th>Surface</th><th>Field / header</th></tr></thead><tbody>
+<tr><td><a href="#documentlisting" rel="noopener noreferrer"><code>DocumentListing</code></a> (list, search, packs, backlinks, detail)</td><td><code>current_script_profile</code>, <code>published_script_profile</code></td></tr>
+<tr><td><a href="#versionlisting" rel="noopener noreferrer"><code>VersionListing</code></a> (history)</td><td><code>script_profile</code></td></tr>
+<tr><td><code>/text</code> JSON envelope, <a href="#readsourceok" rel="noopener noreferrer"><code>ReadSourceOk</code></a></td><td><code>script_profile</code> (the version read)</td></tr>
+<tr><td><code>/raw</code>, <code>/v/:n/raw</code>, Bearer <code>/d/:id</code>, Bearer <code>/s/:slug</code>, <code>/source</code></td><td><code>X-Script-Profile</code>: the <strong>served</strong> version's profile, on the <code>200</code> and the <code>304</code></td></tr>
+<tr><td><code>/raw</code>, Bearer <code>/d/:id</code>, Bearer <code>/s/:slug</code></td><td><code>X-Doc-Current-Script-Profile</code>: <code>current_ver</code>'s profile, <strong>credentialed callers only</strong> (beside <code>x-doc-current-version</code>, and absent for anonymous callers for the same reason)</td></tr>
+</tbody></table>
+<p>A client that renders <code>/raw</code> bytes itself must branch on <code>X-Script-Profile</code> and
+must never inject a <code>scripted</code> version's bytes into its own DOM. The MCP
+<code>view_document</code> tool already does this: for a scripted version it withholds the
+body and shows an "Open on the web" card.</p>
+<p><strong>Reading text from a scripted version.</strong> <code>/text</code> and <code>read_document</code> derive
+Markdown from the <strong>static</strong> markup only. Scripts and form controls are dropped
+from the text channel, and whatever a script draws at runtime isn't there. A
+scripted write whose static text is sparse or empty gets a <code>will_not_render</code>
+advisory saying so.</p>
 <h2>Document endpoints</h2>
 <h3><code>POST /d</code></h3>
 <p>Publish a new document. <strong>Auth: agent key.</strong></p>
@@ -945,6 +990,11 @@ both the <code>200</code> and the <code>304</code>. It is <strong>absent for an 
 not clamped: see <a href="#optimistic-concurrency-if-match--etag" rel="noopener noreferrer">optimistic
 concurrency</a> for the full preflight rule
 and why silence beats a number that would later read as a lie.</p>
+<p><strong><code>x-script-profile</code> / <code>x-doc-current-script-profile</code>.</strong> These name the
+<a href="#script-profiles" rel="noopener noreferrer">script profile</a> of the served version (sent to every caller
+that passes the gate) and of the current version (credentialed callers only, on
+the same terms as <code>x-doc-current-version</code>). Both are sent on the <code>200</code> and the
+<code>304</code>.</p>
 <p><strong>Conditional GET (<code>If-None-Match</code> → <code>304</code>).</strong> Send <code>If-None-Match: "v&lt;n&gt;"</code>
 (the <code>ETag</code> from a prior response) and, if it still names the version this
 document <strong>serves</strong> (published on a public doc, current on a private one), the
@@ -1520,12 +1570,12 @@ phase), <code>cursor</code> (resume from a prior page's trailer; opaque — a li
 rejected with <code>bad_cursor</code>).</p>
 <p><strong><code>200 OK</code></strong> — <code>application/x-ndjson; charset=utf-8</code>, <code>Content-Disposition: attachment</code>, streamed. One JSON object per line, discriminated on <code>kind</code>:</p>
 <table><thead><tr><th><code>kind</code></th><th>When</th><th>Fields</th></tr></thead><tbody>
-<tr><td><code>header</code></td><td>first line of page 1</td><td><code>format: "slopcafe-backup"</code>, <code>version: 1</code>, <code>exported_at</code>, <code>instance</code> (origin), <code>contract_version</code>, <code>sanitizer_v</code>, <code>converter_v</code></td></tr>
+<tr><td><code>header</code></td><td>first line of page 1</td><td><code>format: "slopcafe-backup"</code>, <code>version: 2</code> (restore also accepts <code>1</code>), <code>exported_at</code>, <code>instance</code> (origin), <code>contract_version</code>, <code>sanitizer_v</code>, <code>converter_v</code></td></tr>
 <tr><td><code>agent</code></td><td></td><td><code>id</code>, <code>name</code>, <code>created_at</code></td></tr>
 <tr><td><code>agent_key</code></td><td></td><td><code>id</code>, <code>agent_id</code>, <code>key_prefix</code>, <code>key_hash</code> (HMAC under the pepper — <strong>treat the file like the keys table</strong>), <code>revoked_at</code>, <code>expires_at</code>, <code>created_at</code></td></tr>
 <tr><td><code>oauth_client</code></td><td></td><td><code>client_id</code>, <code>agent_id</code>, <code>created_at</code> — the D1 binding only; the provider's KV half is not exported</td></tr>
 <tr><td><code>document</code></td><td></td><td><code>id</code>, <code>public_id</code>, <code>current_ver</code>, <code>published_ver</code>, <code>created_by</code>, <code>created_by_kind</code>, <code>revoked_at</code>, <code>created_at</code>, <code>updated_at</code>, <code>slug</code>, <code>visibility</code>, <code>tags</code> (array), <code>status</code>, <code>superseded_by</code></td></tr>
-<tr><td><code>version</code></td><td>after its document</td><td><code>document_id</code>, <code>version_no</code>, <code>size_bytes</code>, <code>sanitizer_v</code>, <code>source_format</code>, <code>source_size_bytes</code>, <code>source_sha256</code>, <code>title</code>, <code>description</code>, <code>author_kind</code>, <code>author_agent_id</code>, <code>created_at</code>, <code>r2_key</code>, <code>source_r2_key</code>, <strong><code>html_b64</code></strong>, <strong><code>source_b64</code></strong> — both blobs, standard base64; <code>null</code> for a revoked document (its bytes were purged), and <code>source_b64</code> also <code>null</code> for a pre-0008 version</td></tr>
+<tr><td><code>version</code></td><td>after its document</td><td><code>document_id</code>, <code>version_no</code>, <code>size_bytes</code>, <code>sanitizer_v</code>, <code>source_format</code>, <code>script_profile</code> (format v2; omitted in a v1 file and restored as <code>static</code>. Restore re-renders <code>S</code> under that profile's allowlist), <code>source_size_bytes</code>, <code>source_sha256</code>, <code>title</code>, <code>description</code>, <code>author_kind</code>, <code>author_agent_id</code>, <code>created_at</code>, <code>r2_key</code>, <code>source_r2_key</code>, <strong><code>html_b64</code></strong>, <strong><code>source_b64</code></strong> — both blobs, standard base64; <code>null</code> for a revoked document (its bytes were purged), and <code>source_b64</code> also <code>null</code> for a pre-0008 version</td></tr>
 <tr><td><code>document_link</code></td><td>after its document's versions</td><td><code>src_doc_id</code>, <code>position</code>, <code>target_kind</code>, <code>target_value</code></td></tr>
 <tr><td><code>slug_tombstone</code></td><td></td><td><code>slug</code>, <code>document_id</code>, <code>retired_at</code>, <code>reason</code>, <code>redirect_to</code></td></tr>
 <tr><td><code>footer</code></td><td>last page only</td><td><code>counts</code> — <code>count(*)</code> per table at export end, to check a concatenated file against</td></tr>
@@ -1716,6 +1766,8 @@ list or scrape the manage page. <a href="#get-dpublic_id" rel="noopener noreferr
   "current_size": 4096,
   "current_source_sha256": "e3b0c4…b855",
   "published_source_sha256": "a94a8f…3b0f",
+  "current_script_profile": "static",
+  "published_script_profile": "static",
   "title": "My document",
   "description": null
 }
@@ -1765,13 +1817,13 @@ see <a href="#versionlisting" rel="noopener noreferrer"><code>VersionListing</co
   "versions": [
     { "version_no": 4, "created_at": "2026-07-20T09:12:03.221Z", "size_bytes": 4096,
       "source_size_bytes": 3910, "sanitizer_v": "1.2.3", "source_format": "markdown",
-      "title": "My document", "is_current": true, "is_published": false,
+      "script_profile": "static", "title": "My document", "is_current": true, "is_published": false,
       "source_present": true, "source_sha256": "e3b0c4…b855",
       "author_kind": "agent", "author_id": "&lt;uuid&gt;", "author_name": "my-app",
       "author_client_id": "&lt;oauth client_id&gt;" },
     { "version_no": 3, "created_at": "2026-07-18T14:02:55.107Z", "size_bytes": 3980,
       "source_size_bytes": 3801, "sanitizer_v": "1.2.3", "source_format": "markdown",
-      "title": "My document", "is_current": false, "is_published": true,
+      "script_profile": "static", "title": "My document", "is_current": false, "is_published": true,
       "source_present": true, "source_sha256": "a94a8f…3b0f",
       "author_kind": "operator", "author_id": null, "author_name": null,
       "author_client_id": null }
@@ -2232,6 +2284,7 @@ first, cursor-paginated on <code>(at DESC, id DESC)</code> like every other list
 <tr><td>Credentials</td><td><code>agent_key_minted</code>, <code>agent_key_revoked</code>, <code>agent_keys_pruned</code>, <code>agent_revoked</code>, <code>oauth_client_minted</code>, <code>oauth_client_deleted</code></td></tr>
 <tr><td>Documents</td><td><code>document_revoked</code>, <code>document_visibility_changed</code>, <code>document_promoted</code>, <code>slug_redirect_set</code>, <code>slug_redirect_cleared</code>, <code>slug_released</code></td></tr>
 <tr><td>Write refusals</td><td><code>write_conflict</code>, <code>slug_locked</code></td></tr>
+<tr><td>Script profiles</td><td><code>script_profile_written</code> (a version written under the <code>scripted</code> profile, or a write that changed the profile. <code>detail</code> carries <code>version</code>, <code>script_profile</code> and <code>previous_script_profile</code>)</td></tr>
 </tbody></table>
 <p><strong>What it deliberately does not record.</strong> Successful tool calls and document
 reads — that is traffic, and recording it would make the ledger's volume a
@@ -2570,7 +2623,7 @@ origin you fetched it from (so dev/staging codegen targets the right host). A
 committed <code>openapi.json</code> at the repo root is the CI freshness target.</p>
 <h3>Versioning (<code>info.version</code>)</h3>
 <p>The spec's <code>info.version</code> follows semver. The contract went stable at <code>1.0.0</code> at
-the public launch and is <strong>currently <code>3.1.0</code></strong> (<code>3.0.0</code> shipped 2026-09-05).
+the public launch and is <strong>currently <code>3.2.0</code></strong> (<code>3.0.0</code> shipped 2026-09-05).
 Outside
 an explicitly declared breaking-change window it uses <strong>strict semver</strong>, so read
 the bump rules literally:</p>
@@ -2612,6 +2665,13 @@ nullable and scalar-union fields from <code>anyOf: [{type: X}, {type: "null"}]</
 block (per-document content origins, QL-871). The serving changes behind it
 are off unless the operator sets <code>CONTENT_ORIGIN</code>; see
 <a href="#per-document-content-origins" rel="noopener noreferrer">Per-document content origins</a>.</p>
+<p><code>3.2.0</code> (2026-12-10) is a <strong>MINOR</strong>: every version gains a <code>script_profile</code>
+(<code>static</code> | <code>scripted</code>) — new required fields on <code>DocumentListing</code>
+(<code>current_script_profile</code>, <code>published_script_profile</code>), <code>VersionListing</code>, the
+<code>/text</code> JSON and <code>/source</code> envelopes, new <code>X-Script-Profile</code> /
+<code>X-Doc-Current-Script-Profile</code> response headers, backup format v2, and the
+<code>script_profile_written</code> audit kind. No write door can select <code>scripted</code> yet, so
+every document reads <code>static</code>; see <a href="#script-profiles" rel="noopener noreferrer">Script profiles</a>.</p>
 <p>The first-party Dart CLI re-pinned at the landing (<code>cli/tool/CONTRACT_VERSION</code>
 is <code>3.0.1</code>).</p>
 <blockquote>
@@ -2805,6 +2865,8 @@ by <code>GET /s/:slug</code>'s backing lookup, and (as the base of each hit) by 
 <tr><td><code>current_size</code></td><td>number | null</td><td>bytes of the <strong>current</strong> version; null when revoked (bytes purged)</td></tr>
 <tr><td><code>current_source_sha256</code></td><td>string | null</td><td>SHA-256 of the current version's <strong>retained source</strong> (migration 0015); null when revoked (bytes purged) or on a pre-0015 version. The cheap currency check: <code>sha256sum</code> a local copy and compare — a match means it's the current source, so an edit can skip the source re-read (#35). For a byte-exact publish this equals the file's <code>sha256sum</code> (well-formed UTF-8 only; a reformatted/non-UTF-8 file is a safe miss → just re-read).</td></tr>
 <tr><td><code>published_ver</code></td><td>number | null</td><td><strong>What a <code>public</code> document renders</strong>, to every reader (migration 0018); <code>null</code> = nothing published. Only the operator moves it (<a href="#post-admindocumentspublic_idpromote" rel="noopener noreferrer">promote</a>), so a value <strong>below</strong> <code>current_ver</code> means bytes are stored but not yet facing the world — the write landed, the page didn't change. Read it together with <code>visibility</code>: a <strong>private</strong> document always renders <code>current_ver</code> whatever this says, so a pointer there is a choice <em>staged</em> for the moment it goes public, not a description of what is being served. See <a href="#published-vs-current-version" rel="noopener noreferrer">published vs current</a>.</td></tr>
+<tr><td><code>current_script_profile</code></td><td><code>"static" | "scripted"</code> | null</td><td>the current version's <a href="#script-profiles" rel="noopener noreferrer">script profile</a>; null only when the version join misses</td></tr>
+<tr><td><code>published_script_profile</code></td><td><code>"static" | "scripted"</code> | null</td><td>the <strong>published</strong> version's script profile; null when nothing is published. Differs from <code>current_script_profile</code> when a staged version changes the profile</td></tr>
 <tr><td><code>published_source_sha256</code></td><td>string | null</td><td>SHA-256 of the <strong>published</strong> version's retained source — the <code>published_ver</code> twin of <code>current_source_sha256</code>, answering "is the copy the world has the copy I have?" without a second read. Null when nothing is published, or when that version predates source retention/hashing. It equals <code>current_source_sha256</code> exactly when the published and current versions carry identical source bytes (the common case); an inequality is the cheap signal that a promote is pending.</td></tr>
 <tr><td><code>revoked_at</code></td><td>string | null</td><td>ISO timestamp when revoked, else null</td></tr>
 <tr><td><code>title</code></td><td>string | null</td><td>current version's title</td></tr>
@@ -2852,6 +2914,7 @@ serves <strong>markdown only</strong> — no <code>format</code>/<code>represent
 <tr><td><code>text</code></td><td>string</td><td>the GFM Markdown derivation of the sanitized HTML — the same bytes the <code>text/markdown</code> branch returns as the whole body</td></tr>
 <tr><td><code>version_no</code></td><td>number</td><td>the version read (matches the <code>ETag</code>)</td></tr>
 <tr><td><code>sanitizer_v</code></td><td>string</td><td>sanitizer profile that produced the stored bytes</td></tr>
+<tr><td><code>script_profile</code></td><td><code>"static" | "scripted"</code></td><td>the read version's <a href="#script-profiles" rel="noopener noreferrer">script profile</a>; for <code>scripted</code>, <code>text</code> covers static markup only</td></tr>
 <tr><td><code>converter_v</code></td><td>string</td><td>HTML→Markdown converter version; compare across reads to detect a converter policy change</td></tr>
 <tr><td><code>title</code></td><td>string | null</td><td>the version's title</td></tr>
 <tr><td><code>description</code></td><td>string | null</td><td>the version's description</td></tr>
@@ -2873,6 +2936,7 @@ and (trimmed) by MCP <code>read_document include_history</code>.
 <tr><td><code>source_size_bytes</code></td><td>number | null</td><td>retained-source byte count; null on a pre-0008 version</td></tr>
 <tr><td><code>sanitizer_v</code></td><td>string</td><td>sanitizer profile that produced this version's bytes</td></tr>
 <tr><td><code>source_format</code></td><td><code>"markdown" | "html"</code></td><td>the language this version's source was authored in</td></tr>
+<tr><td><code>script_profile</code></td><td><code>"static" | "scripted"</code></td><td>this version's <a href="#script-profiles" rel="noopener noreferrer">script profile</a>; history may mix them</td></tr>
 <tr><td><code>title</code></td><td>string | null</td><td>this version's title</td></tr>
 <tr><td><code>is_current</code></td><td>boolean</td><td>true for the document's <strong>current</strong> version — the one written last, and the one the next write builds on. Not necessarily the one on screen: see <code>is_published</code>.</td></tr>
 <tr><td><code>is_published</code></td><td>boolean</td><td>true for the version <a href="#published-vs-current-version" rel="noopener noreferrer"><code>published_ver</code></a> names — <strong>what a <code>public</code> document serves</strong>. Orthogonal to <code>is_current</code>: the two land on different rows exactly when a document has staged work, which is the state a reviewer opens this history to see. False on every row when nothing is published. It describes the <strong>pointer</strong>, not the bytes on screen — a private document renders its current version whatever this says.</td></tr>
@@ -2900,6 +2964,7 @@ the generated component is named <code>ReadSourceResponse</code>, not <code>Read
 <tr><td><code>source_format</code></td><td><code>"markdown" | "html"</code></td><td>the language <code>source</code> is authored in / the pipeline <code>edit_document</code> re-renders it through</td></tr>
 <tr><td><code>version_no</code></td><td>number</td><td>the version the source belongs to</td></tr>
 <tr><td><code>sanitizer_v</code></td><td>string</td><td>sanitizer profile stamped on the current version (not a re-sanitize of <code>S</code>)</td></tr>
+<tr><td><code>script_profile</code></td><td><code>"static" | "scripted"</code></td><td>the <a href="#script-profiles" rel="noopener noreferrer">script profile</a> this source was sanitized under, which an update/edit that omits a profile inherits (also the <code>X-Script-Profile</code> header)</td></tr>
 <tr><td><code>source_sha256</code></td><td>string | null</td><td>SHA-256 of these exact <code>source</code> bytes (null on a pre-0015 version) — the currency token to cache; see <code>current_source_sha256</code> on <a href="#documentlisting" rel="noopener noreferrer"><code>DocumentListing</code></a></td></tr>
 <tr><td><code>stripped</code></td><td>string[]</td><td>constructs the sanitizer removes from <code>S</code> (re-derived at read time)</td></tr>
 <tr><td><code>will_not_render</code></td><td>string[]</td><td>constructs that survive sanitization but the render CSP blocks (re-derived at read time)</td></tr>
@@ -3018,8 +3083,13 @@ post-publish preview is <strong>withdrawn</strong> for the same layout reason, a
 result is now ordinary structured content on every host. A
 retired-but-redirecting slug is a <code>slug_retired</code> <strong>error</strong>
 naming the target — unlike <code>read_document</code>, there is no <code>redirected</code> envelope
-(a viewer wants one shape; the hop stays explicit). Rationale and wiring:
-<code>docs/design/mcp-apps-design.md</code>.</p>
+(a viewer wants one shape; the hop stays explicit). <strong>A <code>scripted</code> version is
+never rendered inline</strong> (<a href="#script-profiles" rel="noopener noreferrer">script profiles</a>): the envelope
+carries <code>script_profile: "scripted"</code> with an <strong>empty</strong> <code>content</code>, and the viewer
+shows a metadata card whose "Open on the web" link opens the document's page.
+The template refuses a scripted envelope on its own as well. <code>read_document</code>
+echoes <code>script_profile</code> on every read and on each <code>include_history</code> row.
+Rationale and wiring: <code>docs/design/mcp-apps-design.md</code>.</p>
 <p><strong><code>set_document_tags</code> and <code>set_document_status</code> are the two classification
 writes</strong> — they change no bytes and bump no version, so an agent re-files or
 retires a document without republishing it. Their HTTP twins are
