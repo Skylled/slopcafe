@@ -39,6 +39,7 @@ this page is built from it at deploy time and served at <code>/docs/http-api</co
 <li><a href="#optimistic-concurrency-if-match--etag" rel="noopener noreferrer">Optimistic concurrency (<code>If-Match</code> / <code>ETag</code>)</a></li>
 <li><a href="#byte-exact-integrity-x-content-sha256" rel="noopener noreferrer">Byte-exact integrity (<code>X-Content-SHA256</code>)</a></li>
 <li><a href="#identifiers-slugs-pagination" rel="noopener noreferrer">Identifiers, slugs, pagination</a></li>
+<li><a href="#per-document-content-origins" rel="noopener noreferrer">Per-document content origins</a> (off by default)</li>
 </ul>
 </li>
 <li><a href="#document-endpoints" rel="noopener noreferrer">Document endpoints</a> — publish, list, search, packs, update, read, source, links, curate (tags/status), revoke</li>
@@ -538,6 +539,48 @@ unknown value for either → <strong><code>400 bad_request</code></strong>.</p>
 </li>
 </ul>
 <hr>
+<h3>Per-document content origins</h3>
+<p><strong>Off unless the operator sets <code>CONTENT_ORIGIN</code></strong> (with <code>APP_ORIGIN</code> and the
+<code>ORIGIN_LABEL_KEY</code> secret; <a href="/docs/content-domain-design" rel="noopener noreferrer" target="_blank">design note</a>). On
+a deployment without it, nothing in this section applies and every route below
+behaves exactly as documented elsewhere. <code>GET /healthz</code> reports which mode a
+deployment is in (<code>content_origin.mode</code>: <code>single</code>, <code>multi</code> or <code>invalid</code>).</p>
+<p>With it set (<code>multi</code>), browsers render each document's bytes from <strong>that
+document's own origin</strong>, <code>https://&lt;label&gt;.&lt;content host&gt;</code> (e.g.
+<code>https://&lt;label&gt;.slopcafe.tech</code>), where <code>&lt;label&gt;</code> is a 26-character keyed hash
+of the <code>public_id</code> (it never reveals the id). The app origin keeps the shells,
+the API and MCP. What changes for an API client:</p>
+<ul>
+<li><strong><code>GET /d/:public_id/raw</code> and <code>GET /d/:public_id/v/:n/raw</code> on the app origin
+are Bearer-only.</strong> Send an agent key or the operator token in
+<code>Authorization</code>; anonymous requests and a cookie session alone get the opaque
+<code>404</code>. A public document is not readable anonymously over <code>/raw</code> here any more
+(use the shell, or read with a key). The responses add a bare CSP <code>sandbox</code>
+directive (<code>Content-Security-Policy: …; sandbox</code>), as do the credentialed
+bytes branches of <code>GET /d/:public_id</code> and <code>GET /s/:slug</code>.</li>
+<li><strong>Content hosts are for browsers, not clients.</strong> <code>GET &lt;doc origin&gt;/d/:public_id/raw</code> serves only an iframe load
+(<code>Sec-Fetch-Dest: iframe</code>), and only on the host whose label matches the
+path's id. A top-level visit (<code>Sec-Fetch-Dest: document</code>) gets <code>302</code> to
+<code>APP_ORIGIN/d/:public_id</code> (any <code>?t=</code> stripped); any other or missing
+<code>Sec-Fetch-Dest</code> — including <code>curl</code> and <code>HEAD</code> — gets <code>404</code>. Private
+documents and history versions need the short-lived <code>?t=</code> capability that the
+app-origin shell mints; they are never readable on a content host without it.
+Content hosts never read <code>Authorization</code> or cookies and never set a cookie.
+<code>/s/*</code>, <code>/docs*</code> and other <code>/d/*</code> paths there <code>302</code> to the same path on
+<code>APP_ORIGIN</code>; everything else, including <code>/mcp</code>, <code>/healthz</code> and <code>/admin/*</code>, is
+<code>404</code>. Byte responses carry <code>frame-ancestors &lt;APP_ORIGIN&gt;</code>, <code>Vary: Sec-Fetch-Dest</code>, a CSP <code>sandbox allow-popups allow-popups-to-escape-sandbox</code>,
+<code>Permissions-Policy</code>, <code>Origin-Agent-Cluster: ?1</code>,
+<code>Cross-Origin-Resource-Policy: same-origin</code> and <code>X-DNS-Prefetch-Control: off</code>,
+and never <code>x-doc-current-version</code>.</li>
+<li>Hosts that are neither the app origin nor a well-formed content host
+(<code>*.workers.dev</code>, preview URLs, <code>www.&lt;content host&gt;</code>) answer <code>404</code>. The bare
+content apex redirects to <code>APP_ORIGIN/</code>.</li>
+<li><code>invalid</code> mode (<code>CONTENT_ORIGIN</code> set but unusable) serves the app only on the
+exact <code>APP_ORIGIN</code> host, in single-domain behavior, and <code>404</code>s every other
+host.</li>
+</ul>
+<p>Use <code>/text</code>, <code>/source</code>, MCP, or a Bearer <code>/raw</code> for programmatic reads; none of
+them change in either mode.</p>
 <h2>Document endpoints</h2>
 <h3><code>POST /d</code></h3>
 <p>Publish a new document. <strong>Auth: agent key.</strong></p>
@@ -890,6 +933,10 @@ from that one row, so the response describes the bytes it actually returned.
 Because the shell (<code>GET /d/:public_id</code>), the slug page
 (<a href="#get-sslug" rel="noopener noreferrer"><code>GET /s/:slug</code></a>) and the landing page (<code>GET /</code>) all embed <code>/raw</code>,
 all three inherit the pin along with the visibility gate.</p>
+<p><strong>With per-document content origins on</strong> (<code>CONTENT_ORIGIN</code> set), this
+app-origin route is <strong>Bearer-only</strong> and its <code>200</code> carries a bare CSP <code>sandbox</code>;
+browsers load the bytes from the document's own origin instead. See
+<a href="#per-document-content-origins" rel="noopener noreferrer">Per-document content origins</a>.</p>
 <p><strong><code>x-doc-current-version</code> — the writer's preflight (credentialed callers only).</strong>
 Since the <code>ETag</code> now names the <em>served</em> version, it is no longer a valid
 <code>If-Match</code> preflight. This response header carries the document's <strong>newest</strong>
@@ -1155,6 +1202,10 @@ staged bytes before deciding to
 <tr><td><code>200</code></td><td>the version exists and the caller is the operator</td></tr>
 <tr><td><code>404</code></td><td>non-operator caller; no such <code>public_id</code>; revoked document; <strong>or no such version <code>n</code></strong> (all opaque — indistinguishable)</td></tr>
 </tbody></table>
+<p>With <a href="#per-document-content-origins" rel="noopener noreferrer">per-document content origins</a> on, the
+shell frames <code>&lt;doc origin&gt;/d/:public_id/v/:n/raw?t=&lt;capability&gt;</code> instead, and
+the app-origin <code>/v/:n/raw</code> accepts only the operator <strong>Bearer</strong> token (a cookie
+session no longer opens it) and adds a bare CSP <code>sandbox</code>.</p>
 <blockquote>
 <p><strong>No restore here.</strong> Restoring a historical version is
 <a href="#post-admindocumentspublic_idrestore" rel="noopener noreferrer"><code>POST /admin/documents/:public_id/restore</code></a>
@@ -2398,6 +2449,12 @@ base URL" to "I know the calls."</p>
     "request_origin": "https://app.example.com",
     "request_origin_allowed": true
   },
+  "content_origin": {
+    "mode": "single",
+    "reason": null,
+    "app_origin": null,
+    "content_origin": null
+  },
   "d1": { "documents": 12, "agents": 3 },
   "r2": { "bucket_reachable": true, "sample_object_count": 1 }
 }
@@ -2423,6 +2480,12 @@ wrapper would reach. The allowlist itself is <strong>not</strong> published — 
 the per-origin verdict are enough to debug without broadcasting an internal
 staging hostname on a public endpoint. Probe it with <code>curl -H 'Origin: …'</code>,
 since a blocked origin can't read this response from the browser either.</li>
+<li><code>content_origin</code> — the <a href="#per-document-content-origins" rel="noopener noreferrer">per-document content origins</a>
+switch. <code>mode</code> is <code>single</code> (<code>CONTENT_ORIGIN</code> unset, the default), <code>multi</code>
+(on; <code>app_origin</code> and <code>content_origin</code> name the two configured origins) or
+<code>invalid</code> (set but unusable; <code>reason</code> is a code such as <code>missing_app_origin</code>,
+<code>same_site</code> or <code>missing_label_key</code>, and no content host is served).
+Value-free: the <code>ORIGIN_LABEL_KEY</code> never appears. Only on the app origin; a content host answers <code>/healthz</code> with <code>404</code>.</li>
 <li>The response also carries the <code>Link: &lt;/openapi.json&gt;; rel="service-desc"</code>
 header every JSON error carries.</li>
 </ul>
@@ -2507,7 +2570,7 @@ origin you fetched it from (so dev/staging codegen targets the right host). A
 committed <code>openapi.json</code> at the repo root is the CI freshness target.</p>
 <h3>Versioning (<code>info.version</code>)</h3>
 <p>The spec's <code>info.version</code> follows semver. The contract went stable at <code>1.0.0</code> at
-the public launch and is <strong>currently <code>3.0.2</code></strong> (<code>3.0.0</code> shipped 2026-09-05).
+the public launch and is <strong>currently <code>3.1.0</code></strong> (<code>3.0.0</code> shipped 2026-09-05).
 Outside
 an explicitly declared breaking-change window it uses <strong>strict semver</strong>, so read
 the bump rules literally:</p>
@@ -2545,6 +2608,10 @@ this spec, so no route, schema, status code or content type moved.</p>
 security upgrade (zod 4.6) changed the generated JSON Schema spelling of
 nullable and scalar-union fields from <code>anyOf: [{type: X}, {type: "null"}]</code> to
 <code>type: [X, "null"]</code>. The two forms accept exactly the same values.</p>
+<p><code>3.1.0</code> (2026-12-10) is a <strong>MINOR</strong>: <code>GET /healthz</code> gains the <code>content_origin</code>
+block (per-document content origins, QL-871). The serving changes behind it
+are off unless the operator sets <code>CONTENT_ORIGIN</code>; see
+<a href="#per-document-content-origins" rel="noopener noreferrer">Per-document content origins</a>.</p>
 <p>The first-party Dart CLI re-pinned at the landing (<code>cli/tool/CONTRACT_VERSION</code>
 is <code>3.0.1</code>).</p>
 <blockquote>

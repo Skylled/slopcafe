@@ -23,9 +23,9 @@
  *   PUT  /d/:public_id/status           — agent/operator-auth: set lifecycle status active|deprecated (JSON; no version bump)
  *   DELETE /d/:public_id                — operator-auth (Bearer, or session cookie + X-CSRF-Token): revoke + purge (JSON)
  *   GET  /d/:public_id                  — shell or raw; public only if visibility=public, else operator/agent only (404 to anon)
- *   GET  /d/:public_id/raw              — sanitized bytes (iframe src); same visibility gate as above
+ *   GET  /d/:public_id/raw              — sanitized bytes (iframe src); same visibility gate as above (Bearer-only when CONTENT_ORIGIN is set)
  *   GET  /d/:public_id/v/:n             — operator-only: framed shell for historical version n
- *   GET  /d/:public_id/v/:n/raw         — operator-only: sanitized bytes of historical version n (iframe src)
+ *   GET  /d/:public_id/v/:n/raw         — operator-only: sanitized bytes of historical version n (iframe src; Bearer-only when CONTENT_ORIGIN is set)
  *   GET  /d/:public_id/text             — agent-auth: Markdown derivation (for agents reading as context)
  *   GET  /d/:public_id/source           — agent-auth: retained unsanitized source S (for read-source → edit → republish)
  *   GET  /d/:public_id/links            — agent/operator-auth: link-graph neighborhood — backlinks + outbound link health (issue #40)
@@ -107,6 +107,13 @@
  * emits Access-Control-Allow-Credentials. Every route added above must be
  * classified in `isCorsEligible` (default deny), so a new cookie/HTML
  * surface can't drift into the cross-origin API by accident.
+ *
+ * Per-document content origins (QL-871, OFF unless CONTENT_ORIGIN is set):
+ * `withContentOrigin` (src/serve-content.ts) sits outside everything and
+ * answers the content hosts itself — `<label>.<content host>` serves
+ *   GET /d/:public_id/raw, GET /d/:public_id/v/:n/raw  (framed-only, Sec-Fetch-Dest: iframe)
+ * and 302s /s/*, /docs*, other /d/* to APP_ORIGIN; the bare content apex 302s
+ * to APP_ORIGIN; every other host 404s. None of that reaches this handler.
  */
 
 import {
@@ -179,6 +186,7 @@ import {
 import { handleAuthorize } from "./authorize.js";
 import { parseIfMatch } from "./conditional.js";
 import type { ErrorCode, SourceFormat } from "./contract.js";
+import { contentOriginConfig } from "./content-origin.js";
 import { corsAllowedOrigins, normalizeOrigin, resolveAllowedOrigin, withCors } from "./cors.js";
 import { handleLogin, handleLogout } from "./login.js";
 import { requireOperator } from "./session.js";
@@ -209,6 +217,7 @@ import {
   serveRevokeConfirm,
 } from "./manage.js";
 import { API_DISCOVERY_HINT, idShapeHint, SERVICE_DESC_LINK } from "./serve-policy.js";
+import { withContentOrigin } from "./serve-content.js";
 import { serveHomepage, serveShellScript, serveVersionShell } from "./serve-shell.js";
 import {
   serveBySlug,
@@ -941,7 +950,14 @@ function clientIdOf(body: unknown): string | undefined {
   return undefined;
 }
 
-export default withAudit(wrapWithOAuth(withCors(withHeadSupport(innerHandler))));
+/**
+ * `withContentOrigin` (src/serve-content.ts) is the OUTERMOST layer: the host
+ * decision for per-document content origins (QL-871) has to precede the OAuth
+ * provider and `withCors`, which both answer paths before `innerHandler` runs.
+ * With `CONTENT_ORIGIN` unset it is a pass-through and every host gets the
+ * stack below, exactly as before.
+ */
+export default withContentOrigin(withAudit(wrapWithOAuth(withCors(withHeadSupport(innerHandler)))));
 
 // -- helpers ------------------------------------------------------------------
 
@@ -1090,6 +1106,13 @@ async function hello(
   ).first<{ documents: number; agents: number }>();
   const r2 = await env.DOCS.list({ limit: 1 });
 
+  // The content-origin ladder (QL-871), through its single reader. Value-free:
+  // the mode, a misconfiguration CODE, the two public origins (both already
+  // visible in every rung-2 shell's CSP and iframe URL). Never the
+  // ORIGIN_LABEL_KEY or anything derived from it. (Whether document scripts run
+  // is reported once they exist — implementation PR 4a.)
+  const contentConfig = contentOriginConfig(env);
+
   // Normalized through cors.ts's single reader, so a misconfigured
   // CORS_ALLOWED_ORIGINS reports the count actually enforced (zero, for a value
   // like `*`) rather than the number of comma-separated pieces the operator typed.
@@ -1121,6 +1144,12 @@ async function hello(
         allowed_origin_count: corsOrigins.length,
         request_origin: normalizeOrigin(requestOrigin),
         request_origin_allowed: resolveAllowedOrigin(requestOrigin, corsOrigins) !== null,
+      },
+      content_origin: {
+        mode: contentConfig.mode,
+        reason: contentConfig.mode === "invalid" ? contentConfig.reason : null,
+        app_origin: contentConfig.mode === "multi" ? contentConfig.appOrigin.origin : null,
+        content_origin: contentConfig.mode === "multi" ? contentConfig.contentOrigin.origin : null,
       },
       d1: { documents: d1?.documents ?? null, agents: d1?.agents ?? null },
       r2: { bucket_reachable: true, sample_object_count: r2.objects.length },

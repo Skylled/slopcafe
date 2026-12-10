@@ -5,10 +5,11 @@
  * Per-document content origins (QL-871, docs/design/content-domain-design.md
  * §4.1 + §5) — the CONFIG LADDER and the keyed DNS-label helper.
  *
- * PURE and NOT YET WIRED. Implementation PR 1 lands only these helpers and
- * their tests; nothing in the request path imports this module until PR 2
- * (host dispatch, framed-only gate, shell wiring). A deployment that sets none
- * of the variables below behaves byte-identically to one predating the module.
+ * Pure (no D1/R2/WASM). Landed in implementation PR 1; PR 2 wires it into the
+ * request path: `withContentOrigin` (src/serve-content.ts) dispatches on
+ * `contentOriginConfig` + `parseContentHost`, and the shells build their iframe
+ * URLs with `rawSrc` / `versionRawSrc`. A deployment that sets none of the
+ * variables below behaves byte-identically to one predating the module.
  *
  * ── The ladder (§5) ─────────────────────────────────────────────────────────
  *   1. `CONTENT_ORIGIN` unset/empty → `mode: "single"`. Single-domain,
@@ -24,9 +25,10 @@
  * reason. `invalid` is deliberately NOT folded into `single`: in production the
  * wildcard route may already be sending `*.<content host>` traffic to this
  * Worker, and a silent fall-back to single-domain dispatch would hand those
- * hosts the whole app surface. The PR 2 dispatcher must treat `invalid` as
- * "serve no content host" (opaque 404) and never enable scripts. Every reader
- * below already does the latter.
+ * hosts the whole app surface. The dispatcher (src/serve-content.ts) treats
+ * `invalid` as "serve no content host": only an exact, parseable `APP_ORIGIN`
+ * host reaches the (single-domain) app stack, everything else is an opaque
+ * 404, and scripts are never enabled.
  *
  * ── Single-reader discipline ────────────────────────────────────────────────
  * Same rule as `storageCapBytes` / `corsAllowedOrigins` / `homepagePublicId`:
@@ -158,6 +160,26 @@ export function contentOriginConfig(env: Env): ContentOriginConfig {
   const rawContent = env.CONTENT_ORIGIN?.trim() ?? "";
   if (rawContent === "") return { mode: "single" };
 
+  // Per-isolate memo (PR 2): the dispatcher and the shells call this several
+  // times per request, and an `invalid` config would otherwise log once per
+  // call. Keyed on the exact inputs, so a different env (tests, a redeploy)
+  // recomputes — and re-logs — rather than reusing a stale verdict.
+  const app = env.APP_ORIGIN;
+  const key = env.ORIGIN_LABEL_KEY;
+  if (memo && memo.content === env.CONTENT_ORIGIN && memo.app === app && memo.key === key) return memo.config;
+  const config = computeContentOriginConfig(env, rawContent);
+  memo = { content: env.CONTENT_ORIGIN, app, key, config };
+  return config;
+}
+
+let memo: {
+  content: string | undefined;
+  app: string | undefined;
+  key: string | undefined;
+  config: ContentOriginConfig;
+} | null = null;
+
+function computeContentOriginConfig(env: Env, rawContent: string): ContentOriginConfig {
   const fail = (reason: ContentOriginConfigError): ContentOriginConfig => {
     console.error("content_origin.misconfigured", { reason });
     return { mode: "invalid", reason };
@@ -298,7 +320,7 @@ export async function docOrigin(env: Env, publicId: string): Promise<string | nu
   return `${c.contentOrigin.protocol}//${label}.${c.contentOrigin.host}`;
 }
 
-// ── Host classification (for PR 2's dispatcher) ─────────────────────────────
+// ── Host classification (for the dispatcher in src/serve-content.ts) ──────────
 
 export type ContentHost = { kind: "doc"; label: string } | { kind: "apex" };
 
@@ -343,4 +365,47 @@ export function parseContentHost(host: string | null | undefined, env: Env): Con
   const label = hostname.slice(0, -suffix.length);
   if (!DOC_ORIGIN_LABEL_RE.test(label)) return null;
   return { kind: "doc", label };
+}
+
+// ── iframe URL builders (PR 2) ──────────────────────────────────────────────
+
+/**
+ * Where a shell's iframe loads a document's bytes from, plus the exact origin
+ * its CSP `frame-src` must name.
+ *
+ *   - rung 2 (`multi`): `src` is absolute on the document's own origin
+ *     (`https://<label>.slopcafe.tech/d/:id/raw[?t=…]`) and `frameOrigin` is
+ *     that origin — the shell CSP names it EXACTLY, never a wildcard.
+ *   - `single` and `invalid`: `src` is today's same-origin relative path and
+ *     `frameOrigin` is null, which the shell maps to the unchanged `SHELL_CSP`
+ *     (`frame-src 'self'`). Single-domain stays byte-identical.
+ *
+ * `token` (a content capability, src/content-cap.ts) is appended as `?t=` only
+ * in multi mode; the same-origin path never carries one. Callers pass a
+ * `PUBLIC_ID_RE`-checked id — the result is interpolated into HTML unescaped,
+ * like every other id-derived URL in the shells. A token is base64url + "." +
+ * hex, so it is attribute- and URL-safe as is; it is still percent-encoded.
+ */
+export type DocFrame = { src: string; frameOrigin: string | null };
+
+async function frameFor(env: Env, publicId: string, path: string, token: string | null | undefined): Promise<DocFrame> {
+  const origin = await docOrigin(env, publicId);
+  if (!origin) return { src: path, frameOrigin: null };
+  const query = token ? `?t=${encodeURIComponent(token)}` : "";
+  return { src: `${origin}${path}${query}`, frameOrigin: origin };
+}
+
+/** The live document's iframe target: `/d/:id/raw` (see `DocFrame`). */
+export function rawSrc(env: Env, publicId: string, token?: string | null): Promise<DocFrame> {
+  return frameFor(env, publicId, `/d/${publicId}/raw`, token);
+}
+
+/** A historical version's iframe target: `/d/:id/v/:n/raw` (see `DocFrame`). */
+export function versionRawSrc(env: Env, publicId: string, versionNo: number, token?: string | null): Promise<DocFrame> {
+  return frameFor(env, publicId, `/d/${publicId}/v/${versionNo}/raw`, token);
+}
+
+/** True only at rung 2+ — the one predicate the app-origin surfaces branch on. */
+export function isMultiOrigin(env: Env): boolean {
+  return contentOriginConfig(env).mode === "multi";
 }

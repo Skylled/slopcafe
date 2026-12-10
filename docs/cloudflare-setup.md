@@ -443,6 +443,177 @@ side (an Android `intentFilter` with `android:autoVerify="true"`, an iOS
 `Associated Domains` entitlement) is outside this guide's scope — it's mobile
 app configuration, not Worker provisioning.
 
+## 15. Per-document content origins (optional, QL-871)
+
+**Off by default — skip this whole section unless you want it.** With
+`CONTENT_ORIGIN` unset the Worker behaves exactly as before. When it is set,
+every document's bytes are served from their own origin,
+`https://<label>.<content-domain>` (a 26-character keyed hash of the
+document's `public_id`), on a SECOND registrable domain you own — this guide
+uses `slopcafe.com` (app) and `slopcafe.tech` (content). The app keeps the
+shells, `/docs`, `/mcp`, the console and the API; the content domain serves
+only framed document bytes. Design and threat model:
+[content-domain-design](design/content-domain-design.md) §4–§8 and §12.
+
+Order matters: set up and verify the content zone **first**, deploy the code
+with the routes but WITHOUT `CONTENT_ORIGIN`, then turn it on.
+
+### 15.1 The content zone (dashboard)
+
+The content domain is its own Cloudflare zone — **no setting is inherited from
+the app zone**. On it:
+
+1. **DNS → Records:** two **proxied** (orange-cloud) records:
+   `AAAA` `*` → `100::` and `AAAA` `@` → `100::`. (`100::` is the RFC 6666
+   discard prefix; the Worker answers every request, and nothing resolves if
+   the routes are ever detached.)
+2. **SSL/TLS → Edge Certificates:** Universal SSL active (it covers the apex
+   and first-level `*.` — every document label is exactly one level, so no
+   Advanced Certificate Manager is needed); **Always Use HTTPS: On**; **HSTS:**
+   enable with `max-age=31536000`, **includeSubDomains**, **preload**.
+   `?t=` capability tokens travel in content URLs, so plain `http://` must be
+   impossible.
+3. **Turn OFF everything that injects HTML/scripts or sets cookies:**
+   Scrape Shield → **Email Address Obfuscation: Off**; Speed → **Rocket
+   Loader: Off**; **Web Analytics automatic RUM injection: Off**; Security →
+   **Bot Fight Mode: Off**. **Never** put Cloudflare Access (or any edge
+   login) on this zone — it sets `CF_Authorization` cookies on the content
+   domain.
+4. **Security → WAF → Custom rules**, one rule, action **Block** (never
+   Managed/JS Challenge — a challenge can't complete inside a sandboxed
+   cross-site iframe and the Worker clears content-domain cookies anyway).
+   Expression (Free-plan operators only):
+
+   ```
+   not (
+     http.request.method eq "GET"
+     and (
+       http.host eq "slopcafe.tech"
+       or (len(http.host) eq 40
+           and ends_with(http.host, ".slopcafe.tech")
+           and not http.host wildcard "*.*.slopcafe.tech")
+     )
+     and (
+       http.host eq "slopcafe.tech"
+       or starts_with(http.request.uri.path, "/d/")
+       or starts_with(http.request.uri.path, "/s/")
+       or starts_with(http.request.uri.path, "/docs")
+     )
+   )
+   ```
+
+   (40 = 26-character label + `.slopcafe.tech`; recompute for another domain.
+   On Business/Enterprise, `http.host matches "^[a-z2-7]{26}\\.slopcafe\\.tech$"`
+   is tighter.)
+5. **Security → WAF → Rate limiting rules:** one per-IP rule on the zone,
+   action **Block** (never a challenge), so wildcard garbage can't spend the
+   Worker request budget the app shares.
+6. Optional hygiene: a Request Header Transform Rule removing `Cookie` on
+   `*.slopcafe.tech` (keeps stray cookies out of Worker requests; the Worker
+   also answers any cookie-carrying request with `Clear-Site-Data: "cookies"`).
+7. If you also host `www.<app domain>`, redirect it to the apex at the edge:
+   the content CSP's `frame-ancestors` names exactly one app origin.
+
+### 15.2 The secret and the routes
+
+```sh
+npx wrangler secret put ORIGIN_LABEL_KEY   # ≥32 chars, e.g. openssl rand -base64 36
+```
+
+**`ORIGIN_LABEL_KEY` is permanent.** Changing or losing it moves every document
+to a new origin (and orphans whatever browser storage those origins held). Back
+it up with your disaster-recovery secrets; never reuse `HMAC_PEPPER` or
+`OPERATOR_TOKEN`. Then in `wrangler.toml`:
+
+```toml
+workers_dev = false
+preview_urls = false
+
+routes = [
+  { pattern = "slopcafe.com", custom_domain = true },
+  { pattern = "*.slopcafe.tech/*", zone_name = "slopcafe.tech" },
+  { pattern = "slopcafe.tech/*", zone_name = "slopcafe.tech" },
+]
+
+[vars]
+APP_ORIGIN = "https://slopcafe.com"
+# CONTENT_ORIGIN = "https://slopcafe.tech"   # leave commented for the first deploy
+```
+
+Deploy (`npm run deploy`). With `CONTENT_ORIGIN` still unset, content-domain
+requests reach the Worker but it doesn't know them yet — check
+`curl -s https://slopcafe.com/healthz | jq .content_origin` reports
+`"mode":"single"`.
+
+### 15.3 Turn it on
+
+Uncomment `CONTENT_ORIGIN` and deploy again. **Set `APP_ORIGIN` first, and
+exactly** (scheme + host, no path): if `CONTENT_ORIGIN` is set and the config
+is invalid, the Worker fails closed — only an exact, parseable `APP_ORIGIN`
+host is served (as single-domain), and if `APP_ORIGIN` itself is unusable,
+EVERY host answers 404. `/healthz` reports the verdict:
+
+```sh
+curl -s https://slopcafe.com/healthz | jq .content_origin
+# expect: {"mode":"multi","reason":null,"app_origin":"https://slopcafe.com","content_origin":"https://slopcafe.tech"}
+# "mode":"invalid" + a reason (e.g. "missing_label_key") = fix it, or unset CONTENT_ORIGIN to roll back
+```
+
+Rolling back is unsetting `CONTENT_ORIGIN` and redeploying; nothing is stored
+per-origin server-side.
+
+Once on, `GET /d/:id/raw` and `/d/:id/v/:n/raw` on the app origin accept only
+a Bearer credential (agent key or operator token) — browsers load bytes from
+the document's own origin instead.
+
+### 15.4 Verify (the staging checklist)
+
+Run these against a staging pair before production, then again after.
+`$DOC` is a public document's `public_id`; read its frame URL from the shell.
+
+```sh
+h() { curl -s -o /dev/null -D - "$@"; }      # GET, headers only (curl -I sends HEAD, which is 404 by design)
+SRC=$(curl -s "https://slopcafe.com/d/$DOC" | sed -n 's/.*<iframe[^>]* src="\([^"]*\)".*/\1/p')
+echo "$SRC"                                   # https://<26 chars>.slopcafe.tech/d/$DOC/raw
+h "$SRC" -H 'sec-fetch-dest: iframe'   # 200, content-security-policy with frame-ancestors https://slopcafe.com
+h "$SRC" -H 'sec-fetch-dest: document' # 302 -> https://slopcafe.com/d/$DOC
+h "$SRC"                                   # 404 (no Sec-Fetch-Dest)
+h "http://${SRC#https://}"             # 301/308 to https on the SAME host (Always Use HTTPS)
+h https://slopcafe.tech/               # 302 -> https://slopcafe.com/, plus strict-transport-security …; preload
+h https://nope.slopcafe.tech/d/x/raw   # 403 from the WAF (not the Worker)
+curl -s  "$SRC" -H 'sec-fetch-dest: iframe' | grep -c cdn-cgi   # 0 — no injected scripts
+```
+
+And in real browsers:
+
+- [ ] Universal SSL valid for the apex and a `*.` label; `strict-transport-security`
+      present on BOTH the apex and a document host.
+- [ ] Submit the apex at **hstspreload.org** once it reports eligible.
+- [ ] A public doc, a private doc (signed in), a history version (`/d/:id/v/:n`)
+      and `/s/<slug>` all render in Chrome, Firefox and Safari (16.4+);
+      Chrome with third-party cookies blocked and an Incognito window too.
+- [ ] Opening a frame URL top-level lands on the viewer, with no `?t=` left in
+      the address bar.
+- [ ] A third-party page that `<iframe>`s a content URL is refused
+      (`frame-ancestors`).
+- [ ] DevTools → Network on a render shows no `/cdn-cgi/` requests and no
+      `Set-Cookie` from the content domain.
+- [ ] WAF + rate limit block garbage hosts and floods with **Block**, never a
+      challenge page.
+- [ ] Cookie-bombing: set a large `Domain=slopcafe.tech` cookie (>128 KB) in a
+      staging browser; note the edge's error status and that a normal request
+      afterwards heals (`Clear-Site-Data`). *Staging only — `*.localhost`
+      is a public suffix, so local tests of this pass vacuously.*
+- [ ] No `<link rel="preconnect">`/`dns-prefetch` in a document escapes to
+      another host (DevTools → Network while rendering one that contains it).
+- [ ] "Document not loading?" in the shell's menu opens
+      [/docs/viewer-help](viewer-help.md).
+
+**Local dev:** `wrangler dev --var APP_ORIGIN:http://127.0.0.1:8787 --var
+CONTENT_ORIGIN:http://localhost:8787 --var ORIGIN_LABEL_KEY:<32+ chars>` serves
+`http://<label>.localhost:8787` (Chrome/Firefox resolve `*.localhost`; Safari
+only from macOS 26). `npm run test:e2e` runs exactly that in its second phase.
+
 ## Troubleshooting
 
 ### `npm audit` reports vulnerabilities after installing Wrangler

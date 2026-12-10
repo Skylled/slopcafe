@@ -39,6 +39,7 @@ source.
   - [Optimistic concurrency (`If-Match` / `ETag`)](#optimistic-concurrency-if-match--etag)
   - [Byte-exact integrity (`X-Content-SHA256`)](#byte-exact-integrity-x-content-sha256)
   - [Identifiers, slugs, pagination](#identifiers-slugs-pagination)
+  - [Per-document content origins](#per-document-content-origins) (off by default)
 - [Document endpoints](#document-endpoints) — publish, list, search, packs, update, read, source, links, curate (tags/status), revoke
 - [Listing & search](#listing--search) — list, hybrid search, vectors backfill, link-graph backfill + orphans, docs seed, **corpus backup + restore**, operator authoring (publish/update), read one document, version history + restore, set visibility, publish a version (promote), set slug, set tags, set lifecycle status
 - [Admin endpoints](#admin-endpoints) — agents, keys, key pruning, OAuth clients, slug redirects, the audit ledger
@@ -613,6 +614,53 @@ verifies the *wire*, independent of any sanitizer transformation (which the
 
 ---
 
+### Per-document content origins
+
+**Off unless the operator sets `CONTENT_ORIGIN`** (with `APP_ORIGIN` and the
+`ORIGIN_LABEL_KEY` secret; [design note](/docs/content-domain-design)). On
+a deployment without it, nothing in this section applies and every route below
+behaves exactly as documented elsewhere. `GET /healthz` reports which mode a
+deployment is in (`content_origin.mode`: `single`, `multi` or `invalid`).
+
+With it set (`multi`), browsers render each document's bytes from **that
+document's own origin**, `https://<label>.<content host>` (e.g.
+`https://<label>.slopcafe.tech`), where `<label>` is a 26-character keyed hash
+of the `public_id` (it never reveals the id). The app origin keeps the shells,
+the API and MCP. What changes for an API client:
+
+- **`GET /d/:public_id/raw` and `GET /d/:public_id/v/:n/raw` on the app origin
+  are Bearer-only.** Send an agent key or the operator token in
+  `Authorization`; anonymous requests and a cookie session alone get the opaque
+  `404`. A public document is not readable anonymously over `/raw` here any more
+  (use the shell, or read with a key). The responses add a bare CSP `sandbox`
+  directive (`Content-Security-Policy: …; sandbox`), as do the credentialed
+  bytes branches of `GET /d/:public_id` and `GET /s/:slug`.
+- **Content hosts are for browsers, not clients.** `GET
+  <doc origin>/d/:public_id/raw` serves only an iframe load
+  (`Sec-Fetch-Dest: iframe`), and only on the host whose label matches the
+  path's id. A top-level visit (`Sec-Fetch-Dest: document`) gets `302` to
+  `APP_ORIGIN/d/:public_id` (any `?t=` stripped); any other or missing
+  `Sec-Fetch-Dest` — including `curl` and `HEAD` — gets `404`. Private
+  documents and history versions need the short-lived `?t=` capability that the
+  app-origin shell mints; they are never readable on a content host without it.
+  Content hosts never read `Authorization` or cookies and never set a cookie.
+  `/s/*`, `/docs*` and other `/d/*` paths there `302` to the same path on
+  `APP_ORIGIN`; everything else, including `/mcp`, `/healthz` and `/admin/*`, is
+  `404`. Byte responses carry `frame-ancestors <APP_ORIGIN>`, `Vary:
+  Sec-Fetch-Dest`, a CSP `sandbox allow-popups allow-popups-to-escape-sandbox`,
+  `Permissions-Policy`, `Origin-Agent-Cluster: ?1`,
+  `Cross-Origin-Resource-Policy: same-origin` and `X-DNS-Prefetch-Control: off`,
+  and never `x-doc-current-version`.
+- Hosts that are neither the app origin nor a well-formed content host
+  (`*.workers.dev`, preview URLs, `www.<content host>`) answer `404`. The bare
+  content apex redirects to `APP_ORIGIN/`.
+- `invalid` mode (`CONTENT_ORIGIN` set but unusable) serves the app only on the
+  exact `APP_ORIGIN` host, in single-domain behavior, and `404`s every other
+  host.
+
+Use `/text`, `/source`, MCP, or a Bearer `/raw` for programmatic reads; none of
+them change in either mode.
+
 ## Document endpoints
 
 ### `POST /d`
@@ -1027,6 +1075,11 @@ Because the shell (`GET /d/:public_id`), the slug page
 ([`GET /s/:slug`](#get-sslug)) and the landing page (`GET /`) all embed `/raw`,
 all three inherit the pin along with the visibility gate.
 
+**With per-document content origins on** (`CONTENT_ORIGIN` set), this
+app-origin route is **Bearer-only** and its `200` carries a bare CSP `sandbox`;
+browsers load the bytes from the document's own origin instead. See
+[Per-document content origins](#per-document-content-origins).
+
 **`x-doc-current-version` — the writer's preflight (credentialed callers only).**
 Since the `ETag` now names the *served* version, it is no longer a valid
 `If-Match` preflight. This response header carries the document's **newest**
@@ -1321,6 +1374,11 @@ staged bytes before deciding to
 |---|---|
 | `200` | the version exists and the caller is the operator |
 | `404` | non-operator caller; no such `public_id`; revoked document; **or no such version `n`** (all opaque — indistinguishable) |
+
+With [per-document content origins](#per-document-content-origins) on, the
+shell frames `<doc origin>/d/:public_id/v/:n/raw?t=<capability>` instead, and
+the app-origin `/v/:n/raw` accepts only the operator **Bearer** token (a cookie
+session no longer opens it) and adds a bare CSP `sandbox`.
 
 > **No restore here.** Restoring a historical version is
 > [`POST /admin/documents/:public_id/restore`](#post-admindocumentspublic_idrestore)
@@ -2843,6 +2901,12 @@ base URL" to "I know the calls."
     "request_origin": "https://app.example.com",
     "request_origin_allowed": true
   },
+  "content_origin": {
+    "mode": "single",
+    "reason": null,
+    "app_origin": null,
+    "content_origin": null
+  },
   "d1": { "documents": 12, "agents": 3 },
   "r2": { "bucket_reachable": true, "sample_object_count": 1 }
 }
@@ -2868,6 +2932,12 @@ base URL" to "I know the calls."
   the per-origin verdict are enough to debug without broadcasting an internal
   staging hostname on a public endpoint. Probe it with `curl -H 'Origin: …'`,
   since a blocked origin can't read this response from the browser either.
+- `content_origin` — the [per-document content origins](#per-document-content-origins)
+  switch. `mode` is `single` (`CONTENT_ORIGIN` unset, the default), `multi`
+  (on; `app_origin` and `content_origin` name the two configured origins) or
+  `invalid` (set but unusable; `reason` is a code such as `missing_app_origin`,
+  `same_site` or `missing_label_key`, and no content host is served).
+  Value-free: the `ORIGIN_LABEL_KEY` never appears. Only on the app origin; a content host answers `/healthz` with `404`.
 - The response also carries the `Link: </openapi.json>; rel="service-desc"`
   header every JSON error carries.
 
@@ -2972,7 +3042,7 @@ committed `openapi.json` at the repo root is the CI freshness target.
 ### Versioning (`info.version`)
 
 The spec's `info.version` follows semver. The contract went stable at `1.0.0` at
-the public launch and is **currently `3.0.2`** (`3.0.0` shipped 2026-09-05).
+the public launch and is **currently `3.1.0`** (`3.0.0` shipped 2026-09-05).
 Outside
 an explicitly declared breaking-change window it uses **strict semver**, so read
 the bump rules literally:
@@ -3011,6 +3081,11 @@ this spec, so no route, schema, status code or content type moved.
 security upgrade (zod 4.6) changed the generated JSON Schema spelling of
 nullable and scalar-union fields from `anyOf: [{type: X}, {type: "null"}]` to
 `type: [X, "null"]`. The two forms accept exactly the same values.
+
+`3.1.0` (2026-12-10) is a **MINOR**: `GET /healthz` gains the `content_origin`
+block (per-document content origins, QL-871). The serving changes behind it
+are off unless the operator sets `CONTENT_ORIGIN`; see
+[Per-document content origins](#per-document-content-origins).
 
 The first-party Dart CLI re-pinned at the landing (`cli/tool/CONTRACT_VERSION`
 is `3.0.1`).

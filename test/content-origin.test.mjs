@@ -24,8 +24,11 @@ import {
   DOC_ORIGIN_LABEL_RE,
   docOrigin,
   docOriginLabel,
+  isMultiOrigin,
   MIN_ORIGIN_LABEL_KEY_LENGTH,
   parseContentHost,
+  rawSrc,
+  versionRawSrc,
 } from "../src/content-origin.ts";
 
 let fails = 0;
@@ -301,6 +304,59 @@ check("host (http default): :443 rejected", kindOf(`${L}.localhost:443`, httpDef
 // Every label docOriginLabel produces is accepted as a doc host.
 for (const [i, id] of IDS.entries()) {
   check(`host: docOrigin host for id #${i} parses back to its own label`, kindOf(new URL((await docOrigin(PROD, id)) ?? "https://x.invalid").host), `doc:${labels[i]}`);
+}
+
+// ---- PR 2: iframe URL builders + isMultiOrigin + the log latch ---------------
+
+{
+  const id = IDS[0];
+  const label = await docOriginLabel(id, KEY);
+
+  // single (unset) and invalid: today's relative path, no frame origin, no token.
+  for (const [name, env] of [
+    ["single", {}],
+    ["invalid", { CONTENT_ORIGIN: "https://slopcafe.tech", APP_ORIGIN: "https://slopcafe.com" }],
+  ]) {
+    const live = await rawSrc(env, id, "tok.en");
+    check(`rawSrc (${name}): relative src`, live.src, `/d/${id}/raw`);
+    check(`rawSrc (${name}): no frameOrigin`, live.frameOrigin, null);
+    const ver = await versionRawSrc(env, id, 3, "tok.en");
+    check(`versionRawSrc (${name}): relative src, token dropped`, ver.src, `/d/${id}/v/3/raw`);
+    check(`versionRawSrc (${name}): no frameOrigin`, ver.frameOrigin, null);
+    check(`isMultiOrigin (${name})`, isMultiOrigin(env), false);
+  }
+
+  check("isMultiOrigin (multi)", isMultiOrigin(PROD), true);
+  const live = await rawSrc(PROD, id);
+  check("rawSrc (multi): absolute on the doc origin", live.src, `https://${label}.slopcafe.tech/d/${id}/raw`);
+  check("rawSrc (multi): frameOrigin is exactly the doc origin", live.frameOrigin, `https://${label}.slopcafe.tech`);
+  check("rawSrc (multi): frameOrigin === docOrigin", live.frameOrigin, await docOrigin(PROD, id));
+  const tokened = await rawSrc(PROD, id, "abc_-.0f");
+  check("rawSrc (multi): token rides as ?t=", tokened.src, `https://${label}.slopcafe.tech/d/${id}/raw?t=abc_-.0f`);
+  const nullTok = await rawSrc(PROD, id, null);
+  check("rawSrc (multi): null token → no query", nullTok.src, `https://${label}.slopcafe.tech/d/${id}/raw`);
+  const weird = await rawSrc(PROD, id, "a b&c");
+  check("rawSrc (multi): token is percent-encoded", weird.src.endsWith("?t=a%20b%26c"), true);
+  const ver = await versionRawSrc(PROD, id, 7, "x.y");
+  check("versionRawSrc (multi)", ver.src, `https://${label}.slopcafe.tech/d/${id}/v/7/raw?t=x.y`);
+  const dev = await rawSrc(DEV, id);
+  check("rawSrc (dev): http + port kept", dev.src, `http://${label}.localhost:8787/d/${id}/raw`);
+  const bad = await rawSrc(PROD, "not-an-id");
+  check("rawSrc (multi): malformed id falls back to relative (fails closed: app /raw is Bearer-only)", bad.frameOrigin, null);
+}
+
+// The per-isolate memo: an invalid config logs ONCE across repeated reads, and
+// a changed env recomputes (and logs again).
+{
+  logged.length = 0;
+  const env = { CONTENT_ORIGIN: "https://slopcafe.tech", APP_ORIGIN: "https://slopcafe.com", ORIGIN_LABEL_KEY: "short" };
+  for (let i = 0; i < 5; i++) contentOriginConfig(env);
+  check("memo: five reads of one invalid config log once", logged.length, 1);
+  check("memo: still invalid", contentOriginConfig(env).mode, "invalid");
+  contentOriginConfig({ ...env, ORIGIN_LABEL_KEY: undefined });
+  check("memo: a different env recomputes", logged.length, 2);
+  check("memo: verdict follows the new inputs", contentOriginConfig({ ...env, ORIGIN_LABEL_KEY: KEY }).mode, "multi");
+  check("memo: the short key never reaches a log line", logged.some((l) => l.includes('"short"')), false);
 }
 
 // ----------------------------------------------------------------------------

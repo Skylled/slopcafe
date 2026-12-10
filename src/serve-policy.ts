@@ -95,6 +95,90 @@ export const RAW_CSP = [
   "form-action 'none'",
 ].join("; ");
 
+/* ------------------------------------------------------------------------- *
+ * Per-document content origins (QL-871, docs/design/content-domain-design.md
+ * §8). Every builder below is used ONLY at rung 2 (`CONTENT_ORIGIN` set and
+ * valid); in single-domain and invalid mode the constants above are served
+ * unchanged, byte for byte.
+ * ------------------------------------------------------------------------- */
+
+/**
+ * Shell CSP for a shell that frames a document on its own origin. Identical to
+ * `SHELL_CSP` except `frame-src` names that ONE origin exactly — never
+ * `https://*.slopcafe.tech`. This is the load-bearing wall against framed
+ * self-navigation: `sandbox` never stops a frame navigating itself, and CSP
+ * `navigate-to` does not exist in any browser, so the shell refusing to load
+ * any other origin in the frame is what keeps a document from steering it
+ * elsewhere. `null` → today's `SHELL_CSP`.
+ *
+ * `frameOrigin` comes from `docOrigin` (a validated origin + a `[a-z2-7]`
+ * label), so it carries no `;` or whitespace that could smuggle a directive.
+ */
+export function shellCspFor(frameOrigin: string | null): string {
+  if (frameOrigin === null) return SHELL_CSP;
+  return SHELL_CSP.replace("frame-src 'self'", `frame-src ${frameOrigin}`);
+}
+
+/**
+ * The static-document CSP for bytes served from a per-document content origin.
+ * Differs from `RAW_CSP` in three ways:
+ *   - `frame-ancestors <APP_ORIGIN>` (exact) instead of `'self'`: the bytes
+ *     now live on a different origin from the viewer that frames them. Paired
+ *     with the server-side `Sec-Fetch-Dest: iframe` gate — the header proves
+ *     "this is a frame load", `frame-ancestors` proves "and the framer is us".
+ *   - explicit `worker-src`/`child-src`/`frame-src`/`object-src`/`manifest-src
+ *     'none'`: `worker-src` falls back through `child-src` to `script-src`, not
+ *     `default-src`, so a later policy that grew a `script-src` would otherwise
+ *     silently admit workers (and a Service Worker on a document origin would
+ *     outlive revoke). Denied explicitly now so no future edit inherits a gap.
+ *   - `sandbox allow-popups allow-popups-to-escape-sandbox`, the iframe's own
+ *     `SANDBOX` flags restated as a header: the effective sandbox is the
+ *     intersection of the two, so the byte surface stays opaque-origin and
+ *     scriptless even if a shell ever drops or loosens its attribute.
+ * Scripted variants are PR 4a; nothing here ever emits `script-src`.
+ */
+export function contentRawCsp(appOrigin: string): string {
+  return [
+    "default-src 'none'",
+    "img-src 'self' data:",
+    "style-src 'unsafe-inline' data:",
+    "font-src 'self' data:",
+    "worker-src 'none'",
+    "child-src 'none'",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "manifest-src 'none'",
+    `frame-ancestors ${appOrigin}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+    `sandbox ${SANDBOX}`,
+  ].join("; ");
+}
+
+/**
+ * `RAW_CSP` plus a bare `sandbox` (opaque origin, every flag off) — the
+ * app-origin BEARER byte reads (`/d/:id/raw`, `/d/:id/v/:n/raw`, and the
+ * credentialed bytes branch of `/d/:id` + `/s/:slug`) at rung 2. Those reads
+ * are for API clients, not browsers; if their bytes are ever rendered anyway
+ * (a webview, a proxy quirk) they render with no script, no same-origin, no
+ * popups and no forms.
+ */
+export const BEARER_RAW_CSP = `${RAW_CSP}; sandbox`;
+
+/**
+ * Hardening headers on every content-origin `/raw` 200/304 (design §8):
+ * deny-all Permissions-Policy, a per-origin agent cluster hint, CORP so the
+ * bytes can't be pulled in as another site's subresource, and DNS-prefetch off
+ * (belt-and-suspenders against `<link rel=dns-prefetch>` leaks).
+ */
+export const CONTENT_HARDENING_HEADERS: Record<string, string> = {
+  "permissions-policy":
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), display-capture=(), publickey-credentials-get=(), browsing-topics=()",
+  "origin-agent-cluster": "?1",
+  "cross-origin-resource-policy": "same-origin",
+  "x-dns-prefetch-control": "off",
+};
+
 /**
  * CSP for the static link-only cards: the HTML 404 page (browser document
  * routes), the retired-slug 410 card, and the redirect interstitial. Each

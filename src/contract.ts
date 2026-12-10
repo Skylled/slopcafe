@@ -1193,6 +1193,29 @@ export const HealthzResponseSchema = z.object({
       .boolean()
       .describe("Whether that origin would receive Access-Control-Allow-Origin."),
   }),
+  /**
+   * Per-document content origins (QL-871) — the config ladder's verdict.
+   * Value-free: a mode, a misconfiguration code, and the two public origins
+   * (already visible in every rung-2 shell). Never the ORIGIN_LABEL_KEY.
+   */
+  content_origin: z.object({
+    mode: z
+      .enum(["single", "multi", "invalid"])
+      .describe(
+        "single: CONTENT_ORIGIN unset — every document renders same-origin, as before. " +
+          "multi: each document renders framed from its own origin and app-origin /raw is Bearer-only. " +
+          "invalid: CONTENT_ORIGIN is set but unusable — no content host is served.",
+      ),
+    reason: z
+      .string()
+      .nullable()
+      .describe("Misconfiguration code when mode is invalid (e.g. missing_label_key), else null."),
+    app_origin: z.string().nullable().describe("APP_ORIGIN when mode is multi, else null."),
+    content_origin: z
+      .string()
+      .nullable()
+      .describe("The base CONTENT_ORIGIN when mode is multi, else null."),
+  }),
   d1: z.object({
     documents: z.number().nullable(),
     agents: z.number().nullable(),

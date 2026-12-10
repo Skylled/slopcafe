@@ -318,7 +318,19 @@ import {
  * route, field, status code or content type moved; a code generator may emit
  * different-looking (equivalent) code, so a consumer re-pin is optional.
  */
-export const OPENAPI_INFO_VERSION = "3.0.2";
+/**
+ * 3.1.0 (2026-12-10) — MINOR, additive (QL-871 implementation PR 2). The
+ * `HealthzResponse` gains a required `content_origin` block reporting the
+ * per-document content-origin config ladder (mode, misconfiguration code, the
+ * two public origins). Behavior is
+ * config-gated and OFF by default: with `CONTENT_ORIGIN` unset nothing else on
+ * the wire moves. With it set, `GET /d/:id/raw` and `GET /d/:id/v/:n/raw` on the
+ * app origin become Bearer-only and gain a bare CSP `sandbox` — described in the
+ * route prose, since a deployment-config switch is not a schema change. (The
+ * design note's PR plan assigned 3.1.0 to PR 3; strict per-change semver gives
+ * it to the first additive change, so PR 3 takes the next minor.)
+ */
+export const OPENAPI_INFO_VERSION = "3.1.0";
 
 /** The server URL baked into the committed openapi.json (overridable per-request). */
 export const DEFAULT_SERVER_URL = "https://slopcafe.com";
@@ -771,7 +783,8 @@ const ROUTES: Route[] = [
     summary:
       "Health/smoke check — confirms D1 + R2 bindings and migrations. Also the API's in-band " +
       "DISCOVERY document: the 200 carries absolute `openapi` / `docs` / `mcp` pointers built " +
-      "from the request origin, so an agent holding only a base URL can find the contract.",
+      "from the request origin, so an agent holding only a base URL can find the contract. The " +
+      "`content_origin` block reports whether per-document content origins are on.",
     security: SEC.none,
     responses: [
       ok(
@@ -1088,7 +1101,10 @@ const ROUTES: Route[] = [
       "string, sent on the 200 AND the 304, and emitted ONLY to a credentialed caller (that staged, " +
       "unpublished work exists is precisely what the pin withholds from readers, so for an anonymous " +
       "caller it is absent rather than clamped). A client predating this contract, or reading a " +
-      "private document, correctly falls back to the ETag.",
+      "private document, correctly falls back to the ETag. PER-DOCUMENT CONTENT ORIGINS (off unless " +
+      "the deployment sets CONTENT_ORIGIN; `/healthz` `content_origin.mode` says which): with them on, " +
+      "this route is Bearer-only — no Authorization, or a cookie session alone, is the opaque 404 — " +
+      "and its 200 adds a bare CSP `sandbox`; browsers load the bytes from the document's own origin.",
     security: SEC.agentOptional,
     params: [{ name: "If-None-Match", in: "header", description: 'Send `"v<n>"` — the SERVED version, i.e. whatever the last ETag said; a match returns a bodyless 304.', schema: { type: "string" } }],
     responses: [
@@ -1208,7 +1224,10 @@ const ROUTES: Route[] = [
     method: "get",
     path: "/d/{public_id}/v/{n}/raw",
     tag: "Versions",
-    summary: "Operator-only: sanitized bytes of historical version n. Honors If-None-Match → 304.",
+    summary:
+      "Operator-only: sanitized bytes of historical version n. Honors If-None-Match → 304. With " +
+      "per-document content origins on (CONTENT_ORIGIN set), only the operator Bearer token is " +
+      "accepted (not the session cookie) and the 200 adds a bare CSP `sandbox`.",
     security: SEC.operatorOptional,
     params: [{ name: "If-None-Match", in: "header", description: 'Send `"v<n>"` for a 304.', schema: { type: "string" } }],
     responses: [

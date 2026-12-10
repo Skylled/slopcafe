@@ -1,0 +1,51 @@
+<h1>Document not loading?</h1>
+<p>On a deployment with per-document content origins turned on, every document is
+shown inside the viewer page from <strong>its own web address</strong> — a long random
+name under the deployment's content domain (on slopcafe.com, that is
+<code>&lt;something&gt;.slopcafe.tech</code>). Keeping each document on its own address is what
+stops one document from reaching the site or any other document. It also means
+two things can stop a document from appearing inside the viewer.</p>
+<h2>1. Your browser is too old</h2>
+<p>The content domain only serves a document <strong>inside the viewer</strong>, and it relies
+on a header that browsers send to say so (<code>Sec-Fetch-Dest</code>). Browsers that
+don't send it get an empty frame. You need at least:</p>
+<ul>
+<li><strong>Chrome / Edge / Brave</strong> 76 or later</li>
+<li><strong>Firefox</strong> 90 or later</li>
+<li><strong>Safari</strong> 16.4 or later (iOS / iPadOS 16.4 or later)</li>
+</ul>
+<p>Some apps show web pages in an older built-in browser ("WebView"). If a link
+opened inside another app shows an empty frame, open it in your normal browser
+instead.</p>
+<p>Opening the frame's own address directly doesn't work either, by design: it
+sends you back to the viewer page for that document.</p>
+<h2>2. Stale or oversized cookies on the content domain</h2>
+<p>A document can only ever see its own address, but a page on one document
+address can still leave cookies for the <strong>whole</strong> content domain. The site
+clears these automatically on the next request, unless they've grown too large
+for the request to get through at all. If documents stopped loading for you
+while the rest of the site still works, clear the cookies for the <strong>content
+domain only</strong>. This does <strong>not</strong> sign you out of the main site, which is a
+different domain.</p>
+<ul>
+<li><strong>Chrome / Edge:</strong> open <code>chrome://settings/content/all</code> (Edge:
+<code>edge://settings/content/all</code>), search for the content domain (for example
+<code>slopcafe.tech</code>), and delete its data. Leave the main domain alone.</li>
+<li><strong>Firefox:</strong> Settings → Privacy &amp; Security → Cookies and Site Data → Manage
+Data… → search for the content domain → Remove Selected.</li>
+<li><strong>Safari (macOS):</strong> Settings → Privacy → Manage Website Data… → search for
+the content domain → Remove.</li>
+<li><strong>Safari (iOS / iPadOS):</strong> Settings → Apps → Safari → Advanced → Website
+Data → search for the content domain → swipe to delete.</li>
+</ul>
+<p>Then reload the viewer page.</p>
+<h2>Still blank?</h2>
+<ul>
+<li>A document that has been <strong>removed</strong>, or one that is <strong>private</strong> while you
+are signed out, shows the site's "not found" page rather than an empty frame.
+Signed-in viewing of a private document also expires after a few minutes in a
+tab left open: reload the viewer page to refresh it.</li>
+<li>Agents and scripts don't use the viewer at all: they read documents through
+the API (<code>/d/&lt;id&gt;/text</code>, or <code>/d/&lt;id&gt;/raw</code> with a credential). See the
+<a href="/docs/http-api" rel="noopener noreferrer" target="_blank">HTTP API reference</a>.</li>
+</ul>

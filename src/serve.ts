@@ -54,10 +54,12 @@
 import {
   canRead,
   type Principal,
+  resolveBearerPrincipal,
   resolvePrincipal,
   type Visibility,
 } from "./access.js";
 import { etagForVersion, ifNoneMatchSatisfied } from "./conditional.js";
+import { isMultiOrigin, rawSrc } from "./content-origin.js";
 import { findDocumentBySlugCore, resolvePublicIdBySlug } from "./document-query.js";
 import { readDocumentSourceCore, readDocumentTextCore } from "./document-read.js";
 import { findSlugTombstoneCore, resolveRedirectTarget } from "./document-slug.js";
@@ -66,6 +68,7 @@ import { PUBLIC_ID_RE } from "./ids.js";
 import { documentLinksCore } from "./links-core.js";
 import { validateSlugInput } from "./metadata.js";
 import {
+  BEARER_RAW_CSP,
   COMMON_HEADERS,
   idShapeHint,
   notFound,
@@ -82,6 +85,7 @@ import {
   slugRedirectedJson,
 } from "./serve-retired-slug.js";
 import {
+  liveCapFor,
   publishNoticeFor,
   READER_THEME_PREFIX,
   renderShell,
@@ -208,13 +212,23 @@ export async function serveDocument(
  *
  * The operator-in-browser case works because the `awh_session` cookie reaches
  * this SAME-ORIGIN subresource request (SameSite=Lax only strips cross-SITE
- * requests). That property depends on `/d/:id/raw` staying same-origin — today
- * guaranteed by the shell's `frame-src 'self'` / RAW_CSP `frame-ancestors
- * 'self'`. If raw bytes ever move to a separate content domain, Lax would strip
- * the cookie and break the operator render — revisit the gate then.
+ * requests) in single-domain mode.
+ *
+ * PER-DOCUMENT CONTENT ORIGINS (QL-871 rung 2, `CONTENT_ORIGIN` set): browsers
+ * no longer load this route at all — every shell frames the document's own
+ * origin, served by src/serve-content.ts, where the cookie never follows. This
+ * route then becomes BEARER-ONLY: no `Authorization` header, or one that
+ * resolves to no principal, is the opaque 404 (a cookie session does NOT count
+ * — `resolveBearerPrincipal`), and the 200 carries `BEARER_RAW_CSP` (RAW_CSP +
+ * a bare `sandbox`) in case an API client ever renders the bytes anyway. The
+ * credentialed bytes branch of `/d/:id` and `/s/:slug` lands here too, so it
+ * gets the same CSP. Single-domain mode is unchanged, byte for byte.
  */
 export async function serveRaw(publicId: string, req: Request, env: Env): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
+  const multi = isMultiOrigin(env);
+  // Bearer-only at rung 2, refused before any D1 read.
+  if (multi && !req.headers.has("authorization")) return notFound();
 
   // Single join to get document state + the R2 key for the SERVED version
   // (SERVED_VER_SQL — issue #43). This join is THE pin: it is the only place the
@@ -252,7 +266,9 @@ export async function serveRaw(publicId: string, req: Request, env: Env): Promis
   if (!row || row.revoked_at) return notFound();
 
   // Access gate: operator/agent read everything; anonymous reads only public.
-  const principal = await resolvePrincipal(req, env);
+  // At rung 2 only a Bearer credential counts, and anonymous never reads here.
+  const principal = multi ? await resolveBearerPrincipal(req, env) : await resolvePrincipal(req, env);
+  if (multi && principal.kind === "anonymous") return notFound();
   if (!canRead(principal, { visibility: row.visibility, revoked: false })) return notFound();
 
   // Writer preflight (issue #43): the document's NEWEST version, which on a
@@ -298,7 +314,7 @@ export async function serveRaw(publicId: string, req: Request, env: Env): Promis
 
   const headers = {
     "content-type": "text/html; charset=utf-8",
-    "content-security-policy": RAW_CSP,
+    "content-security-policy": multi ? BEARER_RAW_CSP : RAW_CSP,
     etag: etagForVersion(row.version_no),
     ...writerHeaders,
     ...COMMON_HEADERS,
@@ -335,6 +351,11 @@ export async function serveRaw(publicId: string, req: Request, env: Env): Promis
 /**
  * GET /d/:public_id/v/:n/raw — operator-only sanitized bytes of a specific
  * historical version, streamed straight from that version's retained R2 key.
+ *
+ * At rung 2 (per-document content origins) the version shell frames the
+ * document's own origin instead, so — like `serveRaw` — this app-origin route
+ * becomes Bearer-only (operator token in `Authorization`; the session cookie no
+ * longer opens it) and serves under `BEARER_RAW_CSP`.
  */
 export async function serveVersionRaw(
   publicId: string,
@@ -344,8 +365,10 @@ export async function serveVersionRaw(
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
 
+  const multi = isMultiOrigin(env);
   const auth = await authenticateOperatorRequest(req, env);
   if (!auth.ok) return notFound(); // opaque — no version oracle for non-operators
+  if (multi && auth.via !== "bearer") return notFound(); // rung 2: Bearer only
 
   const row = await env.META.prepare(
     `select v.r2_key, v.version_no, v.source_format
@@ -372,7 +395,7 @@ export async function serveVersionRaw(
 
   const headers = {
     "content-type": "text/html; charset=utf-8",
-    "content-security-policy": RAW_CSP,
+    "content-security-policy": multi ? BEARER_RAW_CSP : RAW_CSP,
     etag: etagForVersion(row.version_no),
     ...COMMON_HEADERS,
   };
@@ -854,6 +877,14 @@ export async function serveBySlug(slug: string, req: Request, env: Env): Promise
   }
 
   const origin = new URL(req.url).origin;
+  // Rung 2: the frame lives on the document's own origin; a private document
+  // needs a `"live"` capability pinned to the served version (the operator's
+  // cookie can't follow cross-site). Single-domain: today's relative `/raw`.
+  const frame = await rawSrc(
+    env,
+    d.public_id,
+    d.visibility === "private" ? await liveCapFor(env, d.public_id, servedVer) : null,
+  );
   return renderShell(
     {
       createdAtIso: d.created_at,
@@ -869,7 +900,8 @@ export async function serveBySlug(slug: string, req: Request, env: Env): Promise
       // endpoints are public_id-addressed); canonical + pagePath are the slug so
       // the shared/unfurled URL — and the post-login landing — stay pretty. See
       // the doc comment above.
-      iframeSrc: `/d/${d.public_id}/raw`,
+      iframeSrc: frame.src,
+      frameOrigin: frame.frameOrigin,
       manageHref: `/d/${d.public_id}/manage`,
       canonicalUrl: `${origin}/s/${v.slug}`,
       pagePath: `/s/${v.slug}`,
