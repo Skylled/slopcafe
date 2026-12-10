@@ -47,6 +47,16 @@ ok("publication filters do not silently include visibility", !pending.includes("
 
 ok("projection includes the internal cursor id", DOCUMENT_LISTING_COLUMNS.startsWith("d.id,"));
 ok("projection resolves current-version authorship", DOCUMENT_LISTING_COLUMNS.includes("current_author_client_id"));
+// QL-871 PR 3 (migration 0022): both pointers' script profiles, read off the
+// SAME current (`v`) and published (`pv`) joins the sha columns use.
+ok(
+  "projection carries current_script_profile from the current-version join",
+  DOCUMENT_LISTING_COLUMNS.includes("v.script_profile as current_script_profile"),
+);
+ok(
+  "projection carries published_script_profile from the published-version join",
+  DOCUMENT_LISTING_COLUMNS.includes("pv.script_profile as published_script_profile"),
+);
 ok("joins pin current and published versions separately", DOCUMENT_LISTING_JOINS.includes("v.version_no = d.current_ver") && DOCUMENT_LISTING_JOINS.includes("pv.version_no = d.published_ver"));
 
 const row = {

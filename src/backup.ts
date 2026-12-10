@@ -162,6 +162,7 @@ type VersionRow = {
   size_bytes: number;
   sanitizer_v: string;
   source_format: "html" | "markdown";
+  script_profile: "static" | "scripted";
   source_r2_key: string | null;
   source_size_bytes: number | null;
   source_sha256: string | null;
@@ -292,7 +293,7 @@ async function* emitUnit(env: Env, phase: BackupPhase, row: Record<string, unkno
         superseded_by: d.superseded_by,
       });
       const versions = await env.META.prepare(
-        `select version_no, r2_key, size_bytes, sanitizer_v, source_format, source_r2_key, source_size_bytes,
+        `select version_no, r2_key, size_bytes, sanitizer_v, source_format, script_profile, source_r2_key, source_size_bytes,
                 source_sha256, title, description, author_kind, author_agent_id, author_client_id, created_at
            from versions where document_id = ? order by version_no asc`,
       )
@@ -326,6 +327,7 @@ async function* emitUnit(env: Env, phase: BackupPhase, row: Record<string, unkno
           size_bytes: v.size_bytes,
           sanitizer_v: v.sanitizer_v,
           source_format: v.source_format,
+          script_profile: v.script_profile,
           source_size_bytes: v.source_size_bytes,
           source_sha256: sha,
           title: v.title,
@@ -795,7 +797,10 @@ export async function restoreBackupCore(
       return base;
     }
     // THE RENDER RULE: H is re-derived from S here, never read from the file.
-    const screened = screenAndPrepare(text, v.r.source_format);
+    // Under the version's OWN profile (format v2; a v1 record omits it and is
+    // static by construction) — the scripted allowlist for a scripted version,
+    // never a pass-through of the file's H.
+    const screened = screenAndPrepare(text, v.r.source_format, v.r.script_profile ?? "static");
     if (!screened.ok) {
       base.outcome = outcome(v.line, "version", key, "rejected", `re-render refused: ${screened.code}`);
       return base;
@@ -978,10 +983,11 @@ export async function restoreBackupCore(
     env.META.prepare(
       `insert into versions (document_id, version_no, r2_key, size_bytes, sanitizer_v, source_format, source_r2_key,
                              source_size_bytes, source_sha256, title, description, author_kind, author_agent_id,
-                             author_client_id, created_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                             author_client_id, created_at, script_profile)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        on conflict(document_id, version_no) do update set r2_key = excluded.r2_key, size_bytes = excluded.size_bytes,
          sanitizer_v = excluded.sanitizer_v, source_format = excluded.source_format, source_r2_key = excluded.source_r2_key,
+         script_profile = excluded.script_profile,
          source_size_bytes = excluded.source_size_bytes, source_sha256 = excluded.source_sha256, title = excluded.title,
          description = excluded.description, author_kind = excluded.author_kind, author_agent_id = excluded.author_agent_id,
          author_client_id = excluded.author_client_id, created_at = excluded.created_at`,
@@ -1001,6 +1007,9 @@ export async function restoreBackupCore(
       vp.r.author_agent_id,
       vp.r.author_client_id ?? null,
       vp.r.created_at,
+      // A re-rendered version stores the profile it was re-rendered under; a
+      // rows-only (revoked) version keeps the recorded one. v1 → static.
+      vp.prep?.scriptProfile ?? vp.r.script_profile ?? "static",
     );
 
   /** Write the blobs for every version of a unit that carries a re-render;

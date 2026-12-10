@@ -159,6 +159,10 @@ export function readEnvelope(input: {
   version: number;
   sanitizer_v: string;
   converter_v: string | null;
+  // Per-version (migration 0022, QL-871): the profile of the version in THIS
+  // envelope — on both representations, so a source read tells an editor what
+  // profile an omitted one on the next write will inherit.
+  script_profile: "static" | "scripted";
   title: string | null;
   description: string | null;
   tags: string[];
@@ -206,6 +210,7 @@ export function readEnvelope(input: {
     created_at: string;
     size_bytes: number;
     source_format: string;
+    script_profile: "static" | "scripted";
     title: string | null;
     is_current: boolean;
   }>;
@@ -222,6 +227,7 @@ export function readEnvelope(input: {
     version: input.version,
     sanitizer_v: input.sanitizer_v,
     converter_v: input.converter_v,
+    script_profile: input.script_profile,
     title: input.title,
     description: input.description,
     tags: input.tags,

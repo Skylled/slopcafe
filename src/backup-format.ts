@@ -34,7 +34,14 @@
 import { BackupRecordSchema, type BackupRecord } from "./contract.js";
 
 export const BACKUP_FORMAT = "slopcafe-backup" as const;
-export const BACKUP_FORMAT_VERSION = 1 as const;
+/**
+ * The NDJSON format version written by THIS build. `2` (QL-871 PR 3) adds the
+ * per-version `script_profile` (migration 0022). Restore accepts both: a v1
+ * file's version records carry no profile, and every v1 version is static by
+ * construction (the scripted allowlist did not exist), so an omitted profile
+ * restores as `"static"` — see `BackupVersionRecordSchema`.
+ */
+export const BACKUP_FORMAT_VERSION = 2 as const;
 
 export const BACKUP_PHASES = [
   "agents",

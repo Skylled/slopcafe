@@ -196,9 +196,18 @@ fn make_builder() -> Builder<'static> {
     // matcher would otherwise let through. These are the only ARIA
     // attributes with a documented integrity attack against assistive-tech
     // users that our sandbox+CSP can't defang.
-    b.attribute_filter(|_element, attribute, value| {
+    //
+    // The `<script type>` clause belongs to the SCRIPTED profile (QL-871 PR 3,
+    // `scripted_script_type`) but lives here because ammonia allows ONE
+    // attribute filter per builder and the scripted builder extends this one.
+    // It is inert for the static profile: `<script>` is a clean-content tag
+    // there, so no `<script>` attribute ever reaches the filter and the static
+    // bytes cannot move.
+    b.attribute_filter(|element, attribute, value| {
         if DENIED_ARIA_ATTRS.contains(&attribute) {
             None
+        } else if element == "script" && attribute == "type" {
+            scripted_script_type(value).map(Into::into)
         } else {
             Some(value.into())
         }
@@ -294,6 +303,146 @@ pub fn sanitizer_version() -> String {
     //        mutation-XSS fix, RUSTSEC-2026-0533), so emitted bytes move for
     //        any document carrying those characters in an attribute.
     "ammonia-v1.8".to_string()
+}
+
+// ---------------------------------------------------------------------------
+// Scripted profile (QL-871 PR 3): `sanitize_scripted` + its OWN version stamp.
+//
+// A SEPARATE allowlist for versions whose `versions.script_profile` is
+// `"scripted"` (migration 0022). It is the static allowlist above plus inline
+// `<script>` and six interactive elements, and nothing else:
+//   - `<script>` — INLINE only. No attribute is admitted except a filtered
+//     `type` (see `scripted_script_type`): a classic JavaScript type is
+//     normalized away, a JSON/plain data block keeps its type, and every other
+//     type (`module`, `importmap`, `speculationrules`, …) is rewritten to the
+//     inert `text/plain`, so no module graph, import map or speculation rule
+//     can ever be activated. `src` is never admitted (nor `nonce`/`integrity`),
+//     so an external script can't be named at all. No `eval`/wasm here: those
+//     are render-CSP decisions (PR 4a: `script-src 'unsafe-inline'` with no
+//     `'unsafe-eval'` / `'wasm-unsafe-eval'`), recorded so the two layers agree.
+//   - `<button>`, `<input>`, `<select>` (+ `<option>`/`<optgroup>`),
+//     `<textarea>`, `<canvas>`, `<dialog>` — with presentational/value
+//     attributes only. No `form*` attributes and `<form>` itself stays out, so
+//     nothing here can submit anywhere (PR 4a keeps `allow-forms` off and
+//     `form-action 'none'` on).
+//   - `on*=` inline handlers stay stripped exactly as in the static profile —
+//     ammonia drops every attribute that is not allowlisted, and none is. A
+//     scripted document wires behaviour with `<script>` + `addEventListener`.
+//     That also keeps the MCP Apps `#doc-fallback` innerHTML path inert for any
+//     H that reaches it (PR 3's `view_document` metadata card guarantees a
+//     scripted H never does).
+//
+// NOTHING SERVES THIS PROFILE YET. Until PR 4a the render CSP stays
+// `default-src 'none'` for every version, so a scripted version's `<script>`
+// is stored but cannot run anywhere. Static `sanitize()` and
+// `sanitizer_version()` are untouched by this block (byte-identical at
+// `ammonia-v1.8`), so no existing document re-renders or re-versions.
+
+/// The elements the scripted profile admits on top of the static allowlist.
+const SCRIPTED_TAGS: &[&str] = &[
+    "script", "button", "input", "select", "option", "optgroup", "textarea", "canvas", "dialog",
+];
+
+/// Clean-content tags the scripted profile RELEASES so their content survives:
+/// `script` (ammonia default) and `select`/`textarea` (our `DROP_CONTENT_TAGS`).
+/// A tag in both `tags` and `clean_content_tags` panics in `clean()`, so the
+/// release must accompany the add (the same two-step rule as `<style>`).
+const SCRIPTED_RELEASED_CLEAN_CONTENT: &[&str] = &["script", "select", "textarea"];
+
+/// Per-element attributes for the interactive elements. Values only — no URL
+/// attribute (`formaction`, `src`, `list`) and no event handler is admitted.
+const SCRIPTED_TAG_ATTRS: &[(&str, &[&str])] = &[
+    ("script", &["type"]),
+    ("button", &["type", "disabled", "name", "value"]),
+    (
+        "input",
+        &[
+            "type", "value", "placeholder", "min", "max", "step", "checked", "disabled",
+            "readonly", "name", "size", "maxlength", "minlength", "multiple",
+        ],
+    ),
+    ("select", &["disabled", "multiple", "name", "size"]),
+    ("option", &["value", "selected", "disabled", "label"]),
+    ("optgroup", &["label", "disabled"]),
+    (
+        "textarea",
+        &["rows", "cols", "placeholder", "disabled", "readonly", "name", "maxlength", "minlength", "wrap"],
+    ),
+    ("canvas", &["width", "height"]),
+    ("dialog", &["open"]),
+];
+
+/// The JavaScript MIME type essences (WHATWG MIME Sniffing §4.6): a `<script>`
+/// whose `type` is one of these runs as a CLASSIC script, so the attribute is
+/// redundant and is dropped (normalizing to the bare `<script>`).
+const JS_MIME_ESSENCES: &[&str] = &[
+    "application/ecmascript", "application/javascript", "application/x-ecmascript",
+    "application/x-javascript", "text/ecmascript", "text/javascript", "text/javascript1.0",
+    "text/javascript1.1", "text/javascript1.2", "text/javascript1.3", "text/javascript1.4",
+    "text/javascript1.5", "text/jscript", "text/livescript", "text/x-ecmascript",
+    "text/x-javascript",
+];
+
+/// Data-block types a document may keep verbatim (`<script type="application/json"
+/// id="data">` read via `textContent`). Browsers never execute these.
+const SCRIPT_DATA_BLOCK_TYPES: &[&str] = &["application/json", "application/ld+json", "text/plain"];
+
+/// Inert replacement for every other `<script type>`: `module`, `importmap`,
+/// `speculationrules`, `webbundle`, a typo — anything a browser might ACT on or
+/// a future browser might learn to. A data block of this type never executes.
+const SCRIPT_TYPE_NEUTRALIZED: &str = "text/plain";
+
+/// Decide a `<script type>` value: `None` drops the attribute (classic script),
+/// `Some(v)` keeps/rewrites it.
+fn scripted_script_type(value: &str) -> Option<String> {
+    let t = value.trim().to_ascii_lowercase();
+    if t.is_empty() || JS_MIME_ESSENCES.contains(&t.as_str()) {
+        None
+    } else if SCRIPT_DATA_BLOCK_TYPES.contains(&t.as_str()) {
+        Some(t)
+    } else {
+        Some(SCRIPT_TYPE_NEUTRALIZED.to_string())
+    }
+}
+
+/// The scripted builder: the static builder plus `SCRIPTED_TAGS`. Built ON TOP
+/// of `make_builder()` so every static guard (URL schemes, `link_rel`, the ARIA
+/// IDREF deny, `<noscript>` content drop) carries over by construction.
+fn make_scripted_builder() -> Builder<'static> {
+    let mut b = make_builder();
+    b.rm_clean_content_tags(SCRIPTED_RELEASED_CLEAN_CONTENT);
+    b.add_tags(SCRIPTED_TAGS.iter().copied());
+    for (tag, attrs) in SCRIPTED_TAG_ATTRS {
+        b.add_tag_attributes(*tag, attrs.iter().copied());
+    }
+    // The `<script type>` rule rides the static builder's single attribute
+    // filter (ammonia permits only one), which is why it is defined there.
+    b
+}
+
+/// Sanitize `html` under the SCRIPTED profile. Same new-tab post-pass as the
+/// static profile (`<script>`/`<textarea>` are raw-text, so the pass never
+/// splices into their content).
+///
+/// Exposed to JS as `sanitize_scripted(html: string): string`.
+#[wasm_bindgen]
+pub fn sanitize_scripted(html: &str) -> String {
+    let cleaned = make_scripted_builder().clean(html).to_string();
+    add_new_tab_targets(&cleaned)
+}
+
+/// Version stamp for the SCRIPTED write pipeline, stored in
+/// `versions.sanitizer_v` for a scripted version. Deliberately separate from
+/// `sanitizer_version()`: a scripted allowlist change bumps THIS stamp and
+/// leaves every static version's no-op collapse key alone. Same correctness
+/// obligation as the static stamp (see its comment): bump it with any change
+/// that moves the bytes `sanitize_scripted()` emits.
+#[wasm_bindgen]
+pub fn scripted_sanitizer_version() -> String {
+    // v1.0 — QL-871 PR 3: static ammonia-v1.8 allowlist + inline <script>
+    //        (filtered `type`, no `src`) + button/input/select/option/optgroup/
+    //        textarea/canvas/dialog; on*= and <form> still stripped.
+    "ammonia-scripted-v1.0".to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -712,7 +861,13 @@ pub fn converter_version() -> String {
     //          CommonMark, so ```-containing content can't escape the block
     //      Any future edit to markdown.rs that changes emitted bytes bumps this
     //      in the same commit — same discipline as `sanitizer_version()`.
-    "awh-md-v2".to_string()
+    // v3 — QL-871 PR 3: explicit handling for the scripted profile's elements.
+    //      `<dialog>` is a block; `<button>` keeps its label inline; `<canvas>`,
+    //      `<input>`, `<select>`/`<option>`/`<optgroup>` and `<textarea>` emit
+    //      nothing (controls and pixels, not prose — a select's option labels
+    //      would otherwise run together as one word). Static H never carries
+    //      these elements, so no static document's text changes.
+    "awh-md-v3".to_string()
 }
 
 mod markdown;
@@ -1773,5 +1928,135 @@ mod md_input_tests {
         let cleaned = sanitize(&markdown_to_html("[click](javascript:alert(1))\n"));
         let lc = cleaned.to_lowercase();
         assert!(!lc.contains("javascript:"), "got: {}", cleaned);
+    }
+}
+
+// ============================================================================
+// Scripted profile (QL-871 PR 3) — `sanitize_scripted` allowlist corpus.
+// ============================================================================
+#[cfg(test)]
+mod scripted_tests {
+    use super::{
+        converter_version, sanitize, sanitize_scripted, sanitizer_version,
+        scripted_sanitizer_version,
+    };
+
+    #[test]
+    fn static_stamp_is_unchanged_and_scripted_stamp_is_separate() {
+        // The static stamp must NOT move with the scripted profile: a bump would
+        // re-version every static document's next identical re-push.
+        assert_eq!(sanitizer_version(), "ammonia-v1.8");
+        assert_eq!(scripted_sanitizer_version(), "ammonia-scripted-v1.0");
+        assert_eq!(converter_version(), "awh-md-v3");
+    }
+
+    #[test]
+    fn static_profile_still_strips_everything_scripted_admits() {
+        let input = "<script>a()</script><button>b</button><input value=\"c\">\
+                     <select><option>d</option></select><textarea>e</textarea>\
+                     <canvas></canvas><dialog open>f</dialog>";
+        let out = sanitize(input).to_lowercase();
+        for bad in ["<script", "a()", "<button", "<input", "<select", "<option", "<textarea", "<canvas", "<dialog"] {
+            assert!(!out.contains(bad), "static kept {bad}: {out}");
+        }
+    }
+
+    #[test]
+    fn inline_script_survives_verbatim() {
+        let out = sanitize_scripted("<p id=\"x\">0</p><script>let n=0; if (n < 1 && n > -1) { document.getElementById('x').textContent = '<b>'; }</script>");
+        assert!(out.contains("<script>let n=0; if (n < 1 && n > -1) { document.getElementById('x').textContent = '<b>'; }</script>"), "{out}");
+    }
+
+    #[test]
+    fn script_src_and_loader_attributes_are_dropped() {
+        let out = sanitize_scripted("<script src=\"https://evil.example/x.js\" nonce=\"n\" integrity=\"i\" async defer crossorigin></script>");
+        assert_eq!(out, "<script></script>");
+    }
+
+    #[test]
+    fn classic_js_types_normalize_to_bare_script() {
+        for t in ["text/javascript", "TEXT/JavaScript", " application/javascript ", ""] {
+            let out = sanitize_scripted(&format!("<script type=\"{t}\">go()</script>"));
+            assert_eq!(out, "<script>go()</script>", "type {t:?}");
+        }
+    }
+
+    #[test]
+    fn module_and_other_active_types_are_neutralized() {
+        for t in ["module", "MODULE", "importmap", "speculationrules", "webbundle", "text/javascript; charset=utf-8", "text/babel"] {
+            let out = sanitize_scripted(&format!("<script type=\"{t}\">import x from './y.js';</script>"));
+            assert!(out.starts_with("<script type=\"text/plain\">"), "type {t:?} -> {out}");
+            assert!(!out.to_lowercase().contains("module"), "{out}");
+        }
+    }
+
+    #[test]
+    fn data_block_types_are_kept() {
+        let out = sanitize_scripted("<script type=\"application/json\" id=\"d\">{\"a\":1}</script>");
+        assert_eq!(out, "<script type=\"application/json\" id=\"d\">{\"a\":1}</script>");
+    }
+
+    #[test]
+    fn interactive_elements_survive_with_value_attributes() {
+        let input = "<button type=\"button\" id=\"b\" class=\"c\">Go</button>\
+                     <input type=\"number\" min=\"0\" max=\"9\" step=\"1\" value=\"3\">\
+                     <select name=\"s\"><optgroup label=\"g\"><option value=\"1\" selected>One</option></optgroup></select>\
+                     <textarea rows=\"3\">hi</textarea><canvas width=\"10\" height=\"20\"></canvas><dialog open>d</dialog>";
+        let out = sanitize_scripted(input);
+        for want in [
+            "<button type=\"button\" id=\"b\" class=\"c\">Go</button>",
+            "<input type=\"number\" min=\"0\" max=\"9\" step=\"1\" value=\"3\">",
+            "<option value=\"1\" selected=\"\">One</option>",
+            "<optgroup label=\"g\">",
+            "<textarea rows=\"3\">hi</textarea>",
+            "<canvas width=\"10\" height=\"20\"></canvas>",
+            "<dialog open=\"\">d</dialog>",
+        ] {
+            assert!(out.contains(want), "missing {want}\n{out}");
+        }
+    }
+
+    #[test]
+    fn event_handlers_forms_and_url_attributes_stay_stripped() {
+        let input = "<button onclick=\"x()\" formaction=\"https://e.example\">b</button>\
+                     <input onfocus=\"x()\" autofocus src=\"https://e.example/i.png\" formaction=\"https://e.example\" list=\"l\">\
+                     <form action=\"https://e.example\"><input name=\"q\"></form>\
+                     <dialog onclose=\"x()\">d</dialog><canvas onclick=\"x()\"></canvas>\
+                     <iframe src=\"https://e.example\"></iframe><object data=\"x\"></object><embed src=\"x\">\
+                     <a href=\"javascript:alert(1)\">j</a><noscript><p>ns</p></noscript>";
+        let out = sanitize_scripted(input).to_lowercase();
+        for bad in ["onclick", "onfocus", "onclose", "formaction", "autofocus", "src=", "list=", "<form", "action=", "<iframe", "<object", "<embed", "javascript:", "ns</p>"] {
+            assert!(!out.contains(bad), "scripted kept {bad}: {out}");
+        }
+    }
+
+    #[test]
+    fn aria_idref_deny_survives_in_the_scripted_profile() {
+        let out = sanitize_scripted("<div aria-owns=\"x\" aria-label=\"ok\">t</div>");
+        assert!(!out.contains("aria-owns"), "{out}");
+        assert!(out.contains("aria-label=\"ok\""), "{out}");
+    }
+
+    #[test]
+    fn new_tab_pass_never_splices_into_script_or_textarea_content() {
+        let js = "<script>const h = '<a href=\"https://x.example\">x</a>';</script>";
+        assert_eq!(sanitize_scripted(js), js);
+        let out = sanitize_scripted("<textarea>&lt;a href=\"https://x.example\"&gt;</textarea><a href=\"https://y.example\">y</a>");
+        assert!(out.contains("<a href=\"https://y.example\" rel=\"noopener noreferrer\" target=\"_blank\">y</a>") || out.contains("target=\"_blank\""), "{out}");
+        assert!(!out.contains("x.example\" target"), "{out}");
+    }
+
+    #[test]
+    fn scripted_html_to_markdown_drops_script_and_controls() {
+        let h = sanitize_scripted("<h1>Calc</h1><p>Pick one</p><select><option>Alpha</option><option>Beta</option></select>\
+                                   <input value=\"7\"><textarea>draft</textarea><canvas>fallback</canvas>\
+                                   <button>Compute</button><dialog open><p>Result</p></dialog><script>var secret=1;</script>");
+        let md = crate::html_to_markdown(&h);
+        assert!(md.contains("# Calc"), "{md}");
+        assert!(md.contains("Compute"), "{md}");
+        assert!(md.contains("Result"), "{md}");
+        for bad in ["Alpha", "Beta", "7", "draft", "fallback", "secret"] {
+            assert!(!md.contains(bad), "md leaked {bad}: {md}");
+        }
     }
 }

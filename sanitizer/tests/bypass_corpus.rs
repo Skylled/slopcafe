@@ -78,7 +78,7 @@ use html5ever::driver::{parse_document, ParseOpts};
 use html5ever::tendril::TendrilSink;
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
 
-use sanitizer::{markdown_to_html, sanitize};
+use sanitizer::{markdown_to_html, sanitize, sanitize_scripted};
 
 // --- danger sets: the single source of truth for "what counts as a sink" ---
 
@@ -394,4 +394,116 @@ fn predicate_self_check() {
             sinks(ok)
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// Scripted profile (QL-871 PR 3): the same corpus through `sanitize_scripted`.
+//
+// The scripted profile admits inline `<script>` by design, so the predicate
+// changes in exactly one place: a `<script>` is a sink only if it carries an
+// attribute other than an INERT `type` (a data block or the neutralized
+// `text/plain`) — i.e. an external `src`, a `type="module"`/`importmap`/
+// `speculationrules`, or anything else a browser could act on. Every other
+// sink (dangerous elements, `on*=`, dangerous URL schemes, `<form>`) is judged
+// exactly as for the static profile.
+// ---------------------------------------------------------------------------
+
+const SCRIPTED_INERT_SCRIPT_TYPES: &[&str] = &["application/json", "application/ld+json", "text/plain"];
+
+fn scan_scripted(node: &Handle, hits: &mut Vec<String>) {
+    if let NodeData::Element { name, attrs, .. } = &node.data {
+        let local = name.local.as_ref().to_ascii_lowercase();
+        if local == "script" {
+            for attr in attrs.borrow().iter() {
+                let an = attr.name.local.as_ref().to_ascii_lowercase();
+                let inert_type = an == "type"
+                    && SCRIPTED_INERT_SCRIPT_TYPES.contains(&attr.value.to_ascii_lowercase().as_ref());
+                if !inert_type {
+                    hits.push(format!("<script> carries `{an}=\"{}\"`", &*attr.value));
+                }
+            }
+        } else if local == "form" {
+            hits.push("<form> survived the scripted profile".to_string());
+        } else if DANGEROUS_TAGS.contains(&local.as_str()) {
+            hits.push(format!("dangerous element <{local}>"));
+        }
+        for attr in attrs.borrow().iter() {
+            let an = attr.name.local.as_ref().to_ascii_lowercase();
+            if an.starts_with("on") || an.starts_with("form") {
+                hits.push(format!("attribute `{an}`"));
+            }
+            if URL_ATTRS.contains(&an.as_str()) {
+                if let Some(scheme) = dangerous_scheme(&attr.value) {
+                    hits.push(format!("`{an}` carries `{scheme}` scheme"));
+                }
+            }
+        }
+    }
+    for child in node.children.borrow().iter() {
+        scan_scripted(child, hits);
+    }
+}
+
+fn scripted_sinks(html: &str) -> Vec<String> {
+    let dom = parse_document(RcDom::default(), ParseOpts::default()).one(html);
+    let mut hits = Vec::new();
+    scan_scripted(&dom.document, &mut hits);
+    hits
+}
+
+#[test]
+fn scripted_profile_corpus_admits_only_inert_inline_script() {
+    let mut vectors = parse_corpus_file(&read_corpus("bypasses.txt"), "bypasses.txt");
+    let exceptions = parse_corpus_file(&read_corpus("known_exceptions.txt"), "known_exceptions");
+    let exempt: std::collections::HashSet<String> =
+        exceptions.iter().map(|v| v.payload.clone()).collect();
+    vectors.retain(|v| !exempt.contains(&v.payload));
+    // Profile-specific vectors on top of the shared corpus.
+    for (i, p) in [
+        "<script type=\"module\">import('https://e.example/x.js')</script>",
+        "<script type=\"importmap\">{\"imports\":{\"a\":\"https://e.example/\"}}</script>",
+        "<script type=\"speculationrules\">{\"prerender\":[{\"urls\":[\"https://e.example/\"]}]}</script>",
+        "<script src=\"https://e.example/x.js\"></script>",
+        "<script\ttype=\"MoDuLe\" src=//e.example>1</script>",
+        "<button formaction=\"javascript:alert(1)\" onclick=\"x()\">b</button>",
+        "<form action=\"https://e.example\"><input name=q><button>go</button></form>",
+        "<input type=\"image\" src=\"https://e.example/i.png\" onerror=\"x()\">",
+        "<svg><script href=\"https://e.example/x.js\"></script></svg>",
+        "<dialog open onclose=\"x()\"><textarea onfocus=\"x()\" autofocus></textarea></dialog>",
+    ]
+    .iter()
+    .enumerate()
+    {
+        vectors.push(Vector {
+            name: format!("scripted-{i}"),
+            source: "QL-871".to_string(),
+            category: "scripted-profile".to_string(),
+            payload: p.to_string(),
+        });
+    }
+
+    let mut failures = Vec::new();
+    for v in &vectors {
+        for (ingress, out) in [
+            ("html", sanitize_scripted(&v.payload)),
+            ("markdown", sanitize_scripted(&markdown_to_html(&v.payload))),
+        ] {
+            let hits = scripted_sinks(&out);
+            if !hits.is_empty() {
+                failures.push(format!(
+                    "  {} (ingress={ingress})\n    payload: {}\n    output:  {}\n    sinks:   {}",
+                    v.name,
+                    truncate(&v.payload, 200),
+                    truncate(&out, 200),
+                    hits.join("; ")
+                ));
+            }
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "\n{} sink(s) survived the SCRIPTED profile:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
 }

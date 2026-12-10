@@ -20,7 +20,8 @@
  *     convert-then-sanitize step (empty_body / too_large / pre-depth /
  *     prepareForStorage / post-depth).
  *   - `updateDocumentCore` orders version_conflict → slug lock → identical-write
- *     no-op collapse (contract 2.1.0), keyed on source S + sanitizer_v.
+ *     no-op collapse (contract 2.1.0), keyed on source S + sanitizer_v +
+ *     script_profile (migration 0022, QL-871).
  *   - FTS, link-graph and `updated_at` maintenance ride the SAME batch as the
  *     version row; vector sync is post-commit via `waitUntil`.
  *   - edit and restore DELEGATE to updateDocumentCore with the doc's OWN
@@ -58,12 +59,13 @@ import {
   htmlToMarkdown,
   markdownToHtml,
   maxDomDepth,
-  sanitizerVersion,
+  sanitizerVersionForProfile,
 } from "./sanitizer.js";
 import { syncDocumentVector, type WaitUntil } from "./vector-io.js";
 import type {
   EditOk,
   RestoreOk,
+  ScriptProfile,
   SourceFormat,
   WriteOk,
 } from "./contract.js";
@@ -167,11 +169,15 @@ function prepareForStorage(
   format: SourceFormat,
   preconvertedHtml?: string,
   sourceBytes?: Uint8Array,
+  profile: ScriptProfile = "static",
 ): {
   cleanedHtml: string;
   cleanedBytes: Uint8Array;
   sourceBytes: Uint8Array;
   sourceFormat: SourceFormat;
+  /** The allowlist this version was sanitized under (migration 0022). Bound on
+   *  the versions row beside `sanitizerV`, whose stamp it determines. */
+  scriptProfile: ScriptProfile;
   sanitizerV: string;
   modified: boolean;
   stripped: string[];
@@ -182,14 +188,18 @@ function prepareForStorage(
    *  `htmlToMarkdown` would later recurse over. */
   depth: number;
 } {
-  const adv = computeAdvisories(body, format, preconvertedHtml);
+  const adv = computeAdvisories(body, format, preconvertedHtml, profile);
   const cleanedBytes = new TextEncoder().encode(adv.cleanedHtml);
   return {
     cleanedHtml: adv.cleanedHtml,
     cleanedBytes,
     sourceBytes: sourceBytes ?? new TextEncoder().encode(body),
     sourceFormat: format,
-    sanitizerV: sanitizerVersion(),
+    scriptProfile: profile,
+    // The stamp follows the profile: `ammonia-v…` for static, the separate
+    // `ammonia-scripted-v…` for scripted, so a scripted allowlist change never
+    // perturbs a static version's no-op collapse key (and vice versa).
+    sanitizerV: sanitizerVersionForProfile(profile),
     modified: adv.asHtml !== adv.cleanedHtml,
     stripped: adv.stripped,
     will_not_render: adv.will_not_render,
@@ -234,10 +244,17 @@ export type PrepareErr =
  *   5. `too_deep` (authoritative, issue #41) — measured precisely on the
  *      sanitized H, the bytes htmlToMarkdown would later recurse over; the
  *      pre-screen has already refused the bombs, so this runs on shallow input.
+ *
+ * `profile` (QL-871 PR 3, migration 0022) selects the allowlist in step 4:
+ * `static` (the default — every caller that predates script profiles) or
+ * `scripted`. It is the caller's RESOLVED profile; no door can request
+ * `scripted` yet, so in this release only a restore (of a version or a backup
+ * record that already carries it) reaches the scripted branch.
  */
 export function screenAndPrepare(
   body: string,
   format: SourceFormat,
+  profile: ScriptProfile = "static",
 ): { ok: true; prep: Prep } | PrepareErr {
   if (body.length === 0) return { ok: false, code: "empty_body" };
 
@@ -254,7 +271,7 @@ export function screenAndPrepare(
     return { ok: false, code: "too_deep", limit: MAX_DOM_DEPTH, depth: preDepth };
   }
 
-  const prep = prepareForStorage(body, format, asHtml, inputBytes);
+  const prep = prepareForStorage(body, format, asHtml, inputBytes, profile);
 
   if (prep.depth > MAX_DOM_DEPTH) {
     return { ok: false, code: "too_deep", limit: MAX_DOM_DEPTH, depth: prep.depth };
@@ -338,6 +355,33 @@ function resolveTagsForWrite(input: string[] | undefined): string[] | undefined 
 
 
 /**
+ * File the `script_profile_written` ledger row (QL-871 PR 3, migration 0022)
+ * for a committed write. One helper so publish and update attribute the actor
+ * identically (the `write_conflict` shape: agent id + OAuth client for an
+ * agent, neither for the operator).
+ */
+function recordScriptProfileWrite(
+  env: Env,
+  waitUntil: WaitUntil | undefined,
+  author: Author,
+  publicId: string,
+  version: number,
+  profile: ScriptProfile,
+  previous: ScriptProfile | undefined,
+): void {
+  recordAudit(env, waitUntil, {
+    kind: "script_profile_written",
+    principal_kind: author.kind,
+    document_id: publicId,
+    agent_id: author.kind === "agent" ? author.agentId : undefined,
+    client_id: author.kind === "agent" ? (author.clientId ?? undefined) : undefined,
+    version,
+    script_profile: profile,
+    previous_script_profile: previous,
+  });
+}
+
+/**
  * Order-sensitive tag-list equality, for the no-op gate in updateDocumentCore.
  * Order counts because it is what gets STORED: re-ordering a document's tags
  * rewrites `documents.tags`, so it is a real change, not a permutation of one.
@@ -377,11 +421,18 @@ export async function publishDocumentCore(
    * it exists.
    */
   allowReservedSlug = false,
+  /**
+   * The new version's script profile (migration 0022, QL-871). Defaults to
+   * `static`: an omitted profile on CREATE is static. No caller passes
+   * `scripted` in this release — the operator door that may (behind
+   * ALLOW_DOCUMENT_SCRIPTS) lands in PR 4a, the agent doors in PR 4b.
+   */
+  scriptProfile: ScriptProfile = "static",
 ): Promise<WriteOk | PublishErr> {
   // Screen + prepare: empty / oversize / depth-bomb guards, then convert-if-
   // needed → sanitize. ONE copy, in screenAndPrepare (shared with
   // updateDocumentCore and the backup restore path in src/backup.ts).
-  const screened = screenAndPrepare(body, format);
+  const screened = screenAndPrepare(body, format, scriptProfile);
   if (!screened.ok) return screened;
   const prep = screened.prep;
 
@@ -496,8 +547,8 @@ export async function publishDocumentCore(
         visibility === "public" ? versionNo : null,
       ),
       env.META.prepare(
-        `insert into versions (document_id, version_no, r2_key, size_bytes, sanitizer_v, source_format, source_r2_key, source_size_bytes, source_sha256, title, description, author_kind, author_agent_id, author_client_id)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `insert into versions (document_id, version_no, r2_key, size_bytes, sanitizer_v, source_format, source_r2_key, source_size_bytes, source_sha256, title, description, author_kind, author_agent_id, author_client_id, script_profile)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).bind(
         docId,
         versionNo,
@@ -513,6 +564,7 @@ export async function publishDocumentCore(
         author.kind,
         createdByAgentId,
         authorClientId,
+        prep.scriptProfile,
       ),
       env.META.prepare("update documents set current_ver = ? where id = ?").bind(
         versionNo,
@@ -557,6 +609,12 @@ export async function publishDocumentCore(
   // silently when no waitUntil is supplied (unit tests / un-plumbed caller).
   if (waitUntil) {
     waitUntil(syncDocumentVector(env, docId, meta.title, meta.description, ftsBody));
+  }
+
+  // A scripted v1 is the one publish the ledger records (QL-871, migration
+  // 0022) — after the batch committed, never before (recordAudit's contract).
+  if (prep.scriptProfile === "scripted") {
+    recordScriptProfileWrite(env, waitUntil, author, publicId, versionNo, prep.scriptProfile, undefined);
   }
 
   return {
@@ -606,6 +664,15 @@ export async function updateDocumentCore(
   waitUntil?: WaitUntil,
   /** Platform-documentation seeder only — see publishDocumentCore. */
   allowReservedSlug = false,
+  /**
+   * The new version's script profile (migration 0022, QL-871). `undefined`
+   * INHERITS the current version's profile — the update/edit rule, so an
+   * ordinary content edit can never silently strip a scripted document back
+   * to static (or the reverse). An explicit value switches it, and a switch is
+   * a content write (it joins the no-op collapse key below). restoreVersionCore
+   * passes the restored version's OWN profile.
+   */
+  scriptProfile?: ScriptProfile,
 ): Promise<WriteOk | UpdateErr> {
   if (!PUBLIC_ID_RE.test(publicId)) return { ok: false, code: "not_found" };
   if (body.length === 0) return { ok: false, code: "empty_body" };
@@ -628,7 +695,8 @@ export async function updateDocumentCore(
        v.description as prior_description,
        v.source_sha256 as prior_source_sha256,
        v.sanitizer_v as prior_sanitizer_v,
-       v.source_format as prior_source_format
+       v.source_format as prior_source_format,
+       v.script_profile as prior_script_profile
      from documents d
      left join versions v
        on v.document_id = d.id and v.version_no = d.current_ver
@@ -647,6 +715,7 @@ export async function updateDocumentCore(
       prior_source_sha256: string | null;
       prior_sanitizer_v: string | null;
       prior_source_format: string | null;
+      prior_script_profile: ScriptProfile | null;
     }>();
   if (!row || row.revoked_at || row.current_ver === null) {
     return { ok: false, code: "not_found" };
@@ -679,10 +748,15 @@ export async function updateDocumentCore(
     };
   }
 
+  // Resolve the profile BEFORE sanitizing — it picks the allowlist. Omitted =
+  // inherit current_ver's (NOT NULL since 0022; the `?? "static"` only covers a
+  // dangling current_ver, which the not_found guard above already refused).
+  const profile: ScriptProfile = scriptProfile ?? row.prior_script_profile ?? "static";
+
   // Same shared screen + prepare as publish (edit/restore/backup-restore all
   // reach this core or the same helper, so a deep or oversize version can't be
   // re-stored through any door).
-  const screened = screenAndPrepare(body, format);
+  const screened = screenAndPrepare(body, format, profile);
   if (!screened.ok) return screened;
   const prep = screened.prep;
 
@@ -824,7 +898,13 @@ export async function updateDocumentCore(
     row.prior_source_sha256 !== null &&
     row.prior_source_sha256 === sourceSha256 &&
     row.prior_sanitizer_v === prep.sanitizerV &&
-    row.prior_source_format === format;
+    row.prior_source_format === format &&
+    // The profile is part of the key (QL-871): the same source re-sent under a
+    // different profile is a real write — it changes the allowlist, the stored
+    // H and (from PR 4a) the render rule. `sanitizer_v` alone would usually
+    // differ too, but the profile is compared directly so the key never leans
+    // on two stamps happening to differ.
+    row.prior_script_profile === prep.scriptProfile;
   const metadataIdentical =
     meta.title === row.prior_title &&
     meta.description === row.prior_description &&
@@ -886,8 +966,8 @@ export async function updateDocumentCore(
     // majority of updates) free of an extra round-trip statement.
     const statements: D1PreparedStatement[] = [
       env.META.prepare(
-        `insert into versions (document_id, version_no, r2_key, size_bytes, sanitizer_v, source_format, source_r2_key, source_size_bytes, source_sha256, title, description, author_kind, author_agent_id, author_client_id)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `insert into versions (document_id, version_no, r2_key, size_bytes, sanitizer_v, source_format, source_r2_key, source_size_bytes, source_sha256, title, description, author_kind, author_agent_id, author_client_id, script_profile)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).bind(
         row.id,
         nextVer,
@@ -903,6 +983,7 @@ export async function updateDocumentCore(
         author.kind,
         authorAgentId,
         authorClientId,
+        prep.scriptProfile,
       ),
       // The `updated_at` touch (migration 0017) rides the current_ver UPDATE —
       // the one statement EVERY content write reaches, including the edit and
@@ -1010,6 +1091,21 @@ export async function updateDocumentCore(
   // path threads it).
   if (waitUntil) {
     waitUntil(syncDocumentVector(env, row.id, meta.title, meta.description, ftsBody));
+  }
+
+  // Ledger (QL-871, migration 0022): a scripted version, or ANY profile change
+  // (scripted → static included — removing script is as worth knowing as
+  // adding it). After commit; a collapsed no-op returned above and never gets here.
+  if (prep.scriptProfile === "scripted" || prep.scriptProfile !== row.prior_script_profile) {
+    recordScriptProfileWrite(
+      env,
+      waitUntil,
+      author,
+      publicId,
+      nextVer,
+      prep.scriptProfile,
+      row.prior_script_profile ?? undefined,
+    );
   }
 
   return {
@@ -1172,6 +1268,11 @@ export async function editDocumentCore(
     current.source_format,
     opts,
     waitUntil,
+    // allowReservedSlug: never for an edit.
+    false,
+    // `undefined` = inherit current_ver's script profile (QL-871) — an edit
+    // keeps the document's profile exactly as it keeps its source_format.
+    undefined,
   );
   if (!result.ok) return result;
   return { ...result, replacements: applied.replacements };
@@ -1247,6 +1348,10 @@ export async function restoreVersionCore(
     src.source_format,
     restoreMetaFrom(src.title, src.description),
     waitUntil,
+    false,
+    // Version N's OWN profile (mirroring its source_format), not current_ver's:
+    // restoring a static v1 onto a scripted v2 restores static, and vice versa.
+    src.script_profile,
   );
   if (!result.ok) return result;
   return { ...result, restored_from: versionNo };

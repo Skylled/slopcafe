@@ -115,7 +115,8 @@ check("VECTORIZE_GET_BY_IDS_BATCH is 20", VECTORIZE_GET_BY_IDS_BATCH, 20);
   check("document-write.ts invokes markdownToHtml() exactly once (inside screenAndPrepare)", mdCalls.length, 1);
   checkThat(
     "screenAndPrepare passes preconverted asHtml to prepareForStorage",
-    /prepareForStorage\(body,\s*format,\s*asHtml,\s*inputBytes\)/.test(writeSrc),
+    // QL-871 PR 3 appended the resolved script profile as a fifth argument.
+    /prepareForStorage\(body,\s*format,\s*asHtml,\s*inputBytes,\s*profile\)/.test(writeSrc),
   );
   const readSrc = readFileSync(
     fileURLToPath(new URL("../src/document-read.ts", import.meta.url)),

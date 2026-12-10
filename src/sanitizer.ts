@@ -40,8 +40,11 @@ import {
   max_dom_depth,
   md_input_version,
   sanitize as wasmSanitize,
+  sanitize_scripted as wasmSanitizeScripted,
   sanitizer_version,
+  scripted_sanitizer_version,
 } from "../sanitizer/pkg/sanitizer.js";
+import type { ScriptProfile } from "./contract.js";
 
 let initialized = false;
 
@@ -61,6 +64,34 @@ export function sanitize(html: string): string {
 export function sanitizerVersion(): string {
   ensureReady();
   return sanitizer_version();
+}
+
+/**
+ * Sanitize `html` under the SCRIPTED allowlist (QL-871 PR 3). Admits inline
+ * `<script>` and the six interactive elements on top of the static allowlist;
+ * `on*=`, `<form>`, external/module scripts stay out (sanitizer/src/lib.rs).
+ * Only versions whose `script_profile` is `"scripted"` go through here, and no
+ * render surface lets their script run until PR 4a's gate exists.
+ */
+export function sanitizeScripted(html: string): string {
+  ensureReady();
+  return wasmSanitizeScripted(html);
+}
+
+/** Identifier of the scripted allowlist; written to `versions.sanitizer_v` for a scripted version. */
+export function scriptedSanitizerVersion(): string {
+  ensureReady();
+  return scripted_sanitizer_version();
+}
+
+/** Sanitize under `profile` — the ONE dispatch the write path uses. */
+export function sanitizeForProfile(html: string, profile: ScriptProfile): string {
+  return profile === "scripted" ? sanitizeScripted(html) : sanitize(html);
+}
+
+/** The stamp matching `sanitizeForProfile(…, profile)`. */
+export function sanitizerVersionForProfile(profile: ScriptProfile): string {
+  return profile === "scripted" ? scriptedSanitizerVersion() : sanitizerVersion();
 }
 
 /**

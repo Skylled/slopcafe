@@ -1,0 +1,199 @@
+#!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Skylled / Kyle Bradshaw
+# SPDX-License-Identifier: Apache-2.0
+#
+# End-to-end proof of the per-version script profile (QL-871 PR 3, migration
+# 0022). The profile is INERT in this release: no write door can select
+# "scripted" (operator door is PR 4a, agent doors PR 4b). The ONE path that can
+# produce a scripted version today is a format-v2 backup restore, which
+# re-renders the record's source under the record's profile. That's enough to
+# prove, against live D1 + R2 + the WASM sanitizer:
+#
+#   - every read surface reports the profile (listing, history, /text JSON,
+#     /source, x-script-profile / x-doc-current-script-profile headers);
+#   - a scripted re-render really uses the scripted allowlist (inline <script>
+#     + <button> kept, on*= still stripped, the text channel drops script);
+#   - an omitted profile on update INHERITS (an identical agent re-push of a
+#     scripted version collapses to `unchanged: true`);
+#   - the profile is part of the no-op collapse key (restoring a static version
+#     whose source is byte-identical to the scripted current one WRITES a new
+#     version rather than collapsing);
+#   - x-script-profile names the SERVED version and x-doc-current-script-profile
+#     the CURRENT one, which is credentialed-only;
+#   - the render wall is unchanged: /raw's CSP still grants no script;
+#   - a profile change is audited (`script_profile_written`).
+#
+# USAGE (two terminals, local only — never point B at production):
+#   npm run db:migrate:local && npm run dev
+#   bash test/e2e/script-profile.sh
+# (scripts/run-e2e.sh runs it in phase 1.) Reads OPERATOR_TOKEN from .dev.vars,
+# mints a throwaway agent + key, writes to the LOCAL D1/R2 only.
+B=http://localhost:${PORT:-8787}
+OP=$(grep -E '^OPERATOR_TOKEN=' "$(git rev-parse --show-toplevel)/.dev.vars" | cut -d= -f2- | tr -d '"'"'"'')
+[ -n "$OP" ] || { echo "FATAL: no OPERATOR_TOKEN in .dev.vars"; exit 1; }
+
+pass=0; fail=0
+ck() { # ck <label> <expected> <actual>
+  if [ "$2" = "$3" ]; then echo "ok   $1"; pass=$((pass+1));
+  else echo "FAIL $1"; echo "       want: $2"; echo "       got:  $3"; fail=$((fail+1)); fi
+}
+q() { # q <sql selecting one column aliased v>
+  npx wrangler d1 execute META --local --json --command "$1" 2>/dev/null | jq -r '.[0].results[0].v'
+}
+hdr() { # hdr <name> <file> — a response header's value, CR stripped, lowercased name match
+  grep -i "^$1:" "$2" | head -n1 | cut -d: -f2- | tr -d '\r' | sed -E 's/^ +//'
+}
+
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/slopcafe-script-profile-e2e.XXXXXX")
+[ -n "$WORK" ] && [ -d "$WORK" ] || { echo "FATAL: mktemp failed"; exit 1; }
+trap 'rm -rf "$WORK"' EXIT
+
+# --- credentials --------------------------------------------------------------
+AG=$(curl -sS -X POST "$B/admin/agents" -H "authorization: Bearer $OP" \
+      -H 'content-type: application/json' -d '{"name":"e2e-script-profile"}')
+AGID=$(echo "$AG" | jq -r '.agent_id // .id')
+KEY=$(curl -sS -X POST "$B/admin/agents/$AGID/keys" -H "authorization: Bearer $OP" \
+      -H 'content-type: application/json' -d '{}' | jq -r '.key')
+[ -n "$KEY" ] && [ "$KEY" != "null" ] || { echo "FATAL: key mint failed: $AG"; exit 1; }
+
+# --- one document, three versions: X (v1), Y (v2), X again (v3) ---------------
+# v1 and v3 carry byte-identical source, so restoring v1 later differs from the
+# (scripted) current v3 ONLY in profile — the collapse-key probe.
+X='<h1>E2E script profile</h1><p>A pangolin counts the moons in prose that is long enough to clear the sparse-text threshold comfortably.</p><button onclick="go()">Go</button><script>window.zzScriptedMarker = 1;</script>'
+Y='<h1>E2E script profile</h1><p>an intermediate version</p>'
+PUB=$(curl -sS -X POST "$B/d" -H "authorization: Bearer $KEY" -H 'content-type: text/html' --data-binary "$X")
+D=$(echo "$PUB" | jq -r '.public_id')
+[ -n "$D" ] && [ "$D" != "null" ] || { echo "FATAL: publish failed: $PUB"; exit 1; }
+curl -sS -X PUT "$B/d/$D" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'If-Match: "v1"' --data-binary "$Y" >/dev/null
+V3=$(curl -sS -X PUT "$B/d/$D" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'If-Match: "v2"' --data-binary "$X")
+ck "setup: third write is v3 (not collapsed — Y sat between)" "3/false" "$(echo "$V3" | jq -r '"\(.version)/\(.unchanged)"')"
+
+# =============================================================================
+# 1. A fresh document is static everywhere
+# =============================================================================
+ck "static: write response stamps the static sanitizer" "true" "$(echo "$PUB" | jq -r '.sanitizer_v | startswith("ammonia-v")')"
+ck "static: a static <script> is still stripped (reported)" "true" "$(echo "$PUB" | jq -r '[.stripped[] | test("script")] | any')"
+ck "static: D1 rows are all static" "3" "$(q "select count(*) as v from versions v join documents d on d.id = v.document_id where d.public_id = '$D' and v.script_profile = 'static'")"
+ROW=$(curl -sS "$B/d?limit=200" -H "authorization: Bearer $KEY" | jq -c --arg d "$D" '.documents[] | select(.public_id==$d)')
+ck "static: listing current_script_profile / published_script_profile" "static/null" "$(echo "$ROW" | jq -r '"\(.current_script_profile)/\(.published_script_profile)"')"
+curl -sS -D "$WORK/h_raw" -o /dev/null "$B/d/$D/raw" -H "authorization: Bearer $KEY"
+ck "static: Bearer /raw x-script-profile" "static" "$(hdr x-script-profile "$WORK/h_raw")"
+ck "static: Bearer /raw x-doc-current-script-profile" "static" "$(hdr x-doc-current-script-profile "$WORK/h_raw")"
+curl -sS -D "$WORK/h_src" "$B/d/$D/source" -H "authorization: Bearer $KEY" > "$WORK/src.json"
+ck "static: /source envelope + header" "static/static" "$(jq -r '.script_profile' "$WORK/src.json")/$(hdr x-script-profile "$WORK/h_src")"
+ck "static: /text JSON envelope" "static" "$(curl -sS "$B/d/$D/text" -H "authorization: Bearer $KEY" -H 'accept: application/json' | jq -r '.script_profile')"
+ck "static: version history rows" "static,static,static" \
+  "$(curl -sS "$B/admin/documents/$D/versions" -H "authorization: Bearer $OP" | jq -r '[.versions[].script_profile] | join(",")')"
+
+# =============================================================================
+# 2. Export, mark v3 scripted in the file, restore — the only scripted door today
+# =============================================================================
+: > "$WORK/all.ndjson"; CURSOR=""; PAGES=0
+while :; do
+  URL="$B/admin/backup?limit=200"; [ -n "$CURSOR" ] && URL="$URL&cursor=$CURSOR"
+  curl -sS "$URL" -H "authorization: Bearer $OP" > "$WORK/page.ndjson"
+  PAGES=$((PAGES+1))
+  cat "$WORK/page.ndjson" >> "$WORK/all.ndjson"
+  CURSOR=$(tail -n1 "$WORK/page.ndjson" | jq -r '.next_cursor')
+  [ "$CURSOR" != "null" ] || break
+  [ "$PAGES" -lt 2000 ] || { echo "FATAL: export never terminated"; exit 1; }
+done
+ck "export: header is format v2" "2" "$(jq -r 'select(.kind=="header") | .version' "$WORK/all.ndjson")"
+DID=$(jq -r --arg d "$D" 'select(.kind=="document" and .public_id==$d) | .id' "$WORK/all.ndjson")
+ck "export: every version record carries script_profile" "static,static,static" \
+  "$(jq -r --arg id "$DID" 'select(.kind=="version" and .document_id==$id) | .script_profile' "$WORK/all.ndjson" | paste -sd, -)"
+jq -c --arg d "$D" --arg id "$DID" '
+  select((.kind=="document" and .public_id==$d) or (.kind=="version" and .document_id==$id) or (.kind=="document_link" and .src_doc_id==$id))
+  | if .kind=="version" and .version_no==3 then .script_profile="scripted" else . end' \
+  "$WORK/all.ndjson" > "$WORK/d.ndjson"
+# A v1-shaped record (no script_profile) must still verify — restored as static.
+jq -c 'if .kind=="version" and .version_no==1 then del(.script_profile) else . end' "$WORK/d.ndjson" > "$WORK/d_v1shape.ndjson"
+VV1=$(curl -sS -X POST "$B/admin/restore?mode=verify&on_conflict=replace" -H "authorization: Bearer $OP" --data-binary @"$WORK/d_v1shape.ndjson")
+ck "restore: a version record without script_profile still verifies" "replace" \
+  "$(echo "$VV1" | jq -r --arg k "$D#v1" '[.outcomes[] | select(.kind=="version" and .key==$k)][0].action // empty')"
+AR=$(curl -sS -X POST "$B/admin/restore?mode=apply&on_conflict=replace" -H "authorization: Bearer $OP" --data-binary @"$WORK/d.ndjson")
+ck "restore: apply reported no failure" "0" "$(echo "$AR" | jq -r '[.outcomes[] | select(.action=="failed" or .action=="rejected" or .action=="invalid")] | length')"
+
+# =============================================================================
+# 3. The scripted version: stored, rendered and reported under its own profile
+# =============================================================================
+ck "scripted: D1 v3 script_profile" "scripted" "$(q "select v.script_profile as v from versions v join documents d on d.id = v.document_id where d.public_id = '$D' and v.version_no = 3")"
+ck "scripted: D1 v3 sanitizer_v is the scripted stamp" "ammonia-scripted-v1.0" "$(q "select v.sanitizer_v as v from versions v join documents d on d.id = v.document_id where d.public_id = '$D' and v.version_no = 3")"
+ck "scripted: D1 v1/v2 untouched (static)" "static,static" "$(q "select group_concat(v.script_profile) as v from versions v join documents d on d.id = v.document_id where d.public_id = '$D' and v.version_no < 3")"
+curl -sS -D "$WORK/h_raw3" "$B/d/$D/raw" -H "authorization: Bearer $KEY" > "$WORK/raw3.html"
+ck "scripted: inline <script> survives the scripted re-render" "true" "$(grep -q '<script>window.zzScriptedMarker = 1;</script>' "$WORK/raw3.html" && echo true || echo false)"
+ck "scripted: <button> survives" "true" "$(grep -q '<button>Go</button>' "$WORK/raw3.html" && echo true || echo false)"
+ck "scripted: on*= is still stripped" "false" "$(grep -q 'onclick' "$WORK/raw3.html" && echo true || echo false)"
+ck "scripted: Bearer /raw x-script-profile (private: served = current)" "scripted" "$(hdr x-script-profile "$WORK/h_raw3")"
+ck "scripted: Bearer /raw x-doc-current-script-profile" "scripted" "$(hdr x-doc-current-script-profile "$WORK/h_raw3")"
+CSP=$(hdr content-security-policy "$WORK/h_raw3")
+ck "render wall unchanged: /raw CSP grants no script" "false" "$(echo "$CSP" | grep -qiE "script-src|allow-scripts" && echo true || echo false)"
+ck "render wall unchanged: /raw CSP is still default-src 'none'" "true" "$(echo "$CSP" | grep -q "default-src 'none'" && echo true || echo false)"
+TXT=$(curl -sS "$B/d/$D/text" -H "authorization: Bearer $KEY" -H 'accept: application/json')
+ck "scripted: /text JSON reports the profile" "scripted" "$(echo "$TXT" | jq -r '.script_profile')"
+ck "scripted: the text channel drops script content" "false" "$(echo "$TXT" | jq -r '.text' | grep -q 'zzScriptedMarker' && echo true || echo false)"
+ck "scripted: the text channel keeps the prose" "true" "$(echo "$TXT" | jq -r '.text' | grep -q 'pangolin' && echo true || echo false)"
+SRC=$(curl -sS "$B/d/$D/source" -H "authorization: Bearer $KEY")
+ck "scripted: /source reports the profile + scripted stamp" "scripted/ammonia-scripted-v1.0" "$(echo "$SRC" | jq -r '"\(.script_profile)/\(.sanitizer_v)"')"
+ck "scripted: /source advisories no longer call the kept <script> stripped" "false" "$(echo "$SRC" | jq -r '[.stripped[] | test("<script>")] | any')"
+ck "scripted: history mixes profiles" "scripted,static,static" \
+  "$(curl -sS "$B/admin/documents/$D/versions" -H "authorization: Bearer $OP" | jq -r '[.versions[].script_profile] | join(",")')"
+
+# =============================================================================
+# 4. Inheritance + the collapse key
+# =============================================================================
+# An agent re-push of byte-identical source, no profile anywhere on the wire:
+# it inherits "scripted", so every identity field matches — a no-op.
+R=$(curl -sS -X PUT "$B/d/$D" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'If-Match: "v3"' --data-binary "$X")
+ck "inherit: identical re-push of a scripted version collapses" "3/true" "$(echo "$R" | jq -r '"\(.version)/\(.unchanged)"')"
+ck "inherit: ...and reports the scripted stamp" "ammonia-scripted-v1.0" "$(echo "$R" | jq -r '.sanitizer_v')"
+
+# Make it public: published_ver := current (v3, scripted).
+curl -sS -X POST "$B/admin/documents/$D/visibility" -H "authorization: Bearer $OP" \
+  -H 'content-type: application/json' -d '{"visibility":"public"}' >/dev/null
+
+# Restore v1: SAME source bytes as v3, same title — only the profile differs.
+# Without the profile in the key this would collapse; with it, a version lands.
+RS=$(curl -sS -X POST "$B/admin/documents/$D/restore" -H "authorization: Bearer $OP" \
+  -H 'content-type: application/json' -d '{"version":1}')
+ck "collapse key: restoring a static twin of the scripted current WRITES v4" "4/false" "$(echo "$RS" | jq -r '"\(.version)/\(.unchanged)"')"
+ck "collapse key: v4 is static (restore carries v1's profile)" "static" "$(q "select v.script_profile as v from versions v join documents d on d.id = v.document_id where d.public_id = '$D' and v.version_no = 4")"
+R2=$(curl -sS -X PUT "$B/d/$D" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'If-Match: "v4"' --data-binary "$X")
+ck "collapse key: an identical static re-push still collapses" "4/true" "$(echo "$R2" | jq -r '"\(.version)/\(.unchanged)"')"
+
+# =============================================================================
+# 5. Served vs current: the two headers diverge on a public doc mid-stage
+# =============================================================================
+curl -sS -D "$WORK/h_pub" -o /dev/null "$B/d/$D/raw" -H "authorization: Bearer $KEY"
+ck "served vs current: x-script-profile names the PUBLISHED v3" "scripted" "$(hdr x-script-profile "$WORK/h_pub")"
+ck "served vs current: x-doc-current-script-profile names current v4" "static" "$(hdr x-doc-current-script-profile "$WORK/h_pub")"
+curl -sS -D "$WORK/h_anon" -o /dev/null "$B/d/$D/raw"
+ck "anonymous: /raw serves the published version's profile" "scripted" "$(hdr x-script-profile "$WORK/h_anon")"
+ck "anonymous: no x-doc-current-script-profile (staged work isn't disclosed)" "" "$(hdr x-doc-current-script-profile "$WORK/h_anon")"
+ck "anonymous: no x-doc-current-version either" "" "$(hdr x-doc-current-version "$WORK/h_anon")"
+ETAG=$(hdr etag "$WORK/h_pub")
+CODE=$(curl -sS -D "$WORK/h_304" -o /dev/null -w '%{http_code}' "$B/d/$D/raw" -H "authorization: Bearer $KEY" -H "If-None-Match: $ETAG")
+ck "304: still carries both profile headers" "304/scripted/static" "$CODE/$(hdr x-script-profile "$WORK/h_304")/$(hdr x-doc-current-script-profile "$WORK/h_304")"
+ROW=$(curl -sS "$B/d?limit=200" -H "authorization: Bearer $KEY" | jq -c --arg d "$D" '.documents[] | select(.public_id==$d)')
+ck "listing: current static, published scripted" "static/scripted" "$(echo "$ROW" | jq -r '"\(.current_script_profile)/\(.published_script_profile)"')"
+curl -sS -D "$WORK/h_v3" -o /dev/null "$B/d/$D/v/3/raw" -H "authorization: Bearer $OP"
+ck "/v/3/raw names THAT version's profile" "scripted" "$(hdr x-script-profile "$WORK/h_v3")"
+
+# =============================================================================
+# 6. Audit: the restore that changed the profile is on the ledger
+# =============================================================================
+EV=""
+for i in $(seq 1 20); do
+  EV=$(curl -sS "$B/admin/audit?kind=script_profile_written&document_id=$D&limit=50" -H "authorization: Bearer $OP")
+  [ "$(echo "$EV" | jq '.events | length')" -gt 0 ] && break
+  sleep 0.5
+done
+ck "audit: script_profile_written for the scripted→static restore" "4/static/scripted" \
+  "$(echo "$EV" | jq -r '[.events[] | select(.detail.version==4)][0] | "\(.detail.version)/\(.detail.script_profile)/\(.detail.previous_script_profile)"')"
+ck "audit: the collapsed re-pushes wrote no event" "1" "$(echo "$EV" | jq '.events | length')"
+
+curl -sS -X DELETE "$B/d/$D" -H "authorization: Bearer $OP" >/dev/null
+
+echo
+echo "script-profile e2e: $pass passed, $fail failed"
+[ "$fail" -eq 0 ]

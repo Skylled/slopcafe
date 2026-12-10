@@ -141,7 +141,14 @@ export const CORS_EXPOSED_RESPONSE_HEADERS: readonly string[] = [
   "location",
   "x-converter-version",
   "x-doc-current-version",
+  // QL-871 PR 3 (migration 0022): the writer-preflight sibling of
+  // `x-doc-current-version` (current_ver's script profile, credentialed only)
+  // and the served version's profile. A browser client that renders H must be
+  // able to READ `x-script-profile` before trusting the bytes — unexposed, it
+  // reads back as null and the client would silently treat scripted as static.
+  "x-doc-current-script-profile",
   "x-sanitizer-version",
+  "x-script-profile",
 ];
 
 /**

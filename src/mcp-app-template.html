@@ -301,7 +301,14 @@
       showError("Malformed tool result: no document envelope.");
       return;
     }
-    if (typeof envelope.content === "string") {
+    // SCRIPTED GUARDRAIL (QL-871 PR 3): checked BEFORE `content`. A scripted
+    // version's H is never injected here — not into the srcdoc frame and never
+    // into #doc-fallback's innerHTML path. The server already withholds the
+    // body; this check is the independent second half, so a body that somehow
+    // arrives (an older server, a host replaying a result) still can't render.
+    if (envelope.script_profile === "scripted") {
+      showScriptedCard(envelope);
+    } else if (typeof envelope.content === "string") {
       render(envelope);
     } else if (typeof envelope.public_id === "string") {
       fetchAndRender(envelope, renderGen);
@@ -398,6 +405,10 @@
       if (fetchTimer !== null) { clearTimeout(fetchTimer); fetchTimer = null; }
       var result = response && !response.error ? response.result : null;
       var env = result && !result.isError ? result.structuredContent : null;
+      if (env && env.script_profile === "scripted") {
+        showScriptedCard(env); // same guardrail as onToolResult — never render it
+        return;
+      }
       if (!env || typeof env.content !== "string" || env.content.length === 0) {
         showMetadataCard(writeEnv);
         return;
@@ -416,6 +427,24 @@
     statusEl.hidden = false;
     statusEl.textContent =
       "Published v" + writeEnv.version + " — use “Open on the web” to view.";
+    docEl.hidden = true;
+    fallbackEl.hidden = true;
+    scheduleSize();
+  }
+
+  // A SCRIPTED version (QL-871 PR 3) degrades to this card, never to a render:
+  // its H carries <script>, and both render paths here (the srcdoc frame and
+  // the #doc-fallback shadow root) are contexts this template doesn't control
+  // the script policy of. The header's "Open on the web" button opens the
+  // document's /d/<id> page, where the platform's own sandbox applies.
+  function showScriptedCard(env) {
+    rendered = true;
+    setHeader(env);
+    statusEl.classList.remove("error");
+    statusEl.hidden = false;
+    statusEl.textContent =
+      "Scripted document (v" + env.version + ") — interactive documents aren't " +
+      "shown inline. Use “Open on the web” to view it.";
     docEl.hidden = true;
     fallbackEl.hidden = true;
     scheduleSize();

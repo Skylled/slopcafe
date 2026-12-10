@@ -109,6 +109,11 @@ const listing = {
   // published_ver === current_ver, breaks on exactly this row.
   published_ver: 2,
   published_source_sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+  // QL-871 PR 3 / migration 0022: per-version profiles of both pointers. This
+  // fixture is mixed on purpose — a scripted draft (v3) staged above a static
+  // published v2 — the state a reviewer must be able to see in a listing row.
+  current_script_profile: "scripted",
+  published_script_profile: "static",
 };
 
 // A revoked doc — the null-bearing variant that a sloppy schema would wrongly
@@ -137,9 +142,19 @@ const revokedListing = {
   // so a dead document keeps no resolvable pointer at purged R2 bytes.
   published_ver: null,
   published_source_sha256: null,
+  // No published pointer → no published profile. (A revoked row still has
+  // version ROWS — revoke purges R2 bytes, not `versions` — but this fixture
+  // pins that both profile fields are nullable, the codegen footgun.)
+  current_script_profile: null,
+  published_script_profile: null,
 };
 
 const hit = { ...listing, score: 1.5, matched_field: "title", snippet: "[My] document" };
+// QL-871 PR 3: the profile fields are an enum, not free text.
+rejects("DocumentListing: current_script_profile must be the enum", DocumentListingSchema, {
+  ...listing,
+  current_script_profile: "module",
+});
 
 const writeOk = {
   ok: true,
@@ -166,6 +181,7 @@ const versionRow = {
   source_size_bytes: null,
   sanitizer_v: "1.2.3",
   source_format: "markdown",
+  script_profile: "static",
   title: "v2",
   is_current: true,
   source_present: false,
@@ -190,6 +206,7 @@ const sourceOk = {
   ok: true,
   source: "## My document\n\nbody",
   source_format: "markdown",
+  script_profile: "static",
   version_no: 3,
   sanitizer_v: "1.2.3",
   source_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -606,6 +623,7 @@ parses("McpReadDocumentResponse (rendered + history)", McpReadDocumentResponseSc
       created_at: "2026-06-04T00:00:00.000Z",
       size_bytes: 2048,
       source_format: "markdown",
+      script_profile: "static",
       title: "My document",
       is_current: true,
       author_kind: "agent",
@@ -666,11 +684,29 @@ const viewEnvelope = {
   visibility: "private",
   published_version: null,
   version: 3,
+  script_profile: "static",
   content: "<h1>My document</h1>",
   format: "html",
   sanitizer_v: "1.2.3",
 };
 parses("McpViewDocumentResponse (private doc)", McpViewDocumentResponseSchema, viewEnvelope);
+// QL-871 PR 3: a scripted version is never shipped to the viewer — `content` is
+// the empty string (still a string, so the shape is one object) and the
+// template shows the metadata card.
+parses("McpViewDocumentResponse (scripted — body withheld)", McpViewDocumentResponseSchema, {
+  ...viewEnvelope,
+  script_profile: "scripted",
+  content: "",
+  sanitizer_v: "ammonia-scripted-v1.0",
+});
+rejects("McpViewDocumentResponse: script_profile must be the enum", McpViewDocumentResponseSchema, {
+  ...viewEnvelope,
+  script_profile: "module",
+});
+rejects("McpViewDocumentResponse: script_profile required", McpViewDocumentResponseSchema, (() => {
+  const { script_profile: _p, ...rest } = viewEnvelope;
+  return rest;
+})());
 // visibility is the optional echo (absent only when the row can't be re-read).
 parses("McpViewDocumentResponse (visibility absent)", McpViewDocumentResponseSchema, (() => {
   const { visibility, ...rest } = viewEnvelope;

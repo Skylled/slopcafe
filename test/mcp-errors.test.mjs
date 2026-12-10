@@ -500,6 +500,44 @@ check(
 );
 
 // ----------------------------------------------------------------------------
+// QL-871 PR 3: the view_document scripted guardrail + script_profile echoes.
+// Two INDEPENDENT halves, each pinned: the server withholds a scripted body,
+// and the template refuses to render a scripted envelope even if one arrives.
+// ----------------------------------------------------------------------------
+{
+  const viewSrc = readFileSync(fileURLToPath(new URL("../src/mcp-tools/view-document.ts", import.meta.url)), "utf8");
+  check(
+    "view_document withholds the body of a scripted version",
+    /content:\s*result\.script_profile === "scripted" \? "" : new TextDecoder\(\)\.decode\(result\.bytes\)/.test(viewSrc),
+  );
+  check("view_document echoes script_profile", /script_profile: result\.script_profile/.test(viewSrc));
+  const onResult = tpl.slice(tpl.indexOf("function onToolResult"), tpl.indexOf("function onToolCancelled"));
+  const scriptedAt = onResult.indexOf('envelope.script_profile === "scripted"');
+  const contentAt = onResult.indexOf('typeof envelope.content === "string"');
+  check(
+    "template checks script_profile BEFORE rendering content (onToolResult)",
+    scriptedAt !== -1 && contentAt !== -1 && scriptedAt < contentAt,
+  );
+  const fetchFn = tpl.slice(tpl.indexOf("function fetchAndRender"), tpl.indexOf("function showMetadataCard"));
+  check(
+    "template's proxied preview fetch also refuses a scripted envelope",
+    fetchFn.indexOf('env.script_profile === "scripted"') !== -1 &&
+      fetchFn.indexOf('env.script_profile === "scripted"') < fetchFn.indexOf("render(env)"),
+  );
+  const card = tpl.slice(tpl.indexOf("function showScriptedCard"), tpl.indexOf("// ---- document render"));
+  check(
+    "the scripted card never touches content / renderDocument / the fallback",
+    card.length > 0 && !/content|renderDocument|renderFallback|innerHTML/.test(card.replace(/textContent/g, "")),
+  );
+  const readSrc = readFileSync(fileURLToPath(new URL("../src/mcp-tools/read-document.ts", import.meta.url)), "utf8");
+  check(
+    "read_document echoes script_profile on all three reads (source, html, markdown)",
+    (readSrc.match(/script_profile: result\.script_profile/g) ?? []).length === 3,
+  );
+  check("read_document history rows carry script_profile", /script_profile: v\.script_profile/.test(readSrc));
+}
+
+// ----------------------------------------------------------------------------
 
 if (fails > 0) {
   console.log(`\n${fails} mcp-error test(s) FAILED`);

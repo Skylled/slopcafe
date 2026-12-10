@@ -11,7 +11,7 @@
 //
 // Runs under Node's native TS strip via `--experimental-strip-types`.
 
-import { detectAdvisories } from "../src/advisories.ts";
+import { detectAdvisories, SPARSE_TEXT_CHARS } from "../src/advisories.ts";
 
 const cases = [
   // [label, input, fakeCleaned, expectStripped[], expectWillNotRender[]]
@@ -257,4 +257,82 @@ for (const [label, input, cleaned, wantStripped, wantWNR] of cases) {
     fails++;
   }
 }
+// ---------------------------------------------------------------------------
+// QL-871 PR 3: scripted-profile advisories. Pairs are (input, what
+// `sanitize_scripted` emits), so a kept <script> never trips the static rule.
+// ---------------------------------------------------------------------------
+function scriptedCase(label, input, cleaned, extractedTextLength, want) {
+  const got = detectAdvisories(input, cleaned, { profile: "scripted", extractedTextLength });
+  const passed = want(got);
+  console.log(`${passed ? "ok  " : "FAIL"} ${label}`);
+  if (!passed) {
+    console.log(`  got: ${JSON.stringify(got)}`);
+    fails++;
+  }
+}
+const prose = "x".repeat(200);
+scriptedCase(
+  "scripted: a kept inline <script> is NOT reported stripped",
+  `<p>${prose}</p><script>go()</script>`,
+  `<p>${prose}</p><script>go()</script>`,
+  200,
+  (g) => g.stripped.length === 0 && g.will_not_render.length === 0,
+);
+scriptedCase(
+  "scripted: <script src> reports the dropped src",
+  `<p>${prose}</p><script src="https://e.example/a.js"></script>`,
+  `<p>${prose}</p><script></script>`,
+  200,
+  (g) => g.stripped.length === 1 && g.stripped[0].startsWith("1 <script src>"),
+);
+scriptedCase(
+  "scripted: type=module reports the neutralization",
+  `<p>${prose}</p><script type="module">import x from "./y.js"</script>`,
+  `<p>${prose}</p><script type="text/plain">import x from "./y.js"</script>`,
+  200,
+  (g) => g.stripped.length === 1 && g.stripped[0].startsWith("1 <script type> rewritten to text/plain"),
+);
+scriptedCase(
+  "scripted: an authored text/plain data block is NOT a neutralization",
+  `<p>${prose}</p><script type="text/plain">notes</script>`,
+  `<p>${prose}</p><script type="text/plain">notes</script>`,
+  200,
+  (g) => g.stripped.length === 0,
+);
+scriptedCase(
+  "scripted: empty extracted text → the NO-text advisory",
+  `<div id="app"></div><script>render()</script>`,
+  `<div id="app"></div><script>render()</script>`,
+  0,
+  (g) => g.will_not_render.length === 1 && g.will_not_render[0].includes("NO extracted text"),
+);
+scriptedCase(
+  "scripted: sparse extracted text → the sparse advisory with the count",
+  `<h1>Calc</h1><script>render()</script>`,
+  `<h1>Calc</h1><script>render()</script>`,
+  4,
+  (g) => g.will_not_render.length === 1 && g.will_not_render[0].includes("sparse extracted text (4 chars)"),
+);
+scriptedCase(
+  "scripted: at the threshold, no sparse advisory",
+  `<p>${prose}</p>`,
+  `<p>${prose}</p>`,
+  SPARSE_TEXT_CHARS,
+  (g) => g.will_not_render.length === 0,
+);
+scriptedCase(
+  "scripted: on*= still reported (the scripted profile strips it too)",
+  `<p>${prose}</p><button onclick="x()">b</button>`,
+  `<p>${prose}</p><button>b</button>`,
+  200,
+  (g) => g.stripped.some((e) => e.includes("on*")),
+);
+{
+  // Static writes never get scripted advisories, even with a tiny body.
+  const g = detectAdvisories("<p>a</p>", "<p>a</p>");
+  const passed = g.stripped.length === 0 && g.will_not_render.length === 0;
+  console.log(`${passed ? "ok  " : "FAIL"} static: no sparse-text advisory without the scripted profile`);
+  if (!passed) fails++;
+}
+
 process.exit(fails === 0 ? 0 : 1);

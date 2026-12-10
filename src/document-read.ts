@@ -29,7 +29,7 @@ import {
   converterVersion,
   htmlToMarkdown,
   markdownToHtml,
-  sanitize,
+  sanitizeForProfile,
 } from "./sanitizer.js";
 import type {
   DocumentStatus,
@@ -37,6 +37,7 @@ import type {
   ReadOk,
   ReadSourceOk,
   ReadTextOk,
+  ScriptProfile,
   SourceFormat,
   VersionListing,
 } from "./contract.js";
@@ -62,6 +63,13 @@ export function computeAdvisories(
    * `markdownToHtml()` twice on the same submission (QL-808 / Q4).
    */
   preconvertedHtml?: string,
+  /**
+   * Which allowlist the version is (or would be) sanitized under (QL-871 PR 3,
+   * migration 0022). The write path passes the version's resolved profile; the
+   * source read passes the stored one, so a source read's advisories describe
+   * the pipeline that really produced the render.
+   */
+  profile: ScriptProfile = "static",
 ): {
   asHtml: string;
   cleanedHtml: string;
@@ -69,8 +77,17 @@ export function computeAdvisories(
   will_not_render: string[];
 } {
   const asHtml = preconvertedHtml ?? (format === "markdown" ? markdownToHtml(body) : body);
-  const cleanedHtml = sanitize(asHtml);
-  const advisories = detectAdvisories(asHtml, cleanedHtml);
+  const cleanedHtml = sanitizeForProfile(asHtml, profile);
+  // The sparse-text advisory needs the text-channel view of a SCRIPTED render;
+  // static writes skip the extra conversion entirely (and their advisories stay
+  // byte-identical).
+  const advisories =
+    profile === "scripted"
+      ? detectAdvisories(asHtml, cleanedHtml, {
+          profile,
+          extractedTextLength: htmlToMarkdown(cleanedHtml).replace(/\s+/g, "").length,
+        })
+      : detectAdvisories(asHtml, cleanedHtml);
   return {
     asHtml,
     cleanedHtml,
@@ -118,7 +135,7 @@ export async function readDocumentCore(
   // title/description stay per-version. Mirrors how `slug` already behaves.
   const row = await env.META.prepare(
     `select d.revoked_at, d.slug, d.tags, d.status, d.superseded_by, v.r2_key, v.version_no, v.sanitizer_v,
-       v.source_format, v.source_r2_key,
+       v.source_format, v.source_r2_key, v.script_profile,
        v.title, v.description
      from documents d
      left join versions v on v.document_id = d.id and v.version_no = coalesce(?, d.current_ver)
@@ -133,6 +150,7 @@ export async function readDocumentCore(
       sanitizer_v: string | null;
       source_format: SourceFormat | null;
       source_r2_key: string | null;
+      script_profile: ScriptProfile | null;
       title: string | null;
       description: string | null;
       tags: string | null;
@@ -160,6 +178,8 @@ export async function readDocumentCore(
     sanitizer_v: row.sanitizer_v!,
     source_format: row.source_format!,
     source_r2_key: row.source_r2_key,
+    // Per-version (migration 0022) — the profile of THESE bytes.
+    script_profile: row.script_profile!,
     title: row.title,
     description: row.description,
     tags: parseStoredTags(row.tags),
@@ -202,6 +222,7 @@ export async function readDocumentTextCore(
     version_no: html.version_no,
     sanitizer_v: html.sanitizer_v,
     converter_v: converterVersion(),
+    script_profile: html.script_profile,
     title: html.title,
     description: html.description,
     tags: html.tags,
@@ -271,7 +292,7 @@ export async function readDocumentSourceCore(
   // version doesn't" is distinguishable (version_not_found) from "doc missing".
   const row = await env.META.prepare(
     `select d.revoked_at, d.slug, d.tags, d.status, d.superseded_by, v.version_no, v.sanitizer_v,
-       v.source_format, v.source_r2_key, v.source_sha256,
+       v.source_format, v.source_r2_key, v.source_sha256, v.script_profile,
        v.title, v.description
      from documents d
      left join versions v on v.document_id = d.id and v.version_no = coalesce(?, d.current_ver)
@@ -286,6 +307,7 @@ export async function readDocumentSourceCore(
       source_format: SourceFormat | null;
       source_r2_key: string | null;
       source_sha256: string | null;
+      script_profile: ScriptProfile | null;
       title: string | null;
       description: string | null;
       tags: string | null;
@@ -312,11 +334,16 @@ export async function readDocumentSourceCore(
   const source = await obj.text();
   // version_no/sanitizer_v/source_format are NOT NULL in schema; the guards
   // above (version_no non-null, source_r2_key non-null) guarantee they're set.
-  const adv = computeAdvisories(source, row.source_format!);
+  // Advisories re-derived under the version's OWN profile, so they describe the
+  // pipeline that actually produced its render (migration 0022).
+  const adv = computeAdvisories(source, row.source_format!, undefined, row.script_profile!);
   return {
     ok: true,
     source,
     source_format: row.source_format!,
+    // The profile an edit/restore of this source re-renders under (an edit
+    // inherits current_ver's; a restore of version N uses N's own — QL-871).
+    script_profile: row.script_profile!,
     version_no: row.version_no!,
     sanitizer_v: row.sanitizer_v!,
     // The stored hash of these exact source bytes (migration 0015) — null on a
@@ -404,7 +431,7 @@ export async function listVersionsCore(
   // client wrote a historical version (see the migration).
   const rows = await env.META.prepare(
     `select v.version_no, v.created_at, v.size_bytes, v.source_size_bytes, v.sanitizer_v,
-       v.source_format, v.title, v.source_r2_key, v.source_sha256, v.author_kind,
+       v.source_format, v.script_profile, v.title, v.source_r2_key, v.source_sha256, v.author_kind,
        v.author_agent_id, v.author_client_id, a.name as author_name
      from versions v
      left join agents a on a.id = v.author_agent_id
@@ -420,6 +447,7 @@ export async function listVersionsCore(
       source_size_bytes: number | null;
       sanitizer_v: string;
       source_format: SourceFormat;
+      script_profile: ScriptProfile;
       title: string | null;
       source_r2_key: string | null;
       source_sha256: string | null;
@@ -439,6 +467,7 @@ export async function listVersionsCore(
     source_sha256: r.source_sha256,
     sanitizer_v: r.sanitizer_v,
     source_format: r.source_format,
+    script_profile: r.script_profile,
     title: r.title,
     is_current: r.version_no === doc.current_ver,
     // `published_ver` is NULL when nothing has been promoted, and `version_no`
