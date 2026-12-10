@@ -138,9 +138,50 @@ export interface Env {
    */
   APP_LINKS_APPLE_APP_ID?: string;
 
+  /**
+   * Per-document content origins (QL-871, docs/design/content-domain-design.md
+   * §5). The BASE content origin, e.g. `https://slopcafe.tech`; each document
+   * is served from `https://<docOriginLabel(public_id)>.slopcafe.tech`.
+   * Unset or empty — the default — is single-domain mode, unchanged from
+   * before the feature. Read ONLY through `contentOriginConfig(env)` and the
+   * other readers in src/content-origin.ts (the single-reader rule); setting it
+   * also requires a distinct `APP_ORIGIN` and the `ORIGIN_LABEL_KEY` secret,
+   * or the ladder reports `invalid` and fails closed. Not consumed by the
+   * request path until the host-dispatch slice lands.
+   */
+  CONTENT_ORIGIN?: string;
+  /**
+   * The exact app origin (e.g. `https://slopcafe.com`) — named in content
+   * responses' `frame-ancestors` and syntactic redirects, which can't derive it
+   * from the request because the content request's Host is the document's own
+   * origin. Required whenever `CONTENT_ORIGIN` is set; read through
+   * src/content-origin.ts.
+   */
+  APP_ORIGIN?: string;
+  /**
+   * Scripted-document opt-in (ladder rung 3). Only exactly `"true"` counts,
+   * and only when `CONTENT_ORIGIN` is validly configured — a single-domain
+   * deploy refuses it. Read through `allowDocumentScripts(env)`.
+   */
+  ALLOW_DOCUMENT_SCRIPTS?: string;
+  /**
+   * Content-capability signing epoch — a rotation counter, NOT a secret
+   * (the `SESSION_EPOCH` shape). Bumping it invalidates every outstanding
+   * content capability token. Defaults to `"1"` via `capEpoch(env)`.
+   */
+  CAP_EPOCH?: string;
+
   // Secrets — set via `wrangler secret put`.
   /** Server pepper for HMAC-SHA256 over API key secrets. */
   HMAC_PEPPER?: string;
   /** Single operator token used to mint agents/keys and revoke documents. */
   OPERATOR_TOKEN?: string;
+  /**
+   * Key for the one-way document origin label (src/content-origin.ts,
+   * `docOriginLabel`). Required whenever `CONTENT_ORIGIN` is set (at least 32
+   * characters, or the ladder fails closed). PERMANENT: rotating or losing it
+   * moves every document to a new origin and orphans all saved browser
+   * storage. Dedicated — never reuse `HMAC_PEPPER` or `OPERATOR_TOKEN`.
+   */
+  ORIGIN_LABEL_KEY?: string;
 }
