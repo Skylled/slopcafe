@@ -948,7 +948,36 @@ frame under <code>default-src 'none'</code> + <code>X-DNS-Prefetch-Control: off<
 <code>navigator.userActivation.isActive</code> propagation</strong> (and confirm-bar link open
 on Safari macOS/iOS — if WebKit fails propagation, drop the activation
 pre-filter everywhere), Chrome 3P-cookie-blocked / Incognito <code>SecurityError</code>
-handling, and Safari framed ephemeral storage behavior.</li>
+handling, and Safari framed ephemeral storage behavior.
+<em>As built (PR 4a), where the code differed from this plan:</em> the contract
+bump is <strong><code>3.2.0</code> → <code>3.3.0</code></strong> (see PR 3). <strong>COOP</strong> (<code>same-origin</code>) is sent
+only at rung 3, on the shells, the console and the manage/revoke pages, and
+<strong>not on <code>/login</code> or <code>/authorize</code></strong>. An MCP client's OAuth flow can open
+<code>/authorize</code> in a popup whose <code>window.opener</code> the client watches, and COOP
+would sever it. The isolation COOP buys matters on the pages that frame
+scripted content, which those two never do. <strong>Agent writes can't inherit
+<code>scripted</code> in 4a.</strong> An agent update to a scripted document is stored
+<code>static</code> (<code>AGENT_SCRIPTED_WRITES = false</code> in <code>src/document-write.ts</code>, which
+4b flips), because inheritance was the one way an agent door could still
+author script. The born-private rule (<code>birthVisibility</code> in
+<code>src/access.ts</code>) is built now. Its agent branch is unreachable until 4b, and
+it extends the rule to the operator: a scripted create ignores
+<code>DEFAULT_DOCUMENT_VISIBILITY</code> and is born private unless the same request
+sends <code>"visibility": "public"</code>. Otherwise a deploy defaulting to public
+would publish script at birth with no deliberate act. An explicit
+<code>"scripted"</code> on the operator door while rung 3 is off is a <code>400 bad_request</code>. An inherited one is accepted and renders static, so turning
+the flag off never blocks editing. The <code>409</code> is enforced in the visibility
+<code>UPDATE</code>'s own <code>WHERE</code> (race-free) and applies whatever the flag says. The
+reset route works at rung 2 too, since clearing one origin's storage is
+always harmless, and it reads no D1. It is <strong>iframe-only</strong> (<code>Sec-Fetch-Dest: iframe</code>, else <code>404</code>), so a top-level link can't wipe a reader's data. The
+menu item targets the named frame (<code>target="docframe"</code>) so it works without
+JavaScript, and <code>/shell.js</code> reloads the document afterward. Content-host
+responses carry <code>X-Script-Profile</code> (the stored profile, even when degraded
+to static). <code>/healthz</code> gains <code>content_origin.document_scripts</code>. The list
+filter is HTTP-only (<code>GET /d</code>, <code>GET /admin/documents</code>, console), not MCP
+<code>list_documents</code> or search. The viewer's validator, confirm bar and prelude
+are executed against a fake DOM in <code>test/viewer-bridge.test.mjs</code>. What only
+a real browser can show is in the staging checklist above.</li>
 </ul>
 </li>
 <li><strong>PR 4b — Agent HTTP &amp; MCP scripted write doors (gated on Flutter mobile app

@@ -32,7 +32,10 @@ import type { DocumentStatus } from "./contract.js";
 export type SetVisibilityOk = { ok: true; public_id: string; visibility: Visibility };
 export type SetVisibilityErr =
   | { ok: false; code: "not_found" }
-  | { ok: false; code: "invalid_visibility" };
+  | { ok: false; code: "invalid_visibility" }
+  // QL-871 PR 4a: private → public with nothing published and a scripted
+  // current version. `version` is that scripted current version.
+  | { ok: false; code: "scripted_version_requires_promote"; version: number };
 
 /**
  * Operator-only: set a live document's visibility (migration 0011). Reversible,
@@ -76,14 +79,45 @@ export async function setDocumentVisibilityCore(
   // Going PRIVATE deliberately leaves `published_ver` ALONE: a private doc
   // renders current_ver regardless, so clearing it would only lose the choice on
   // a private↔public round trip.
+  //
+  // QL-871 PR 4a — the coalesce is REFUSED onto an unstaged scripted version.
+  // When nothing is published yet (`published_ver IS NULL`) and `current_ver`
+  // is `scripted`, going public would hand unreviewed JavaScript to every
+  // anonymous reader in one click. The guard rides INSIDE the UPDATE's WHERE so
+  // it is race-free against a concurrent agent write (a separate read-then-write
+  // could check v3 static and then coalesce onto a just-written scripted v4).
+  // A static target, or ANY explicitly staged `published_ver` (scripted or
+  // not — staging it was the explicit promotion), keeps the one-click flip.
+  // Applies whatever ALLOW_DOCUMENT_SCRIPTS says: the stored profile is what a
+  // later re-enable would run.
   const result = await env.META.prepare(
     visibility === "public"
-      ? `update documents set visibility = ?, published_ver = coalesce(published_ver, current_ver), ${TOUCH_UPDATED_AT} where public_id = ? and revoked_at is null`
+      ? `update documents set visibility = ?, published_ver = coalesce(published_ver, current_ver), ${TOUCH_UPDATED_AT}
+          where public_id = ? and revoked_at is null
+            and not (published_ver is null and exists (
+              select 1 from versions sv
+               where sv.document_id = documents.id and sv.version_no = documents.current_ver
+                 and sv.script_profile = 'scripted'))`
       : `update documents set visibility = ?, ${TOUCH_UPDATED_AT} where public_id = ? and revoked_at is null`,
   )
     .bind(visibility, publicId)
     .run();
-  if ((result.meta?.changes ?? 0) === 0) return { ok: false, code: "not_found" };
+  if ((result.meta?.changes ?? 0) === 0) {
+    if (visibility === "public") {
+      // Tell the refusal apart from a plain miss. Operator-gated callers only,
+      // so naming the version discloses nothing the operator can't list.
+      const blocked = await env.META.prepare(
+        `select d.current_ver from documents d
+           join versions v on v.document_id = d.id and v.version_no = d.current_ver
+          where d.public_id = ? and d.revoked_at is null and d.published_ver is null
+            and v.script_profile = 'scripted'`,
+      )
+        .bind(publicId)
+        .first<{ current_ver: number }>();
+      if (blocked) return { ok: false, code: "scripted_version_requires_promote", version: blocked.current_ver };
+    }
+    return { ok: false, code: "not_found" };
+  }
   // Ledger (0020): the flip between fleet-private and anonymously readable is
   // the largest read-boundary change a document can undergo short of revoke,
   // and it leaves no version row behind to record it.

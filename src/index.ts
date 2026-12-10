@@ -186,7 +186,7 @@ import {
 import { handleAuthorize } from "./authorize.js";
 import { parseIfMatch } from "./conditional.js";
 import type { ErrorCode, SourceFormat } from "./contract.js";
-import { contentOriginConfig } from "./content-origin.js";
+import { allowDocumentScripts, contentOriginConfig } from "./content-origin.js";
 import { corsAllowedOrigins, normalizeOrigin, resolveAllowedOrigin, withCors } from "./cors.js";
 import { handleLogin, handleLogout } from "./login.js";
 import { requireOperator } from "./session.js";
@@ -216,7 +216,7 @@ import {
   serveManagePage,
   serveRevokeConfirm,
 } from "./manage.js";
-import { API_DISCOVERY_HINT, idShapeHint, SERVICE_DESC_LINK } from "./serve-policy.js";
+import { API_DISCOVERY_HINT, coopHeaders, idShapeHint, SERVICE_DESC_LINK } from "./serve-policy.js";
 import { withContentOrigin } from "./serve-content.js";
 import { serveHomepage, serveShellScript, serveVersionShell } from "./serve-shell.js";
 import {
@@ -788,6 +788,36 @@ const innerHandler: ExportedHandler<Env> = {
  * HEAD bodies). Wrapped INSIDE the OAuth provider so it covers every inner route
  * (the provider's own `/token` + discovery endpoints are POST/own-served).
  */
+/**
+ * QL-871 PR 4a: `Cross-Origin-Opener-Policy: same-origin` on the operator's
+ * HTML pages — the console (`/admin/console/*`) and the per-document manage /
+ * revoke pages and their form POSTs — at rung 3 only (`coopHeaders`). The
+ * shells set it themselves (src/serve-shell.ts, src/serve.ts). Not `/login`
+ * or `/authorize`: see `coopHeaders` for why the OAuth popup flow must keep
+ * its opener. Pure header addition on an HTML response; never touches status
+ * or body, and a deployment without scripts gets no header at all.
+ */
+const OPERATOR_PAGE_RE = /^\/d\/[A-Za-z0-9_-]{22}\/(?:manage|revoke|visibility|slug|tags|status|restore|promote)$/;
+function withOperatorPageIsolation(inner: ExportedHandler<Env>): ExportedHandler<Env> {
+  return {
+    async fetch(
+      request: Request<unknown, IncomingRequestCfProperties>,
+      env: Env,
+      ctx: ExecutionContext,
+    ): Promise<Response> {
+      const res = await inner.fetch!(request, env, ctx);
+      const coop = coopHeaders(env);
+      if (Object.keys(coop).length === 0) return res;
+      const path = new URL(request.url).pathname;
+      if (path !== "/admin/console" && !path.startsWith("/admin/console/") && !OPERATOR_PAGE_RE.test(path)) return res;
+      if (!(res.headers.get("content-type") ?? "").startsWith("text/html")) return res;
+      const out = new Response(res.body, res);
+      for (const [k, v] of Object.entries(coop)) out.headers.set(k, v);
+      return out;
+    },
+  };
+}
+
 function withHeadSupport(inner: ExportedHandler<Env>): ExportedHandler<Env> {
   return {
     async fetch(
@@ -957,7 +987,7 @@ function clientIdOf(body: unknown): string | undefined {
  * With `CONTENT_ORIGIN` unset it is a pass-through and every host gets the
  * stack below, exactly as before.
  */
-export default withContentOrigin(withAudit(wrapWithOAuth(withCors(withHeadSupport(innerHandler)))));
+export default withContentOrigin(withAudit(wrapWithOAuth(withCors(withHeadSupport(withOperatorPageIsolation(innerHandler))))));
 
 // -- helpers ------------------------------------------------------------------
 
@@ -1150,6 +1180,9 @@ async function hello(
         reason: contentConfig.mode === "invalid" ? contentConfig.reason : null,
         app_origin: contentConfig.mode === "multi" ? contentConfig.appOrigin.origin : null,
         content_origin: contentConfig.mode === "multi" ? contentConfig.contentOrigin.origin : null,
+        // QL-871 PR 4a: rung 3 — true only when ALLOW_DOCUMENT_SCRIPTS=true on
+        // a valid multi-origin config (scripted versions render scripted).
+        document_scripts: allowDocumentScripts(env),
       },
       d1: { documents: d1?.documents ?? null, agents: d1?.agents ?? null },
       r2: { bucket_reachable: true, sample_object_count: r2.objects.length },

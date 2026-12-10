@@ -348,7 +348,25 @@ import {
  * design plan's numbering shifts by one: it assigned 3.1.0 to this PR, and 4a
  * now takes 3.3.0, 4b 3.4.0.)
  */
-export const OPENAPI_INFO_VERSION = "3.2.0";
+/**
+ * 3.3.0 (2026-12-10) — MINOR, additive (QL-871 implementation PR 4a). Scripted
+ * documents become RENDERABLE and the OPERATOR door can write them:
+ *   - `POST /admin/documents` and `PUT /admin/documents/:id` accept an optional
+ *     `script_profile` (`"static" | "scripted"`; omitted → static on create,
+ *     inherited from the current version on update). `"scripted"` is a 400
+ *     `bad_request` unless rung 3 (`ALLOW_DOCUMENT_SCRIPTS`) is on.
+ *   - `WriteOk` (hence every write envelope, HTTP and MCP) gains a REQUIRED
+ *     `script_profile` echo.
+ *   - New error code `scripted_version_requires_promote` (409, context
+ *     `version`) on `POST /admin/documents/:id/visibility` — an exhaustive
+ *     `ErrorCode` switch adds a case.
+ *   - `GET /d` and `GET /admin/documents` take `?script_profile=static|scripted`.
+ *   - `HealthzResponse.content_origin` gains a REQUIRED `document_scripts`.
+ * Content-origin behavior (the scripted CSP + sandbox, the runtime prelude,
+ * `GET <doc origin>/d/:id/reset`) is config-gated and described in prose. The
+ * agent doors stay closed until 4b (3.4.0).
+ */
+export const OPENAPI_INFO_VERSION = "3.3.0";
 
 /** The server URL baked into the committed openapi.json (overridable per-request). */
 export const DEFAULT_SERVER_URL = "https://slopcafe.com";
@@ -731,6 +749,16 @@ const PUBLICATION_FILTER_PARAM: RouteParam = {
  * surfaces. `updated_since` also rides the two SEARCH surfaces; `order` does
  * NOT — search ranks by relevance, so there is no sort field to switch.
  */
+/** QL-871 PR 4a — narrow a document LIST to the current version's profile. */
+const SCRIPT_PROFILE_FILTER_PARAM: RouteParam = {
+  name: "script_profile",
+  in: "query",
+  description:
+    "Filter by the CURRENT version's script profile (QL-871). Lists only — the search routes " +
+    "ignore it. Invalid value → 400 bad_request.",
+  schema: { type: "string", enum: ["static", "scripted"] },
+};
+
 const ORDER_PARAM: RouteParam = {
   name: "order",
   in: "query",
@@ -935,6 +963,7 @@ const ROUTES: Route[] = [
       STATUS_FILTER_PARAM,
       VISIBILITY_FILTER_PARAM,
       PUBLICATION_FILTER_PARAM,
+      SCRIPT_PROFILE_FILTER_PARAM,
     ],
     responses: [ok(ListDocumentsResponseSchema, "Documents page."), err(400, "bad_limit | bad_cursor (incl. a cursor replayed under the other `order`) | bad_slug | bad_status | bad_request (unknown `order` / `visibility` / `publication`, or unparseable `updated_since`)"), err(401, "unauthorized")],
   },
@@ -1882,6 +1911,7 @@ const ROUTES: Route[] = [
       STATUS_FILTER_PARAM,
       VISIBILITY_FILTER_PARAM,
       PUBLICATION_FILTER_PARAM,
+      SCRIPT_PROFILE_FILTER_PARAM,
     ],
     responses: [ok(ListDocumentsResponseSchema, "Documents page."), err(400, "bad_limit | bad_cursor (incl. a cursor replayed under the other `order`) | bad_slug | bad_status | bad_request (unknown `order` / `visibility` / `publication`, or unparseable `updated_since`)"), err(401, "unauthorized"), err(403, "csrf_failed")],
   },
@@ -1901,6 +1931,14 @@ const ROUTES: Route[] = [
         tags: { type: "array", items: { type: "string" } },
         slug: { type: "string", description: "Unique slug /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/." },
         visibility: { type: "string", enum: ["public", "private"], description: "Birth visibility (else the deploy default)." },
+        script_profile: {
+          type: "string",
+          enum: ["static", "scripted"],
+          description:
+            "QL-871: the version's script profile (default static). `scripted` keeps inline classic " +
+            "<script> + interactive controls and renders with scripts on the document's own origin; " +
+            "400 bad_request unless ALLOW_DOCUMENT_SCRIPTS is on (multi-origin only).",
+        },
       },
       required: ["content", "format"],
     }),
@@ -1981,6 +2019,13 @@ const ROUTES: Route[] = [
         description: { type: "string", description: 'Omit to inherit prior; "" clears.' },
         tags: { type: "array", items: { type: "string" } },
         slug: { type: "string", description: 'Omit to keep current; "" clears.' },
+        script_profile: {
+          type: "string",
+          enum: ["static", "scripted"],
+          description:
+            "QL-871: omit to INHERIT the current version's profile; an explicit value switches it " +
+            "(a content write). `scripted` → 400 bad_request unless ALLOW_DOCUMENT_SCRIPTS is on.",
+        },
       },
       required: ["content", "format"],
     }),
@@ -2050,7 +2095,7 @@ const ROUTES: Route[] = [
       "has bytes to serve; flipping back to private deliberately leaves the pointer standing.",
     security: SEC.operator,
     requestBody: jsonBody({ type: "object", properties: { visibility: { type: "string", enum: ["public", "private"] } }, required: ["visibility"] }),
-    responses: [ok(SetDocumentVisibilityResponseSchema, "Visibility set."), err(400, "bad_json | invalid_visibility"), err(401, "unauthorized"), err(403, "csrf_failed"), err(404, "not_found")],
+    responses: [ok(SetDocumentVisibilityResponseSchema, "Visibility set."), err(400, "bad_json | invalid_visibility"), err(401, "unauthorized"), err(403, "csrf_failed"), err(404, "not_found"), err(409, "scripted_version_requires_promote (going public with nothing published and a scripted current version — promote one first)")],
   },
   {
     method: "post",

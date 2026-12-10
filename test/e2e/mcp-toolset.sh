@@ -61,7 +61,7 @@ mcp_at() { # mcp_at <url> <method> [<params-json>]
   out=$(curl -sS -X POST "$url" -H "authorization: Bearer $KEY" \
         -H 'content-type: application/json' \
         -H 'accept: application/json, text/event-stream' \
-        -H "Mcp-Method: $method" "${name_header[@]}" \
+        -H "MCP-Protocol-Version: 2026-07-28" -H "Mcp-Method: $method" "${name_header[@]}" \
         --data-binary "$body")
   case "$out" in
     "{"*) printf '%s\n' "$out" ;;
@@ -73,7 +73,7 @@ status_at() { # status_at <url> <method> — HTTP status only
   local url="$1" method="$2"
   curl -sS -o /dev/null -w '%{http_code}' -X POST "$url" \
     -H "authorization: Bearer $KEY" -H 'content-type: application/json' \
-    -H 'accept: application/json, text/event-stream' -H "Mcp-Method: $method" \
+    -H 'accept: application/json, text/event-stream' -H "MCP-Protocol-Version: 2026-07-28" -H "Mcp-Method: $method" \
     --data-binary '{"jsonrpc":"2.0","id":1,"method":"'"$method"'","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}'
 }
 
@@ -81,7 +81,7 @@ body_at() { # body_at <url> <method> — raw response body
   local url="$1" method="$2"
   curl -sS -X POST "$url" \
     -H "authorization: Bearer $KEY" -H 'content-type: application/json' \
-    -H 'accept: application/json, text/event-stream' -H "Mcp-Method: $method" \
+    -H 'accept: application/json, text/event-stream' -H "MCP-Protocol-Version: 2026-07-28" -H "Mcp-Method: $method" \
     --data-binary '{"jsonrpc":"2.0","id":1,"method":"'"$method"'","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}'
 }
 
@@ -187,11 +187,11 @@ ck "a bad ?tools= 400s server/discover too (fails at connect)" "400" \
 # bearer gets a 401 whose WWW-Authenticate must be byte-identical on both URLs.
 WWW_PLAIN=$(curl -sS -D- -o /dev/null -X POST "$B/mcp" \
   -H 'authorization: Bearer not:a:token' -H 'content-type: application/json' \
-  -H 'Mcp-Method: tools/list' --data-binary '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
+  -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/list' --data-binary '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
   | tr -d '\r' | sed -n 's/^[Ww][Ww][Ww]-[Aa]uthenticate: //p')
 WWW_TOOLS=$(curl -sS -D- -o /dev/null -X POST "$B/mcp?tools=read_document" \
   -H 'authorization: Bearer not:a:token' -H 'content-type: application/json' \
-  -H 'Mcp-Method: tools/list' --data-binary '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
+  -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/list' --data-binary '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
   | tr -d '\r' | sed -n 's/^[Ww][Ww][Ww]-[Aa]uthenticate: //p')
 ck "Door A: ?tools= does not change the RFC 9728 resource metadata URL" "$WWW_PLAIN" "$WWW_TOOLS"
 ck "  ...and that URL is the bare /mcp path" "true" \

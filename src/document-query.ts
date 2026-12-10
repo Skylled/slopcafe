@@ -267,6 +267,13 @@ export async function listDocumentsCore(
     clauses.push("d.slug = ?");
     binds.push(params.slug);
   }
+  if (params.scriptProfile !== null) {
+    // QL-871 PR 4a: the CURRENT version's profile (`v` is the current-version
+    // join in DOCUMENT_LISTING_JOINS). A revoked row has no current version and
+    // so matches neither value.
+    clauses.push("v.script_profile = ?");
+    binds.push(params.scriptProfile);
+  }
   if (params.status !== null) {
     // Lifecycle filter (migration 0014). No filter (the default) includes
     // deprecated docs — they're still findable, just carried/marked in the row.

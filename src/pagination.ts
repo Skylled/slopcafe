@@ -184,6 +184,13 @@ export type ListParams = {
   status: DocumentStatus | null;
   visibility: Visibility | null;
   publication: PublicationFilter | null;
+  /**
+   * QL-871 PR 4a: narrow to documents whose CURRENT version has this script
+   * profile (`?script_profile=static|scripted`). HTTP list doors only
+   * (`GET /d`, `GET /admin/documents`, the console); the MCP parser and the
+   * search legs leave it null/ignored.
+   */
+  scriptProfile: "static" | "scripted" | null;
   updatedSince: string | null;
 };
 
@@ -331,6 +338,17 @@ export function parseHttpListParams(url: URL): ParsedListParams {
   const publication = parsePublicationFilter(url.searchParams.get("publication"));
   if (!publication.ok) return publication;
 
+  // Same reject-not-drop rule as `publication`: an unknown value must not
+  // silently widen "show me the scripted ones" into "show me everything".
+  const profileRaw = url.searchParams.get("script_profile");
+  let scriptProfile: "static" | "scripted" | null = null;
+  if (profileRaw !== null && profileRaw !== "") {
+    if (profileRaw !== "static" && profileRaw !== "scripted") {
+      return { ok: false, code: "bad_request", message: "script_profile must be one of: static, scripted" };
+    }
+    scriptProfile = profileRaw;
+  }
+
   return {
     ok: true,
     limit,
@@ -341,6 +359,7 @@ export function parseHttpListParams(url: URL): ParsedListParams {
     status: status.value,
     visibility: visibility.value,
     publication: publication.value,
+    scriptProfile,
     updatedSince: updatedSince.value,
   };
 }
@@ -426,6 +445,7 @@ export function parseMcpListArgs(args: {
     status: status.value,
     visibility: visibility.value,
     publication: publication.value,
+    scriptProfile: null,
     updatedSince: updatedSince.value,
   };
 }

@@ -16,7 +16,7 @@
 // (resolvePrincipal) reads real auth/env/Request and is exercised end-to-end via
 // wrangler dev, exactly like session.ts's env-aware wrappers.
 
-import { canRead, defaultDocumentVisibility, parseVisibility } from "../src/access.ts";
+import { birthVisibility, canRead, defaultDocumentVisibility, parseVisibility } from "../src/access.ts";
 
 let fails = 0;
 
@@ -92,6 +92,20 @@ check(
 );
 
 // ----------------------------------------------------------------------------
+
+// ----- birthVisibility (QL-871 PR 4a): an agent's scripted write is born private --
+{
+  const pub = { DEFAULT_DOCUMENT_VISIBILITY: "public" };
+  const agent = { kind: "agent", agentId: "a1" };
+  const op = { kind: "operator" };
+  check("agent static → deploy default", birthVisibility(pub, agent, "static"), "public");
+  check("agent scripted → private even when the default is public", birthVisibility(pub, agent, "scripted"), "private");
+  check("agent scripted → private even with an override", birthVisibility(pub, agent, "scripted", "public"), "private");
+  check("operator scripted, no override → private even when the default is public", birthVisibility(pub, op, "scripted"), "private");
+  check("operator scripted, explicit private → private", birthVisibility(pub, op, "scripted", "private"), "private");
+  check("operator scripted → explicit override honoured", birthVisibility({}, op, "scripted", "public"), "public");
+  check("operator static, default unset → private", birthVisibility({}, op, "static"), "private");
+}
 
 if (fails > 0) {
   console.log(`\n${fails} test(s) FAILED`);

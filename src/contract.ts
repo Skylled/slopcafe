@@ -83,6 +83,13 @@ export const ErrorCodeSchema = z.enum([
   // slug is the shareable, human-quotable address of something already facing the
   // world, so renaming it is a publication act — operator-only, like visibility
   // and revoke. Agent writes to PRIVATE docs rename freely.
+  // The operator tried to make a private document public while nothing is
+  // published and its CURRENT version is scripted (QL-871 PR 4a). Going public
+  // normally publishes current in one click (`coalesce(published_ver,
+  // current_ver)`); for unreviewed JavaScript that silent coalesce is refused —
+  // promote a version explicitly first (POST /admin/documents/:id/promote),
+  // then flip. Carries the scripted `version` that would have gone live.
+  "scripted_version_requires_promote",
   "slug_locked",
   "slug_redirected",
   "slug_retired",
@@ -512,6 +519,11 @@ export const WriteOkSchema = z.object({
       "Survived sanitization but the render CSP will block it — notably external " +
         "<img src>, which would otherwise fail with no other signal.",
     ),
+  script_profile: ScriptProfileSchema.describe(
+    "The profile the version you just wrote (or, when `unchanged`, the version already " +
+      "there) was sanitized under. Omitted on an update/edit it is INHERITED from the " +
+      "current version, so check it rather than assuming static (QL-871).",
+  ),
   ...metadataEcho,
 });
 export type WriteOk = z.infer<typeof WriteOkSchema>;
@@ -1259,6 +1271,13 @@ export const HealthzResponseSchema = z.object({
       .string()
       .nullable()
       .describe("The base CONTENT_ORIGIN when mode is multi, else null."),
+    document_scripts: z
+      .boolean()
+      .describe(
+        "Rung 3: true only when ALLOW_DOCUMENT_SCRIPTS=true AND mode is multi — scripted versions " +
+          "then render with scripts on their own origin. False everywhere else; stored scripted " +
+          "versions then render as static (QL-871).",
+      ),
   }),
   d1: z.object({
     documents: z.number().nullable(),
@@ -2095,6 +2114,7 @@ const ERROR_CONTEXT = {
   // a strict codegen'd consumer (the CLI, the Flutter app) reject a response the
   // server considers correct.
   version_not_found: z.object({ version: z.number() }),
+  scripted_version_requires_promote: z.object({ version: z.number() }),
   // `source_unavailable` reaches the wire from two places that disagree on
   // context: restoreDocumentVersion (src/admin-documents.ts) knows which version it tried
   // and attaches `version`, while serveSource (src/serve.ts) is talking about

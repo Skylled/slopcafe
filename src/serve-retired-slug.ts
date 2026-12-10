@@ -140,7 +140,7 @@ export function slugRedirectedJson(slug: string, target: RedirectTarget): Respon
  * moved — go there?" gate (operator branding/consolidation, or a rename's
  * auto-forward). The link points at the target's current canonical URL.
  */
-export function redirectInterstitial(target: RedirectTarget): Response {
+export function redirectInterstitial(target: RedirectTarget, scripted = false): Response {
   const href = escapeHtml(targetCanonicalPath(target));
   const titleRaw = target.title ? normalizeTitleForDisplay(target.title) : "";
   const label = escapeHtml(titleRaw.length > 0 ? titleRaw : targetCanonicalPath(target));
@@ -158,13 +158,17 @@ p{margin:0 0 16px;color:#555}
 .row{display:flex;gap:8px;margin-top:18px}
 a.go{flex:1;padding:10px 14px;font:13px/1.4 system-ui,sans-serif;border-radius:4px;border:1px solid #222;background:#222;color:#fff;text-align:center;text-decoration:none;box-sizing:border-box}
 .note{font-size:12px;color:#888;margin-top:18px}
-.note a{color:#555}
+.note a{color:#555}${scripted ? "\n.warn{background:#fff1d6;border:1px solid #e0b26b;color:#5c3d00;border-radius:4px;padding:9px 12px}" : ""}
 </style>
 </head>
 <body>
 <div class="card">
 <h1>This link has moved</h1>
-<p>The document that used to live here now points to <b>${label}</b>. Continue to follow the redirect.</p>
+<p>The document that used to live here now points to <b>${label}</b>. Continue to follow the redirect.</p>${
+    scripted
+      ? `\n<p class="warn"><b>Scripted document</b> — the destination runs sandboxed interactive code. It has no network or form access; never enter passwords into it.</p>`
+      : ""
+  }
 <div class="row"><a class="go" href="${href}">Continue →</a></div>
 <p class="note"><a href="/">Go to ${SITE_BRAND} instead</a></p>
 </div>
