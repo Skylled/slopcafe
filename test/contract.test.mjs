@@ -490,6 +490,12 @@ parses("HealthzResponse", HealthzResponseSchema, {
     request_origin: "https://app.example",
     request_origin_allowed: true,
   },
+  content_origin: {
+    mode: "multi",
+    reason: null,
+    app_origin: "https://slopcafe.com",
+    content_origin: "https://slopcafe.tech",
+  },
   d1: { documents: 12, agents: 3 },
   r2: { bucket_reachable: true, sample_object_count: 1 },
 });
@@ -509,6 +515,7 @@ parses("HealthzResponse (null d1 counts on a fresh deploy, CORS off)", HealthzRe
     request_origin: null,
     request_origin_allowed: false,
   },
+  content_origin: { mode: "single", reason: null, app_origin: null, content_origin: null },
   d1: { documents: null, agents: null },
   r2: { bucket_reachable: true, sample_object_count: 0 },
 });
@@ -523,6 +530,35 @@ rejects("HealthzResponse WITHOUT the cors block is rejected", HealthzResponseSch
   docs: "https://slopcafe.com/docs/http-api-quickstart",
   mcp: "https://slopcafe.com/mcp",
   d1: { documents: 12, agents: 3 },
+  r2: { bucket_reachable: true, sample_object_count: 1 },
+});
+
+// The content_origin block (QL-871): invalid mode carries a code, never a value;
+// an unknown mode is rejected so the enum stays the documented three.
+parses("HealthzResponse (content origin misconfigured)", HealthzResponseSchema, {
+  ok: true,
+  service: "slopcafe",
+  sanitizer_version: "1.2.3",
+  storage_cap_bytes: 2147483648,
+  openapi: "https://slopcafe.com/openapi.json",
+  docs: "https://slopcafe.com/docs/http-api-quickstart",
+  mcp: "https://slopcafe.com/mcp",
+  cors: { enabled: false, allowed_origin_count: 0, request_origin: null, request_origin_allowed: false },
+  content_origin: { mode: "invalid", reason: "missing_label_key", app_origin: null, content_origin: null },
+  d1: { documents: 1, agents: 1 },
+  r2: { bucket_reachable: true, sample_object_count: 1 },
+});
+rejects("HealthzResponse with an unknown content_origin mode is rejected", HealthzResponseSchema, {
+  ok: true,
+  service: "slopcafe",
+  sanitizer_version: "1.2.3",
+  storage_cap_bytes: 2147483648,
+  openapi: "https://slopcafe.com/openapi.json",
+  docs: "https://slopcafe.com/docs/http-api-quickstart",
+  mcp: "https://slopcafe.com/mcp",
+  cors: { enabled: false, allowed_origin_count: 0, request_origin: null, request_origin_allowed: false },
+  content_origin: { mode: "dual", reason: null, app_origin: null, content_origin: null },
+  d1: { documents: 1, agents: 1 },
   r2: { bucket_reachable: true, sample_object_count: 1 },
 });
 

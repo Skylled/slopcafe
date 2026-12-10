@@ -375,6 +375,71 @@ recheck the value against
 [`cloudflare-setup.md` §14](cloudflare-setup.md#14-app-links--universal-links-optional),
 which has the exact format (and where to find each value) in detail.
 
+## Phase 9d — per-document content origins (optional, operator decision)
+
+**Skip unless the operator asks for it.** Unset, nothing changes. It needs a
+second registrable domain the operator owns, added to Cloudflare as its own
+zone (operator handoff: buying it and pointing its nameservers). Every step
+below mirrors [`cloudflare-setup.md` §15](cloudflare-setup.md#15-per-document-content-origins-optional-ql-871),
+which wins where they disagree. Examples use `slopcafe.com` (app) and
+`slopcafe.tech` (content) — substitute the operator's.
+
+**Operator, in the content zone's dashboard** (none of it is inherited from
+the app zone; §15.1 has the click paths and the exact WAF expression):
+
+1. Proxied `AAAA * → 100::` and `AAAA @ → 100::`.
+2. Universal SSL active; Always Use HTTPS **On**; HSTS `max-age=31536000`,
+   includeSubDomains, preload.
+3. Email Address Obfuscation, Rocket Loader, Web Analytics RUM injection and
+   Bot Fight Mode **Off**; Cloudflare Access **never**.
+4. One WAF custom rule (action **Block**, never a challenge) and one per-IP
+   rate-limiting rule (action **Block**).
+
+**Agent, then** — the operator runs the secret prompt, as in Phase 5 (the agent
+never sees the value):
+
+```sh
+npx wrangler secret put ORIGIN_LABEL_KEY   # operator types ≥32 chars, e.g. from: openssl rand -base64 36
+# expect: ✨ Success! Uploaded secret ORIGIN_LABEL_KEY
+```
+
+Tell the operator plainly: **this key is permanent** — changing or losing it
+moves every document to a new origin. They back it up with their other
+disaster-recovery secrets.
+
+Edit `wrangler.toml` (§15.2): `workers_dev = false`, `preview_urls = false`,
+the routes `{ pattern = "*.slopcafe.tech/*", zone_name = "slopcafe.tech" }` and
+`{ pattern = "slopcafe.tech/*", zone_name = "slopcafe.tech" }` beside the app's
+custom domain, and `[vars] APP_ORIGIN = "https://slopcafe.com"` — with
+`CONTENT_ORIGIN` still commented out. `workers_dev = false` retires the
+`workers.dev` URL, so point `$BASE` at the app's custom domain first. Then:
+
+```sh
+BASE=https://slopcafe.com   # the operator's app domain
+npm run deploy
+curl -s "$BASE/healthz" | jq .content_origin
+# expect: "mode": "single"
+```
+
+Uncomment `CONTENT_ORIGIN = "https://slopcafe.tech"`, then:
+
+```sh
+npm run deploy
+curl -s "$BASE/healthz" | jq .content_origin
+# expect: {"mode":"multi","reason":null,"app_origin":"https://slopcafe.com","content_origin":"https://slopcafe.tech"}
+```
+
+**If it fails:** `"mode":"invalid"` names a `reason` — fix that value, or
+comment `CONTENT_ORIGIN` out again and redeploy (that IS the rollback). If
+every request 404s, `APP_ORIGIN` is wrong: with `CONTENT_ORIGIN` set, only an
+exact, parseable `APP_ORIGIN` host is served.
+
+Run the §15.4 curl checks and hand the operator the browser checklist there
+(TLS/HSTS on the apex and a document host, the hstspreload.org submission,
+renders in Chrome/Firefox/Safari, third-party framing refused, no `/cdn-cgi/`
+injection, WAF/rate-limit blocking, the cookie-bombing test). Report each
+result; the browser items are the operator's to tick.
+
 ## When something fails
 
 The full troubleshooting section lives in `cloudflare-setup.md`; index by

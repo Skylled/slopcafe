@@ -28,6 +28,24 @@ workers_dev = true
 #   { pattern = "example.com", custom_domain = true },
 #   { pattern = "www.example.com", custom_domain = true },
 # ]
+#
+# Per-document content origins (QL-871, OPTIONAL — see CONTENT_ORIGIN below and
+# docs/cloudflare-setup.md "Per-document content origins"). The content zone
+# needs a WILDCARD route, and Custom Domains don't take wildcards, so these are
+# ordinary Workers Routes bound to the content zone (which must already have
+# PROXIED `AAAA * -> 100::` and `AAAA @ -> 100::` records). Add them only
+# together with CONTENT_ORIGIN, after the staging checklist; with content
+# origins on, also set workers_dev = false and preview_urls = false — the
+# Worker 404s every host that is neither APP_ORIGIN nor a content host anyway.
+#
+# routes = [
+#   { pattern = "example.com", custom_domain = true },
+#   { pattern = "*.example-content.net/*", zone_name = "example-content.net" },
+#   # The bare apex, proxied only so it can carry HSTS (preload): the Worker
+#   # answers it with a 302 to APP_ORIGIN and never serves documents there.
+#   { pattern = "example-content.net/*", zone_name = "example-content.net" },
+# ]
+# preview_urls = false
 
 # ---- Observability: Workers Logs (OPTIONAL) -----------------------------------
 # Per-request invocation logs (method, URL, status, outcome, duration) in the
@@ -204,9 +222,10 @@ DEFAULT_DOCUMENT_VISIBILITY = "private"
 # and `curl https://<your-host>/.well-known/apple-app-site-association` — both
 # must return 200 with no redirect for the OS-level verifier to accept them.
 
-# Per-document content origins (QL-871) — OPTIONAL, and NOT YET ACTIVE: this
-# build only validates these values (src/content-origin.ts); the request path
-# starts using them when host dispatch lands. See
+# Per-document content origins (QL-871) — OPTIONAL. Host dispatch and per-
+# document framing are live when these are set (src/serve-content.ts); scripted
+# documents are not built yet, so ALLOW_DOCUMENT_SCRIPTS has no effect. Do the
+# zone setup and staging checklist in docs/cloudflare-setup.md first. See
 # docs/design/content-domain-design.md §5 and §12.
 #
 # EMPTY OR UNSET (the default — leave these commented out) = single-domain
@@ -218,8 +237,14 @@ DEFAULT_DOCUMENT_VISIBILITY = "private"
 # registrable domain from APP_ORIGIN (https only, except loopback for local
 # dev), and the ORIGIN_LABEL_KEY secret must be set. If anything is missing or
 # malformed the configuration is treated as INVALID — logged as
-# content_origin.misconfigured with a reason — and fails closed: no content
-# host is served and scripts stay off. It never silently falls back.
+# content_origin.misconfigured with a reason, reported by /healthz — and fails
+# closed: only the exact APP_ORIGIN host is served (single-domain behavior);
+# every other host, content hosts included, gets 404. It never silently falls
+# back. Set APP_ORIGIN correctly FIRST: with CONTENT_ORIGIN set and APP_ORIGIN
+# unusable, every host 404s.
+#
+# With it on, GET /d/:id/raw and /d/:id/v/:n/raw on APP_ORIGIN become
+# Bearer-only (browsers load bytes from the document's own origin).
 #
 #   APP_ORIGIN = "https://slopcafe.com"      # this Worker's app origin, exact
 #   CONTENT_ORIGIN = "https://slopcafe.tech" # BASE origin; documents live on <label>.slopcafe.tech

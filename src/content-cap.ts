@@ -7,8 +7,8 @@
  * historical version, render on the document's own cross-site origin, where
  * the operator's host-only session cookie can never follow.
  *
- * PURE and NOT YET WIRED. PR 1 lands only this core; the shells mint and the
- * content branch verifies starting in PR 2.
+ * Pure. The app-origin shells (src/serve-shell.ts, `serveBySlug` in
+ * src/serve.ts) mint; the content branch (src/serve-content.ts) verifies.
  *
  *   payload = base64url(JSON {pv: 1, s: "live" | "version", d: public_id, v: version_no, exp})
  *   token   = payload "." hmacSha256Hex(payload, capSigningKey)

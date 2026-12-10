@@ -105,6 +105,10 @@
     {
       "path": "docs/design/vector-search-design.md",
       "name": "vector-search-design"
+    },
+    {
+      "path": "docs/viewer-help.md",
+      "name": "viewer-help"
     }
   ]
 }

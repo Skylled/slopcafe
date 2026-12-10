@@ -120,6 +120,38 @@ for S in "${SCRIPTS[@]}"; do
   bash "$S"
 done
 
+# 7. Phase 2 — per-document content origins (QL-871). Every suite above ran in
+# single-domain mode, which is itself the proof that CONTENT_ORIGIN unset
+# changes nothing. Now restart the SAME dev server in multi-origin mode (the
+# loopback dev pair from the design note) and run the content-domain suite.
+# The label key is random per run; the script recomputes labels from it.
+echo
+echo "== restarting wrangler dev in multi-origin mode (QL-871) =="
+kill "$WRANGLER_PID" 2>/dev/null || true
+wait "$WRANGLER_PID" 2>/dev/null || true
+E2E_ORIGIN_LABEL_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(36).toString("base64url"))')"
+export E2E_ORIGIN_LABEL_KEY
+npx wrangler dev --port "$PORT" \
+  --var "APP_ORIGIN:http://127.0.0.1:$PORT" \
+  --var "CONTENT_ORIGIN:http://localhost:$PORT" \
+  --var "ORIGIN_LABEL_KEY:$E2E_ORIGIN_LABEL_KEY" > "$WRANGLER_LOG" 2>&1 &
+WRANGLER_PID=$!
+READY=0
+for i in $(seq 1 30); do
+  if curl -s "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; then READY=1; break; fi
+  if ! kill -0 "$WRANGLER_PID" 2>/dev/null; then
+    echo "FATAL: multi-origin wrangler dev exited unexpectedly"; exit 1
+  fi
+  sleep 1
+done
+[ "$READY" -eq 1 ] || { echo "FATAL: timed out waiting for multi-origin wrangler dev"; exit 1; }
+
+echo
+echo "================================================================================"
+echo "== RUNNING: test/e2e/content-domain.sh (multi-origin) =="
+echo "================================================================================"
+PORT="$PORT" bash test/e2e/content-domain.sh
+
 echo
 echo "================================================================================"
 echo "== ALL E2E SUITES PASSED =="

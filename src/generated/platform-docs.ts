@@ -79,6 +79,8 @@ import md_style_support_design from "./docs/style-support-design.md";
 import html_style_support_design from "./docs/style-support-design.html";
 import md_vector_search_design from "./docs/vector-search-design.md";
 import html_vector_search_design from "./docs/vector-search-design.html";
+import md_viewer_help from "./docs/viewer-help.md";
+import html_viewer_help from "./docs/viewer-help.html";
 
 /** Every bundled doc, ordered by `name`. */
 export const PLATFORM_DOCS: readonly PlatformDoc[] = [
@@ -104,7 +106,7 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     seed: false,
     markdownBytes: 37562,
     htmlBytes: 45226,
-    sourceSha256: "096bc284f6112b6c14d67ecf18b90f23831fa41346dab353045619edc6d07477",
+    sourceSha256: "adca5d30ec0d09bfa75aea0709edbf58ec2852b717fc812e2269bb3bba91129c",
     markdown: md_api_contract_design,
     html: html_api_contract_design,
   },
@@ -232,9 +234,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 223144,
-    htmlBytes: 295808,
-    sourceSha256: "03a8728cdf14f305e19c47360ae4510c5315feb75121b114b8488649eb116c4e",
+    markdownBytes: 227583,
+    htmlBytes: 301630,
+    sourceSha256: "1b459d2e8bbfcf9e7eebea09f3e59382ef38930aec6d3df422f9a46b62c5443f",
     markdown: md_http_api,
     html: html_http_api,
   },
@@ -247,7 +249,7 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     seed: true,
     markdownBytes: 13044,
     htmlBytes: 16488,
-    sourceSha256: "c003b1dd25415693ed5a03e2e5e9f3defeee28276b38562b9d90a3c55e5e16c3",
+    sourceSha256: "18cc862c5efe4b0c933a25332225c2678fbc0e42e3579b6b313ecc1d6fc652b3",
     markdown: md_http_api_quickstart,
     html: html_http_api_quickstart,
   },
@@ -336,9 +338,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 111447,
-    htmlBytes: 127014,
-    sourceSha256: "3ec0525a658d924b377438d028066ae43dbca300418ac28ede5888080cf090b0",
+    markdownBytes: 112675,
+    htmlBytes: 128480,
+    sourceSha256: "b7771ca0d009b7a56b29253de8ea47f14d7770ecabb9d3e642058449651ff21d",
     markdown: md_spec_solo,
     html: html_spec_solo,
   },
@@ -367,6 +369,19 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     sourceSha256: "35726321c8e879ac53aaffecce6fdad15a41a7947140f72c5c6e3b6579edb2f8",
     markdown: md_vector_search_design,
     html: html_vector_search_design,
+  },
+  {
+    name: "viewer-help",
+    path: "docs/viewer-help.md",
+    title: "Document not loading?",
+    description: null,
+    tags: [],
+    seed: false,
+    markdownBytes: 2814,
+    htmlBytes: 3279,
+    sourceSha256: "a5f33daef6e3b03fe528cd8feea697cd89bc46566897a78090911d3fcde9e586",
+    markdown: md_viewer_help,
+    html: html_viewer_help,
   },
 ];
 

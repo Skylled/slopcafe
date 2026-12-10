@@ -42,12 +42,14 @@ import {
   normalizeTitleForDisplay,
   SITE_BRAND,
 } from "./metadata.js";
+import { mintContentCap } from "./content-cap.js";
+import { capEpoch, type DocFrame, isMultiOrigin, rawSrc, versionRawSrc } from "./content-origin.js";
 import {
   COMMON_HEADERS,
   NOTFOUND_CSP,
   notFoundBrowser,
   SANDBOX,
-  SHELL_CSP,
+  shellCspFor,
 } from "./serve-policy.js";
 import { SERVED_VER_SQL, servedVersion } from "./served-version.js";
 import { authenticateOperatorRequest } from "./session.js";
@@ -296,7 +298,10 @@ function renderPublishNotice(n: PublishNotice | null): string {
  *
  * `links.iframeSrc` and `links.revokeHref` are interpolated into the HTML
  * WITHOUT escaping, so callers MUST build them from a PUBLIC_ID_RE-checked id
- * (every stored `public_id` is one). `links.canonicalUrl` IS escaped here, so a
+ * (every stored `public_id` is one) — via `rawSrc` (src/content-origin.ts),
+ * which also yields `links.frameOrigin`: null in single-domain mode (CSP stays
+ * `SHELL_CSP`), else the document's own origin, which the CSP's `frame-src`
+ * names exactly and which turns on the "Document not loading?" menu item. `links.canonicalUrl` IS escaped here, so a
  * validated slug or request origin is safe to pass raw. `links.pagePath` is the
  * same-origin path of THIS page (`/d/:id` or `/s/:slug`); it's URL-encoded into
  * the login `next`, so a validated id/slug is safe to pass raw too.
@@ -333,7 +338,13 @@ export function renderShell(
      */
     publishNotice: PublishNotice | null;
   },
-  links: { iframeSrc: string; manageHref: string; canonicalUrl: string; pagePath: string },
+  links: {
+    iframeSrc: string;
+    frameOrigin: string | null;
+    manageHref: string;
+    canonicalUrl: string;
+    pagePath: string;
+  },
   authenticated: boolean,
 ): Response {
   const createdAt = escapeHtml(formatCreatedAt(meta.createdAtIso));
@@ -368,10 +379,16 @@ export function renderShell(
   // cosmetic — every target re-checks auth (the Manage page requires a cookie
   // session for the controls).
   const loginHref = escapeHtml(`/login?next=${encodeURIComponent(links.pagePath)}`);
+  // Rung 2 only (the frame is on a per-document origin): a quiet help entry for
+  // the two ways that frame can come up blank — a browser without Fetch
+  // Metadata (the framed-only gate fails closed) or a cookie-bombed content
+  // domain. Absent in single-domain mode, keeping that page byte-identical.
+  const helpItem =
+    links.frameOrigin === null ? "" : `\n<a class="item" role="menuitem" href="${VIEWER_HELP_PATH}">Document not loading?</a>`;
   const menuItems = authenticated
     ? `<a class="item" role="menuitem" href="${links.manageHref}">Manage…</a>
-<a class="item" role="menuitem" href="/logout">Sign out</a>`
-    : `<a class="item" role="menuitem" href="${loginHref}">Sign in</a>`;
+<a class="item" role="menuitem" href="/logout">Sign out</a>${helpItem}`
+    : `<a class="item" role="menuitem" href="${loginHref}">Sign in</a>${helpItem}`;
 
   // <meta name=description> and social card metas render in link previews
   // (Slack, Twitter, etc.) and search engines. Because the Open Graph/Twitter
@@ -478,7 +495,7 @@ ${menuItems}
     status: 200,
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": SHELL_CSP,
+      "content-security-policy": shellCspFor(links.frameOrigin),
       // The toolbar menu varies with the operator session cookie. Already
       // `no-store` (COMMON_HEADERS), so this is belt-and-suspenders, matching
       // serveRevokeConfirm.
@@ -551,12 +568,19 @@ export async function serveShell(
   const principal: Principal = op.ok ? { kind: "operator" } : { kind: "anonymous" };
   if (!canRead(principal, { visibility: row.visibility, revoked: false })) return notFoundBrowser(req);
 
+  const served = servedVersion(row) ?? 0; // not reachable when null (revoked → 404 above)
+  const frame = await rawSrc(
+    env,
+    publicId,
+    row.visibility === "private" ? await liveCapFor(env, publicId, served) : null,
+  );
+
   return renderShell(
     {
       createdAtIso: row.created_at,
       // The version the iframe will render — `/d/:id/raw` resolves the same
       // SERVED_VER_SQL rule, so the toolbar and the bytes always agree.
-      version: servedVersion(row) ?? 0, // not reachable when null (revoked → 404 above)
+      version: served,
       agentName: row.agent_name,
       title: row.doc_title,
       description: row.doc_description,
@@ -564,7 +588,8 @@ export async function serveShell(
       publishNotice: publishNoticeFor(op.ok, row, publicId),
     },
     {
-      iframeSrc: `/d/${publicId}/raw`,
+      iframeSrc: frame.src,
+      frameOrigin: frame.frameOrigin,
       manageHref: `/d/${publicId}/manage`,
       canonicalUrl: `${origin}/d/${publicId}`,
       pagePath: `/d/${publicId}`,
@@ -726,6 +751,8 @@ export async function serveHomepage(env: Env, origin: string): Promise<Response>
   const titleRaw = row.doc_title ? normalizeTitleForDisplay(row.doc_title) : "";
   const visibleTitle = escapeHtml(titleRaw.length > 0 ? titleRaw : SITE_BRAND);
   const canonicalUrl = escapeHtml(`${origin}/`);
+  // Always public (gated above), so never a capability token.
+  const frame = await rawSrc(env, homepageId);
 
   let metaDescriptionTag = "";
   let ogDescriptionTag = "";
@@ -761,7 +788,7 @@ iframe{border:0;display:block;width:100%;height:100vh;background:#f4f2ee}
 </style>
 </head>
 <body>
-<iframe sandbox="${SANDBOX}" src="/d/${homepageId}/raw" referrerpolicy="no-referrer"></iframe>
+<iframe sandbox="${SANDBOX}" src="${frame.src}" referrerpolicy="no-referrer"></iframe>
 </body>
 </html>
 `;
@@ -770,7 +797,7 @@ iframe{border:0;display:block;width:100%;height:100vh;background:#f4f2ee}
     status: 200,
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": SHELL_CSP,
+      "content-security-policy": shellCspFor(frame.frameOrigin),
       // Landing page, not a capability URL: no `x-robots-tag: noindex`, so
       // this intentionally does NOT spread COMMON_HEADERS.
       "cache-control": "no-store",
@@ -808,6 +835,20 @@ export async function serveVersionShell(
     .first<{ current_ver: number | null; version_no: number; created_at: string; title: string | null }>();
   if (!row || row.current_ver === null) return notFoundBrowser(req);
 
+  // Rung 2: history is operator-only for public AND private documents (#43),
+  // so the cross-site frame ALWAYS needs a `"version"` capability.
+  const token = isMultiOrigin(env)
+    ? await mintContentCap({
+        scope: "version",
+        publicId,
+        version: row.version_no,
+        nowMs: Date.now(),
+        pepper: env.HMAC_PEPPER,
+        epoch: capEpoch(env),
+      })
+    : null;
+  const frame = await versionRawSrc(env, publicId, row.version_no, token);
+
   return renderVersionShell(
     {
       publicId,
@@ -816,6 +857,7 @@ export async function serveVersionShell(
       createdAtIso: row.created_at,
       title: row.title,
     },
+    frame,
     origin,
   );
 }
@@ -828,6 +870,7 @@ export async function serveVersionShell(
  */
 function renderVersionShell(
   v: { publicId: string; versionNo: number; currentVer: number; createdAtIso: string; title: string | null },
+  frame: DocFrame,
   _origin: string,
 ): Response {
   const createdAt = escapeHtml(formatCreatedAt(v.createdAtIso));
@@ -835,7 +878,8 @@ function renderVersionShell(
   const visibleTitle = escapeHtml(titleRaw.length > 0 ? titleRaw : "(untitled)");
   const pageTitle = escapeHtml(`v${v.versionNo} · ${titleRaw.length > 0 ? titleRaw : v.publicId} | ${SITE_BRAND}`);
   const isCurrent = v.versionNo === v.currentVer;
-  const iframeSrc = `/d/${v.publicId}/v/${v.versionNo}/raw`;
+  const iframeSrc = frame.src;
+  const helpLink = frame.frameOrigin === null ? "" : `\n<a href="${VIEWER_HELP_PATH}">Document not loading?</a>`;
 
   const bannerClass = isCurrent ? "cur" : "hist";
   const bannerText = isCurrent
@@ -878,7 +922,7 @@ iframe{background:#201f1c}
 <div class="bar ${bannerClass}">
 <span class="who">${bannerText} <span class="sub">· ${visibleTitle} · ${createdAt}</span></span>
 <a href="/d/${v.publicId}">View current</a>
-<a href="/d/${v.publicId}/manage">Manage…</a>
+<a href="/d/${v.publicId}/manage">Manage…</a>${helpLink}
 </div>
 <iframe sandbox="${SANDBOX}" src="${iframeSrc}" referrerpolicy="no-referrer"></iframe>
 </div>
@@ -890,9 +934,35 @@ iframe{background:#201f1c}
     status: 200,
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": SHELL_CSP,
+      "content-security-policy": shellCspFor(frame.frameOrigin),
       vary: "Cookie",
       ...COMMON_HEADERS,
     },
+  });
+}
+
+/**
+ * The bundled help page behind the "Document not loading?" entry (rung 2 only):
+ * docs/viewer-help.md, served at `/docs/viewer-help` from the build like every
+ * platform doc.
+ */
+export const VIEWER_HELP_PATH = "/docs/viewer-help";
+
+/**
+ * A `"live"` content capability for a PRIVATE document's frame at rung 2, or
+ * null in single-domain/invalid mode (no token ever rides a same-origin path).
+ * Called only after the shell's own `canRead` passed. Pinned to the SERVED
+ * version, so the content origin serves exactly the bytes this shell describes.
+ * Null also when `HMAC_PEPPER` is unset — the frame then 404s (fail closed).
+ */
+export async function liveCapFor(env: Env, publicId: string, version: number): Promise<string | null> {
+  if (!isMultiOrigin(env)) return null;
+  return mintContentCap({
+    scope: "live",
+    publicId,
+    version,
+    nowMs: Date.now(),
+    pepper: env.HMAC_PEPPER,
+    epoch: capEpoch(env),
   });
 }

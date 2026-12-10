@@ -30,7 +30,7 @@
  * they don't migrate write/admin authority into it.
  */
 
-import { authenticateAgent } from "./auth.js";
+import { authenticateAgent, authenticateOperator } from "./auth.js";
 import type { Env } from "./env.js";
 import { authenticateOperatorRequest } from "./session.js";
 
@@ -131,6 +131,21 @@ export function canRead(
 export async function resolvePrincipal(req: Request, env: Env): Promise<Principal> {
   const op = await authenticateOperatorRequest(req, env);
   if (op.ok) return { kind: "operator" };
+  const agent = await authenticateAgent(req, env);
+  if (agent) return { kind: "agent", agentId: agent.agentId };
+  return { kind: "anonymous" };
+}
+
+/**
+ * `resolvePrincipal` restricted to the `Authorization: Bearer` door: operator
+ * token or agent key, NEVER the browser session cookie. Used by the app-origin
+ * byte routes once per-document content origins are on (QL-871 rung 2), where
+ * `/d/:id/raw` and `/d/:id/v/:n/raw` on the app origin are API reads only — a
+ * browser renders bytes solely on the document's own origin, so a cookie must
+ * not unlock them here.
+ */
+export async function resolveBearerPrincipal(req: Request, env: Env): Promise<Principal> {
+  if (authenticateOperator(req, env)) return { kind: "operator" };
   const agent = await authenticateAgent(req, env);
   if (agent) return { kind: "agent", agentId: agent.agentId };
   return { kind: "anonymous" };
