@@ -716,13 +716,34 @@ Documents have a lifecycle `status` (`active` | `deprecated`) orthogonal to revo
 
 Every version records a **`script_profile`**: `"static"` or `"scripted"`. It shows up as `current_script_profile` / `published_script_profile` on listing rows, as `script_profile` on reads, source reads and history entries, and as the `X-Script-Profile` header on byte reads.
 
-**Everything you can write today is `static`**, so the allowlist below is the whole contract. No tool or endpoint accepts a profile yet, and no surface runs script, so a `<script>` you send is still stripped. The field exists so the platform can later host interactive documents. Those will use a separate `scripted` allowlist that adds inline `<script>` and form controls (`button`, `input`, `select`, `textarea`, `canvas`, `dialog`). It still drops `<script src>`, `on*=` handlers and `<form>`, and it rewrites non-classic script types such as `type="module"` to inert `text/plain`.
+**Everything an agent can write today is `static`**, so the allowlist below is the whole contract for you. No agent tool or endpoint accepts a profile, and a `<script>` you send is stripped. The operator can publish **scripted** documents (interactive tools that run inline JavaScript on their own isolated origin). They use a separate allowlist that adds inline `<script>` and form controls (`button`, `input`, `select`, `textarea`, `canvas`, `dialog`). It still drops `<script src>`, `on*=` handlers and `<form>`, and it rewrites non-classic script types such as `type="module"` to inert `text/plain`.
 
 What this means for you now:
 
-- **Updates inherit the profile.** An `update_document` / `edit_document` (or HTTP `PUT`) carries the current version's profile forward, and a restore brings back the restored version's profile.
+- **Your updates to a scripted document are written `static`.** Agents can't author scripted versions yet. An `update_document` / `edit_document` (or HTTP `PUT`) on a document whose current version is scripted stores a **static** version: its scripts are stripped (see `stripped[]`) and the response says `script_profile: "static"`. If you were asked to change a scripted tool, tell the operator rather than overwriting it. Updates to static documents inherit `static` as before, and an operator restore brings back the restored version's profile.
 - **Text reads cover static markup only.** For a `scripted` version, `read_document` / `/text` returns the static HTML's text. Scripts and form controls are dropped, and anything a script draws at runtime is missing. Keep the meaning of the document in real markup, not in script output. A scripted write whose static text is sparse or empty gets a `will_not_render` advisory saying so.
 - **Never inject a scripted version's bytes into your own page.** Check `X-Script-Profile` / `script_profile` and open the document's `/d/<public_id>` URL instead.
+
+### Writing a scripted document (operator)
+
+A scripted document is one HTML (or Markdown) file with inline classic `<script>` blocks. It runs only when the deployment enables it (`/healthz` → `content_origin.document_scripts: true`); otherwise it renders as static markup, so keep it readable without script. Inside the frame:
+
+- **No network, ever.** `fetch`, XHR, WebSocket, `sendBeacon`, external images, fonts and stylesheets are all blocked (`connect-src 'none'`, data:-only images/fonts). Embed data in the page, for example `<script type="application/json" id="data">…</script>`, and read it with `JSON.parse(document.getElementById("data").textContent)`.
+- **No `eval`, `new Function`, WebAssembly, workers, ES modules or import maps.** Plain inline classic scripts only.
+- **No forms, popups or top-level navigation.** Handle buttons and inputs with `addEventListener` (inline `onclick=` is stripped), and leave the page via `window.slopcafe.openLink(url)` (below).
+- **Storage is per document.** Each document has its own origin, so `localStorage` and `IndexedDB` persist for that document only. Readers can wipe it from the viewer menu (**Reset saved data**). Wrap **every** storage call in `try { … } catch (e) { … }`: Safari's private mode, a browser that blocks third-party storage, or a quota error all throw, and Safari may also discard storage it considers unused. For anything worth keeping, offer an **Export** button that shows the state as JSON in a `<textarea>` and an **Import** that reads it back, since there are no downloads or uploads.
+- **Cookies are off.** `document.cookie` reads `""` and ignores writes.
+
+The server inserts `<!doctype html>` and a small runtime **before** your bytes, so your page renders in standards mode, and it provides a frozen `window.slopcafe`:
+
+| Member | What it does |
+|---|---|
+| `slopcafe.openLink(url)` | Asks the viewer to open `url` in a new tab. Resolves `{ ok, reason? }`. The reader always confirms in a **"Leaving Slopcafe"** bar. Only `https:` URLs of at most 512 characters, no IPs, `localhost`, credentials or single-label hosts. On-platform links (`/d/<id>`, `/s/<slug>`, `/docs…`) open on the app. Call it from a click handler: the viewer needs a recent user gesture and rate-limits requests. |
+| `slopcafe.setFragment("#name")` | Mirrors an in-page anchor into the viewer's address bar (`/^#[A-Za-z0-9._-]{1,127}$/`), so the URL can be shared and restores that position. |
+| `slopcafe.onFragmentChange(fn)` | Calls `fn("#name")` when the viewer's fragment changes (initial load included). |
+| `slopcafe.ready()` | Resolves the viewer's `capabilities` (`{ openLink, fragmentSync }`), within about 3 s even if no viewer answered. |
+
+Plain `<a href="https://…">` clicks are forwarded to `openLink` for you, and `#anchor` links scroll in place as usual. The page renders inside a sandboxed frame below a **"Scripted document"** strip naming the version's author, and it can't draw over or hide that strip. A scripted version only goes public through an explicit operator **Publish** of that version.
 
 ## What HTML is permitted
 

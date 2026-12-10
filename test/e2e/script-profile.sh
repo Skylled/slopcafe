@@ -142,13 +142,23 @@ ck "scripted: history mixes profiles" "scripted,static,static" \
 # =============================================================================
 # 4. Inheritance + the collapse key
 # =============================================================================
-# An agent re-push of byte-identical source, no profile anywhere on the wire:
-# it inherits "scripted", so every identity field matches — a no-op.
-R=$(curl -sS -X PUT "$B/d/$D" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'If-Match: "v3"' --data-binary "$X")
+# An OPERATOR re-push of byte-identical source, no profile anywhere on the
+# wire: it inherits "scripted", so every identity field matches — a no-op.
+# (QL-871 PR 4a: an AGENT re-push no longer inherits `scripted` — agent writes
+# are stored static until 4b; test/e2e/scripted-docs.sh pins that.)
+R=$(curl -sS -X PUT "$B/admin/documents/$D" -H "authorization: Bearer $OP" -H 'content-type: application/json' -H 'If-Match: "v3"' \
+  -d "$(jq -n --arg c "$X" '{content:$c,format:"html"}')")
 ck "inherit: identical re-push of a scripted version collapses" "3/true" "$(echo "$R" | jq -r '"\(.version)/\(.unchanged)"')"
 ck "inherit: ...and reports the scripted stamp" "ammonia-scripted-v1.0" "$(echo "$R" | jq -r '.sanitizer_v')"
 
-# Make it public: published_ver := current (v3, scripted).
+# Make it public: published_ver := v3 (scripted). Since QL-871 PR 4a the flip
+# alone is refused (409 scripted_version_requires_promote — nothing published,
+# scripted current), so promote v3 explicitly first.
+VS=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$B/admin/documents/$D/visibility" -H "authorization: Bearer $OP" \
+  -H 'content-type: application/json' -d '{"visibility":"public"}')
+ck "promote gate: flipping public onto an unpublished scripted v3 → 409" "409" "$VS"
+curl -sS -X POST "$B/admin/documents/$D/promote" -H "authorization: Bearer $OP" \
+  -H 'content-type: application/json' -d '{"version":3}' >/dev/null
 curl -sS -X POST "$B/admin/documents/$D/visibility" -H "authorization: Bearer $OP" \
   -H 'content-type: application/json' -d '{"visibility":"public"}' >/dev/null
 

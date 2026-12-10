@@ -486,8 +486,11 @@ export async function handleVisibilityForm(
     const msg =
       result.code === "invalid_visibility"
         ? "Invalid visibility value."
-        : "Document not found.";
-    const status = result.code === "not_found" ? 404 : 400;
+        : result.code === "scripted_version_requires_promote"
+          ? `Not made public: nothing is published and the current version v${result.version} is scripted. Review it, then publish a version from the version history below first.`
+          : "Document not found.";
+    const status =
+      result.code === "not_found" ? 404 : result.code === "scripted_version_requires_promote" ? 409 : 400;
     return finishManage(publicId, env, authz, { kind: "err", message: msg }, status);
   }
   const msg =
@@ -846,11 +849,14 @@ table.vers .cur{color:#256029;font-weight:600;font-size:12px}
 table.vers .pub{color:#1d4f8a;font-weight:600;font-size:12px}
 table.vers .nosrc{color:#999;font-size:12px}
 table.vers .client{color:#999;font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-table.vers td:nth-child(6){white-space:normal;max-width:170px;overflow:hidden;text-overflow:ellipsis}
+table.vers td:nth-child(7){white-space:normal;max-width:170px;overflow:hidden;text-overflow:ellipsis}
+table.vers .prof{color:#999;font-size:12px}
+table.vers .prof.scripted{color:#7a5c12;background:#fdf6e3;border:1px solid #ecd9a0;border-radius:3px;padding:1px 6px;font-weight:600}
 table.vers form{display:inline;margin:0 6px 0 0}
 table.vers form:last-child{margin-right:0}
 button.link-restore,button.link-publish{padding:4px 11px;font-size:12px}
 button.link-publish{background:#1d4f8a;border-color:#1d4f8a}
+button.link-publish.scripted{background:#8a5a00;border-color:#8a5a00}
 </style>
 </head>
 <body>
@@ -901,9 +907,15 @@ function renderVersionHistory(state: ManageState, csrf: string): string {
       // Publish: offered on every version that isn't already the published one.
       // No source needed — promoting reads nothing, it repoints published_ver at
       // bytes that are already sitting in R2.
+      // QL-871 PR 4a: a scripted row says so on the button itself — promoting it
+      // is what puts JavaScript in front of anonymous readers (once public).
+      const scripted = ver.script_profile === "scripted";
       const publishBtn = ver.is_published
         ? ""
-        : `<form method="POST" action="/d/${state.publicId}/promote"><input type="hidden" name="csrf_token" value="${csrf}"><input type="hidden" name="version" value="${ver.version_no}"><button type="submit" class="link-publish">Publish</button></form>`;
+        : scripted
+          ? `<form method="POST" action="/d/${state.publicId}/promote"><input type="hidden" name="csrf_token" value="${csrf}"><input type="hidden" name="version" value="${ver.version_no}"><button type="submit" class="link-publish scripted" title="This version runs sandboxed JavaScript">Publish scripted</button></form>`
+          : `<form method="POST" action="/d/${state.publicId}/promote"><input type="hidden" name="csrf_token" value="${csrf}"><input type="hidden" name="version" value="${ver.version_no}"><button type="submit" class="link-publish">Publish</button></form>`;
+      const profileCell = scripted ? `<span class="prof scripted">scripted</span>` : `<span class="prof">static</span>`;
       // Restore needs the retained source. Pre-0008 versions (no `.src`) can't be
       // restored — restoreVersionCore hard-fails source_unavailable, so don't offer
       // the button; show a muted note instead (those docs are revoke-and-republished).
@@ -923,7 +935,7 @@ function renderVersionHistory(state: ManageState, csrf: string): string {
         ? `<span class="client" title="OAuth client that authorized this write">${escapeHtml(ver.author_client_id)}</span>`
         : "";
 
-      return `<tr><td><a class="mono" href="${viewHref}">v${ver.version_no}</a></td><td>${when}</td><td>${t}</td><td>${sizeKb}</td><td>${badges}</td><td>${clientCell}</td><td>${publishBtn}${restoreBtn}</td></tr>`;
+      return `<tr><td><a class="mono" href="${viewHref}">v${ver.version_no}</a></td><td>${when}</td><td>${t}</td><td>${sizeKb}</td><td>${profileCell}</td><td>${badges}</td><td>${clientCell}</td><td>${publishBtn}${restoreBtn}</td></tr>`;
     })
     .join("");
   const count = state.versions.length;
@@ -944,11 +956,24 @@ function renderVersionHistory(state: ManageState, csrf: string): string {
       : `<p class="hint"><b>v${state.publishedVer}</b> is the published version — that's what goes live when this document is made public, not the newer <b>v${state.currentVer}</b>.</p>`;
   }
 
+  // QL-871 PR 4a: on a PUBLIC document, say plainly when an unpublished newer
+  // version is scripted — publishing it runs sandboxed JavaScript for every
+  // anonymous visitor. Amber (.warn), not red: nothing has gone wrong yet.
+  const pendingScripted =
+    isPublic &&
+    state.versions.some(
+      (v) => v.script_profile === "scripted" && (state.publishedVer === null || v.version_no > state.publishedVer),
+    );
+  const scriptedLine = pendingScripted
+    ? `<p class="notice warn">A newer version is <b>scripted</b>. Publishing it (<b>Publish scripted</b>) runs its sandboxed JavaScript for every anonymous visitor — review it first via <b>View</b>.</p>`
+    : "";
+
   return `<section>
 <h2>Version history</h2>
 <p>${count} version${plural}. <b>View</b> opens that version (operator-only). <b>Publish</b> makes it the version the public page serves — a pointer move, no new version is written. <b>Restore</b> re-publishes that version's content and title/description as a NEW version — the current custom link and tags are kept. <b>Client</b> names the OAuth client whose grant authorized the write, when one did — blank for your own writes, for a static <code>awh_</code> key, and for versions written before this was recorded. Older bytes stay in R2 until the document is revoked.</p>
 ${pubLine}
-<div class="vers-wrap"><table class="vers"><thead><tr><th>Version</th><th>When</th><th>Title</th><th>Size</th><th>State</th><th>Client</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+${scriptedLine}
+<div class="vers-wrap"><table class="vers"><thead><tr><th>Version</th><th>When</th><th>Title</th><th>Size</th><th>Profile</th><th>State</th><th>Client</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
 </section>`;
 }
 
@@ -1063,6 +1088,30 @@ function renderManagePage(state: ManageState, csrfToken: string, notice?: Manage
       ? ""
       : `\n<p class="notice warn">Making this public will publish <b>v${staleStage}</b> —${stagedWhen} not the current <b>v${state.currentVer}</b>. A version was staged earlier and going public keeps that choice. Publish v${state.currentVer} from the version history below first if that is what you meant.</p>`;
 
+  // QL-871 PR 4a — the visibility flip is never blind to JavaScript.
+  //   (2) Nothing published + scripted current → the core refuses the silent
+  //       coalesce (409 scripted_version_requires_promote), so the one-click
+  //       button is REPLACED by an amber notice pointing at Version history.
+  //   (3) A staged published_ver that is scripted → the flip still works (the
+  //       stage was the explicit promotion) but the button names it.
+  // Composes with the stale-stage warning above.
+  const profileOf = (n: number | null) =>
+    n === null ? undefined : state.versions.find((v) => v.version_no === n)?.script_profile;
+  const unstagedScripted = isPrivate && state.publishedVer === null && profileOf(state.currentVer) === "scripted";
+  const stagedScripted = isPrivate && state.publishedVer !== null && profileOf(state.publishedVer) === "scripted";
+  const scriptedVisWarn = unstagedScripted
+    ? `\n<p class="notice warn">The current version <b>v${state.currentVer} (scripted)</b> runs sandboxed JavaScript and nothing is published yet, so this document can't go public in one click. Review it, then publish a version from the version history below (<b>Publish scripted</b>, or an earlier static version) — after that you can make it public.</p>`
+    : stagedScripted
+      ? `\n<p class="notice warn">Making this public will serve <b>v${state.publishedVer} (scripted)</b> — its sandboxed JavaScript runs for every anonymous visitor.</p>`
+      : "";
+  const visForm = unstagedScripted
+    ? ""
+    : `<form method="POST" action="/d/${state.publicId}/visibility">
+<input type="hidden" name="csrf_token" value="${csrf}">
+<input type="hidden" name="visibility" value="${visTarget}">
+<button type="submit">${stagedScripted ? `Make public (scripted v${state.publishedVer})` : visButton}</button>
+</form>`;
+
   // Slug: current link + a text field (prefilled). The HTML pattern mirrors the
   // server SLUG_RE; an empty field clears (pattern is not checked when empty).
   const slugVal = state.slug ? escapeHtml(state.slug) : "";
@@ -1105,12 +1154,8 @@ function renderManagePage(state: ManageState, csrfToken: string, notice?: Manage
 ${noticeHtml}
 <section>
 <h2>Visibility</h2>
-<p>${visState}</p>${visWarn}
-<form method="POST" action="/d/${state.publicId}/visibility">
-<input type="hidden" name="csrf_token" value="${csrf}">
-<input type="hidden" name="visibility" value="${visTarget}">
-<button type="submit">${visButton}</button>
-</form>
+<p>${visState}</p>${visWarn}${scriptedVisWarn}
+${visForm}
 </section>
 <section>
 <h2>Custom link</h2>

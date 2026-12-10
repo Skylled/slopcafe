@@ -173,3 +173,29 @@ export function parseVisibility(s: string | null | undefined): Visibility {
 export function defaultDocumentVisibility(env: Env): Visibility {
   return parseVisibility(env.DEFAULT_DOCUMENT_VISIBILITY);
 }
+
+/**
+ * A new document's birth visibility (QL-871 design §9.1, the Round 9
+ * born-private rule). One pure copy, called by `publishDocumentCore`:
+ *   - an AGENT publishing a `scripted` version → ALWAYS `private`, ignoring
+ *     both `DEFAULT_DOCUMENT_VISIBILITY` and any override. Anonymous readers
+ *     only ever see operator-promoted bytes, and a scripted v1 born public would
+ *     skip that review entirely (the "born-public bypass").
+ *   - the OPERATOR publishing a `scripted` version → `private` unless the
+ *     operator EXPLICITLY asked for `public` in the same call (`override`).
+ *     The deploy default never makes script public: a born-public v1 is
+ *     published at birth, and script reaches the open web only by a deliberate
+ *     act on that version (the same rule the 409 on the visibility flip keeps).
+ *   - otherwise → the operator-only `override` when given (POST
+ *     /admin/documents), else the deploy default.
+ * The profile type is spelled inline so this module keeps its import list.
+ */
+export function birthVisibility(
+  env: Env,
+  author: Author,
+  scriptProfile: "static" | "scripted",
+  override?: Visibility,
+): Visibility {
+  if (scriptProfile === "scripted") return author.kind === "agent" ? "private" : (override ?? "private");
+  return override ?? defaultDocumentVisibility(env);
+}

@@ -43,14 +43,27 @@ import {
   SITE_BRAND,
 } from "./metadata.js";
 import { mintContentCap } from "./content-cap.js";
-import { capEpoch, type DocFrame, isMultiOrigin, rawSrc, versionRawSrc } from "./content-origin.js";
+import {
+  allowDocumentScripts,
+  capEpoch,
+  contentOrigin,
+  type DocFrame,
+  isMultiOrigin,
+  rawSrc,
+  scriptsActiveFor,
+  versionRawSrc,
+} from "./content-origin.js";
 import {
   COMMON_HEADERS,
+  coopHeaders,
   NOTFOUND_CSP,
   notFoundBrowser,
   SANDBOX,
+  SCRIPTED_PREVIEW_SANDBOX,
+  SCRIPTED_SANDBOX,
   shellCspFor,
 } from "./serve-policy.js";
+import { LINK_BAR_CSS, VIEWER_BRIDGE_SCRIPT } from "./viewer-bridge.js";
 import { SERVED_VER_SQL, servedVersion } from "./served-version.js";
 import { authenticateOperatorRequest } from "./session.js";
 
@@ -99,7 +112,10 @@ const SHELL_SCRIPT = `(function(){
  * wins. (If this ever grows, switch to a content-hashed URL + immutable cache.)
  */
 export function serveShellScript(): Response {
-  return new Response(SHELL_SCRIPT, {
+  // QL-871 PR 4a: the scripted-document link/fragment bridge rides the same
+  // file. It is inert (registers nothing) unless the page's iframe carries
+  // `data-doc-origin`, which only a live scripted shell at rung 3 emits.
+  return new Response(SHELL_SCRIPT + VIEWER_BRIDGE_SCRIPT, {
     status: 200,
     headers: {
       "content-type": "text/javascript; charset=utf-8",
@@ -186,7 +202,10 @@ abbr[title]{text-decoration:underline dotted;cursor:help}
  *  Exported for the bundled platform docs (src/platform-docs.ts), which are all
  *  Markdown-sourced and must read identically to a published Markdown document
  *  — one theme, one definition. */
-export const READER_THEME_PREFIX = `<!doctype html>\n<style>${READER_THEME_CSS}</style>\n`;
+/** The theme `<style>` alone — spliced AFTER the scripted prelude (which emits
+ *  its own doctype first) on a scripted Markdown document (QL-871 PR 4a). */
+export const READER_THEME_STYLE = `<style>${READER_THEME_CSS}</style>\n`;
+export const READER_THEME_PREFIX = `<!doctype html>\n${READER_THEME_STYLE}`;
 
 /**
  * Wrap an R2 body stream so `prefix` is emitted first, then the body bytes,
@@ -346,6 +365,8 @@ export function renderShell(
     pagePath: string;
   },
   authenticated: boolean,
+  /** QL-871 PR 4a: non-null when the SERVED version runs scripted (`scriptedFrameFor`). */
+  scripted: ScriptedFrame | null = null,
 ): Response {
   const createdAt = escapeHtml(formatCreatedAt(meta.createdAtIso));
   const version = meta.version;
@@ -385,10 +406,18 @@ export function renderShell(
   // domain. Absent in single-domain mode, keeping that page byte-identical.
   const helpItem =
     links.frameOrigin === null ? "" : `\n<a class="item" role="menuitem" href="${VIEWER_HELP_PATH}">Document not loading?</a>`;
+  // Scripted only: clear THIS document's saved data (its own origin's storage
+  // in this browser). `target="docframe"` makes it work without JavaScript —
+  // the frame lands on the reset card — and /shell.js reloads the document
+  // after it. Offered to every viewer: it is their browser's data.
+  const resetItem =
+    scripted === null
+      ? ""
+      : `\n<a class="item" role="menuitem" href="${escapeHtml(scripted.resetSrc)}" target="docframe" data-reset>Reset saved data</a>`;
   const menuItems = authenticated
     ? `<a class="item" role="menuitem" href="${links.manageHref}">Manage…</a>
-<a class="item" role="menuitem" href="/logout">Sign out</a>${helpItem}`
-    : `<a class="item" role="menuitem" href="${loginHref}">Sign in</a>${helpItem}`;
+<a class="item" role="menuitem" href="/logout">Sign out</a>${resetItem}${helpItem}`
+    : `<a class="item" role="menuitem" href="${loginHref}">Sign in</a>${resetItem}${helpItem}`;
 
   // <meta name=description> and social card metas render in link previews
   // (Slack, Twitter, etc.) and search engines. Because the Open Graph/Twitter
@@ -465,7 +494,7 @@ html,body{background:#1a1917;color:#d8d4cd}
 .pubbar b{color:#f0c87a}
 .pubbar a{color:#e0a850}
 iframe{background:#201f1c}
-}
+}${scripted === null ? "" : SCRIPTED_BAR_CSS}
 </style>
 </head>
 <body>
@@ -483,8 +512,8 @@ ${visibilityBadge}
 ${menuItems}
 </div>
 </details>
-</div>${publishBanner}
-<iframe sandbox="${SANDBOX}" src="${links.iframeSrc}" referrerpolicy="no-referrer"></iframe>
+</div>${publishBanner}${scripted === null ? "" : renderScriptedBar(scripted.authorLabel, false)}
+${renderLiveIframe(links.iframeSrc, scripted)}
 </div>
 <script src="/shell.js" defer></script>
 </body>
@@ -575,7 +604,9 @@ export async function serveShell(
     row.visibility === "private" ? await liveCapFor(env, publicId, served) : null,
   );
 
-  return renderShell(
+  const scripted = await scriptedFrameFor(env, publicId, served, frame.frameOrigin);
+
+  const res = renderShell(
     {
       createdAtIso: row.created_at,
       // The version the iframe will render — `/d/:id/raw` resolves the same
@@ -595,7 +626,9 @@ export async function serveShell(
       pagePath: `/d/${publicId}`,
     },
     op.ok,
+    scripted,
   );
+  return withCoop(res, env);
 }
 
 /**
@@ -753,6 +786,15 @@ export async function serveHomepage(env: Env, origin: string): Promise<Response>
   const canonicalUrl = escapeHtml(`${origin}/`);
   // Always public (gated above), so never a capability token.
   const frame = await rawSrc(env, homepageId);
+  // QL-871 PR 4a: `/` is normally toolbar-less, but a scripted homepage still
+  // gets the "Scripted document" strip — nothing scripted ever appears unbadged
+  // under the app's address bar — plus /shell.js for its link bridge. Only the
+  // served version is checked; `servedVersion` isn't needed because the
+  // homepage is public by definition (published_ver is set).
+  const scripted =
+    frame.frameOrigin !== null && allowDocumentScripts(env)
+      ? await scriptedFrameFor(env, homepageId, await homepageServedVer(env, homepageId), frame.frameOrigin)
+      : null;
 
   let metaDescriptionTag = "";
   let ogDescriptionTag = "";
@@ -784,11 +826,19 @@ export async function serveHomepage(env: Env, origin: string): Promise<Response>
 :root{color-scheme:light dark}
 html,body{margin:0;padding:0;height:100%;background:#f4f2ee}
 iframe{border:0;display:block;width:100%;height:100vh;background:#f4f2ee}
-@media (prefers-color-scheme:dark){html,body,iframe{background:#1a1917}}
+@media (prefers-color-scheme:dark){html,body,iframe{background:#1a1917}}${
+    scripted === null
+      ? ""
+      : `\n.app{display:flex;flex-direction:column;height:100vh}\n.app iframe{flex:1 1 auto;height:auto}${SCRIPTED_BAR_CSS}`
+  }
 </style>
 </head>
 <body>
-<iframe sandbox="${SANDBOX}" src="${frame.src}" referrerpolicy="no-referrer"></iframe>
+${
+  scripted === null
+    ? `<iframe sandbox="${SANDBOX}" src="${frame.src}" referrerpolicy="no-referrer"></iframe>`
+    : `<div class="app">${renderScriptedBar(scripted.authorLabel, false)}\n${renderLiveIframe(frame.src, scripted)}\n</div>\n<script src="/shell.js" defer></script>`
+}
 </body>
 </html>
 `;
@@ -803,8 +853,19 @@ iframe{border:0;display:block;width:100%;height:100vh;background:#f4f2ee}
       "cache-control": "no-store",
       "referrer-policy": "no-referrer",
       "x-content-type-options": "nosniff",
+      ...coopHeaders(env),
     },
   });
+}
+
+/** The homepage's served version (it is public, so normally `published_ver`). */
+async function homepageServedVer(env: Env, publicId: string): Promise<number> {
+  const row = await env.META.prepare(
+    `select ${SERVED_VER_SQL} as served from documents d where d.public_id = ? and d.revoked_at is null`,
+  )
+    .bind(publicId)
+    .first<{ served: number | null }>();
+  return row?.served ?? 0;
 }
 
 /**
@@ -848,8 +909,12 @@ export async function serveVersionShell(
       })
     : null;
   const frame = await versionRawSrc(env, publicId, row.version_no, token);
+  // QL-871 PR 4a: a scripted history/draft version runs, but OPAQUE (`sandbox
+  // allow-scripts`, no same-origin): it can't read or corrupt the live
+  // version's saved data, and the link bridge stays off (no data-doc-origin).
+  const scripted = await scriptedFrameFor(env, publicId, row.version_no, frame.frameOrigin);
 
-  return renderVersionShell(
+  const res = renderVersionShell(
     {
       publicId,
       versionNo: row.version_no,
@@ -859,7 +924,9 @@ export async function serveVersionShell(
     },
     frame,
     origin,
+    scripted,
   );
+  return withCoop(res, env);
 }
 
 /**
@@ -872,6 +939,7 @@ function renderVersionShell(
   v: { publicId: string; versionNo: number; currentVer: number; createdAtIso: string; title: string | null },
   frame: DocFrame,
   _origin: string,
+  scripted: ScriptedFrame | null = null,
 ): Response {
   const createdAt = escapeHtml(formatCreatedAt(v.createdAtIso));
   const titleRaw = v.title ? normalizeTitleForDisplay(v.title) : "";
@@ -914,7 +982,7 @@ html,body{background:#1a1917;color:#d8d4cd}
 .bar.hist b{color:#e0a850}
 .bar a{color:#7aa7d6}
 iframe{background:#201f1c}
-}
+}${scripted === null ? "" : SCRIPTED_BAR_CSS}
 </style>
 </head>
 <body>
@@ -923,8 +991,8 @@ iframe{background:#201f1c}
 <span class="who">${bannerText} <span class="sub">· ${visibleTitle} · ${createdAt}</span></span>
 <a href="/d/${v.publicId}">View current</a>
 <a href="/d/${v.publicId}/manage">Manage…</a>${helpLink}
-</div>
-<iframe sandbox="${SANDBOX}" src="${iframeSrc}" referrerpolicy="no-referrer"></iframe>
+</div>${scripted === null ? "" : renderScriptedBar(scripted.authorLabel, true)}
+<iframe sandbox="${scripted === null ? SANDBOX : SCRIPTED_PREVIEW_SANDBOX}" src="${iframeSrc}" referrerpolicy="no-referrer"></iframe>
 </div>
 </body>
 </html>
@@ -947,6 +1015,144 @@ iframe{background:#201f1c}
  * platform doc.
  */
 export const VIEWER_HELP_PATH = "/docs/viewer-help";
+
+/* ------------------------------------------------------------------------- *
+ * Scripted documents (QL-871 PR 4a, design §9.1–§9.2, §10.1).
+ * ------------------------------------------------------------------------- */
+
+/** What a shell needs to frame a scripted version (null → a static frame). */
+export type ScriptedFrame = {
+  /** The served version's author, display-normalized but NOT yet escaped. */
+  authorLabel: string;
+  /** The document's exact content origin — `data-doc-origin`, the bridge's peer. */
+  docOrigin: string;
+  /** The bare content hostname (no port) — the bridge's content-zone guard. */
+  contentHost: string;
+  /** `<docOrigin>/d/:id/reset` — the "Reset saved data" target. */
+  resetSrc: string;
+};
+
+/**
+ * Who wrote a version, for the scripted badge: ALWAYS the version's own
+ * author (`versions.author_kind`/`author_agent_id`, migration 0013), never
+ * `documents.created_by` — the creator may never have touched these bytes.
+ */
+export function versionAuthorLabel(kind: string | null, agentId: string | null, agentName: string | null): string {
+  if (kind === "operator") return "the operator";
+  if (agentId === null) return "[unknown author]";
+  if (agentName === null) return "[deleted agent]";
+  const n = normalizeTitleForDisplay(agentName);
+  return n.length > 0 ? n : "[unnamed agent]";
+}
+
+type VersionScriptRow = {
+  script_profile: string;
+  author_kind: string | null;
+  author_agent_id: string | null;
+  author_agent_name: string | null;
+};
+
+/**
+ * The profile + author of ONE version of a live document — read ONLY when rung
+ * 3 is on, so a deployment without scripts runs exactly today's queries.
+ */
+async function readVersionScript(env: Env, publicId: string, versionNo: number): Promise<VersionScriptRow | null> {
+  return env.META.prepare(
+    `select v.script_profile, v.author_kind, v.author_agent_id, va.name as author_agent_name
+       from documents d
+       join versions v on v.document_id = d.id and v.version_no = ?
+       left join agents va on va.id = v.author_agent_id
+      where d.public_id = ? and d.revoked_at is null`,
+  )
+    .bind(versionNo, publicId)
+    .first<VersionScriptRow>();
+}
+
+/**
+ * The scripted frame for a shell about to frame `versionNo` of `publicId` from
+ * `frameOrigin`, or null when it renders static: rung 3 off, single-domain
+ * (`frameOrigin` null), or the version's stored profile is `static`. The
+ * content origin applies the same `scriptsActiveFor` rule to the bytes, and a
+ * mismatch between the two (a promotion landing between the shell and the
+ * frame load) fails safe: the effective sandbox is the intersection of the
+ * attribute and the response's CSP `sandbox`.
+ */
+export async function scriptedFrameFor(
+  env: Env,
+  publicId: string,
+  versionNo: number,
+  frameOrigin: string | null,
+): Promise<ScriptedFrame | null> {
+  if (frameOrigin === null || !allowDocumentScripts(env)) return null;
+  const row = await readVersionScript(env, publicId, versionNo);
+  if (!row || !scriptsActiveFor(env, row.script_profile)) return null;
+  const content = contentOrigin(env);
+  if (!content) return null;
+  return {
+    authorLabel: versionAuthorLabel(row.author_kind, row.author_agent_id, row.author_agent_name),
+    docOrigin: frameOrigin,
+    contentHost: content.hostname,
+    resetSrc: `${frameOrigin}/d/${publicId}/reset`,
+  };
+}
+
+/**
+ * Whether the SERVED version of a live document runs as scripted — for the
+ * retired-slug interstitial, which names a target without framing it. False
+ * whenever rung 3 is off (no query at all).
+ */
+export async function servedVersionScripted(env: Env, publicId: string): Promise<boolean> {
+  if (!allowDocumentScripts(env)) return false;
+  const row = await env.META.prepare(
+    `select v.script_profile
+       from documents d
+       join versions v on v.document_id = d.id and v.version_no = ${SERVED_VER_SQL}
+      where d.public_id = ? and d.revoked_at is null`,
+  )
+    .bind(publicId)
+    .first<{ script_profile: string }>();
+  return row !== null && scriptsActiveFor(env, row.script_profile);
+}
+
+/** Styles for the scripted indicator strip (spliced into scripted shells only). */
+const SCRIPTED_BAR_CSS = `
+.scbar{flex:0 0 auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 14px;border-bottom:1px solid #e0b26b;background:#fff1d6;color:#5c3d00;font-size:12px}
+.scbar .scpill{flex:0 0 auto;padding:2px 9px;border-radius:999px;background:#8a5a00;color:#fff;font-weight:700;letter-spacing:.02em}
+.scbar .scnote{min-width:0}
+.scbar .scnote b{font-weight:600}
+@media (prefers-color-scheme:dark){
+.scbar{background:#3a2c10;border-bottom-color:#7a5a1e;color:#f0d9a8}
+.scbar .scpill{background:#e0a850;color:#1a1917}
+}
+` + LINK_BAR_CSS;
+
+/**
+ * The "Scripted document" strip: rendered OUTSIDE the iframe (the document can
+ * never cover or forge it), for EVERY viewer — anonymous included — on every
+ * scripted surface. The author name is escaped here; the agent-controlled
+ * title never appears in it, so it can't out-shout the warning.
+ */
+function renderScriptedBar(authorLabel: string, preview: boolean): string {
+  const author = escapeHtml(authorLabel);
+  const tail = preview
+    ? " This preview runs isolated from the live document's saved data, and its links are disabled."
+    : "";
+  return `\n<div class="scbar" role="note"><span class="scpill">Scripted document</span><span class="scnote">Runs sandboxed interactive code authored by <b>${author}</b> — no network or form access; never enter passwords.${tail}</span></div>`;
+}
+
+/** The iframe for a live frame: today's static tag, or the scripted one. */
+function renderLiveIframe(src: string, scripted: ScriptedFrame | null): string {
+  if (scripted === null) return `<iframe sandbox="${SANDBOX}" src="${src}" referrerpolicy="no-referrer"></iframe>`;
+  // `docOrigin` is `docOrigin()` output (validated origin + [a-z2-7] label);
+  // `contentHost` is a parsed hostname — escaped anyway, belt and suspenders.
+  return `<iframe sandbox="${SCRIPTED_SANDBOX}" src="${src}" referrerpolicy="no-referrer" name="docframe" data-doc-origin="${escapeHtml(scripted.docOrigin)}" data-content-host="${escapeHtml(scripted.contentHost)}"></iframe>`;
+}
+
+/** Adds the rung-3 COOP header (if any) to a shell response. */
+function withCoop(res: Response, env: Env): Response {
+  for (const [k, v] of Object.entries(coopHeaders(env))) res.headers.set(k, v);
+  return res;
+}
 
 /**
  * A `"live"` content capability for a PRIVATE document's frame at rung 2, or

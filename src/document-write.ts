@@ -33,7 +33,7 @@
  * src/seed-docs.ts.
  */
 
-import { type Author, defaultDocumentVisibility, type Visibility } from "./access.js";
+import { type Author, birthVisibility, type Visibility } from "./access.js";
 import { recordAudit } from "./audit.js";
 import { isSlugUniqueConstraintError, isVersionsPkConstraintError } from "./d1-errors.js";
 import { maxNestingDepth } from "./depth.js";
@@ -423,9 +423,9 @@ export async function publishDocumentCore(
   allowReservedSlug = false,
   /**
    * The new version's script profile (migration 0022, QL-871). Defaults to
-   * `static`: an omitted profile on CREATE is static. No caller passes
-   * `scripted` in this release — the operator door that may (behind
-   * ALLOW_DOCUMENT_SCRIPTS) lands in PR 4a, the agent doors in PR 4b.
+   * `static`: an omitted profile on CREATE is static. Only the operator door
+   * (POST /admin/documents, behind ALLOW_DOCUMENT_SCRIPTS) passes `scripted`
+   * as of QL-871 PR 4a; the agent doors open in PR 4b.
    */
   scriptProfile: ScriptProfile = "static",
 ): Promise<WriteOk | PublishErr> {
@@ -480,7 +480,13 @@ export async function publishDocumentCore(
   // `visibilityOverride` (pre-validated to the two legal values by the handler).
   // The override is operator-only by CALL-SITE discipline: the agent write paths
   // (POST /d, MCP publish) never pass it, so they stay default-bound.
-  const visibility = visibilityOverride ?? defaultDocumentVisibility(env);
+  //
+  // QL-871 born-private rule (design §9.1, Round 9): an AGENT-authored scripted
+  // publish is ALWAYS born private with published_ver NULL, whatever
+  // DEFAULT_DOCUMENT_VISIBILITY says — so the only way a scripted v1 reaches an
+  // anonymous reader is an explicit operator promotion + visibility flip.
+  // `birthVisibility` (src/access.ts, pure, unit-tested) is the one copy.
+  const visibility = birthVisibility(env, author, scriptProfile, visibilityOverride);
 
   // R2 first (both blobs: H render + S source). If the D1 batch fails we
   // attempt to delete BOTH blobs so we don't accumulate orphans. The keys are
@@ -636,6 +642,7 @@ export async function publishDocumentCore(
     description: meta.description,
     tags,
     slug: slugForInsert,
+    script_profile: prep.scriptProfile,
   };
 }
 
@@ -652,6 +659,13 @@ export async function publishDocumentCore(
  * they retain the ORIGINAL creator, so an operator updating an agent-created
  * doc yields creator=agent, v2 author=operator (the author list we want).
  */
+/**
+ * Whether an AGENT write may produce a `scripted` version (by inheritance —
+ * no agent door takes a profile input yet). False in QL-871 PR 4a: scripted
+ * authoring is operator-only until PR 4b opens the agent doors.
+ */
+export const AGENT_SCRIPTED_WRITES = false;
+
 export async function updateDocumentCore(
   env: Env,
   publicId: string,
@@ -667,8 +681,9 @@ export async function updateDocumentCore(
   /**
    * The new version's script profile (migration 0022, QL-871). `undefined`
    * INHERITS the current version's profile — the update/edit rule, so an
-   * ordinary content edit can never silently strip a scripted document back
-   * to static (or the reverse). An explicit value switches it, and a switch is
+   * ordinary operator content edit can never silently strip a scripted
+   * document back to static (or the reverse). Agents: see
+   * AGENT_SCRIPTED_WRITES (4a writes them static, loudly). An explicit value switches it, and a switch is
    * a content write (it joins the no-op collapse key below). restoreVersionCore
    * passes the restored version's OWN profile.
    */
@@ -751,7 +766,17 @@ export async function updateDocumentCore(
   // Resolve the profile BEFORE sanitizing — it picks the allowlist. Omitted =
   // inherit current_ver's (NOT NULL since 0022; the `?? "static"` only covers a
   // dangling current_ver, which the not_found guard above already refused).
-  const profile: ScriptProfile = scriptProfile ?? row.prior_script_profile ?? "static";
+  //
+  // QL-871 PR 4a: only the OPERATOR door may author scripted versions. An agent
+  // write that would INHERIT `scripted` (an agent updating an operator's
+  // scripted document) is written `static` instead: its scripts are stripped
+  // and reported in `stripped[]`, the envelope echoes `script_profile:
+  // "static"`, and the scripted versions stay in history for the operator to
+  // restore. PR 4b (agent doors) flips AGENT_SCRIPTED_WRITES and restores plain
+  // inheritance for agents.
+  const inherited: ScriptProfile = row.prior_script_profile ?? "static";
+  const profile: ScriptProfile =
+    scriptProfile ?? (author.kind === "agent" && !AGENT_SCRIPTED_WRITES ? "static" : inherited);
 
   // Same shared screen + prepare as publish (edit/restore/backup-restore all
   // reach this core or the same helper, so a deep or oversize version can't be
@@ -937,6 +962,7 @@ export async function updateDocumentCore(
       description: meta.description,
       tags: resolvedTags,
       slug: resolvedSlug,
+      script_profile: prep.scriptProfile,
     };
   }
 
@@ -1125,6 +1151,7 @@ export async function updateDocumentCore(
     description: meta.description,
     tags: resolvedTags,
     slug: resolvedSlug,
+    script_profile: prep.scriptProfile,
   };
 }
 

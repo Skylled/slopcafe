@@ -667,11 +667,11 @@ them change in either mode.
 
 Every **version** carries a `script_profile`: `"static"` or `"scripted"`
 (migration 0022, contract `3.2.0`). It names the sanitizer allowlist the
-version's bytes were produced under, and it is the switch a later release uses
-to decide whether a document may run script.
+version's bytes were produced under, and it decides whether a document may run
+script (contract `3.3.0`).
 
 - **`static`** — the allowlist this API has always enforced. Every existing
-  version is `static`, and every write is `static` today.
+  version is `static`, and every agent write is `static` today.
 - **`scripted`** — a separate allowlist (sanitizer stamp
   `ammonia-scripted-v1.0`): the static set plus **inline** `<script>` and the
   interactive elements `button`, `input`, `select`/`option`/`optgroup`,
@@ -681,9 +681,67 @@ to decide whether a document may run script.
   `text/plain`, so module scripts and import maps never run. `on*=` handlers,
   `<form>`, and every URL-scheme rule stay exactly as strict as `static`.
 
-**Nothing selects `scripted` yet**, and no surface runs script. This release
-only records and reports the profile, so the readers below are ready when the
-write doors arrive. Until then every field and header here reads `static`.
+**Who can write `scripted` (`3.3.0`).** Only the **operator**, through
+[`POST /admin/documents`](#post-admindocuments) and
+[`PUT /admin/documents/:id`](#put-admindocumentspublic_id) with
+`"script_profile": "scripted"`. That value is a `400 bad_request` unless the
+deployment's third rung is on: per-document content origins
+(`CONTENT_ORIGIN`, [mode `multi`](#per-document-content-origins)) **and**
+`ALLOW_DOCUMENT_SCRIPTS=true` (`/healthz` reports it as
+`content_origin.document_scripts`). The agent doors (`POST`/`PUT /d`, the MCP
+write tools) stay static-only in this release.
+
+**When a scripted version runs.** Only at rung 3, and only on the document's
+**own origin**. The iframe's `/raw` response there carries:
+
+```
+content-security-policy: default-src 'none'; script-src 'unsafe-inline';
+  style-src 'unsafe-inline' data:; img-src data:; font-src data:;
+  media-src 'none'; connect-src 'none'; worker-src 'none'; child-src 'none';
+  frame-src 'none'; object-src 'none'; manifest-src 'none';
+  frame-ancestors <APP_ORIGIN>; base-uri 'none'; form-action 'none';
+  webrtc 'block'; sandbox allow-scripts allow-same-origin
+```
+
+So inline classic scripts run, with no network (`fetch`, XHR, WebSocket,
+beacons, external images or fonts), no workers, no `eval`/`new Function`, no
+WebAssembly, no modules, no forms, no popups and no top navigation. Because
+each document has its own origin, `localStorage`/`IndexedDB` persist **per
+document** and no document can read another's. A `/d/:id/v/:n` preview of a
+scripted version runs **opaque** (`sandbox allow-scripts` only), so a draft
+can't read or overwrite the live version's saved data. Ahead of the stored
+bytes the server inserts `<!doctype html>` and then a small runtime (see the
+[publishing guide](../skills/publishing.md)) that exposes `window.slopcafe`
+for links and fragments. In every other configuration a stored scripted
+version **renders static**: the scripted CSP isn't sent and nothing runs.
+Turning the flag off is the kill switch.
+
+**Leaving the document.** A scripted document can't navigate or open windows
+itself. It asks the viewer with `window.slopcafe.openLink(url)` (plain `<a>`
+clicks are forwarded automatically). The viewer accepts `https:` only, at most
+512 characters, no credentials, IPs, `localhost` or single-label hosts, and
+on-platform targets only as `/`, `/d/<id>`, `/s/<slug>` or `/docs[/<name>]`
+(rebuilt on the app origin). It then shows a **"Leaving Slopcafe"** bar naming
+the host, path, query length and fragment. The reader opens the link with a
+real click on a new-tab link that arms after about 0.7 s. Requests need a
+recent user gesture and are rate-limited.
+
+**Saved data.** `GET <document origin>/d/:id/reset` answers `Clear-Site-Data:
+"storage"` for that one origin. It responds only when framed by the viewer
+(`Sec-Fetch-Dest: iframe` on the document's own host, otherwise `404`) and is
+offered as **Reset saved data** in the viewer menu. It reads no database.
+
+**Publishing needs an explicit promote.** A scripted version never goes live
+implicitly. [`POST …/visibility`](#post-admindocumentspublic_idvisibility)
+refuses to flip a document to `public` with `409
+scripted_version_requires_promote` when nothing is published yet and the
+current version is scripted. [Promote](#post-admindocumentspublic_idpromote) a
+version first, then flip. Every scripted page shows a "Scripted document" strip
+naming the **version's** author, outside the iframe where the document can't
+cover it.
+
+**Filtering.** `GET /d` and `GET /admin/documents` accept
+`?script_profile=static|scripted` (the current version's profile).
 
 **Inheritance.** The profile is per version, not per document. A write that
 omits it inherits the current version's profile, which applies to updates,
@@ -691,6 +749,13 @@ edits and restores (a restore re-publishes the old version's profile along with
 its source). A profile change counts as a real change, so an otherwise
 identical re-write that changes the profile writes a new version instead of
 being collapsed to `unchanged: true`.
+
+**Agents can't inherit `scripted` (`3.3.0`).** Until the agent doors open, an
+agent write (`PUT /d/:id`, `update_document`, `edit_document`) to a document
+whose current version is scripted is stored **`static`**. Its scripts are
+stripped and reported in `stripped[]`, the envelope says
+`script_profile: "static"`, and the scripted versions stay in history for the
+operator to restore.
 
 **Where it shows up.**
 
@@ -751,13 +816,16 @@ Content-Type: text/html        # or text/markdown
   "title": "My document",
   "description": null,
   "tags": [],
-  "slug": null
+  "slug": null,
+  "script_profile": "static"
 }
 ```
 
 - `unchanged` — always `false` here. A new document is never a no-op; see
   [`PUT /d/:public_id`](#put-dpublic_id) for the case where it is `true`.
 - `modified` — `true` if the sanitizer changed your input.
+- `script_profile` — the stored version's [script profile](#script-profiles)
+  (`3.3.0`). Always `static` on the agent doors.
 - `stripped[]` — best-effort summary of removed constructs.
 - `will_not_render[]` — constructs that survived the sanitizer but the render
   CSP will block (most importantly **external `<img src>`** — it would otherwise
@@ -828,6 +896,11 @@ check `revoked_at` before treating a row as readable. Each row also carries
 classification, not content. See
 [the pagination conventions](#identifiers-slugs-pagination) for the cursor
 ordering rule.
+
+**Script profile (QL-871, `3.3.0`).** `?script_profile=static|scripted` keeps
+only documents whose **current** version has that
+[profile](#script-profiles). An unknown value is a `400 bad_request`. The search
+routes ignore it.
 
 **Review queue (migration 0018).** `?visibility=public&publication=pending`
 returns exactly the public documents whose newest version has not been
@@ -1612,8 +1685,9 @@ window on `updated_at`),
 everything, with deprecated rows marked via their `status` field; invalid value
 → `400 bad_status`), `visibility` (`public` | `private`), and `publication`
 (`pending` | `current` — see
-[the publication axis](#identifiers-slugs-pagination)); an invalid value for
-either of the last two → `400 bad_request`.
+[the publication axis](#identifiers-slugs-pagination)), and `script_profile`
+(`static` | `scripted`, the current version's [profile](#script-profiles)). An
+invalid value for any of the last three → `400 bad_request`.
 
 `?order=updated` + `?updated_since=` make this the operator-side **change feed**
 — see [`GET /d`](#get-d) for the semantics, and
@@ -1963,15 +2037,16 @@ and consistent with the rest of `/admin/*`).
 | `tags` | string[] | optional. Charset-sanitized like every write surface (`[A-Za-z0-9_-]`). |
 | `slug` | string | optional. Unique handle `/^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/`. |
 | `visibility` | `"public" \| "private"` | optional. **Birth** visibility (atomic), else the deploy default (`DEFAULT_DOCUMENT_VISIBILITY`, normally `private`). A document born `public` also **publishes `v1` at birth**, so it is never public with nothing to serve ([published vs current](#published-vs-current-version)). |
+| `script_profile` | `"static" \| "scripted"` | optional, default `static`. `scripted` keeps inline `<script>` and form controls and runs them on the document's own origin ([Script profiles](#script-profiles)). `400 bad_request` unless `ALLOW_DOCUMENT_SCRIPTS` is on with per-document origins. A scripted document is born **`private`** whatever the deploy default says, unless this same request sends `"visibility": "public"`. The operator is the only writer of scripted versions in `3.3.0`. |
 
 **`201 Created`** — the shared [`WriteResponse`](#shared-response-shapes) shape
 (`{ public_id, url, version, size_bytes, sanitizer_v, modified, stripped,
-will_not_render, title, description, tags, slug }`), with `Location` + `ETag:
-"v1"` headers — identical to [`POST /d`](#post-d).
+will_not_render, title, description, tags, slug, script_profile }`), with
+`Location` + `ETag: "v1"` headers — identical to [`POST /d`](#post-d).
 
 | Status | `error` | When |
 |---|---|---|
-| `400` | `bad_json` / `bad_request` / `empty_body` | unparseable JSON, invalid/missing field, or empty `content` |
+| `400` | `bad_json` / `bad_request` / `empty_body` | unparseable JSON, invalid/missing field (incl. an unknown `script_profile`, or `scripted` with scripts disabled), or empty `content` |
 | `401`/`403` | `unauthorized` / `csrf_failed` | operator auth (cookie-authed mutations need `X-CSRF-Token`) |
 | `409` | `slug_taken` / `slug_retired` | slug in use by a live doc, or previously used and retired |
 | `413` | `too_large` / `storage_cap_exceeded` | input or fleet cap exceeded |
@@ -1988,7 +2063,11 @@ expose. **Auth: operator.**
 **Body: JSON**, same fields as `POST /admin/documents` **minus `visibility`**
 (visibility has its own no-version-bump endpoint below); on update an omitted
 field inherits the prior value and an explicit `""` clears (same inheritance as
-[`PUT /d/:id`](#put-dpublic_id)).
+[`PUT /d/:id`](#put-dpublic_id)). An omitted `script_profile` inherits the
+current version's profile; an explicit one switches it (and is a real change,
+never collapsed). `"scripted"` is a `400 bad_request` while scripts are
+disabled. An *inherited* scripted profile is accepted and simply renders static
+until they're on.
 
 **Optimistic concurrency — optional `If-Match`** (the deliberate, app-friendly
 divergence from [`PUT /d/:id`](#put-dpublic_id), where it is **required**): send
@@ -2233,6 +2312,7 @@ value returns `200`).
 | 401 | `unauthorized` | missing/invalid operator auth |
 | 403 | `csrf_failed` | cookie-authed + missing/invalid `X-CSRF-Token` |
 | 404 | `not_found` | no such **live** document (missing, revoked, or malformed `public_id`) |
+| 409 | `scripted_version_requires_promote` | flipping to `public` while **nothing is published** and the current version is [`scripted`](#script-profiles). Carries `version` (the current version). Promote a version first. |
 
 Making a document `private` withholds it from the anonymous browser surface
 (`GET /d/:id`, `/d/:id/raw`, `GET /s/:slug` all `404` to unauthenticated
@@ -2245,6 +2325,10 @@ document with nothing published gets `published_ver` filled from `current_ver` i
 the same statement, and can never be public with nothing to serve. A pointer
 already staged by a [promote](#post-admindocumentspublic_idpromote) is **kept**,
 which is how you open the door onto a chosen version rather than the newest one.
+The coalesce never fills in a **scripted** current version: that case is the
+`409` above, so script reaches the open web only through an explicit promote
+(or an explicit `"visibility": "public"` on the scripted create itself; the
+deploy default never makes a scripted document public).
 Flipping back to `private` leaves `published_ver` standing: the document
 immediately renders `current_ver` again (private is already the gate), and the
 stored pointer waits for the next time it goes public.
@@ -2966,7 +3050,8 @@ base URL" to "I know the calls."
     "mode": "single",
     "reason": null,
     "app_origin": null,
-    "content_origin": null
+    "content_origin": null,
+    "document_scripts": false
   },
   "d1": { "documents": 12, "agents": 3 },
   "r2": { "bucket_reachable": true, "sample_object_count": 1 }
@@ -2998,6 +3083,8 @@ base URL" to "I know the calls."
   (on; `app_origin` and `content_origin` name the two configured origins) or
   `invalid` (set but unusable; `reason` is a code such as `missing_app_origin`,
   `same_site` or `missing_label_key`, and no content host is served).
+  `document_scripts` (`3.3.0`) is `true` only when `ALLOW_DOCUMENT_SCRIPTS=true`
+  **and** `mode` is `multi`, meaning [scripted versions](#script-profiles) run.
   Value-free: the `ORIGIN_LABEL_KEY` never appears. Only on the app origin; a content host answers `/healthz` with `404`.
 - The response also carries the `Link: </openapi.json>; rel="service-desc"`
   header every JSON error carries.
@@ -3103,7 +3190,7 @@ committed `openapi.json` at the repo root is the CI freshness target.
 ### Versioning (`info.version`)
 
 The spec's `info.version` follows semver. The contract went stable at `1.0.0` at
-the public launch and is **currently `3.2.0`** (`3.0.0` shipped 2026-09-05).
+the public launch and is **currently `3.3.0`** (`3.0.0` shipped 2026-09-05).
 Outside
 an explicitly declared breaking-change window it uses **strict semver**, so read
 the bump rules literally:
@@ -3155,6 +3242,14 @@ are off unless the operator sets `CONTENT_ORIGIN`; see
 `X-Doc-Current-Script-Profile` response headers, backup format v2, and the
 `script_profile_written` audit kind. No write door can select `scripted` yet, so
 every document reads `static`; see [Script profiles](#script-profiles).
+
+`3.3.0` (2026-12-10) is a **MINOR**: the operator's write door accepts
+`script_profile` (`POST`/`PUT /admin/documents`), every write envelope echoes a
+required `script_profile`, the new `409 scripted_version_requires_promote` code
+guards the visibility flip, the two list routes take `?script_profile=`, and
+`/healthz` reports `content_origin.document_scripts`. Running scripts is
+config-gated (`ALLOW_DOCUMENT_SCRIPTS` on top of `CONTENT_ORIGIN`) and off by
+default; see [Script profiles](#script-profiles).
 
 The first-party Dart CLI re-pinned at the landing (`cli/tool/CONTRACT_VERSION`
 is `3.0.1`).

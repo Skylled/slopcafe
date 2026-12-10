@@ -109,6 +109,7 @@ SCRIPTS=(
   test/e2e/curation-and-detail.sh
   test/e2e/backup-restore.sh
   test/e2e/script-profile.sh
+  test/e2e/scripted-docs.sh
   test/e2e/audit.sh
   test/e2e/oauth.sh
 )
@@ -152,6 +153,38 @@ echo "==========================================================================
 echo "== RUNNING: test/e2e/content-domain.sh (multi-origin) =="
 echo "================================================================================"
 PORT="$PORT" bash test/e2e/content-domain.sh
+echo
+echo "== RUNNING: test/e2e/scripted-docs.sh (multi-origin, scripts OFF) =="
+PORT="$PORT" bash test/e2e/scripted-docs.sh
+
+# 8. Phase 3 — scripted documents (QL-871 PR 4a). Same multi-origin pair plus
+# ALLOW_DOCUMENT_SCRIPTS=true (rung 3). content-domain.sh runs again first: its
+# static documents must be untouched by the third rung.
+echo
+echo "== restarting wrangler dev at rung 3 (ALLOW_DOCUMENT_SCRIPTS=true) =="
+kill "$WRANGLER_PID" 2>/dev/null || true
+wait "$WRANGLER_PID" 2>/dev/null || true
+npx wrangler dev --port "$PORT" \
+  --var "APP_ORIGIN:http://127.0.0.1:$PORT" \
+  --var "CONTENT_ORIGIN:http://localhost:$PORT" \
+  --var "ORIGIN_LABEL_KEY:$E2E_ORIGIN_LABEL_KEY" \
+  --var "ALLOW_DOCUMENT_SCRIPTS:true" > "$WRANGLER_LOG" 2>&1 &
+WRANGLER_PID=$!
+READY=0
+for i in $(seq 1 30); do
+  if curl -s "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1; then READY=1; break; fi
+  if ! kill -0 "$WRANGLER_PID" 2>/dev/null; then
+    echo "FATAL: rung-3 wrangler dev exited unexpectedly"; exit 1
+  fi
+  sleep 1
+done
+[ "$READY" -eq 1 ] || { echo "FATAL: timed out waiting for rung-3 wrangler dev"; exit 1; }
+echo
+echo "================================================================================"
+echo "== RUNNING: test/e2e/content-domain.sh + scripted-docs.sh (rung 3) =="
+echo "================================================================================"
+PORT="$PORT" bash test/e2e/content-domain.sh
+PORT="$PORT" bash test/e2e/scripted-docs.sh
 
 echo
 echo "================================================================================"

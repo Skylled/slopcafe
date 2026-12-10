@@ -49,7 +49,8 @@
 import type { Visibility } from "./access.js";
 import { documentNotFound, jsonError } from "./admin-response.js";
 import { parseIfMatch } from "./conditional.js";
-import type { SourceFormat } from "./contract.js";
+import type { ScriptProfile, SourceFormat } from "./contract.js";
+import { allowDocumentScripts } from "./content-origin.js";
 import {
   promoteVersionCore,
   setDocumentStatusCore,
@@ -315,6 +316,8 @@ function parseSearchMode(raw: string | null): SearchMode | null {
  *   401  bad/missing operator auth
  *   403  csrf_failed (cookie-authed + missing/invalid X-CSRF-Token)
  *   404  no such live document (missing, revoked, or malformed public_id)
+ *   409  scripted_version_requires_promote (QL-871 PR 4a): going public with
+ *        nothing published and a scripted current version — promote first
  */
 export async function setDocumentVisibility(
   publicId: string,
@@ -338,7 +341,15 @@ export async function setDocumentVisibility(
 
   const result = await setDocumentVisibilityCore(env, publicId, visibility, waitUntil);
   if (!result.ok) {
-    // invalid_visibility is already ruled out above; the reachable case is not_found.
+    if (result.code === "scripted_version_requires_promote") {
+      return jsonError(
+        409,
+        "scripted_version_requires_promote",
+        `nothing is published and the current version v${result.version} is scripted — promote a version first (POST /admin/documents/${publicId}/promote), then make the document public`,
+        { version: result.version },
+      );
+    }
+    // invalid_visibility is already ruled out above; the remaining case is not_found.
     return documentNotFound(publicId);
   }
   return Response.json({ public_id: result.public_id, visibility: result.visibility });
@@ -947,8 +958,16 @@ export async function restoreDocumentVersion(
 function parseOperatorWriteBody(
   body: unknown,
   allowVisibility: boolean,
+  env: Env,
 ):
-  | { ok: true; content: string; format: SourceFormat; meta: DocumentMetadataInput; visibility?: Visibility }
+  | {
+      ok: true;
+      content: string;
+      format: SourceFormat;
+      meta: DocumentMetadataInput;
+      visibility?: Visibility;
+      scriptProfile?: ScriptProfile;
+    }
   | { ok: false; response: Response } {
   const b = (body ?? {}) as Record<string, unknown>;
   const bad = (msg: string) => ({ ok: false as const, response: jsonError(400, "bad_request", msg) });
@@ -986,11 +1005,32 @@ function parseOperatorWriteBody(
     visibility = b.visibility;
   }
 
-  return { ok: true, content: b.content, format: b.format, meta, visibility };
+  // QL-871 PR 4a: the operator door is the ONLY write door that may select a
+  // profile in this release (the agent doors are PR 4b). Omitted → undefined:
+  // `"static"` on create (publishDocumentCore's default), INHERITED from the
+  // current version on update (updateDocumentCore). An explicit `"scripted"` is
+  // refused unless rung 3 is on (ALLOW_DOCUMENT_SCRIPTS=true on a valid
+  // multi-origin config) — a single-domain deploy has no isolated origin to run
+  // it on. An inherited scripted profile is not re-checked here: with rung 3
+  // off it simply renders static (the kill switch is at render time too).
+  let scriptProfile: ScriptProfile | undefined;
+  if (b.script_profile !== undefined) {
+    if (b.script_profile !== "static" && b.script_profile !== "scripted") {
+      return bad(`'script_profile' must be "static" or "scripted"`);
+    }
+    if (b.script_profile === "scripted" && !allowDocumentScripts(env)) {
+      return bad(
+        `'script_profile' "scripted" is disabled on this deployment — it needs CONTENT_ORIGIN (per-document origins) and ALLOW_DOCUMENT_SCRIPTS=true`,
+      );
+    }
+    scriptProfile = b.script_profile;
+  }
+
+  return { ok: true, content: b.content, format: b.format, meta, visibility, scriptProfile };
 }
 
 /**
- * POST /admin/documents  { content, format, title?, description?, tags?, slug?, visibility? }
+ * POST /admin/documents  { content, format, title?, description?, tags?, slug?, visibility?, script_profile? }
  *   →  201 { public_id, url, version, … }  (the shared WriteResponse)
  *
  * Operator-authored publish. Born at `visibility` when supplied (atomic, via
@@ -1018,7 +1058,7 @@ export async function createDocumentAsOperator(
   } catch {
     return jsonError(400, "bad_json", "invalid JSON body");
   }
-  const parsed = parseOperatorWriteBody(raw, true);
+  const parsed = parseOperatorWriteBody(raw, true, env);
   if (!parsed.ok) return parsed.response;
 
   const origin = new URL(req.url).origin;
@@ -1031,6 +1071,8 @@ export async function createDocumentAsOperator(
     parsed.meta,
     parsed.visibility,
     ctx.waitUntil.bind(ctx),
+    false,
+    parsed.scriptProfile ?? "static",
   );
   if (!result.ok) return mapWriteError(result);
 
@@ -1041,7 +1083,7 @@ export async function createDocumentAsOperator(
 }
 
 /**
- * PUT /admin/documents/:public_id  { content, format, title?, description?, tags?, slug? }
+ * PUT /admin/documents/:public_id  { content, format, title?, description?, tags?, slug?, script_profile? }
  *   →  200 { public_id, url, version, … }  (the shared WriteResponse)
  *
  * Operator-authored update — appends a new version authored by the operator
@@ -1093,7 +1135,7 @@ export async function updateDocumentAsOperator(
   } catch {
     return jsonError(400, "bad_json", "invalid JSON body");
   }
-  const parsed = parseOperatorWriteBody(raw, false);
+  const parsed = parseOperatorWriteBody(raw, false, env);
   if (!parsed.ok) return parsed.response;
 
   const origin = new URL(req.url).origin;
@@ -1107,6 +1149,8 @@ export async function updateDocumentAsOperator(
     parsed.format,
     parsed.meta,
     ctx.waitUntil.bind(ctx),
+    false,
+    parsed.scriptProfile,
   );
   if (!result.ok) return mapWriteError(result, publicId);
 

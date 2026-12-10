@@ -223,9 +223,9 @@ DEFAULT_DOCUMENT_VISIBILITY = "private"
 # must return 200 with no redirect for the OS-level verifier to accept them.
 
 # Per-document content origins (QL-871) — OPTIONAL. Host dispatch and per-
-# document framing are live when these are set (src/serve-content.ts); scripted
-# documents are not built yet, so ALLOW_DOCUMENT_SCRIPTS has no effect. Do the
-# zone setup and staging checklist in docs/cloudflare-setup.md first. See
+# document framing are live when these are set (src/serve-content.ts). Do the
+# zone setup and staging checklist in docs/cloudflare-setup.md first, and turn
+# ALLOW_DOCUMENT_SCRIPTS on only after that rollout has settled. See
 # docs/design/content-domain-design.md §5 and §12.
 #
 # EMPTY OR UNSET (the default — leave these commented out) = single-domain
@@ -253,8 +253,11 @@ DEFAULT_DOCUMENT_VISIBILITY = "private"
 #   APP_ORIGIN = "http://127.0.0.1:8787"
 #   CONTENT_ORIGIN = "http://localhost:8787"
 #
-# Scripted documents: only exactly "true" counts, and only when CONTENT_ORIGIN
-# is validly configured — a single-domain deploy refuses it.
+# Scripted documents (QL-871 PR 4a): only exactly "true" counts, and only when
+# CONTENT_ORIGIN is validly configured — a single-domain deploy refuses it. When
+# on, the OPERATOR may write script_profile "scripted" and those versions run
+# inline script on their own origin (no network, no eval/wasm/workers). Turning
+# it back off makes every scripted version render static — the kill switch.
 #   ALLOW_DOCUMENT_SCRIPTS = "false"
 #
 # Content capability-token epoch — a rotation counter, NOT a secret. Bump it to

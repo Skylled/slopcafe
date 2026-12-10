@@ -172,7 +172,10 @@ const writeOk = {
   description: null,
   tags: [],
   slug: null,
+  // QL-871 PR 4a: every write echoes the stored version's profile.
+  script_profile: "static",
 };
+rejects("WriteOk: script_profile is required", WriteOkSchema, (({ script_profile: _drop, ...rest }) => rest)(writeOk));
 
 const versionRow = {
   version_no: 2,
@@ -512,6 +515,7 @@ parses("HealthzResponse", HealthzResponseSchema, {
     reason: null,
     app_origin: "https://slopcafe.com",
     content_origin: "https://slopcafe.tech",
+    document_scripts: true,
   },
   d1: { documents: 12, agents: 3 },
   r2: { bucket_reachable: true, sample_object_count: 1 },
@@ -532,7 +536,7 @@ parses("HealthzResponse (null d1 counts on a fresh deploy, CORS off)", HealthzRe
     request_origin: null,
     request_origin_allowed: false,
   },
-  content_origin: { mode: "single", reason: null, app_origin: null, content_origin: null },
+  content_origin: { mode: "single", reason: null, app_origin: null, content_origin: null, document_scripts: false },
   d1: { documents: null, agents: null },
   r2: { bucket_reachable: true, sample_object_count: 0 },
 });
@@ -561,7 +565,7 @@ parses("HealthzResponse (content origin misconfigured)", HealthzResponseSchema, 
   docs: "https://slopcafe.com/docs/http-api-quickstart",
   mcp: "https://slopcafe.com/mcp",
   cors: { enabled: false, allowed_origin_count: 0, request_origin: null, request_origin_allowed: false },
-  content_origin: { mode: "invalid", reason: "missing_label_key", app_origin: null, content_origin: null },
+  content_origin: { mode: "invalid", reason: "missing_label_key", app_origin: null, content_origin: null, document_scripts: false },
   d1: { documents: 1, agents: 1 },
   r2: { bucket_reachable: true, sample_object_count: 1 },
 });
@@ -574,7 +578,7 @@ rejects("HealthzResponse with an unknown content_origin mode is rejected", Healt
   docs: "https://slopcafe.com/docs/http-api-quickstart",
   mcp: "https://slopcafe.com/mcp",
   cors: { enabled: false, allowed_origin_count: 0, request_origin: null, request_origin_allowed: false },
-  content_origin: { mode: "dual", reason: null, app_origin: null, content_origin: null },
+  content_origin: { mode: "dual", reason: null, app_origin: null, content_origin: null, document_scripts: false },
   d1: { documents: 1, agents: 1 },
   r2: { bucket_reachable: true, sample_object_count: 1 },
 });
@@ -873,6 +877,7 @@ const EXPECTED_CODES = [
   "not_found",
   "precondition_failed",
   "precondition_required",
+  "scripted_version_requires_promote",
   "slug_locked",
   "slug_redirected",
   "slug_retired",

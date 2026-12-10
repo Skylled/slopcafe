@@ -172,6 +172,7 @@ a.mono:hover,td a:hover{text-decoration:underline}
 .badge.active{background:#eef7ee;color:#256029}
 .badge.expired{background:#fff4e5;color:#9a5b00}
 .badge.dead{background:#f3f3f3;color:#888}
+.badge.scripted{background:#fff1d6;color:#7a5c12;border:1px solid #e0b26b}
 label{display:block;margin:0 0 6px;font-size:13px;color:#555}
 input[type=text],select{box-sizing:border-box;padding:8px 10px;font:13px/1.4 system-ui,sans-serif;border:1px solid #ccc;border-radius:4px}
 input[type=text]{width:100%}
@@ -349,6 +350,21 @@ function visibilityBadge(d: DocumentListing): string {
   return d.visibility === "private"
     ? `<span class="badge private">private</span>`
     : `<span class="badge public">public</span>`;
+}
+
+/**
+ * QL-871 PR 4a: an amber `scripted` badge when the CURRENT version is scripted,
+ * and — when the published version differs — what the open web actually gets,
+ * so the review queue can tell "published static, pending scripted" apart.
+ */
+function scriptBadge(d: DocumentListing): string {
+  const cur = d.current_script_profile;
+  const pub = d.published_script_profile;
+  if (cur !== "scripted" && pub !== "scripted") return "";
+  if (d.published_ver !== null && d.published_ver !== d.current_ver && pub !== cur) {
+    return ` <span class="badge scripted" title="current v${d.current_ver ?? "?"} is ${cur ?? "—"}; published v${d.published_ver} is ${pub ?? "—"}">${cur === "scripted" ? "scripted (pending)" : "scripted (published)"}</span>`;
+  }
+  return ` <span class="badge scripted">scripted</span>`;
 }
 
 /** Format a byte count as a compact KB/MB string. */
@@ -1078,7 +1094,8 @@ export async function serveConsoleDocuments(req: Request, env: Env): Promise<Res
   // <select>'s "any" option round-trip.
   const visibilityFilter = params.visibility ?? "";
   const publicationFilter = params.publication ?? "";
-  const filters = renderDocFilters(q, tagFilter, slugFilter, visibilityFilter, publicationFilter);
+  const profileFilter = params.scriptProfile ?? "";
+  const filters = renderDocFilters(q, tagFilter, slugFilter, visibilityFilter, publicationFilter, profileFilter);
   // One-click preset (issue #57): visibility=public&publication=pending IS the
   // review queue — see REVIEW_QUEUE_HREF and the documentPublicationClause bullet.
   const reviewQueueLink = `<p class="hint"><a href="${REVIEW_QUEUE_HREF}">Review queue →</a> public documents awaiting promotion.</p>`;
@@ -1152,6 +1169,7 @@ function renderDocFilters(
   slug: string,
   visibility: string,
   publication: string,
+  scriptProfile = "",
 ): string {
   const option = (selected: string, value: string, label: string) =>
     `<option value="${value}"${selected === value ? " selected" : ""}>${label}</option>`;
@@ -1161,6 +1179,7 @@ function renderDocFilters(
 <div class="f"><label for="slug">Slug</label><input id="slug" name="slug" type="text" value="${escapeHtml(slug)}" autocomplete="off" placeholder="exact slug"></div>
 <div class="f"><label for="visibility">Visibility</label><select id="visibility" name="visibility">${option(visibility, "", "any")}${option(visibility, "public", "public")}${option(visibility, "private", "private")}</select></div>
 <div class="f"><label for="publication">Publication</label><select id="publication" name="publication">${option(publication, "", "any")}${option(publication, "pending", "pending promotion")}${option(publication, "current", "up to date")}</select></div>
+<div class="f"><label for="script_profile">Profile</label><select id="script_profile" name="script_profile">${option(scriptProfile, "", "any")}${option(scriptProfile, "static", "static")}${option(scriptProfile, "scripted", "scripted")}</select></div>
 <button type="submit">Filter</button>
 </form>`;
 }
@@ -1186,7 +1205,7 @@ function renderDocRow(d: DocumentListing): string {
   return `<tr>
 <td>${docIdCell(d.public_id)}</td>
 <td>${docTitleCell(d.title)}</td>
-<td>${visibilityBadge(d)}</td>
+<td>${visibilityBadge(d)}${scriptBadge(d)}</td>
 <td>${tags}</td>
 <td>${ver}${size}</td>
 <td>${escapeHtml(formatCreatedAt(d.created_at))}</td>
@@ -1197,7 +1216,7 @@ function renderSearchRow(h: SearchHit): string {
   return `<tr>
 <td>${docIdCell(h.public_id)}</td>
 <td>${docTitleCell(h.title)}</td>
-<td>${visibilityBadge(h)}</td>
+<td>${visibilityBadge(h)}${scriptBadge(h)}</td>
 <td>${escapeHtml(h.matched_field)}</td>
 <td>${escapeHtml(h.score.toFixed(3))}</td>
 <td>${escapeHtml(h.snippet)}</td>

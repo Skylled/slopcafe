@@ -71,6 +71,7 @@ import { validateSlugInput } from "./metadata.js";
 import {
   BEARER_RAW_CSP,
   COMMON_HEADERS,
+  coopHeaders,
   idShapeHint,
   notFound,
   notFoundBrowser,
@@ -90,6 +91,8 @@ import {
   publishNoticeFor,
   READER_THEME_PREFIX,
   renderShell,
+  scriptedFrameFor,
+  servedVersionScripted,
   serveShell,
   streamWithPrefix,
 } from "./serve-shell.js";
@@ -139,7 +142,9 @@ async function serveRetiredSlug(
           new URL(req.url).searchParams.get("follow_redirects") === "true";
         return follow ? serveRaw(target.public_id, req, env) : slugRedirectedJson(slug, target);
       }
-      return redirectInterstitial(target);
+      // QL-871 PR 4a: a scripted destination is announced on the card itself,
+      // before the reader clicks through (false — and no query — at rung < 3).
+      return redirectInterstitial(target, await servedVersionScripted(env, target.public_id));
     }
     // Dangling (revoked/unknown) or unreadable target → fall through to a 410.
   }
@@ -917,7 +922,8 @@ export async function serveBySlug(slug: string, req: Request, env: Env): Promise
     d.public_id,
     d.visibility === "private" ? await liveCapFor(env, d.public_id, servedVer) : null,
   );
-  return renderShell(
+  const scripted = await scriptedFrameFor(env, d.public_id, servedVer, frame.frameOrigin);
+  const res = renderShell(
     {
       createdAtIso: d.created_at,
       version: servedVer,
@@ -939,5 +945,8 @@ export async function serveBySlug(slug: string, req: Request, env: Env): Promise
       pagePath: `/s/${v.slug}`,
     },
     op.ok,
+    scripted,
   );
+  for (const [k, val] of Object.entries(coopHeaders(env))) res.headers.set(k, val);
+  return res;
 }

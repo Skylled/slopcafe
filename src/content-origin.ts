@@ -251,6 +251,17 @@ export function allowDocumentScripts(env: Env): boolean {
 }
 
 /**
+ * Whether a version with this stored profile RUNS as scripted right now (QL-871
+ * PR 4a): rung 3 is on AND the profile is `scripted`. The one predicate every
+ * render site (content `/raw`, the shells, the interstitial) asks, so the kill
+ * switch and the single-domain refusal live in exactly one place: with rung 3
+ * off a stored scripted version renders under the static sandbox and CSP.
+ */
+export function scriptsActiveFor(env: Env, profile: string | null | undefined): boolean {
+  return profile === "scripted" && allowDocumentScripts(env);
+}
+
+/**
  * The content-capability signing epoch (a rotation counter, NOT a secret).
  * Bumping it invalidates every outstanding content cap at once. Defaults to
  * `"1"`; surrounding whitespace is ignored and an empty value means the default.

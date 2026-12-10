@@ -24,8 +24,20 @@
 import { mintContentCap } from "../src/content-cap.ts";
 import { docOriginLabel } from "../src/content-origin.ts";
 import { withContentOrigin } from "../src/serve-content.ts";
-import { BEARER_RAW_CSP, contentRawCsp, RAW_CSP, SANDBOX, SHELL_CSP, shellCspFor } from "../src/serve-policy.ts";
-import { serveHomepage, serveShell, serveVersionShell, VIEWER_HELP_PATH } from "../src/serve-shell.ts";
+import { scriptsActiveFor } from "../src/content-origin.ts";
+import {
+  BEARER_RAW_CSP,
+  contentRawCsp,
+  contentScriptedRawCsp,
+  RAW_CSP,
+  SANDBOX,
+  SCRIPTED_PREVIEW_SANDBOX,
+  SCRIPTED_SANDBOX,
+  SHELL_CSP,
+  shellCspFor,
+} from "../src/serve-policy.ts";
+import { READER_THEME_STYLE, serveHomepage, serveShell, serveShellScript, serveVersionShell, VIEWER_HELP_PATH } from "../src/serve-shell.ts";
+import { scriptedPrelude, VIEWER_BRIDGE_SCRIPT } from "../src/viewer-bridge.ts";
 import { mintSessionCookieValue } from "../src/session.ts";
 
 let fails = 0;
@@ -53,6 +65,10 @@ const PRIV = "BBBBBBBBBBBBBBBBBBBBB_"; // private, current v3
 const DEAD = "CCCCCCCCCCCCCCCCCCCCC-"; // public but revoked
 const MD = "DDDDDDDDDDDDDDDDDDDDDD"; // public markdown doc
 const GHOST = "ZZZZZZZZZZZZZZZZZZZZZZ"; // nonexistent
+// QL-871 PR 4a fixtures.
+const SCR = "EEEEEEEEEEEEEEEEEEEEEE"; // public, published v1 scripted (agent-authored); current v2 static
+const SMD = "FFFFFFFFFFFFFFFFFFFFFF"; // public scripted MARKDOWN, operator-authored
+const SPRIV = "GGGGGGGGGGGGGGGGGGGGGG"; // private scripted, author agent deleted
 
 function makeDocs() {
   return {
@@ -72,6 +88,21 @@ function makeDocs() {
       revoked_at: null, visibility: "public", current_ver: 1, published_ver: 1, created_at: "2026-12-01T00:00:00.000Z", agent_name: "agent-a",
       versions: { 1: { fmt: "markdown", title: "Md v1" } },
     },
+    [SCR]: {
+      revoked_at: null, visibility: "public", current_ver: 2, published_ver: 1, created_at: "2026-12-01T00:00:00.000Z", agent_name: "creator-not-author",
+      versions: {
+        1: { fmt: "html", title: "Calc v1", profile: "scripted", author_kind: "agent", author_agent_id: "ag-1", author_name: "calc<b>bot" },
+        2: { fmt: "html", title: "Calc v2", profile: "static", author_kind: "agent", author_agent_id: "ag-1", author_name: "calc<b>bot" },
+      },
+    },
+    [SMD]: {
+      revoked_at: null, visibility: "public", current_ver: 1, published_ver: 1, created_at: "2026-12-01T00:00:00.000Z", agent_name: null,
+      versions: { 1: { fmt: "markdown", title: "Md scripted", profile: "scripted", author_kind: "operator", author_agent_id: null, author_name: null } },
+    },
+    [SPRIV]: {
+      revoked_at: null, visibility: "private", current_ver: 1, published_ver: null, created_at: "2026-12-01T00:00:00.000Z", agent_name: null,
+      versions: { 1: { fmt: "html", title: "Priv scripted", profile: "scripted", author_kind: "agent", author_agent_id: "ag-gone", author_name: null } },
+    },
   };
 }
 const r2key = (id, n) => `${id}/v${n}-nonce`;
@@ -84,7 +115,7 @@ function makeEnv(vars = {}) {
     const d = docs[id];
     const v = d?.versions[n];
     if (!v) return null;
-    return { r2_key: r2key(id, n), version_no: n, source_format: v.fmt, title: v.title, description: null, created_at: d.created_at };
+    return { r2_key: r2key(id, n), version_no: n, source_format: v.fmt, script_profile: v.profile ?? "static", title: v.title, description: null, created_at: d.created_at };
   };
   function answer(sql, args) {
     if (sql.includes("select d.revoked_at, d.visibility, v.r2_key")) {
@@ -129,6 +160,25 @@ function makeEnv(vars = {}) {
       if (!d || d.revoked_at) return null;
       const v = vrow(id, n);
       return v && { current_ver: d.current_ver, version_no: n, created_at: v.created_at, title: v.title };
+    }
+    if (sql.includes("select v.script_profile, v.author_kind, v.author_agent_id")) {
+      // serve-shell readVersionScript: bind(versionNo, publicId) — rung 3 only
+      stats.scriptReads = (stats.scriptReads ?? 0) + 1;
+      const [n, id] = args;
+      const d = docs[id];
+      if (!d || d.revoked_at) return null;
+      const v = d.versions[n];
+      if (!v) return null;
+      return {
+        script_profile: v.profile ?? "static",
+        author_kind: v.author_kind ?? "agent",
+        author_agent_id: v.author_agent_id ?? null,
+        author_agent_name: v.author_name ?? null,
+      };
+    }
+    if (sql.includes("as served from documents d")) {
+      const d = docs[args[0]];
+      return d && !d.revoked_at ? { served: served(d) } : null;
     }
     throw new Error(`unexpected SQL in stub: ${sql.slice(0, 80)}`);
   }
@@ -515,7 +565,6 @@ check("BEARER_RAW_CSP ends in a flagless sandbox", BEARER_RAW_CSP.endsWith("; sa
     [`/d/${PRIV}/v/2`, `${APP}/d/${PRIV}/v/2`],
     [`/d/${PRIV}/manage`, `${APP}/d/${PRIV}/manage`],
     [`/d/${PRIV}/text`, `${APP}/d/${PRIV}/text`],
-    [`/d/${PRIV}/reset`, `${APP}/d/${PRIV}/reset`], // PR 4a routes this before the redirect
     ["/d/whatever", `${APP}/d/whatever`],
   ]) {
     const res = await hit(env, `https://${host}${path}`);
@@ -664,6 +713,218 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   // The version token can't be replayed on the live route.
   const t = new URL(vsrc).searchParams.get("t");
   check("version token replayed on /raw (public: ignored, serves the pin)", await (await hit(env, `${pubOrigin}/d/${PUB}/raw?t=${t}`, { headers: iframe })).text(), `<p>bytes of ${r2key(PUB, 1)}</p>`);
+}
+
+// ---- QL-871 PR 4a: scripted rendering ---------------------------------------------
+
+{
+  // CSP shape.
+  const csp = contentScriptedRawCsp(APP, SCRIPTED_SANDBOX);
+  const dirs = csp.split("; ");
+  for (const d of [
+    "default-src 'none'",
+    "script-src 'unsafe-inline'",
+    "connect-src 'none'",
+    "worker-src 'none'",
+    "child-src 'none'",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "manifest-src 'none'",
+    "media-src 'none'",
+    "img-src data:",
+    "font-src data:",
+    `frame-ancestors ${APP}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+    "webrtc 'block'",
+    "sandbox allow-scripts allow-same-origin",
+  ]) check(`scripted CSP has "${d}"`, dirs.includes(d), true);
+  check("scripted CSP: no eval / wasm / strict-dynamic", /unsafe-eval|wasm-unsafe-eval|strict-dynamic/.test(csp), false);
+  check("scripted CSP: no nonce/hash/host source on script-src", dirs.find((d) => d.startsWith("script-src")), "script-src 'unsafe-inline'");
+  check("scripted CSP: no top-navigation / popups / forms flags", /allow-top|allow-popups|allow-forms|allow-modals/.test(csp), false);
+  check("preview sandbox is opaque (no same-origin)", contentScriptedRawCsp(APP, SCRIPTED_PREVIEW_SANDBOX).endsWith("sandbox allow-scripts"), true);
+}
+{
+  check("scriptsActiveFor: static never", scriptsActiveFor({ ...MULTI, ALLOW_DOCUMENT_SCRIPTS: "true" }, "static"), false);
+  check("scriptsActiveFor: scripted at rung 3", scriptsActiveFor({ ...MULTI, ALLOW_DOCUMENT_SCRIPTS: "true" }, "scripted"), true);
+  check("scriptsActiveFor: scripted at rung 2 → false", scriptsActiveFor({ ...MULTI }, "scripted"), false);
+  check("scriptsActiveFor: flag without multi → false", scriptsActiveFor({ ALLOW_DOCUMENT_SCRIPTS: "true" }, "scripted"), false);
+}
+{
+  // Prelude: doctype FIRST (standards mode), then exactly one inline script.
+  const p = scriptedPrelude(APP);
+  check("prelude starts with the doctype", p.startsWith("<!doctype html>\n<script>"), true);
+  check("prelude carries the app origin", p.includes(JSON.stringify(APP)), true);
+  check("prelude: one script element", (p.match(/<script>/g) ?? []).length, 1);
+  check("prelude: no '</' inside the script body except its own close", p.slice(0, -("</script>\n".length)).includes("</"), false);
+  check("prelude: '<' in the origin is escaped", scriptedPrelude("https://x.example<").includes("<\"") || !scriptedPrelude("https://x.example<").includes('example<"'), true);
+  for (const forbidden of ["eval(", "new Function", "innerHTML", "document.write", "fetch(", "XMLHttpRequest", "importScripts"]) {
+    check(`prelude never uses ${forbidden}`, p.includes(forbidden), false);
+  }
+  check("prelude posts only to the app origin (no '*' targetOrigin)", /postMessage\([^)]*['"]\*['"]/.test(p), false);
+}
+{
+  const R3 = { ...MULTI, ALLOW_DOCUMENT_SCRIPTS: "true" };
+  const { env } = makeEnv(R3);
+  const scrHost = await docHost(SCR);
+  // Public scripted (served = published v1 scripted).
+  const res = await hit(env, `https://${scrHost}/d/${SCR}/raw`, { headers: iframe });
+  const body = await res.text();
+  check("rung 3: scripted 200", res.status, 200);
+  check("rung 3: scripted CSP (live = same-origin sandbox)", res.headers.get("content-security-policy"), contentScriptedRawCsp(APP, SCRIPTED_SANDBOX));
+  check("rung 3: x-script-profile scripted", res.headers.get("x-script-profile"), "scripted");
+  check("rung 3: prelude first, then the stored bytes", body, scriptedPrelude(APP) + `<p>bytes of ${r2key(SCR, 1)}</p>`);
+  check("rung 3: still no x-doc-current-version", res.headers.get("x-doc-current-version"), null);
+  check("rung 3: still no set-cookie", res.headers.get("set-cookie"), null);
+
+  // Markdown scripted: prelude, THEN the reader theme style (no second doctype).
+  const smdHost = await docHost(SMD);
+  const md = await (await hit(env, `https://${smdHost}/d/${SMD}/raw`, { headers: iframe })).text();
+  check("rung 3 markdown: prelude + theme style + bytes", md, scriptedPrelude(APP) + READER_THEME_STYLE + `<p>bytes of ${r2key(SMD, 1)}</p>`);
+  check("rung 3 markdown: exactly one doctype", (md.match(/<!doctype/gi) ?? []).length, 1);
+
+  // Private scripted with a live token.
+  const sprivHost = await docHost(SPRIV);
+  const pt = await liveCap(SPRIV, 1);
+  const pr = await hit(env, `https://${sprivHost}/d/${SPRIV}/raw?t=${pt}`, { headers: iframe });
+  check("rung 3 private: 200 with a live token", pr.status, 200);
+  check("rung 3 private: scripted CSP", pr.headers.get("content-security-policy"), contentScriptedRawCsp(APP, SCRIPTED_SANDBOX));
+  check("rung 3 private: no token → 404", (await hit(env, `https://${sprivHost}/d/${SPRIV}/raw`, { headers: iframe })).status, 404);
+
+  // /v/:n of a scripted version: OPAQUE preview sandbox.
+  const vt = await versionCap(SCR, 1);
+  const vr = await hit(env, `https://${scrHost}/d/${SCR}/v/1/raw?t=${vt}`, { headers: iframe });
+  check("rung 3 version: opaque preview sandbox", vr.headers.get("content-security-policy"), contentScriptedRawCsp(APP, SCRIPTED_PREVIEW_SANDBOX));
+  check("rung 3 version: prelude present", (await vr.text()).startsWith(scriptedPrelude(APP)), true);
+  // /v/2 of the same doc is static → static CSP, no prelude.
+  const vt2 = await versionCap(SCR, 2);
+  const vs = await hit(env, `https://${scrHost}/d/${SCR}/v/2/raw?t=${vt2}`, { headers: iframe });
+  check("rung 3 static version: static CSP", vs.headers.get("content-security-policy"), contentRawCsp(APP));
+  check("rung 3 static version: x-script-profile static", vs.headers.get("x-script-profile"), "static");
+  check("rung 3 static version: no prelude", (await vs.text()).includes("<script>"), false);
+
+  // Static docs at rung 3 are byte-identical to rung 2.
+  const { env: env2 } = makeEnv(MULTI);
+  const pubHost = await docHost(PUB);
+  const a = await hit(env, `https://${pubHost}/d/${PUB}/raw`, { headers: iframe });
+  const b = await hit(env2, `https://${pubHost}/d/${PUB}/raw`, { headers: iframe });
+  check("rung 3 static doc: same CSP as rung 2", a.headers.get("content-security-policy"), b.headers.get("content-security-policy"));
+  check("rung 3 static doc: same bytes as rung 2", await a.text(), await b.text());
+}
+{
+  // KILL SWITCH: rung 3 off → a stored scripted version renders STATIC.
+  const { env } = makeEnv(MULTI);
+  const res = await hit(env, `https://${await docHost(SCR)}/d/${SCR}/raw`, { headers: iframe });
+  check("rung 2: scripted version → static CSP", res.headers.get("content-security-policy"), contentRawCsp(APP));
+  check("rung 2: x-script-profile still names the stored profile", res.headers.get("x-script-profile"), "scripted");
+  check("rung 2: no prelude", (await res.text()).includes("<script>"), false);
+  const md = await (await hit(env, `https://${await docHost(SMD)}/d/${SMD}/raw`, { headers: iframe })).text();
+  check("rung 2 markdown scripted: static theme prefix", md.startsWith("<!doctype html>\n<style>"), true);
+}
+
+// ---- reset route ---------------------------------------------------------------------
+
+{
+  const R3 = { ...MULTI, ALLOW_DOCUMENT_SCRIPTS: "true" };
+  const { env, stats } = makeEnv(R3);
+  const host = await docHost(SCR);
+  const res = await hit(env, `https://${host}/d/${SCR}/reset`, { headers: iframe });
+  check("reset: 200 framed", res.status, 200);
+  check("reset: Clear-Site-Data storage", res.headers.get("clear-site-data"), '"storage"');
+  check("reset: no-store", res.headers.get("cache-control"), "no-store");
+  const csp = res.headers.get("content-security-policy") ?? "";
+  check("reset: frame-ancestors app only", csp.includes(`frame-ancestors ${APP}`), true);
+  check("reset: no script-src", csp.includes("script-src"), false);
+  check("reset: html", (res.headers.get("content-type") ?? "").startsWith("text/html"), true);
+  check("reset: wrong host → 404", (await hit(env, `https://${await docHost(PUB)}/d/${SCR}/reset`, { headers: iframe })).status, 404);
+  const top = await hit(env, `https://${host}/d/${SCR}/reset`, { headers: { "sec-fetch-dest": "document" } });
+  check("reset: top-level navigation → 404 (never a CSRF-able wipe)", top.status, 404);
+  check("reset: top-level never clears", top.headers.get("clear-site-data"), null);
+  check("reset: no fetch-dest → 404", (await hit(env, `https://${host}/d/${SCR}/reset`)).status, 404);
+  check("reset: POST → 404", (await hit(env, `https://${host}/d/${SCR}/reset`, { method: "POST", headers: iframe })).status, 404);
+  check("reset: never touches D1", stats.d1, 0);
+  // Also available at rung 2 (clearing an origin's storage is always harmless).
+  const { env: env2 } = makeEnv(MULTI);
+  check("reset at rung 2: 200", (await hit(env2, `https://${host}/d/${SCR}/reset`, { headers: iframe })).status, 200);
+  // The app-origin twin is not a route here (it reaches the app stack).
+  check("reset on the app host reaches the app", reachedApp(await hit(env, `${APP}/d/${SCR}/reset`)), true);
+}
+{
+  // Redirect: a wrong-host /reset is NOT redirected to the app.
+  const { env } = makeEnv(MULTI);
+  const r = await hit(env, `https://${await docHost(PUB)}/d/${PRIV}/reset`, { headers: iframe });
+  check("reset never redirects to the app", r.headers.get("location"), null);
+}
+
+// ---- shells at rung 3 --------------------------------------------------------------
+
+{
+  const R3 = { ...MULTI, ALLOW_DOCUMENT_SCRIPTS: "true" };
+  const { env, stats } = makeEnv(R3);
+  const scrOrigin = `https://${await docHost(SCR)}`;
+  const res = await serveShell(SCR, browserReq(`${APP}/d/${SCR}`), env, APP);
+  const html = await res.text();
+  check("scripted shell: 200", res.status, 200);
+  check("scripted shell: scripted sandbox", html.includes(`<iframe sandbox="${SCRIPTED_SANDBOX}"`), true);
+  check("scripted shell: data-doc-origin", html.includes(`data-doc-origin="${scrOrigin}"`), true);
+  check("scripted shell: data-content-host", html.includes(`data-content-host="slopcafe.tech"`), true);
+  check("scripted shell: named frame", html.includes(`name="docframe"`), true);
+  check("scripted shell: badge", html.includes("Scripted document"), true);
+  check("scripted shell: badge names the VERSION author, escaped", html.includes("calc&lt;b&gt;bot"), true);
+  const strip = /<div class="scbar"[^]*?<\/div>/.exec(html)?.[0] ?? "";
+  check("scripted shell: strip found", strip.length > 0, true);
+  check("scripted shell: badge never names the creator", strip.includes("creator-not-author"), false);
+  check("scripted shell: reset menu item", html.includes(`href="${scrOrigin}/d/${SCR}/reset" target="docframe" data-reset>Reset saved data</a>`), true);
+  check("scripted shell: COOP", res.headers.get("cross-origin-opener-policy"), "same-origin");
+  check("scripted shell: exact frame-src", res.headers.get("content-security-policy"), shellCspFor(scrOrigin));
+  check("scripted shell: loads /shell.js", html.includes(`<script src="/shell.js" defer></script>`), true);
+
+  // Static doc at rung 3: unchanged frame, no badge, but COOP.
+  const st = await serveShell(PUB, browserReq(`${APP}/d/${PUB}`), env, APP);
+  const sth = await st.text();
+  check("static shell at rung 3: static sandbox", sth.includes(`<iframe sandbox="${SANDBOX}"`), true);
+  check("static shell at rung 3: no badge", sth.includes("Scripted document"), false);
+  check("static shell at rung 3: no data-doc-origin", sth.includes("data-doc-origin"), false);
+  check("static shell at rung 3: no reset item", sth.includes("Reset saved data"), false);
+
+  // Operator draft preview (/v/:n): opaque, badge with preview note, no bridge attrs.
+  const vs = await serveVersionShell(SCR, 1, browserReq(`${APP}/d/${SCR}/v/1`, { cookie: await operatorCookie() }), env, APP);
+  const vsh = await vs.text();
+  check("scripted version shell: opaque sandbox", vsh.includes(`<iframe sandbox="${SCRIPTED_PREVIEW_SANDBOX}"`), true);
+  check("scripted version shell: no data-doc-origin", vsh.includes("data-doc-origin"), false);
+  check("scripted version shell: isolation note", vsh.includes("isolated from the live document"), true);
+
+  // Deleted-agent author label.
+  const pv = await serveShell(SPRIV, browserReq(`${APP}/d/${SPRIV}`, { cookie: await operatorCookie() }), env, APP);
+  check("scripted shell: deleted author label", (await pv.text()).includes("[deleted agent]"), true);
+
+  // Operator-authored scripted homepage: badge + bridge script + COOP.
+  const home = await serveHomepage({ ...env, HOMEPAGE_PUBLIC_ID: SMD }, APP);
+  const hh = await home.text();
+  check("scripted homepage: badge", hh.includes("Scripted document"), true);
+  check("scripted homepage: operator author", hh.includes("authored by <b>the operator</b>"), true);
+  check("scripted homepage: bridge attrs", hh.includes(`data-doc-origin="https://${await docHost(SMD)}"`), true);
+  check("scripted homepage: shell.js", hh.includes(`/shell.js`), true);
+  check("scripted homepage: COOP", home.headers.get("cross-origin-opener-policy"), "same-origin");
+  check("rung 3 shells did query the version profile", (stats.scriptReads ?? 0) > 0, true);
+}
+{
+  // Rung 2: the shell never queries the profile and renders static.
+  const { env, stats } = makeEnv(MULTI);
+  const res = await serveShell(SCR, browserReq(`${APP}/d/${SCR}`), env, APP);
+  const html = await res.text();
+  check("rung 2 scripted doc shell: static sandbox", html.includes(`<iframe sandbox="${SANDBOX}"`), true);
+  check("rung 2 scripted doc shell: no badge", html.includes("Scripted document"), false);
+  check("rung 2: no COOP", res.headers.get("cross-origin-opener-policy"), null);
+  check("rung 2: no profile query", stats.scriptReads ?? 0, 0);
+}
+{
+  // /shell.js carries the bridge, which is inert without data-doc-origin.
+  const js = await serveShellScript().text();
+  check("/shell.js includes the viewer bridge", js.endsWith(VIEWER_BRIDGE_SCRIPT), true);
+  check("bridge: has the Leaving Slopcafe confirm", VIEWER_BRIDGE_SCRIPT.includes("Leaving Slopcafe"), true);
+  check("bridge: never window.open", VIEWER_BRIDGE_SCRIPT.includes("window.open"), false);
+  check("bridge: never innerHTML", /innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(VIEWER_BRIDGE_SCRIPT), false);
 }
 
 // ----------------------------------------------------------------------------

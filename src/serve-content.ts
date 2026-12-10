@@ -52,8 +52,16 @@
  * 302 to the same path on APP_ORIGIN (relative on-platform links inside a
  * document resolve against the document's origin, so without this every
  * cross-document link would 404). Purely syntactic, no D1, origin-checked.
- * Everything else → 404. `GET /d/:id/reset` (the storage-reset route) is PR 4a
- * and is NOT routed here yet; until then it is just another `/d/*` redirect.
+ * Everything else → 404. `GET /d/:id/reset` (the saved-data reset, QL-871 PR
+ * 4a) is matched BEFORE that redirect: host-bound, framed-only, no D1, and it
+ * answers `Clear-Site-Data: "storage"` for this one origin.
+ *
+ * Scripted versions (PR 4a): when rung 3 is on and the served version's stored
+ * profile is `scripted`, the bytes go out under `contentScriptedRawCsp` (inline
+ * classic script only, no network) with `<!doctype html>` + the runtime prelude
+ * prepended; live renders get `sandbox allow-scripts allow-same-origin`,
+ * history/draft renders the opaque `sandbox allow-scripts`. Rung 3 off → the
+ * static CSP, whatever is stored.
  *
  * Any non-empty `Cookie` on a content-zone request earns `Clear-Site-Data:
  * "cookies"` on the response — opportunistic self-healing for stray
@@ -77,10 +85,21 @@ import {
   type ParsedOrigin,
   parseContentHost,
   parseOrigin,
+  scriptsActiveFor,
 } from "./content-origin.js";
 import type { Env } from "./env.js";
-import { COMMON_HEADERS, CONTENT_HARDENING_HEADERS, contentRawCsp, notFound } from "./serve-policy.js";
-import { READER_THEME_PREFIX, streamWithPrefix } from "./serve-shell.js";
+import {
+  COMMON_HEADERS,
+  CONTENT_HARDENING_HEADERS,
+  contentRawCsp,
+  contentResetCsp,
+  contentScriptedRawCsp,
+  notFound,
+  SCRIPTED_PREVIEW_SANDBOX,
+  SCRIPTED_SANDBOX,
+} from "./serve-policy.js";
+import { READER_THEME_PREFIX, READER_THEME_STYLE, streamWithPrefix } from "./serve-shell.js";
+import { scriptedPrelude } from "./viewer-bridge.js";
 import { SERVED_VER_SQL } from "./served-version.js";
 
 type Handler = ExportedHandler<Env>;
@@ -90,6 +109,8 @@ type IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
 const LIVE_RAW_RE = /^\/d\/([A-Za-z0-9_-]{22})\/raw$/;
 /** `/d/<id>/v/<n>/raw` — a positive integer of at most 15 digits (always a safe integer). */
 const VERSION_RAW_RE = /^\/d\/([A-Za-z0-9_-]{22})\/v\/([1-9][0-9]{0,14})\/raw$/;
+/** `/d/<id>/reset` — the per-document saved-data reset (QL-871 PR 4a, §10.1). */
+const RESET_RE = /^\/d\/([A-Za-z0-9_-]{22})\/reset$/;
 
 /** Headers every content-zone response carries (the 404s included). */
 const VARY_DEST = { vary: "Sec-Fetch-Dest" };
@@ -194,6 +215,19 @@ export async function contentHandler(
       : serveContentVersionRaw(publicId, versionNo, token, req, env, appOrigin);
   }
 
+  // GET /d/:id/reset — matched BEFORE the `/d/*` syntactic redirect below, so it
+  // is never bounced to the app origin. Host-bound and framed-only like `/raw`,
+  // but a top-level visit is a plain 404 (nothing to redirect to), and there is
+  // no D1 read and no token: it discloses nothing, it only clears THIS origin's
+  // storage (in the viewer's partition).
+  const reset = RESET_RE.exec(path);
+  if (reset) {
+    const expected = await docOriginLabel(reset[1]!, labelKey);
+    if (!expected || !timingSafeEqual(hostLabel, expected)) return withVary(notFound());
+    if (req.headers.get("sec-fetch-dest") !== "iframe") return withVary(notFound());
+    return resetResponse(appOrigin);
+  }
+
   // Byte routes that didn't match exactly (wrong id shape, `/raw/`, …) stay 404s;
   // they are never bounced to the app origin.
   if (path.endsWith("/raw") || path.endsWith("/raw/")) return withVary(notFound());
@@ -204,7 +238,7 @@ export async function contentHandler(
   return withVary(notFound());
 }
 
-type ServedRow = { r2_key: string; version_no: number; source_format: string };
+type ServedRow = { r2_key: string; version_no: number; source_format: string; script_profile: string };
 
 /**
  * GET <doc origin>/d/:id/raw (framed). Public → the served (promoted) version,
@@ -219,7 +253,7 @@ async function serveContentRaw(
   appOrigin: ParsedOrigin,
 ): Promise<Response> {
   const row = await env.META.prepare(
-    `select d.revoked_at, d.visibility, v.r2_key, v.version_no, v.source_format
+    `select d.revoked_at, d.visibility, v.r2_key, v.version_no, v.source_format, v.script_profile
        from documents d
        join versions v on v.document_id = d.id and v.version_no = ${SERVED_VER_SQL}
       where d.public_id = ?`,
@@ -230,7 +264,7 @@ async function serveContentRaw(
   // `published_ver` standing, so a revoked public doc still joins.
   if (!row || row.revoked_at) return withVary(notFound());
 
-  if (row.visibility === "public") return streamDocument(row, req, env, appOrigin);
+  if (row.visibility === "public") return streamDocument(row, req, env, appOrigin, "live");
 
   const cap = await verifyContentCap(token, {
     scope: "live",
@@ -242,7 +276,7 @@ async function serveContentRaw(
   if (!cap) return withVary(notFound());
   const pinned = await exactVersion(env, publicId, cap.v);
   if (!pinned) return withVary(notFound());
-  return streamDocument(pinned, req, env, appOrigin);
+  return streamDocument(pinned, req, env, appOrigin, "live");
 }
 
 /**
@@ -269,13 +303,13 @@ async function serveContentVersionRaw(
   if (!cap) return withVary(notFound());
   const row = await exactVersion(env, publicId, versionNo);
   if (!row) return withVary(notFound());
-  return streamDocument(row, req, env, appOrigin);
+  return streamDocument(row, req, env, appOrigin, "version");
 }
 
 /** One named version of a live (unrevoked) document, or null. */
 async function exactVersion(env: Env, publicId: string, versionNo: number): Promise<ServedRow | null> {
   return env.META.prepare(
-    `select v.r2_key, v.version_no, v.source_format
+    `select v.r2_key, v.version_no, v.source_format, v.script_profile
        from documents d
        join versions v on v.document_id = d.id and v.version_no = ?
       where d.public_id = ? and d.revoked_at is null`,
@@ -290,9 +324,28 @@ async function exactVersion(env: Env, publicId: string, versionNo: number): Prom
  * `x-doc-current-version` — the content branch is anonymous by construction,
  * and that header is a credentialed writer preflight.
  */
-async function streamDocument(row: ServedRow, req: Request, env: Env, appOrigin: ParsedOrigin): Promise<Response> {
+async function streamDocument(
+  row: ServedRow,
+  req: Request,
+  env: Env,
+  appOrigin: ParsedOrigin,
+  route: "live" | "version",
+): Promise<Response> {
+  // QL-871 PR 4a: the profile THIS version was sanitized under decides the
+  // render, gated on rung 3 — a stored scripted version with
+  // ALLOW_DOCUMENT_SCRIPTS off renders under the static sandbox + CSP (the
+  // kill switch). Live → scripts + same-origin (per-document storage, the link
+  // bridge); history/draft preview → scripts on an OPAQUE origin, so a draft
+  // can't touch the live version's saved data.
+  const scripted = scriptsActiveFor(env, row.script_profile);
+  const csp = !scripted
+    ? contentRawCsp(appOrigin.origin)
+    : contentScriptedRawCsp(appOrigin.origin, route === "live" ? SCRIPTED_SANDBOX : SCRIPTED_PREVIEW_SANDBOX);
   const base = {
     etag: etagForVersion(row.version_no),
+    // The stored profile of the bytes this response names (same meaning as on
+    // the app-origin byte routes, PR 3). The CSP above is what enforces it.
+    "x-script-profile": row.script_profile,
     ...COMMON_HEADERS,
     ...CONTENT_HARDENING_HEADERS,
     ...VARY_DEST,
@@ -302,14 +355,51 @@ async function streamDocument(row: ServedRow, req: Request, env: Env, appOrigin:
   }
   const obj = await env.DOCS.get(row.r2_key);
   if (!obj) return withVary(notFound());
-  const body = row.source_format === "markdown" ? streamWithPrefix(READER_THEME_PREFIX, obj.body) : obj.body;
+  // Scripted: `<!doctype html>` FIRST, then the runtime prelude, then (Markdown
+  // only) the reader theme without a second doctype, then the stored bytes —
+  // never a script ahead of the doctype (quirks mode). Static keeps today's
+  // bytes exactly (no doctype is added to static HTML; that BackCompat vs
+  // CSS1Compat difference is the design's accepted one).
+  const prefix = scripted
+    ? scriptedPrelude(appOrigin.origin) + (row.source_format === "markdown" ? READER_THEME_STYLE : "")
+    : row.source_format === "markdown"
+      ? READER_THEME_PREFIX
+      : null;
+  const body = prefix === null ? obj.body : streamWithPrefix(prefix, obj.body);
   return new Response(body, {
     status: 200,
     headers: {
       // Only ever text/html: a content host never serves a JavaScript MIME type.
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": contentRawCsp(appOrigin.origin),
+      "content-security-policy": csp,
       ...base,
+    },
+  });
+}
+
+/**
+ * `GET <doc origin>/d/:id/reset` (framed): `Clear-Site-Data: "storage"` for
+ * THIS origin only — W3C scopes `"storage"` to the response's origin (and, in a
+ * cross-site frame, to the viewer's partition), so no sibling document's data
+ * is touched. The viewer's "Reset saved data" menu item navigates the frame
+ * here and then reloads the document; without JavaScript the card below tells
+ * the reader to reload. Static text, no script.
+ */
+function resetResponse(appOrigin: ParsedOrigin): Response {
+  const html = `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Saved data cleared</title>
+<style>body{font:14px/1.5 system-ui,sans-serif;margin:0;padding:40px 24px;color:#2c2a27;background:#fbfaf7}p{max-width:460px;margin:0 auto}@media (prefers-color-scheme:dark){body{background:#201f1c;color:#d8d4cd}}</style>
+</head><body><p>This document's saved data has been cleared in this browser. Reload the page to open the document again.</p></body></html>
+`;
+  return new Response(html, {
+    status: 200,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy": contentResetCsp(appOrigin.origin),
+      "clear-site-data": '"storage"',
+      ...COMMON_HEADERS,
+      ...CONTENT_HARDENING_HEADERS,
+      ...VARY_DEST,
     },
   });
 }

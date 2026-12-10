@@ -25,6 +25,7 @@
  */
 
 import { resolvePrincipal } from "./access.js";
+import { allowDocumentScripts } from "./content-origin.js";
 import type { Env } from "./env.js";
 import { escapeHtml } from "./html.js";
 import { PUBLIC_ID_RE } from "./ids.js";
@@ -225,6 +226,107 @@ export const NOTFOUND_CSP = [
  * itself; new tab only.
  */
 export const SANDBOX = "allow-popups allow-popups-to-escape-sandbox";
+
+/* ------------------------------------------------------------------------- *
+ * Scripted documents (QL-871 PR 4a, design §8 + §9.1). Every value below is
+ * emitted ONLY when `scriptsActiveFor(env, profile)` is true — rung 3
+ * (`ALLOW_DOCUMENT_SCRIPTS=true` on a valid multi-origin config) AND the SERVED
+ * version's stored profile is `scripted`. Otherwise the static constants above
+ * apply, byte for byte; a stored scripted version with rung 3 off renders as a
+ * static one (the deployment-wide kill switch).
+ * ------------------------------------------------------------------------- */
+
+/**
+ * Iframe sandbox for a LIVE scripted version (`/d/:id`, `/s/:slug`, `/`).
+ *
+ * `allow-scripts allow-same-origin` together is safe HERE AND ONLY HERE: the
+ * frame is cross-site from the viewer (`<label>.slopcafe.tech` vs
+ * `slopcafe.com`), so `window.frameElement` is null and `parent.document`
+ * throws — it cannot reach the `<iframe>` to strip its own sandbox. The origin
+ * is unique to this one document (host-to-path binding) and holds no app
+ * credential. `allow-same-origin` is what gives it per-document storage.
+ *
+ * Deliberately OFF: `allow-popups*` (a script's `window.open` would keep a
+ * handle on an unsandboxed tab — links go through the viewer bridge instead),
+ * `allow-top-navigation*`, `allow-modals`, `allow-forms`, `allow-downloads`,
+ * and the rest. NEVER emitted in single-domain mode, where same-origin would
+ * mean the app's own origin (the config ladder makes rung 3 unreachable there).
+ */
+export const SCRIPTED_SANDBOX = "allow-scripts allow-same-origin";
+
+/**
+ * Iframe sandbox for a scripted HISTORY/draft preview (`/d/:id/v/:n`): scripts
+ * run, but on an OPAQUE origin — a buggy draft can't read or corrupt the live
+ * version's saved data, and the viewer's link bridge never initializes (it
+ * refuses origin "null").
+ */
+export const SCRIPTED_PREVIEW_SANDBOX = "allow-scripts";
+
+/**
+ * The scripted-document CSP for content-origin bytes (rung 3). Inline classic
+ * script only: `script-src 'unsafe-inline'` with NO `'self'` (no `<script
+ * src>` — the sanitizer drops `src` too), NO `'unsafe-eval'` (eval/Function/
+ * string timers throw), NO `'wasm-unsafe-eval'` (no WebAssembly compile), and
+ * no URL source at all, so a dynamic `import()` has nothing to load (the
+ * sanitizer also rewrites `type="module"` to an inert `text/plain`). No network:
+ * `connect-src 'none'` (fetch/XHR/WebSocket/EventSource/beacon), `webrtc
+ * 'block'` where supported, `data:`-only images/fonts/styles, and every
+ * sub-browsing-context / worker source explicitly 'none' (`worker-src` falls
+ * back to `script-src`, which is non-empty here — so it MUST be explicit).
+ * `frame-ancestors` names the app origin exactly, and the `sandbox` directive
+ * restates the iframe's flags so the effective sandbox is their intersection.
+ */
+export function contentScriptedRawCsp(appOrigin: string, sandbox: string): string {
+  return [
+    "default-src 'none'",
+    "script-src 'unsafe-inline'",
+    "style-src 'unsafe-inline' data:",
+    "img-src data:",
+    "font-src data:",
+    "media-src 'none'",
+    "connect-src 'none'",
+    "worker-src 'none'",
+    "child-src 'none'",
+    "frame-src 'none'",
+    "object-src 'none'",
+    "manifest-src 'none'",
+    `frame-ancestors ${appOrigin}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+    "webrtc 'block'",
+    `sandbox ${sandbox}`,
+  ].join("; ");
+}
+
+/**
+ * CSP for `GET <doc origin>/d/:id/reset` (the saved-data reset page): a static
+ * text card, framed only by the app.
+ */
+export function contentResetCsp(appOrigin: string): string {
+  return [
+    "default-src 'none'",
+    "style-src 'unsafe-inline'",
+    `frame-ancestors ${appOrigin}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join("; ");
+}
+
+/**
+ * `Cross-Origin-Opener-Policy: same-origin` for app-origin operator/viewer HTML
+ * (shells, the manage page, the console) — rung 3 only, so a deployment with no
+ * scripted documents keeps every header byte-identical. It severs any opener
+ * relationship between those pages and a foreign window (design §9.1).
+ *
+ * Deliberately NOT on `/login` or `/authorize`: both sit inside the OAuth
+ * connect flow, which some clients run in a popup and complete via
+ * `window.opener` from their own callback page. COOP `same-origin` on any page
+ * of that popup severs the opener for the rest of its life, which would break
+ * the connector handshake. Scripted frames have no `allow-popups` anyway.
+ */
+export function coopHeaders(env: Env): Record<string, string> {
+  return allowDocumentScripts(env) ? { "cross-origin-opener-policy": "same-origin" } : {};
+}
 
 /**
  * 404 used for both missing rows and revoked documents. Indistinguishable

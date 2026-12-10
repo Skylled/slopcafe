@@ -958,6 +958,37 @@ shared Worker request budget.)*
    on Safari macOS/iOS — if WebKit fails propagation, drop the activation
    pre-filter everywhere), Chrome 3P-cookie-blocked / Incognito `SecurityError`
    handling, and Safari framed ephemeral storage behavior.
+   *As built (PR 4a), where the code differed from this plan:* the contract
+   bump is **`3.2.0` → `3.3.0`** (see PR 3). **COOP** (`same-origin`) is sent
+   only at rung 3, on the shells, the console and the manage/revoke pages, and
+   **not on `/login` or `/authorize`**. An MCP client's OAuth flow can open
+   `/authorize` in a popup whose `window.opener` the client watches, and COOP
+   would sever it. The isolation COOP buys matters on the pages that frame
+   scripted content, which those two never do. **Agent writes can't inherit
+   `scripted` in 4a.** An agent update to a scripted document is stored
+   `static` (`AGENT_SCRIPTED_WRITES = false` in `src/document-write.ts`, which
+   4b flips), because inheritance was the one way an agent door could still
+   author script. The born-private rule (`birthVisibility` in
+   `src/access.ts`) is built now. Its agent branch is unreachable until 4b, and
+   it extends the rule to the operator: a scripted create ignores
+   `DEFAULT_DOCUMENT_VISIBILITY` and is born private unless the same request
+   sends `"visibility": "public"`. Otherwise a deploy defaulting to public
+   would publish script at birth with no deliberate act. An explicit
+   `"scripted"` on the operator door while rung 3 is off is a `400
+   bad_request`. An inherited one is accepted and renders static, so turning
+   the flag off never blocks editing. The `409` is enforced in the visibility
+   `UPDATE`'s own `WHERE` (race-free) and applies whatever the flag says. The
+   reset route works at rung 2 too, since clearing one origin's storage is
+   always harmless, and it reads no D1. It is **iframe-only** (`Sec-Fetch-Dest:
+   iframe`, else `404`), so a top-level link can't wipe a reader's data. The
+   menu item targets the named frame (`target="docframe"`) so it works without
+   JavaScript, and `/shell.js` reloads the document afterward. Content-host
+   responses carry `X-Script-Profile` (the stored profile, even when degraded
+   to static). `/healthz` gains `content_origin.document_scripts`. The list
+   filter is HTTP-only (`GET /d`, `GET /admin/documents`, console), not MCP
+   `list_documents` or search. The viewer's validator, confirm bar and prelude
+   are executed against a fake DOM in `test/viewer-bridge.test.mjs`. What only
+   a real browser can show is in the staging checklist above.
 5. **PR 4b — Agent HTTP & MCP scripted write doors (gated on Flutter mobile app
    audit)**
    (*Hard pre-PR-4b gate:* audit the **Flutter mobile app's HTML renderer** —

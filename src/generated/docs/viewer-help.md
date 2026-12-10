@@ -46,6 +46,22 @@ different domain.
 
 Then reload the viewer page.
 
+## Interactive ("Scripted document") pages
+
+Some documents are small interactive tools. They show a **Scripted document**
+strip above the page and keep their own saved data in your browser, separate
+for each document.
+
+- **Reset saved data** in the viewer's menu (⋮) clears that one document's
+  saved data and reloads it. Other documents and your sign-in are untouched.
+- If the tool says it can't save, your browser may be blocking storage in
+  embedded pages (private browsing, or strict third-party storage settings).
+  Allowing site data for the content domain usually fixes it. Safari may also
+  clear data it considers unused, so use the tool's own export, if it has one,
+  for anything worth keeping.
+- Links inside these pages open in a new tab only after you confirm in a
+  **Leaving Slopcafe** bar at the bottom of the viewer.
+
 ## Still blank?
 
 - A document that has been **removed**, or one that is **private** while you
