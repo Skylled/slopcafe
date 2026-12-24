@@ -17,6 +17,10 @@ try {
   await build({
     entryPoints: ["src/mcp.ts"], outfile, bundle: true, format: "esm",
     platform: "node", conditions: ["workerd"],
+    // Pin the syntax target: with the default (esnext) esbuild's binary loader
+    // emits Uint8Array.fromBase64, which only exists from Node 25 on, so the
+    // suite failed on the Node 22/24 lines package.json and CI name.
+    target: "node22",
     loader: { ".html": "text", ".wasm": "binary" },
   });
   const { handleMcp } = await import(pathToFileURL(outfile));
