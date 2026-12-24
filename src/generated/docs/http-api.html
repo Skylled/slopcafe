@@ -43,7 +43,7 @@ this page is built from it at deploy time and served at <code>/docs/http-api</co
 <li><a href="#script-profiles" rel="noopener noreferrer">Script profiles</a> (every document is <code>static</code> today)</li>
 </ul>
 </li>
-<li><a href="#document-endpoints" rel="noopener noreferrer">Document endpoints</a> — publish, list, search, packs, update, read, source, links, curate (tags/status), revoke</li>
+<li><a href="#document-endpoints" rel="noopener noreferrer">Document endpoints</a> — publish, list, search, packs, update, read, source, links, version diff, curate (tags/status), revoke</li>
 <li><a href="#listing--search" rel="noopener noreferrer">Listing &amp; search</a> — list, hybrid search, vectors backfill, link-graph backfill + orphans, docs seed, <strong>corpus backup + restore</strong>, operator authoring (publish/update), read one document, version history + restore, set visibility, publish a version (promote), set slug, set tags, set lifecycle status</li>
 <li><a href="#admin-endpoints" rel="noopener noreferrer">Admin endpoints</a> — agents, keys, key pruning, OAuth clients, slug redirects, the audit ledger</li>
 <li><a href="#browser--session-endpoints" rel="noopener noreferrer">Browser / session endpoints</a></li>
@@ -85,8 +85,8 @@ These are the HTTP twins of the MCP <code>list_documents</code> / <code>search_d
 <code>load_context_pack</code> tools (same response shapes, same cores), gated by an
 agent key OR the operator token. <code>GET /d?slug=&lt;slug&gt;</code> is the <strong>slug → <code>public_id</code> lookup</strong> a
 headless client uses to address the id-only <a href="#put-dpublic_id" rel="noopener noreferrer"><code>PUT /d/:id</code></a>,
-<a href="#get-dpublic_idsource" rel="noopener noreferrer"><code>/source</code></a>, and <a href="#get-dpublic_idlinks" rel="noopener noreferrer"><code>/links</code></a>
-routes. The <code>/admin/documents</code> and <code>/admin/documents/search</code> routes still
+<a href="#get-dpublic_idsource" rel="noopener noreferrer"><code>/source</code></a>, <a href="#get-dpublic_idlinks" rel="noopener noreferrer"><code>/links</code></a>, and
+<a href="#get-dpublic_iddiff" rel="noopener noreferrer"><code>/diff</code></a> routes. The <code>/admin/documents</code> and <code>/admin/documents/search</code> routes still
 exist and are operator-gated; they are byte-identical in shape — the only
 difference is the auth door (and the <code>403 csrf_failed</code> an operator cookie can
 raise, which the agent surface never returns).</p>
@@ -110,12 +110,13 @@ so anywhere an agent key reads, the operator token reads too. It is <strong>acce
 bytes of <a href="#get-dpublic_id" rel="noopener noreferrer"><code>GET /d/:public_id</code></a> / <a href="#get-sslug" rel="noopener noreferrer"><code>GET /s/:slug</code></a>,
 <a href="#get-dpublic_idtext" rel="noopener noreferrer"><code>GET /d/:public_id/text</code></a>,
 <a href="#get-dpublic_idsource" rel="noopener noreferrer"><code>GET /d/:public_id/source</code></a>,
-<a href="#get-dpublic_idlinks" rel="noopener noreferrer"><code>GET /d/:public_id/links</code></a>, and
+<a href="#get-dpublic_idlinks" rel="noopener noreferrer"><code>GET /d/:public_id/links</code></a>,
+<a href="#get-dpublic_iddiff" rel="noopener noreferrer"><code>GET /d/:public_id/diff</code></a>, and
 <a href="#get-sslugtext" rel="noopener noreferrer"><code>GET /s/:slug/text</code></a> — and on the discovery surfaces
 <a href="#get-d" rel="noopener noreferrer"><code>GET /d</code></a> / <a href="#get-dsearch" rel="noopener noreferrer"><code>GET /d/search</code></a> / <a href="#get-dpack" rel="noopener noreferrer"><code>GET /d/pack</code></a>
 and the two agent-door classification writes
 <a href="#put-dpublic_idtags" rel="noopener noreferrer"><code>PUT /d/:id/tags</code></a> / <a href="#put-dpublic_idstatus" rel="noopener noreferrer"><code>PUT /d/:id/status</code></a>.
-On <code>/text</code>, <code>/source</code>, <code>/links</code>, and <code>/s/:slug/text</code>
+On <code>/text</code>, <code>/source</code>, <code>/links</code>, <code>/diff</code>, and <code>/s/:slug/text</code>
 the operator <strong>browser-session cookie</strong> is accepted on those <code>GET</code>s as well (they
 resolve the full principal, operator-first). Only <strong>anonymous</strong> is refused.</p>
 </blockquote>
@@ -251,7 +252,7 @@ operator token, which the browser never attaches on its own. Sending
 <table><thead><tr><th>Reachable cross-origin</th><th>Not reachable</th></tr></thead><tbody>
 <tr><td><code>GET /healthz</code>, <code>GET /openapi.json</code></td><td><code>GET /</code> and the framed shells, <code>GET /shell.js</code></td></tr>
 <tr><td><code>/d</code> (list, publish), <code>/d/search</code>, <code>/d/pack</code></td><td><code>/login</code>, <code>/logout</code>, <code>/authorize</code></td></tr>
-<tr><td><code>/d/:id</code> (read / <code>PUT</code> / <code>DELETE</code>), <code>/raw</code>, <code>/text</code>, <code>/source</code>, <code>/links</code></td><td><code>/admin/console</code> and all of <code>/admin/console/*</code></td></tr>
+<tr><td><code>/d/:id</code> (read / <code>PUT</code> / <code>DELETE</code>), <code>/raw</code>, <code>/text</code>, <code>/source</code>, <code>/links</code>, <code>/diff</code></td><td><code>/admin/console</code> and all of <code>/admin/console/*</code></td></tr>
 <tr><td><code>PUT /d/:id/tags</code>, <code>PUT /d/:id/status</code></td><td><code>POST /d/:id/tags</code>, <code>POST /d/:id/status</code> (the manage-page forms)</td></tr>
 <tr><td><code>GET /d/:id/v/:n/raw</code> (the version bytes)</td><td><code>GET /d/:id/v/:n</code> (the framed shell)</td></tr>
 <tr><td><code>/s/:slug</code>, <code>/s/:slug/text</code></td><td><code>/d/:id/manage</code>, <code>/d/:id/revoke</code></td></tr>
@@ -376,7 +377,7 @@ document it likes, it just no longer decides what the world reads.</p>
 <a href="#get-sslug" rel="noopener noreferrer"><code>GET /s/:slug</code></a>, and the landing page <code>GET /</code>. Everything
 machine-readable stays on <code>current_ver</code>, deliberately:
 <a href="#get-dpublic_idtext" rel="noopener noreferrer"><code>/text</code></a>, <a href="#get-dpublic_idsource" rel="noopener noreferrer"><code>/source</code></a>,
-<a href="#get-dpublic_idlinks" rel="noopener noreferrer"><code>/links</code></a>, every MCP read, list, search, context packs,
+<a href="#get-dpublic_idlinks" rel="noopener noreferrer"><code>/links</code></a>, <a href="#get-dpublic_iddiff" rel="noopener noreferrer"><code>/diff</code></a>, every MCP read, list, search, context packs,
 the search index and the link graph. An agent reading its own newest work back
 sees it immediately; only <em>readers</em> wait.
 <a href="#get-dpublic_idvn-and-get-dpublic_idvnraw" rel="noopener noreferrer"><code>/d/:id/v/:n</code></a> is an explicit version
@@ -915,7 +916,7 @@ never hit this.</p>
 <tr><td>400</td><td><code>bad_request</code></td><td>malformed <code>If-Match</code></td></tr>
 <tr><td>403</td><td><code>slug_locked</code></td><td>an <strong>agent</strong> key sent a slug <strong>rename or clear</strong> on a <strong><code>public</code></strong> document — see above (operator doors are exempt; re-sending the same slug is a no-op, not a failure)</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>no such document (or revoked). If the path segment is <strong>slug-shaped</strong> rather than a 22-char <code>public_id</code>, the <code>message</code> names <a href="#get-d" rel="noopener noreferrer"><code>GET /d?slug=…</code></a> — there is no <code>PUT /s/:slug</code>, so resolve the slug first</td></tr>
-<tr><td>412</td><td><code>precondition_failed</code></td><td><code>If-Match</code> version ≠ current — body has <code>current_version</code>, <code>expected</code></td></tr>
+<tr><td>412</td><td><code>precondition_failed</code></td><td><code>If-Match</code> version ≠ current — body has <code>current_version</code>, <code>expected</code>; the message names the <a href="#get-dpublic_iddiff" rel="noopener noreferrer"><code>/diff</code></a> URL that shows what changed since <code>expected</code></td></tr>
 </tbody></table>
 <h3><code>PUT /d/:public_id/tags</code></h3>
 <p>Replace a document's <strong>tags</strong> — full replacement, <code>[]</code> clears, <strong>no version
@@ -1280,6 +1281,62 @@ graph shipped have no rows until the operator runs
 <table><thead><tr><th>Status</th><th><code>error</code></th><th>When</th></tr></thead><tbody>
 <tr><td>401</td><td><code>unauthorized</code></td><td>anonymous / invalid credential</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>no such document, revoked, or malformed <code>public_id</code> (opaque). Like <code>/source</code>, a slug-shaped path segment gets a <code>message</code> naming <a href="#get-d" rel="noopener noreferrer"><code>GET /d?slug=…</code></a></td></tr>
+</tbody></table>
+<h3><code>GET /d/:public_id/diff</code></h3>
+<p><strong>What changed between two versions</strong>, as a unified diff. For an agent, the cheap
+way to catch up after a <code>412</code>; for an operator, the answer to "what would
+publishing this change?". Requires an agent key <strong>or</strong> the operator
+(token/session), never anonymous — even on a public document.</p>
+<table><thead><tr><th>Query</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>to</code></td><td>the current version</td><td>version to compare to (positive integer)</td></tr>
+<tr><td><code>from</code></td><td>the <strong>published</strong> version if it is older than <code>to</code>, else the version before <code>to</code></td><td>version to compare from</td></tr>
+<tr><td><code>representation</code></td><td><code>rendered</code></td><td><code>rendered</code> compares the sanitized render; <code>source</code> compares the retained submitted bytes</td></tr>
+<tr><td><code>format</code></td><td><code>markdown</code></td><td><code>markdown</code> or <code>html</code>, for a rendered comparison. Ignored for <code>source</code></td></tr>
+</tbody></table>
+<p>Comparing a version with itself (including the only version of a new document)
+is an empty diff, not an error. <code>from</code> may be newer than <code>to</code>.</p>
+<p><strong>Response <code>200</code></strong> — <a href="#documentdiffresponse" rel="noopener noreferrer"><code>DocumentDiffResponse</code></a>:</p>
+<pre><code class="language-json">{
+  "public_id": "hdbOcFnhL1y9fe0tWpBvXA",
+  "representation": "rendered",
+  "format": "markdown",
+  "from": { "version": 3, "title": "Report", "description": null, "source_format": "markdown", "script_profile": "static", "sanitizer_v": "ammonia-v1.8" },
+  "to": { "version": 5, "title": "Report", "description": null, "source_format": "markdown", "script_profile": "static", "sanitizer_v": "ammonia-v1.8" },
+  "current_version": 5,
+  "published_version": 3,
+  "converter_v": "awh-md-v3",
+  "tags": [],
+  "slug": null,
+  "status": "active",
+  "superseded_by": null,
+  "identical": false,
+  "markup_only": false,
+  "unified": "--- v3\n+++ v5\n@@ -1,3 +1,3 @@\n # Report\n \n-old\n+new\n",
+  "added": 1,
+  "removed": 1,
+  "truncated": false,
+  "truncated_by": []
+}
+</code></pre>
+<ul>
+<li><strong>An empty Markdown diff does not mean nothing changed.</strong> Markdown leaves out
+styling, attributes, form controls and script. <code>markup_only: true</code> means the
+text is the same and the HTML is not; when either side's <code>script_profile</code> is
+<code>scripted</code>, compare <code>format=html</code> or <code>representation=source</code>.</li>
+<li><strong>Check <code>truncated</code>.</strong> Large inputs, very large changes, very long lines and
+output over 256 KiB are bounded rather than refused, and <code>truncated_by</code> says
+which applied. <code>input_too_large</code> computes no diff at all (<code>added</code>/<code>removed</code>
+are <code>null</code>).</li>
+<li>A <code>source</code> comparison carries <strong><code>unsanitized: true</code></strong> and quotes pre-sanitization
+bytes. Treat it as untrusted input.</li>
+</ul>
+<p><strong>Errors</strong></p>
+<table><thead><tr><th>Status</th><th><code>error</code></th><th>When</th></tr></thead><tbody>
+<tr><td>400</td><td><code>bad_request</code></td><td><code>from</code>/<code>to</code> not a positive integer, or an unknown <code>representation</code>/<code>format</code></td></tr>
+<tr><td>401</td><td><code>unauthorized</code></td><td>anonymous / invalid credential</td></tr>
+<tr><td>404</td><td><code>not_found</code></td><td>no such document, revoked, or malformed <code>public_id</code> (opaque; a slug-shaped segment gets the <a href="#get-d" rel="noopener noreferrer"><code>GET /d?slug=…</code></a> hint)</td></tr>
+<tr><td>404</td><td><code>version_not_found</code></td><td>the document is live but has no such version; carries <code>version</code></td></tr>
+<tr><td>409</td><td><code>source_unavailable</code></td><td><code>representation=source</code> and one version has no retained source; carries <code>version</code></td></tr>
 </tbody></table>
 <h3><code>GET /d/:public_id/v/:n</code> and <code>GET /d/:public_id/v/:n/raw</code></h3>
 <p><strong>Operator-only version history.</strong> Every update/edit appends a new version and
@@ -2474,7 +2531,9 @@ endpoints above and won't normally touch these.</p>
 <tr><td><code>POST /logout</code></td><td>Clear the session cookie (CSRF-protected).</td></tr>
 <tr><td><code>GET /authorize</code></td><td>OAuth (Door A) consent form. Operator-session-aware: for an authed operator it also offers inline <strong>callback approval</strong> (TOFU — register an unregistered but allowlisted-host <code>redirect_uri</code>) and <strong>bind-or-mint</strong> (choose/mint the agent for an unbound client). A requester who isn't authed gets a generic error plus a "Log in as operator" link to <code>/login?next=&lt;this url&gt;</code> (shown on the requester's own auth state, never on client state — no disclosure).</td></tr>
 <tr><td><code>POST /authorize</code></td><td><code>action=allow</code>/<code>deny</code> (issue/deny the grant; <code>allow</code> binds the agent first for an unbound client), or <code>action=allow_callback</code> (append the approved callback to the client, then a Continue interstitial). Auth ladder: pasted <code>operator_token</code> (CSRF-exempt) <strong>or</strong> session cookie + <code>csrf_token</code> field.</td></tr>
-<tr><td><code>GET /d/:public_id/manage</code></td><td>Operator <strong>document-management</strong> page — visibility toggle, custom-link (slug) editor, lifecycle-status control (active/deprecated + optional <code>superseded_by</code>), tags editor, <strong>version history</strong> (a newest-first table marking which version is <em>current</em> and which is <em>published</em>, with a View link per version and a Restore button on every non-current one), and revoke, folded into one page (reached from the shell topbar's <strong>Manage…</strong> item). It also reports the <a href="#published-vs-current-version" rel="noopener noreferrer">publish state</a> — whether readers are seeing the newest bytes, and on a public document with nothing published, that the page has nothing to serve. The controls render only for a live <strong>cookie session</strong> (their CSRF nonce comes from it); a Bearer-only or anonymous caller gets a sign-in prompt that discloses no document state.</td></tr>
+<tr><td><code>GET /d/:public_id/manage</code></td><td>Operator <strong>document-management</strong> page — visibility toggle, custom-link (slug) editor, lifecycle-status control (active/deprecated + optional <code>superseded_by</code>), tags editor, <strong>version history</strong> (a newest-first table marking which version is <em>current</em> and which is <em>published</em>, with View, diff and source links per version and a Restore button on every non-current one), and revoke, folded into one page (reached from the shell topbar's <strong>Manage…</strong> item). It also reports the <a href="#published-vs-current-version" rel="noopener noreferrer">publish state</a> — whether readers are seeing the newest bytes, and on a public document with nothing published, that the page has nothing to serve. The controls render only for a live <strong>cookie session</strong> (their CSRF nonce comes from it); a Bearer-only or anonymous caller gets a sign-in prompt that discloses no document state.</td></tr>
+<tr><td><code>GET /d/:public_id/manage/diff</code></td><td>Operator <strong>review</strong> page: the browser twin of <a href="#get-dpublic_iddiff" rel="noopener noreferrer"><code>GET /d/:public_id/diff</code></a> (<code>?from=&amp;to=</code>, same defaults), showing both versions' author, script profile and title beside the diff. <code>?view=markdown|html|source</code>; the default is <code>markdown</code>, or <code>html</code> when either version is scripted. Document text is escaped, never rendered, and invisible or bidirectional control characters are drawn as code points. Read-only. Operator session or <code>Authorization: Bearer &lt;OPERATOR_TOKEN&gt;</code>; any other <code>Authorization</code> gets the opaque <code>404</code>, a logged-out browser a sign-in card with no DB read.</td></tr>
+<tr><td><code>GET /d/:public_id/manage/source</code></td><td>Operator page showing one version (<code>?version=&lt;n&gt;</code>, default current) as escaped text: its submitted source, or with <code>?view=html</code> its sanitized HTML. Same auth. A version with no retained source answers <code>409</code>.</td></tr>
 <tr><td><code>GET /d/:public_id/v/:n</code>, <code>GET /d/:public_id/v/:n/raw</code></td><td>Operator-only historical-version view (shell + raw bytes). See <a href="#get-dpublic_idvn-and-get-dpublic_idvnraw" rel="noopener noreferrer"><code>GET /d/:public_id/v/:n</code></a>.</td></tr>
 <tr><td><code>POST /d/:public_id/visibility</code></td><td>Set public/private via the manage form (no version bump). Auth: session cookie + <code>csrf_token</code> field, or pasted <code>operator_token</code>. Programmatic equivalent: <a href="#post-admindocumentspublic_idvisibility" rel="noopener noreferrer"><code>POST /admin/documents/:public_id/visibility</code></a>.</td></tr>
 <tr><td><code>POST /d/:public_id/slug</code></td><td>Add/rename/clear the slug via the manage form (no version bump; a rename auto-forwards the old name). Auth: session cookie + <code>csrf_token</code> field, or pasted <code>operator_token</code>. Programmatic equivalent: <a href="#post-admindocumentspublic_idslug" rel="noopener noreferrer"><code>POST /admin/documents/:public_id/slug</code></a>.</td></tr>
@@ -3060,6 +3119,25 @@ the generated component is named <code>ReadSourceResponse</code>, not <code>Read
 <tr><td><code>status</code></td><td><code>"active" | "deprecated" | "archived"</code></td><td>the document's lifecycle status (document-level — see <a href="#documentlisting" rel="noopener noreferrer"><code>DocumentListing</code></a>)</td></tr>
 <tr><td><code>superseded_by</code></td><td>string | null</td><td>replacement doc's <code>public_id</code> (deprecated only; never auto-followed)</td></tr>
 </tbody></table>
+<h3><code>DocumentDiffResponse</code></h3>
+<p>Returned by <a href="#get-dpublic_iddiff" rel="noopener noreferrer"><code>GET /d/:public_id/diff</code></a>. The MCP
+<code>read_document</code> envelope carries the same diff fields, plus <code>from</code>, under <code>diff</code>.
+<strong>Canonical:</strong> <code>#/components/schemas/DocumentDiffResponse</code> (member: <code>DiffSide</code>).</p>
+<table><thead><tr><th>Field</th><th>Type</th><th>Notes</th></tr></thead><tbody>
+<tr><td><code>public_id</code></td><td>string</td><td>the document</td></tr>
+<tr><td><code>representation</code></td><td><code>"rendered" | "source"</code></td><td>which artifact was compared</td></tr>
+<tr><td><code>unsanitized</code></td><td><code>true</code></td><td>present on <code>source</code> comparisons only</td></tr>
+<tr><td><code>format</code></td><td>string</td><td>language of the compared text (for <code>source</code>, the <code>to</code> version's <code>source_format</code>)</td></tr>
+<tr><td><code>from</code>, <code>to</code></td><td>object</td><td><code>{version, title, description, source_format, script_profile, sanitizer_v}</code> of each side</td></tr>
+<tr><td><code>current_version</code>, <code>published_version</code></td><td>integer, integer | null</td><td>the document's two pointers</td></tr>
+<tr><td><code>converter_v</code></td><td>string | null</td><td>set on a Markdown comparison</td></tr>
+<tr><td><code>tags</code>, <code>slug</code>, <code>status</code>, <code>superseded_by</code></td><td></td><td>document-level, current values</td></tr>
+<tr><td><code>identical</code></td><td>boolean</td><td>the compared texts are equal</td></tr>
+<tr><td><code>markup_only</code></td><td>boolean</td><td>Markdown identical, sanitized HTML not</td></tr>
+<tr><td><code>unified</code></td><td>string</td><td>unified diff, 3 lines of context</td></tr>
+<tr><td><code>added</code>, <code>removed</code></td><td>integer | null</td><td>line counts over the whole diff; <code>null</code> when none was computed</td></tr>
+<tr><td><code>truncated</code>, <code>truncated_by</code></td><td>boolean, string[]</td><td><code>input_too_large</code>, <code>too_many_changes</code>, <code>long_lines</code>, <code>output_limit</code></td></tr>
+</tbody></table>
 <h3><code>DocumentLinksResponse</code></h3>
 <p>Returned by <a href="#get-dpublic_idlinks" rel="noopener noreferrer"><code>GET /d/:public_id/links</code></a>; the same
 <code>backlinks</code>/<code>outbound</code> pair rides the MCP <code>read_document</code> envelope under
@@ -3383,6 +3461,13 @@ write, a static-<code>awh_</code>-key write, and a pre-0019 version. Metadata on
 extra body fetch). Use it to see what changed, who wrote each version, or to
 pick a <code>version</code> to read.</li>
 </ul>
+<p><strong><code>read_document</code> diff.</strong> <strong><code>diff_from: &lt;n&gt;</code></strong> answers the read with <em>what changed</em>
+from version <code>n</code> to the version being read, in the chosen
+<code>representation</code>/<code>format</code>: the envelope carries <strong><code>diff</code></strong> (<code>from</code>, <code>identical</code>,
+<code>markup_only</code>, <code>unified</code>, <code>added</code>, <code>removed</code>, <code>truncated</code>, <code>truncated_by</code>)
+and <strong>no <code>content</code></strong>. A source diff is marked <code>unsanitized: true</code> but omits the
+<code>stripped</code>/<code>will_not_render</code> advisories. The output cap is 64 KiB. HTTP twin:
+<a href="#get-dpublic_iddiff" rel="noopener noreferrer"><code>GET /d/:public_id/diff</code></a>, which also has a default base.</p>
 <p><strong><code>read_document</code> link graph</strong> (issue #40). A third optional, additive flag —
 <strong><code>include_links</code></strong> (boolean, default false) — attaches the document's
 link-graph neighborhood to the envelope: <code>backlinks[]</code> (live documents whose
@@ -3427,7 +3512,7 @@ explicit <code>expected_version</code> behaves identically on both, but <em>omit
 <strong>not</strong> a clobber here: the edit is guarded against the version whose source it
 actually matched, so a write that landed in between surfaces as
 <code>version_conflict</code> instead of silently reverting it. Recover by re-reading with
-<code>representation:"source"</code>, re-applying, and retrying. (<code>update_document</code> replaces
+<code>representation:"source"</code> (add <code>diff_from</code> to get only what changed), re-applying, and retrying. (<code>update_document</code> replaces
 the whole body, so an omitted <code>expected_version</code> there is last-write-wins by
 design — see <a href="#put-dpublic_id" rel="noopener noreferrer"><code>PUT /d/:id</code></a>, whose <code>If-Match</code> is required for
 exactly the same reason.)</p>

@@ -41,7 +41,7 @@ source.
   - [Identifiers, slugs, pagination](#identifiers-slugs-pagination)
   - [Per-document content origins](#per-document-content-origins) (off by default)
   - [Script profiles](#script-profiles) (every document is `static` today)
-- [Document endpoints](#document-endpoints) — publish, list, search, packs, update, read, source, links, curate (tags/status), revoke
+- [Document endpoints](#document-endpoints) — publish, list, search, packs, update, read, source, links, version diff, curate (tags/status), revoke
 - [Listing & search](#listing--search) — list, hybrid search, vectors backfill, link-graph backfill + orphans, docs seed, **corpus backup + restore**, operator authoring (publish/update), read one document, version history + restore, set visibility, publish a version (promote), set slug, set tags, set lifecycle status
 - [Admin endpoints](#admin-endpoints) — agents, keys, key pruning, OAuth clients, slug redirects, the audit ledger
 - [Browser / session endpoints](#browser--session-endpoints)
@@ -93,8 +93,8 @@ those need the operator token.
 > `load_context_pack` tools (same response shapes, same cores), gated by an
 > agent key OR the operator token. `GET /d?slug=<slug>` is the **slug → `public_id` lookup** a
 > headless client uses to address the id-only [`PUT /d/:id`](#put-dpublic_id),
-> [`/source`](#get-dpublic_idsource), and [`/links`](#get-dpublic_idlinks)
-> routes. The `/admin/documents` and `/admin/documents/search` routes still
+> [`/source`](#get-dpublic_idsource), [`/links`](#get-dpublic_idlinks), and
+> [`/diff`](#get-dpublic_iddiff) routes. The `/admin/documents` and `/admin/documents/search` routes still
 > exist and are operator-gated; they are byte-identical in shape — the only
 > difference is the auth door (and the `403 csrf_failed` an operator cookie can
 > raise, which the agent surface never returns).
@@ -124,12 +124,13 @@ operator calls are **CSRF-exempt** (so curl/scripts are unaffected).
 > bytes of [`GET /d/:public_id`](#get-dpublic_id) / [`GET /s/:slug`](#get-sslug),
 > [`GET /d/:public_id/text`](#get-dpublic_idtext),
 > [`GET /d/:public_id/source`](#get-dpublic_idsource),
-> [`GET /d/:public_id/links`](#get-dpublic_idlinks), and
+> [`GET /d/:public_id/links`](#get-dpublic_idlinks),
+> [`GET /d/:public_id/diff`](#get-dpublic_iddiff), and
 > [`GET /s/:slug/text`](#get-sslugtext) — and on the discovery surfaces
 > [`GET /d`](#get-d) / [`GET /d/search`](#get-dsearch) / [`GET /d/pack`](#get-dpack)
 > and the two agent-door classification writes
 > [`PUT /d/:id/tags`](#put-dpublic_idtags) / [`PUT /d/:id/status`](#put-dpublic_idstatus).
-> On `/text`, `/source`, `/links`, and `/s/:slug/text`
+> On `/text`, `/source`, `/links`, `/diff`, and `/s/:slug/text`
 > the operator **browser-session cookie** is accepted on those `GET`s as well (they
 > resolve the full principal, operator-first). Only **anonymous** is refused.
 
@@ -297,7 +298,7 @@ operator token, which the browser never attaches on its own. Sending
 |---|---|
 | `GET /healthz`, `GET /openapi.json` | `GET /` and the framed shells, `GET /shell.js` |
 | `/d` (list, publish), `/d/search`, `/d/pack` | `/login`, `/logout`, `/authorize` |
-| `/d/:id` (read / `PUT` / `DELETE`), `/raw`, `/text`, `/source`, `/links` | `/admin/console` and all of `/admin/console/*` |
+| `/d/:id` (read / `PUT` / `DELETE`), `/raw`, `/text`, `/source`, `/links`, `/diff` | `/admin/console` and all of `/admin/console/*` |
 | `PUT /d/:id/tags`, `PUT /d/:id/status` | `POST /d/:id/tags`, `POST /d/:id/status` (the manage-page forms) |
 | `GET /d/:id/v/:n/raw` (the version bytes) | `GET /d/:id/v/:n` (the framed shell) |
 | `/s/:slug`, `/s/:slug/text` | `/d/:id/manage`, `/d/:id/revoke` |
@@ -450,7 +451,7 @@ document it likes, it just no longer decides what the world reads.
 [`GET /s/:slug`](#get-sslug), and the landing page `GET /`. Everything
 machine-readable stays on `current_ver`, deliberately:
 [`/text`](#get-dpublic_idtext), [`/source`](#get-dpublic_idsource),
-[`/links`](#get-dpublic_idlinks), every MCP read, list, search, context packs,
+[`/links`](#get-dpublic_idlinks), [`/diff`](#get-dpublic_iddiff), every MCP read, list, search, context packs,
 the search index and the link graph. An agent reading its own newest work back
 sees it immediately; only *readers* wait.
 [`/d/:id/v/:n`](#get-dpublic_idvn-and-get-dpublic_idvnraw) is an explicit version
@@ -1058,7 +1059,7 @@ never hit this.
 | 400 | `bad_request` | malformed `If-Match` |
 | 403 | `slug_locked` | an **agent** key sent a slug **rename or clear** on a **`public`** document — see above (operator doors are exempt; re-sending the same slug is a no-op, not a failure) |
 | 404 | `not_found` | no such document (or revoked). If the path segment is **slug-shaped** rather than a 22-char `public_id`, the `message` names [`GET /d?slug=…`](#get-d) — there is no `PUT /s/:slug`, so resolve the slug first |
-| 412 | `precondition_failed` | `If-Match` version ≠ current — body has `current_version`, `expected` |
+| 412 | `precondition_failed` | `If-Match` version ≠ current — body has `current_version`, `expected`; the message names the [`/diff`](#get-dpublic_iddiff) URL that shows what changed since `expected` |
 
 ### `PUT /d/:public_id/tags`
 
@@ -1469,6 +1470,70 @@ graph shipped have no rows until the operator runs
 |---|---|---|
 | 401 | `unauthorized` | anonymous / invalid credential |
 | 404 | `not_found` | no such document, revoked, or malformed `public_id` (opaque). Like `/source`, a slug-shaped path segment gets a `message` naming [`GET /d?slug=…`](#get-d) |
+
+### `GET /d/:public_id/diff`
+
+**What changed between two versions**, as a unified diff. For an agent, the cheap
+way to catch up after a `412`; for an operator, the answer to "what would
+publishing this change?". Requires an agent key **or** the operator
+(token/session), never anonymous — even on a public document.
+
+| Query | Default | Meaning |
+|---|---|---|
+| `to` | the current version | version to compare to (positive integer) |
+| `from` | the **published** version if it is older than `to`, else the version before `to` | version to compare from |
+| `representation` | `rendered` | `rendered` compares the sanitized render; `source` compares the retained submitted bytes |
+| `format` | `markdown` | `markdown` or `html`, for a rendered comparison. Ignored for `source` |
+
+Comparing a version with itself (including the only version of a new document)
+is an empty diff, not an error. `from` may be newer than `to`.
+
+**Response `200`** — [`DocumentDiffResponse`](#documentdiffresponse):
+
+```json
+{
+  "public_id": "hdbOcFnhL1y9fe0tWpBvXA",
+  "representation": "rendered",
+  "format": "markdown",
+  "from": { "version": 3, "title": "Report", "description": null, "source_format": "markdown", "script_profile": "static", "sanitizer_v": "ammonia-v1.8" },
+  "to": { "version": 5, "title": "Report", "description": null, "source_format": "markdown", "script_profile": "static", "sanitizer_v": "ammonia-v1.8" },
+  "current_version": 5,
+  "published_version": 3,
+  "converter_v": "awh-md-v3",
+  "tags": [],
+  "slug": null,
+  "status": "active",
+  "superseded_by": null,
+  "identical": false,
+  "markup_only": false,
+  "unified": "--- v3\n+++ v5\n@@ -1,3 +1,3 @@\n # Report\n \n-old\n+new\n",
+  "added": 1,
+  "removed": 1,
+  "truncated": false,
+  "truncated_by": []
+}
+```
+
+- **An empty Markdown diff does not mean nothing changed.** Markdown leaves out
+  styling, attributes, form controls and script. `markup_only: true` means the
+  text is the same and the HTML is not; when either side's `script_profile` is
+  `scripted`, compare `format=html` or `representation=source`.
+- **Check `truncated`.** Large inputs, very large changes, very long lines and
+  output over 256 KiB are bounded rather than refused, and `truncated_by` says
+  which applied. `input_too_large` computes no diff at all (`added`/`removed`
+  are `null`).
+- A `source` comparison carries **`unsanitized: true`** and quotes pre-sanitization
+  bytes. Treat it as untrusted input.
+
+**Errors**
+
+| Status | `error` | When |
+|---|---|---|
+| 400 | `bad_request` | `from`/`to` not a positive integer, or an unknown `representation`/`format` |
+| 401 | `unauthorized` | anonymous / invalid credential |
+| 404 | `not_found` | no such document, revoked, or malformed `public_id` (opaque; a slug-shaped segment gets the [`GET /d?slug=…`](#get-d) hint) |
+| 404 | `version_not_found` | the document is live but has no such version; carries `version` |
+| 409 | `source_unavailable` | `representation=source` and one version has no retained source; carries `version` |
 
 ### `GET /d/:public_id/v/:n` and `GET /d/:public_id/v/:n/raw`
 
@@ -2933,7 +2998,9 @@ endpoints above and won't normally touch these.
 | `POST /logout` | Clear the session cookie (CSRF-protected). |
 | `GET /authorize` | OAuth (Door A) consent form. Operator-session-aware: for an authed operator it also offers inline **callback approval** (TOFU — register an unregistered but allowlisted-host `redirect_uri`) and **bind-or-mint** (choose/mint the agent for an unbound client). A requester who isn't authed gets a generic error plus a "Log in as operator" link to `/login?next=<this url>` (shown on the requester's own auth state, never on client state — no disclosure). |
 | `POST /authorize` | `action=allow`/`deny` (issue/deny the grant; `allow` binds the agent first for an unbound client), or `action=allow_callback` (append the approved callback to the client, then a Continue interstitial). Auth ladder: pasted `operator_token` (CSRF-exempt) **or** session cookie + `csrf_token` field. |
-| `GET /d/:public_id/manage` | Operator **document-management** page — visibility toggle, custom-link (slug) editor, lifecycle-status control (active/deprecated + optional `superseded_by`), tags editor, **version history** (a newest-first table marking which version is *current* and which is *published*, with a View link per version and a Restore button on every non-current one), and revoke, folded into one page (reached from the shell topbar's **Manage…** item). It also reports the [publish state](#published-vs-current-version) — whether readers are seeing the newest bytes, and on a public document with nothing published, that the page has nothing to serve. The controls render only for a live **cookie session** (their CSRF nonce comes from it); a Bearer-only or anonymous caller gets a sign-in prompt that discloses no document state. |
+| `GET /d/:public_id/manage` | Operator **document-management** page — visibility toggle, custom-link (slug) editor, lifecycle-status control (active/deprecated + optional `superseded_by`), tags editor, **version history** (a newest-first table marking which version is *current* and which is *published*, with View, diff and source links per version and a Restore button on every non-current one), and revoke, folded into one page (reached from the shell topbar's **Manage…** item). It also reports the [publish state](#published-vs-current-version) — whether readers are seeing the newest bytes, and on a public document with nothing published, that the page has nothing to serve. The controls render only for a live **cookie session** (their CSRF nonce comes from it); a Bearer-only or anonymous caller gets a sign-in prompt that discloses no document state. |
+| `GET /d/:public_id/manage/diff` | Operator **review** page: the browser twin of [`GET /d/:public_id/diff`](#get-dpublic_iddiff) (`?from=&to=`, same defaults), showing both versions' author, script profile and title beside the diff. `?view=markdown\|html\|source`; the default is `markdown`, or `html` when either version is scripted. Document text is escaped, never rendered, and invisible or bidirectional control characters are drawn as code points. Read-only. Operator session or `Authorization: Bearer <OPERATOR_TOKEN>`; any other `Authorization` gets the opaque `404`, a logged-out browser a sign-in card with no DB read. |
+| `GET /d/:public_id/manage/source` | Operator page showing one version (`?version=<n>`, default current) as escaped text: its submitted source, or with `?view=html` its sanitized HTML. Same auth. A version with no retained source answers `409`. |
 | `GET /d/:public_id/v/:n`, `GET /d/:public_id/v/:n/raw` | Operator-only historical-version view (shell + raw bytes). See [`GET /d/:public_id/v/:n`](#get-dpublic_idvn-and-get-dpublic_idvnraw). |
 | `POST /d/:public_id/visibility` | Set public/private via the manage form (no version bump). Auth: session cookie + `csrf_token` field, or pasted `operator_token`. Programmatic equivalent: [`POST /admin/documents/:public_id/visibility`](#post-admindocumentspublic_idvisibility). |
 | `POST /d/:public_id/slug` | Add/rename/clear the slug via the manage form (no version bump; a rename auto-forwards the old name). Auth: session cookie + `csrf_token` field, or pasted `operator_token`. Programmatic equivalent: [`POST /admin/documents/:public_id/slug`](#post-admindocumentspublic_idslug). |
@@ -3602,6 +3669,28 @@ the generated component is named `ReadSourceResponse`, not `ReadSourceOk`.
 | `status` | `"active" \| "deprecated" \| "archived"` | the document's lifecycle status (document-level — see [`DocumentListing`](#documentlisting)) |
 | `superseded_by` | string \| null | replacement doc's `public_id` (deprecated only; never auto-followed) |
 
+### `DocumentDiffResponse`
+
+Returned by [`GET /d/:public_id/diff`](#get-dpublic_iddiff). The MCP
+`read_document` envelope carries the same diff fields, plus `from`, under `diff`.
+**Canonical:** `#/components/schemas/DocumentDiffResponse` (member: `DiffSide`).
+
+| Field | Type | Notes |
+|---|---|---|
+| `public_id` | string | the document |
+| `representation` | `"rendered" \| "source"` | which artifact was compared |
+| `unsanitized` | `true` | present on `source` comparisons only |
+| `format` | string | language of the compared text (for `source`, the `to` version's `source_format`) |
+| `from`, `to` | object | `{version, title, description, source_format, script_profile, sanitizer_v}` of each side |
+| `current_version`, `published_version` | integer, integer \| null | the document's two pointers |
+| `converter_v` | string \| null | set on a Markdown comparison |
+| `tags`, `slug`, `status`, `superseded_by` | | document-level, current values |
+| `identical` | boolean | the compared texts are equal |
+| `markup_only` | boolean | Markdown identical, sanitized HTML not |
+| `unified` | string | unified diff, 3 lines of context |
+| `added`, `removed` | integer \| null | line counts over the whole diff; `null` when none was computed |
+| `truncated`, `truncated_by` | boolean, string[] | `input_too_large`, `too_many_changes`, `long_lines`, `output_limit` |
+
 ### `DocumentLinksResponse`
 
 Returned by [`GET /d/:public_id/links`](#get-dpublic_idlinks); the same
@@ -3955,6 +4044,14 @@ appends a version; prior bytes are retained). Two optional, additive parameters:
   extra body fetch). Use it to see what changed, who wrote each version, or to
   pick a `version` to read.
 
+**`read_document` diff.** **`diff_from: <n>`** answers the read with *what changed*
+from version `n` to the version being read, in the chosen
+`representation`/`format`: the envelope carries **`diff`** (`from`, `identical`,
+`markup_only`, `unified`, `added`, `removed`, `truncated`, `truncated_by`)
+and **no `content`**. A source diff is marked `unsanitized: true` but omits the
+`stripped`/`will_not_render` advisories. The output cap is 64 KiB. HTTP twin:
+[`GET /d/:public_id/diff`](#get-dpublic_iddiff), which also has a default base.
+
 **`read_document` link graph** (issue #40). A third optional, additive flag —
 **`include_links`** (boolean, default false) — attaches the document's
 link-graph neighborhood to the envelope: `backlinks[]` (live documents whose
@@ -4003,7 +4100,7 @@ explicit `expected_version` behaves identically on both, but *omitting* it is
 **not** a clobber here: the edit is guarded against the version whose source it
 actually matched, so a write that landed in between surfaces as
 `version_conflict` instead of silently reverting it. Recover by re-reading with
-`representation:"source"`, re-applying, and retrying. (`update_document` replaces
+`representation:"source"` (add `diff_from` to get only what changed), re-applying, and retrying. (`update_document` replaces
 the whole body, so an omitted `expected_version` there is last-write-wins by
 design — see [`PUT /d/:id`](#put-dpublic_id), whose `If-Match` is required for
 exactly the same reason.)

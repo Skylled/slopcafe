@@ -1,0 +1,67 @@
+<h1>Version diff and source review</h1>
+<p><strong>Status: BUILT.</strong> Design rationale and as-built record for <code>src/diff.ts</code>,
+<code>src/document-diff.ts</code> and the surfaces over them.</p>
+<h2>1. Problem</h2>
+<p>A public document serves the version the operator promoted; agents keep writing
+newer ones. The operator is therefore asked "publish v7?" with no way to see how
+v7 differs from what readers have, short of opening both and comparing by eye.
+For a scripted version that is worse: its JavaScript is not visible in a render
+at all. Agents have a cheaper form of the same problem — after a
+<code>version_conflict</code>, re-reading a whole document to find one changed paragraph.</p>
+<h2>2. Surfaces</h2>
+<p>One core, three doors, no new authority: every caller could already read both
+versions in full.</p>
+<table><thead><tr><th>Door</th><th>Caller</th><th>Form</th></tr></thead><tbody>
+<tr><td><code>GET /d/:id/diff</code></td><td>agent key or operator</td><td>JSON</td></tr>
+<tr><td>MCP <code>read_document</code> <code>diff_from</code></td><td>agent</td><td>the read envelope, with <code>diff</code> in place of <code>content</code></td></tr>
+<tr><td><code>GET /d/:id/manage/diff</code>, <code>/manage/source</code></td><td>operator browser</td><td>escaped HTML, no script, read-only</td></tr>
+</tbody></table>
+<p>Decisions:</p>
+<ul>
+<li><strong>Never anonymous</strong>, even for a public document. Unpublished versions exist,
+and saying so is itself a disclosure.</li>
+<li><strong><code>diff_from</code> extends <code>read_document</code></strong> instead of adding a tool. It is the
+same read, answered with less text.</li>
+<li><strong>The review pages have no Publish button.</strong> Promotion stays where its CSRF
+form and warnings already are, on the manage page, one click away.</li>
+</ul>
+<h2>3. Which two versions</h2>
+<p><code>to</code> defaults to the current version. <code>from</code> defaults to the <strong>published</strong>
+version when it is older than <code>to</code> — "what would publishing change?" — and
+otherwise to the version before <code>to</code>. "Before" is looked up, not <code>to - 1</code>,
+because a restored corpus can have gaps. A version compared with itself is an
+empty diff, not an error, so a client need not special-case version 1.</p>
+<p><code>published_ver</code> is used only to choose a base. This is not a render path, and the
+served-version rule does not apply to it.</p>
+<h2>4. What is compared</h2>
+<p>The axes are <code>read_document</code>'s: <code>representation</code> (<code>rendered</code> | <code>source</code>) and, for
+a rendered comparison, <code>format</code> (<code>markdown</code> | <code>html</code>).</p>
+<ul>
+<li><strong>Markdown</strong> (default) is the readable one, and it is lossy: it carries no
+styling, attributes, form controls or script. An empty Markdown diff therefore
+does not mean an unchanged document. <code>markup_only: true</code> reports exactly that
+case, and each side carries its <code>script_profile</code>. The operator page goes
+further and opens on the HTML view whenever either version is scripted.</li>
+<li><strong>HTML</strong> is what readers are served, so it is the view to approve from.</li>
+<li><strong>Source</strong> is what was submitted, and is marked <code>unsanitized</code>. A version with
+no retained source fails <code>source_unavailable</code>; there is no fallback to HTML.</li>
+</ul>
+<h2>5. Bounds</h2>
+<p>A diff must not be a way to burn a Worker's CPU, so <code>src/diff.ts</code> caps the
+differing region, the edit distance and the total steps, and the callers cap the
+output (256 KiB over HTTP, 64 KiB over MCP, 1 MiB on the operator page). Hitting
+a cap is never an error and never silent: <code>truncated</code> is set and <code>truncated_by</code>
+says how. Too many edits degrades to one remove-all/add-all block, which is
+still a correct patch.</p>
+<h2>6. Showing untrusted text to the person approving it</h2>
+<p>Escaping stops markup from running, but not text from misleading. A bidi
+override can display code in a different order than it executes, and zero-width
+characters can hide a change. <code>reviewText</code> (<code>src/review-html.ts</code>) draws every
+such character as a visible code-point marker. This matters most here, because
+this page is what the operator approves from.</p>
+<h2>7. Deferred</h2>
+<ul>
+<li>Word-level highlighting inside a changed line.</li>
+<li>Diffing metadata: titles and descriptions are shown side by side; tags and
+slug are document-level and have no per-version history to compare.</li>
+</ul>

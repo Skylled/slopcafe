@@ -19,6 +19,10 @@
       "name": "backlinks-design"
     },
     {
+      "path": "docs/design/version-diff-design.md",
+      "name": "version-diff-design"
+    },
+    {
       "path": "docs/design/byte-exact-publish-design.md",
       "name": "byte-exact-publish-design"
     },
