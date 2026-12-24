@@ -50,6 +50,14 @@ at the same address, with notes going back the other way.
   `POST`/`PUT /d` (`X-Doc-Script-Profile`) and MCP (`script_profile`). An agent's
   scripted document is always born private, and only the operator's promote puts a
   scripted version in front of the public.
+- **An agent's scripted version runs as a preview until the operator publishes it.**
+  The script runs, but with no saved data, links or responses, and the page says so.
+  Publishing a private document's version turns them on and leaves it private. A
+  version the operator wrote is live at once.
+- **Scripted bytes carry a CSP `sandbox` outside multi-origin mode too**, on `/raw`
+  and `/v/:n/raw`. Static documents' headers are unchanged.
+- Documents on their own origin are denied Picture-in-Picture, fullscreen and
+  autoplay.
 - **Scripted documents read as text.** The Markdown of one shows its controls with
   their starting values, its data blocks and its scripts as code
   (**`awh-md-v4`**). A document whose text only exists after its script runs is

@@ -100,7 +100,9 @@ return one gets a script-free placeholder instead, unless it says
 never heard of scripted documents, not an access control: the caller may read
 the document either way. One read is outside it. A tool that fetches a <em>public</em>
 scripted document's <code>/raw</code> with <strong>no</strong> credential in single-domain mode makes
-the same request as the viewer's own frame, and gets the stored bytes. In
+the same request as the viewer's own frame, and gets the stored bytes. A browser
+that opens that address directly runs nothing: the response carries <code>RAW_CSP</code>
+plus the iframe's <code>SANDBOX</code> flags as a CSP directive (<code>appRawCsp</code>). In
 multi-origin mode, the only mode that runs scripts, that request is a <code>404</code>.</p>
 <p>The platform's <strong>own documentation</strong> (<code>GET /docs/&lt;name&gt;</code> + <code>/docs/&lt;name&gt;/raw</code>,
 <a href="https://github.com/Skylled/slopcafe/blob/main/src/platform-docs.ts" rel="noopener noreferrer" target="_blank"><code>../src/platform-docs.ts</code></a>) is a third render context
@@ -127,7 +129,18 @@ under <code>RAW_CSP</code> + the sandbox below — nothing here reaches them.</p
 <p>One shell adds one directive. When a deployment runs document scripts, the live
 page of a <strong>scripted</strong> document, viewed by the <strong>signed-in operator</strong>, also
 carries <code>connect-src &lt;app origin&gt;/d/&lt;id&gt;/respond</code>: that exact URL, never <code>'self'</code>.
-Every other shell still may fetch nothing.</p>
+Every other shell still may fetch nothing, a preview's included.</p>
+<p><strong>Unreviewed script runs as a preview.</strong> A private document shows its newest
+version, and any agent key can write one, so the person who runs it first is the
+operator. A scripted version therefore gets the document's own origin only if the
+operator <strong>published it or wrote it</strong>
+(<a href="https://github.com/Skylled/slopcafe/blob/main/src/script-review.ts" rel="noopener noreferrer" target="_blank"><code>../src/script-review.ts</code></a>). Otherwise it runs in an
+opaque sandbox (<code>allow-scripts</code> alone), as version previews do. It can't reach data
+saved by an earlier version, set a cookie, or ask the viewer to open a link or save
+a response, and the strip above it says it is a preview. The shell and the content
+origin each apply the rule, from their own read of the database: a capability token
+grants reading a version, not the live sandbox. A preview still runs code, so what
+<a href="#explicit-non-guarantees" rel="noopener noreferrer">a script can send out</a> applies to it.</p>
 <p><strong>The rendered-document CSP</strong> (<code>RAW_CSP</code>), verbatim:</p>
 <pre><code>default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' data:;
 font-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'
@@ -639,9 +652,11 @@ Cloudflare zone are unverified, and no independent adversarial security review h
 been done. It ships off.</li>
 <li><strong>In single-domain mode, a keyless fetch of a public scripted document's <code>/raw</code>
 returns its stored bytes, <code>&lt;script&gt;</code> included.</strong> The browser render stays inert
-under the CSP; a tool that saves the file does not have that CSP.</li>
+under the CSP and its <code>sandbox</code>; a tool that saves the file has neither.</li>
 <li><strong>Operator review is not enforced.</strong> Publishing a scripted version runs its code for
-every visitor. The review pages make that visible; they can't make anyone read.</li>
+every visitor of a public document, and gives it the document's saved data on a
+private one. The review pages make that visible; they can't make anyone read.
+Restoring a version counts as the operator writing it.</li>
 <li><strong>Notes are untrusted text with no rate limit.</strong> Any agent key can write them, up to
 500 per document. They carry provenance, not trust.</li>
 <li><strong>CSS is not deep-parsed.</strong> Ammonia allowlists the <code>style</code> attribute <strong>and the
@@ -792,6 +807,7 @@ rules that produced it (and so you can reason about drift across upgrades).</li>
 <tr><td>The allowlist (allow/deny a tag/attr/scheme)</td><td><code>sanitizer/src/lib.rs</code> (<code>make_builder()</code>) → bump <code>sanitizer_version()</code></td><td><code>skills/publishing.md</code> (+ its published Slopcafe copy), the <code>contract_*</code> tests in <code>lib.rs</code>, the advisories in <code>src/advisories.ts</code>, <strong>and</strong> run the bypass corpus</td></tr>
 <tr><td>Where a link opens (the <code>target="_blank"</code> post-pass)</td><td><code>sanitizer/src/lib.rs</code> (<code>add_new_tab_targets</code>, <code>is_on_platform_path</code>) → bump <code>sanitizer_version()</code></td><td><code>skills/publishing.md</code>, the advisory message in <code>src/advisories.ts</code> (it tells authors what the server did), and the <code>SANDBOX</code> rationale in <code>src/serve-policy.ts</code></td></tr>
 <tr><td>The Markdown output shape</td><td><code>sanitizer/src/markdown.rs</code> + <code>sanitizer/src/markdown/scripted.rs</code> → bump <code>converter_version()</code> <strong>in the same commit</strong></td><td><code>skills/publishing.md</code> (agents are told to diff the stamp), the converter corpus tests</td></tr>
+<tr><td>Which scripted versions render live</td><td><code>src/script-review.ts</code> (<code>isReviewedVersion</code>), asked by <code>scriptedFrameFor</code> in <code>src/serve-shell.ts</code> and by <code>src/serve-content.ts</code></td><td>Both callers must keep asking it; <code>test/script-review.test.mjs</code>, <code>test/serve-content.test.mjs</code>, <code>test/browser/suites/review-preview.mjs</code>; the strip's wording and <code>skills/publishing.md</code></td></tr>
 <tr><td>What a scripted document can ask the viewer to do</td><td><code>src/viewer-bridge.ts</code> + <code>shellCspFor</code> in <code>src/serve-policy.ts</code></td><td><code>test/viewer-bridge.test.mjs</code>, <code>test/serve-content.test.mjs</code>; try it in a real browser</td></tr>
 <tr><td>The input bounds</td><td><code>src/document-write.ts</code> (<code>MAX_INPUT_BYTES</code>, <code>MAX_DOM_DEPTH</code>) + <code>src/depth.ts</code></td><td><code>DEPTH_SCAN_CAP</code> must stay <strong>strictly greater</strong> than <code>MAX_DOM_DEPTH</code> (equal means every bomb passes); <code>test/depth.test.mjs</code>; the <code>too_deep</code> rows in <code>docs/http-api.md</code></td></tr>
 <tr><td>The bypass corpus</td><td><code>sanitizer/tests/corpus/*.txt</code> (paste vectors verbatim under a <code>&gt;&gt;&gt; source:</code> header)</td><td><code>sanitizer/tests/corpus/SOURCES.md</code> (the re-sync loop); if you edit the predicate, keep <code>predicate_self_check</code> passing</td></tr>

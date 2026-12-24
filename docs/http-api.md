@@ -680,7 +680,8 @@ the API and MCP. What changes for an API client:
   `APP_ORIGIN`; everything else, including `/mcp`, `/healthz` and `/admin/*`, is
   `404`. Byte responses carry `frame-ancestors <APP_ORIGIN>`, `Vary:
   Sec-Fetch-Dest`, a CSP `sandbox allow-popups allow-popups-to-escape-sandbox`,
-  `Permissions-Policy`, `Origin-Agent-Cluster: ?1`,
+  a deny-all `Permissions-Policy` (Picture-in-Picture, fullscreen and autoplay
+  included), `Origin-Agent-Cluster: ?1`,
   `Cross-Origin-Resource-Policy: same-origin` and `X-DNS-Prefetch-Control: off`,
   and never `x-doc-current-version`.
 - Hosts that are neither the app origin nor a well-formed content host
@@ -759,13 +760,25 @@ beacons, external images or fonts; WebRTC and connection hints only where the
 browser honours `Connection-Allowlist`), no workers, no `eval`/`new Function`, no
 WebAssembly, no modules, no forms, no popups and no top navigation. Because
 each document has its own origin, `localStorage`/`IndexedDB` persist **per
-document** and no document can read another's. A `/d/:id/v/:n` preview of a
-scripted version runs **opaque** (`sandbox allow-scripts` only), so a draft
-can't read or overwrite the live version's saved data. Ahead of the stored
+document** and no document can read another's. That is a **live** render, and a
+scripted version gets one only when the operator **published it or wrote it**.
+Any other scripted version runs as a **preview**, which is **opaque** (`sandbox
+allow-scripts` only): on `/d/:id/v/:n`, which always previews, and on `/d/:id`
+and `/s/:slug` of a private document whose current version an agent wrote and
+nobody has published. A preview can't read or overwrite the document's saved
+data, and it has no viewer bridge, so links, fragments and saved responses are
+off. The strip above it says so and links to the Manage page.
+[Publishing](#post-admindocumentspublic_idpromote) the version makes it live
+without changing who can open the document; the next agent write previews again.
+Ahead of the stored
 bytes the server inserts `<!doctype html>` and then a small runtime (see the
 [publishing guide](../skills/publishing.md)) that exposes `window.slopcafe`
 for links, fragments and [saved responses](#post-dpublic_idrespond). In every other configuration a stored scripted
 version **renders static**: the scripted CSP isn't sent and nothing runs.
+Outside `multi` mode, `/raw` and `/v/:n/raw` of a scripted version (and the
+credentialed bytes of `/d/:id` and `/s/:slug`) also carry the viewer iframe's
+flags as a CSP directive, `sandbox allow-popups
+allow-popups-to-escape-sandbox`. A static version's headers are unchanged.
 Turning the flag off is the kill switch.
 
 **Leaving the document.** A scripted document can't navigate or open windows

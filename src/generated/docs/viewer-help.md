@@ -52,6 +52,10 @@ Some documents are small interactive tools. They show a **Scripted document**
 strip above the page and keep their own saved data in your browser, separate
 for each document.
 
+- If the strip says **This is a preview**, an agent wrote this version and the
+  operator hasn't published it yet. It runs, but it can't save anything or open
+  links, and **Reset saved data** isn't offered. Publishing the version from its
+  Manage page turns those on.
 - **Reset saved data** in the viewer's menu (⋮) clears that one document's
   saved data and reloads it. Other documents and your sign-in are untouched.
 - If the tool says it can't save, your browser may be blocking storage in

@@ -600,7 +600,8 @@ Content hosts never read <code>Authorization</code> or cookies and never set a c
 <code>/s/*</code>, <code>/docs*</code> and other <code>/d/*</code> paths there <code>302</code> to the same path on
 <code>APP_ORIGIN</code>; everything else, including <code>/mcp</code>, <code>/healthz</code> and <code>/admin/*</code>, is
 <code>404</code>. Byte responses carry <code>frame-ancestors &lt;APP_ORIGIN&gt;</code>, <code>Vary: Sec-Fetch-Dest</code>, a CSP <code>sandbox allow-popups allow-popups-to-escape-sandbox</code>,
-<code>Permissions-Policy</code>, <code>Origin-Agent-Cluster: ?1</code>,
+a deny-all <code>Permissions-Policy</code> (Picture-in-Picture, fullscreen and autoplay
+included), <code>Origin-Agent-Cluster: ?1</code>,
 <code>Cross-Origin-Resource-Policy: same-origin</code> and <code>X-DNS-Prefetch-Control: off</code>,
 and never <code>x-doc-current-version</code>.</li>
 <li>Hosts that are neither the app origin nor a well-formed content host
@@ -673,13 +674,23 @@ beacons, external images or fonts; WebRTC and connection hints only where the
 browser honours <code>Connection-Allowlist</code>), no workers, no <code>eval</code>/<code>new Function</code>, no
 WebAssembly, no modules, no forms, no popups and no top navigation. Because
 each document has its own origin, <code>localStorage</code>/<code>IndexedDB</code> persist <strong>per
-document</strong> and no document can read another's. A <code>/d/:id/v/:n</code> preview of a
-scripted version runs <strong>opaque</strong> (<code>sandbox allow-scripts</code> only), so a draft
-can't read or overwrite the live version's saved data. Ahead of the stored
+document</strong> and no document can read another's. That is a <strong>live</strong> render, and a
+scripted version gets one only when the operator <strong>published it or wrote it</strong>.
+Any other scripted version runs as a <strong>preview</strong>, which is <strong>opaque</strong> (<code>sandbox allow-scripts</code> only): on <code>/d/:id/v/:n</code>, which always previews, and on <code>/d/:id</code>
+and <code>/s/:slug</code> of a private document whose current version an agent wrote and
+nobody has published. A preview can't read or overwrite the document's saved
+data, and it has no viewer bridge, so links, fragments and saved responses are
+off. The strip above it says so and links to the Manage page.
+<a href="#post-admindocumentspublic_idpromote" rel="noopener noreferrer">Publishing</a> the version makes it live
+without changing who can open the document; the next agent write previews again.
+Ahead of the stored
 bytes the server inserts <code>&lt;!doctype html&gt;</code> and then a small runtime (see the
 <a href="/docs/publishing-guide" rel="noopener noreferrer" target="_blank">publishing guide</a>) that exposes <code>window.slopcafe</code>
 for links, fragments and <a href="#post-dpublic_idrespond" rel="noopener noreferrer">saved responses</a>. In every other configuration a stored scripted
 version <strong>renders static</strong>: the scripted CSP isn't sent and nothing runs.
+Outside <code>multi</code> mode, <code>/raw</code> and <code>/v/:n/raw</code> of a scripted version (and the
+credentialed bytes of <code>/d/:id</code> and <code>/s/:slug</code>) also carry the viewer iframe's
+flags as a CSP directive, <code>sandbox allow-popups allow-popups-to-escape-sandbox</code>. A static version's headers are unchanged.
 Turning the flag off is the kill switch.</p>
 <p><strong>Leaving the document.</strong> A scripted document can't navigate or open windows
 itself. It asks the viewer with <code>window.slopcafe.openLink(url)</code> (plain <code>&lt;a&gt;</code>

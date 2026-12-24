@@ -228,7 +228,9 @@ export const SCRIPT_PROFILE_FIELD = z
   .describe(
     "Optional; omit for \"static\" (no JavaScript), which is right for almost every " +
     "document. \"scripted\" keeps inline <script> and interactive controls. A scripted " +
-    "document is ALWAYS born private and only the operator can make it public; an " +
+    "document is ALWAYS born private and only the operator can make it public; until " +
+    "they publish a version you wrote, it runs for them as a preview that can't save " +
+    "data or open links. An " +
     "instance that doesn't run scripts answers `scripts_disabled`.",
   );
 
