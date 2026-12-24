@@ -73,8 +73,11 @@ still a correct patch.
 Escaping stops markup from running, but not text from misleading. A bidi
 override can display code in a different order than it executes, and zero-width
 characters can hide a change. `reviewText` (`src/review-html.ts`) draws every
-such character as a visible code-point marker. This matters most here, because
-this page is what the operator approves from.
+such character as a visible code-point marker, using Unicode's own properties
+rather than a hand-kept list. This matters most here, because this page is what
+the operator approves from. On the source page, text with more than 50,000 of
+them gets compact `[U+200B]` markers, so a document made of invisible characters
+can't grow into a page too large to build.
 
 ## 7. Deferred
 

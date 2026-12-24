@@ -2330,7 +2330,9 @@ What restore does, and does not, do:
   vectors sync best-effort (`waitUntil`), like every write.
 - **[Notes](#post-dpublic_idnotes) follow their document.** When a document is
   written, its notes are replaced with the file's, keeping ids, timestamps and
-  attribution. A skipped document keeps the notes it has, so a restore never
+  attribution. A record whose attribution no writer could have produced (an
+  agent's note naming no agent, or an operator's or document's note naming an
+  agent or OAuth client) is an invalid line. A skipped document keeps the notes it has, so a restore never
   brings back one you deleted. A file older than format v3 knows nothing about
   notes and leaves them alone.
 - **Fails closed.** Every line is validated against the record schema first; a

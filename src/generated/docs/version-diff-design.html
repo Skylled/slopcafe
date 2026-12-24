@@ -59,8 +59,11 @@ still a correct patch.</p>
 <p>Escaping stops markup from running, but not text from misleading. A bidi
 override can display code in a different order than it executes, and zero-width
 characters can hide a change. <code>reviewText</code> (<code>src/review-html.ts</code>) draws every
-such character as a visible code-point marker. This matters most here, because
-this page is what the operator approves from.</p>
+such character as a visible code-point marker, using Unicode's own properties
+rather than a hand-kept list. This matters most here, because this page is what
+the operator approves from. On the source page, text with more than 50,000 of
+them gets compact <code>[U+200B]</code> markers, so a document made of invisible characters
+can't grow into a page too large to build.</p>
 <h2>7. Deferred</h2>
 <ul>
 <li>Word-level highlighting inside a changed line.</li>

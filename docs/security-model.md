@@ -380,7 +380,9 @@ more assistants than before, and the sanitizer does not and cannot judge prose.
 Which text that is remains the publication boundary's decision. The twin
 also converts on each anonymous request, which costs more CPU than `/raw`; only
 promoted public documents can trigger that, and a deployment that sees abuse can
-rate-limit `*.md` at the edge.
+rate-limit it at the edge. The rule must cover `/d/*` and `/s/*`, not only
+`*.md`: the page addresses run the same conversion under `Accept: text/markdown`,
+and a `HEAD` costs as much as a `GET`.
 
 **Keeping the invariant** (`visibility = 'public'` ⇒ `published_ver IS NOT
 NULL`, because a public document with a null pointer would have nothing to

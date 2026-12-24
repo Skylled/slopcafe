@@ -330,7 +330,9 @@ more assistants than before, and the sanitizer does not and cannot judge prose.
 Which text that is remains the publication boundary's decision. The twin
 also converts on each anonymous request, which costs more CPU than <code>/raw</code>; only
 promoted public documents can trigger that, and a deployment that sees abuse can
-rate-limit <code>*.md</code> at the edge.</p>
+rate-limit it at the edge. The rule must cover <code>/d/*</code> and <code>/s/*</code>, not only
+<code>*.md</code>: the page addresses run the same conversion under <code>Accept: text/markdown</code>,
+and a <code>HEAD</code> costs as much as a <code>GET</code>.</p>
 <p><strong>Keeping the invariant</strong> (<code>visibility = 'public'</code> ⇒ <code>published_ver IS NOT NULL</code>, because a public document with a null pointer would have nothing to
 serve). Three write paths maintain it and one migration established it: a
 document born <code>public</code> binds <code>published_ver</code> to its own v1 at birth; flipping a

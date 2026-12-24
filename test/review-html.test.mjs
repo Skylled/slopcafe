@@ -28,6 +28,9 @@ for (const [name, cp] of [
   ["line separator", "2028"],
   ["Hangul filler", "3164"],
   ["tag character", "E0041"],
+  ["shorthand format control", "1BCA0"],
+  ["musical format control", "1D173"],
+  ["Mongolian selector four", "180F"],
 ]) {
   eq(`${name} is made visible`, reviewText(`a${String.fromCodePoint(parseInt(cp, 16))}b`), `a${mark(cp)}b`);
 }
@@ -46,6 +49,23 @@ eq(
 eq("empty diff renders nothing", renderUnifiedDiff(""), "");
 eq("plain text is numbered and escaped", renderPlainText("<a>\n\nb\n"), "<div><i>1</i>&lt;a&gt;</div><div><i>2</i></div><div><i>3</i>b</div>");
 eq("very long text drops the numbering, not the escaping", renderPlainText("<\n".repeat(20001)), "&lt;\n".repeat(20001));
+
+{
+  // Unicode decides what is invisible, not a list someone has to keep complete.
+  const missed = [];
+  for (let cp = 0; cp < 0x110000; cp++) {
+    if ((cp >= 0xd800 && cp < 0xe000) || cp === 0xfe0f) continue;
+    const c = String.fromCodePoint(cp);
+    if (/[\p{Cf}\p{Default_Ignorable_Code_Point}]/u.test(c) && !reviewText(c).includes("inv")) missed.push(cp.toString(16));
+  }
+  eq("no invisible or format character is missed", missed.join(" "), "");
+}
+{
+  // Alternating, so no run-length trick could be what bounds it.
+  const out = renderPlainText("\u0001\u200b".repeat(500_000));
+  eq("very many invisible characters: still marked, in the compact form", out.slice(0, 16), "[U+0001][U+200B]");
+  eq("...none left raw, and the page stays under 10x the text", `${/[\u0001\u200b]/.test(out)} ${out.length < 10_000_000}`, "false true");
+}
 
 const ID = "A".repeat(22);
 eq("hrefs are attribute-escaped", diffHref(ID, 1, 2, "html"), `/d/${ID}/manage/diff?from=1&amp;to=2&amp;view=html`);
