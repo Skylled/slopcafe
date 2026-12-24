@@ -77,6 +77,7 @@ import {
   authenticateOperatorRequest,
   csrfMatches,
   validateCallbackUri,
+  readForm,
 } from "./session.js";
 
 /** The one error string returned to every non-operator in any repairable state,
@@ -273,7 +274,7 @@ async function postAuthorize(
   env: Env,
   waitUntil?: WaitUntil,
 ): Promise<Response> {
-  const form = await req.formData();
+  const form = await readForm(req);
   const denied = await authorizePostOperator(req, form, env);
   if (denied) return denied;
 

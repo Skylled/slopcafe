@@ -202,7 +202,7 @@ import { allowDocumentScripts, contentOriginConfig, SCRIPTS_DISABLED_MESSAGE } f
 import { corsAllowedOrigins, normalizeOrigin, resolveAllowedOrigin, withCors } from "./cors.js";
 import { handleLogin, handleLogout } from "./login.js";
 import { addNote, deleteNote, listNotes, resolveNote, respondFromDocument } from "./notes-http.js";
-import { requireOperator } from "./session.js";
+import { MalformedFormError, requireOperator } from "./session.js";
 import { MAX_INPUT_BYTES, publishDocumentCore, updateDocumentCore } from "./document-write.js";
 import { revokeDocumentCore } from "./document-revoke.js";
 import { storageCapBytes } from "./document-storage.js";
@@ -822,6 +822,11 @@ const innerHandler: ExportedHandler<Env> = {
       // jsonError.
       return jsonError(404, "not_found", `no such route${API_DISCOVERY_HINT}`);
     } catch (err) {
+      // A form route handed a body that is not a form (session.ts `readForm`):
+      // the caller's mistake, not ours, and nothing to log.
+      if (err instanceof MalformedFormError) {
+        return jsonError(400, "bad_request", "this route takes a submitted form (application/x-www-form-urlencoded or multipart/form-data)");
+      }
       // Top-level guard so an unexpected throw becomes a 500 we can grep
       // for in `wrangler tail` instead of a generic 1101.
       console.error("unhandled", route, err);

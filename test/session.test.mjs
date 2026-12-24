@@ -392,6 +392,27 @@ const noToken = await authorizeOperatorForm(
 );
 check("form: unset OPERATOR_TOKEN fails closed", noToken.ok, false);
 
+// ----- readForm: a non-form body is the caller's error, never a 500 -----------
+
+{
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const { MalformedFormError, readForm } = await import("../src/session.ts");
+  const post = (headers, body) => new Request("https://slopcafe.test/d/x/visibility", { method: "POST", headers, body });
+  const form = await readForm(post({ "content-type": "application/x-www-form-urlencoded" }, "a=1&b=two"));
+  check("readForm: a urlencoded body parses", `${form.get("a")},${form.get("b")}`, "1,two");
+  const thrown = async (req) => { try { await readForm(req); return "no throw"; } catch (e) { return e instanceof MalformedFormError ? "MalformedFormError" : String(e); } };
+  check("readForm: a JSON body is a MalformedFormError", await thrown(post({ "content-type": "application/json" }, "{}")), "MalformedFormError");
+  check("readForm: no body and no content type is a MalformedFormError", await thrown(new Request("https://slopcafe.test/x", { method: "POST" })), "MalformedFormError");
+  // The guard only works if every form handler uses it. login.ts keeps its own
+  // try/catch because it re-renders the sign-in page instead.
+  const src = new URL("../src/", import.meta.url);
+  const raw = readdirSync(src)
+    .filter((n) => n.endsWith(".ts") && n !== "session.ts" && n !== "login.ts")
+    .filter((n) => /\.formData\(\)/.test(readFileSync(new URL(n, src), "utf8").replace(/\/\/.*$/gm, "")));
+  check("no handler outside session.ts and login.ts calls formData() directly", raw.join(","), "");
+  check("the dispatcher turns it into a 400", /err instanceof MalformedFormError[\s\S]{0,80}jsonError\(400, "bad_request"/.test(readFileSync(new URL("index.ts", src), "utf8")), true);
+}
+
 // ----------------------------------------------------------------------------
 
 if (fails > 0) {

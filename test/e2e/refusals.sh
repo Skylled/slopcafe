@@ -156,6 +156,18 @@ for p in "/admin/audit?limit=200" "/admin/documents/$PUB" "/admin/console/docume
   ck "6. operator $p does not" no "$(found 20 "$(op GET "$p")")"
 done
 
+# --- 7. a form route handed something that is not a form ---------------------------
+# These used to answer 500. The body is read before auth, so no credential is
+# needed to see it, and the answer is the same for every id.
+for p in manage/notes visibility slug tags status promote restore revoke; do
+  ck "7. JSON to the /$p form is a 400, not a 500" "400 bad_request" \
+    "$(curl -sS -o "$TMP/f7" -w '%{http_code}' -X POST "$B/d/$PUB/$p" -H "$J" -d '{"a":1}') $(jq -r '.error' "$TMP/f7" 2>/dev/null)"
+done
+ck "7. the same for an id that does not exist" "400 bad_request" \
+  "$(curl -sS -o "$TMP/f7" -w '%{http_code}' -X POST "$B/d/$GONE/visibility" -H "$J" -d '{"a":1}') $(jq -r '.error' "$TMP/f7" 2>/dev/null)"
+ck "7. ...and for a console form" "400 bad_request" \
+  "$(curl -sS -o "$TMP/f7" -w '%{http_code}' -X POST "$B/admin/console/agents" -H "$J" -d '{"a":1}') $(jq -r '.error' "$TMP/f7" 2>/dev/null)"
+
 echo
 echo "== refusals.sh: $pass passed, $fail failed =="
 [ "$fail" -eq 0 ]

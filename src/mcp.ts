@@ -144,6 +144,7 @@ import {
 import type { AwhProps } from "./mcp-auth.js";
 import { DEFAULT_MCP_TOOLS } from "./mcp-toolset.js";
 import { MAX_MCP_TOOL_INPUT_ELEMENTS } from "./mcp-limits.js";
+import { OPENAPI_INFO_VERSION } from "./openapi.js";
 import type { McpToolContext, ToolRegistrar } from "./mcp-tool-context.js";
 import { registerAddDocumentNoteTool } from "./mcp-tools/add-document-note.js";
 import { registerCreatePublishCredentialTool } from "./mcp-tools/create-publish-credential.js";
@@ -184,7 +185,9 @@ export async function handleMcp(
   // and sharing across requests would bleed state (e.g. an in-flight
   // tool's args/results) between concurrent isolates.
   const mcpServer = new McpServer(
-    { name: "slopcafe", version: "3.0.2" },
+    // The contract version, from its one definition: a literal here sat at
+    // 3.0.2 while the contract moved through 3.3.0.
+    { name: "slopcafe", version: OPENAPI_INFO_VERSION },
     {
       maxToolInputElements: MAX_MCP_TOOL_INPUT_ELEMENTS,
       // `resources` + the `io.modelcontextprotocol/ui` extension key are the

@@ -68,7 +68,7 @@ import {
 import { type BackfillMode, backfillVectorsCore } from "./vector-backfill.js";
 import { countDocumentsAwaitingOperatorCore } from "./document-notes.js";
 import { countPendingPromotionCore, listDocumentsCore } from "./document-query.js";
-import { currentStorageUsedBytes } from "./document-storage.js";
+import { currentStorageUsedBytes, storageCapBytes } from "./document-storage.js";
 import { listAuditEventsCore } from "./audit.js";
 import { AuditKindSchema, type AuditEvent, type DocumentListing, type SearchHit } from "./contract.js";
 import type { Env } from "./env.js";
@@ -82,6 +82,7 @@ import {
   authenticateOperatorRequest,
   authorizeOperatorForm,
   type FormAuthz,
+  readForm,
 } from "./session.js";
 import type { WaitUntil } from "./vector-io.js";
 
@@ -415,7 +416,7 @@ export async function serveConsoleDashboard(req: Request, env: Env): Promise<Res
   const pending = await countPendingPromotionCore(env);
   const notesWaiting = await countDocumentsAwaitingOperatorCore(env);
   const used = await currentStorageUsedBytes(env);
-  const cap = Number(env.STORAGE_CAP_BYTES) || 0;
+  const cap = storageCapBytes(env);
   const pct = cap > 0 ? Math.min(100, Math.round((used / cap) * 100)) : 0;
 
   const body = `<div class="card">
@@ -522,7 +523,7 @@ export async function handleConsoleMintAgent(
   env: Env,
   waitUntil?: WaitUntil,
 ): Promise<Response> {
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) return formAuthzCard("agents", "Mint agent", authz, "/admin/console/agents", "Back to agents");
 
@@ -765,7 +766,7 @@ export async function handleConsoleMintKey(
   env: Env,
   waitUntil?: WaitUntil,
 ): Promise<Response> {
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   const backHref = UUID_RE.test(agentId) ? `/admin/console/agents/${agentId}` : "/admin/console/agents";
   if (!authz.ok) return formAuthzCard("agents", "Mint key", authz, backHref, "Back to agent");
@@ -803,7 +804,7 @@ export async function handleConsoleRevokeKey(
   env: Env,
   waitUntil?: WaitUntil,
 ): Promise<Response> {
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) {
     return formAuthzCard("agents", "Revoke key", authz, "/admin/console/agents", "Back to agents");
@@ -845,7 +846,7 @@ export async function handleConsoleRevokeAgent(
   env: Env,
   waitUntil?: WaitUntil,
 ): Promise<Response> {
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) {
     return formAuthzCard("agents", "Revoke agent", authz, "/admin/console/agents", "Back to agents");
@@ -958,7 +959,7 @@ export async function handleConsoleMintBoundClient(
   env: Env,
   waitUntil?: WaitUntil,
 ): Promise<Response> {
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   const backHref = UUID_RE.test(agentId) ? `/admin/console/agents/${agentId}` : "/admin/console/agents";
   if (!authz.ok) return formAuthzCard("agents", "Mint OAuth client", authz, backHref, "Back to agent");
@@ -1002,7 +1003,7 @@ export async function handleConsoleMintUnboundClient(
   env: Env,
   waitUntil?: WaitUntil,
 ): Promise<Response> {
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   // The unbound mint isn't agent-scoped; bounce back to the agent detail if it
   // was minted from there, else the agents list.
@@ -1042,7 +1043,7 @@ export async function handleConsoleDeleteClient(
   env: Env,
   waitUntil?: WaitUntil,
 ): Promise<Response> {
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   const agentIdField = String(form.get("agent_id") ?? "");
   const backHref = UUID_RE.test(agentIdField)
@@ -1477,7 +1478,7 @@ ${restoreReportHtml}
  * `ExecutionContext` / `waitUntil`.
  */
 export async function handleConsoleBackfill(req: Request, env: Env): Promise<Response> {
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) {
     return formAuthzCard("maintenance", "Backfill", authz, "/admin/console/maintenance", "Back to maintenance");
@@ -1542,7 +1543,7 @@ export async function handleConsoleBackfill(req: Request, env: Env): Promise<Res
  * extraction is cheap and idempotent).
  */
 export async function handleConsoleLinksBackfill(req: Request, env: Env): Promise<Response> {
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) {
     return formAuthzCard("maintenance", "Links backfill", authz, "/admin/console/maintenance", "Back to maintenance");
@@ -1585,7 +1586,7 @@ export async function handleConsoleKeysPrune(
   env: Env,
   waitUntil?: WaitUntil,
 ): Promise<Response> {
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) {
     return formAuthzCard("maintenance", "Prune agent keys", authz, "/admin/console/maintenance", "Back to maintenance");
@@ -1660,7 +1661,7 @@ export async function handleConsoleOAuthClientsPrune(
   env: Env,
   waitUntil?: WaitUntil,
 ): Promise<Response> {
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) {
     return formAuthzCard(
@@ -1793,7 +1794,7 @@ export async function handleConsoleRestore(req: Request, env: Env, ctx: Executio
   if (Number.isFinite(declared) && declared > RESTORE_MAX_BODY_BYTES + 64 * 1024) {
     return errCard(`That upload is larger than the ${Math.round(RESTORE_MAX_BODY_BYTES / (1024 * 1024))} MiB restore limit — submit fewer pages at a time.`, 413);
   }
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) {
     return formAuthzCard("maintenance", "Restore", authz, "/admin/console/maintenance", "Back to maintenance");

@@ -59,7 +59,7 @@ import {
 } from "./notes-panel.js";
 import { diffHref, versionReviewLinks } from "./review-html.js";
 import { COMMON_HEADERS, notFound } from "./serve-policy.js";
-import { authenticateOperatorRequest, authorizeOperatorForm, csrfMatches } from "./session.js";
+import { authenticateOperatorRequest, authorizeOperatorForm, csrfMatches, readForm } from "./session.js";
 import type { WaitUntil } from "./vector-io.js";
 
 /**
@@ -190,7 +190,7 @@ export async function handleRevokeForm(
     );
   }
 
-  const form = await req.formData();
+  const form = await readForm(req);
   const operatorToken = String(form.get("operator_token") ?? "");
 
   if (operatorToken) {
@@ -491,7 +491,7 @@ export async function handleVisibilityForm(
   waitUntil?: WaitUntil,
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
 
@@ -537,7 +537,7 @@ export async function handleSlugForm(
   env: Env,
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
 
@@ -587,7 +587,7 @@ export async function handleTagsForm(
   env: Env,
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
 
@@ -619,7 +619,7 @@ export async function handleStatusForm(
   env: Env,
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
 
@@ -669,7 +669,7 @@ export async function handleRestoreForm(
   ctx: ExecutionContext,
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
 
@@ -763,7 +763,7 @@ export async function handlePromoteForm(
   waitUntil?: WaitUntil,
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
 
@@ -802,7 +802,7 @@ export async function handleNotesForm(
   waitUntil: WaitUntil,
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
   const r = await applyNotesForm(env, publicId, form, waitUntil);
