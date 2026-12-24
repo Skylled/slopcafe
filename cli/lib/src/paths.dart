@@ -185,35 +185,43 @@ String guardInputPath(String path, {required String? root}) {
 }
 
 /// Validate an **output** file path against [root] and return the canonical
-/// path to write. An existing file is resolved directly (so a symlink pointing
-/// outside the root can't smuggle the write out); a new file resolves its
-/// parent directory, which must exist. `root == null` = guard off, path
+/// path to write: the parent directory (which must exist) resolved, plus the
+/// file name. A target that is itself a symbolic link is refused, whether or not
+/// anything exists at its far end, since the write would land there instead.
+/// `root == null` = guard off, path
 /// returned unchanged.
 String guardOutputPath(String path, {required String? root}) {
   if (root == null) return path;
   final f = File(path);
-  final String resolved;
-  if (f.existsSync()) {
-    resolved = f.resolveSymbolicLinksSync();
-  } else {
-    final parent = f.parent;
-    if (!parent.existsSync()) {
-      throw CliException.usage(
-        'no such directory: ${parent.path}',
-        fields: {'path': path},
-      );
-    }
-    final name = _basename(path);
-    if (name.isEmpty || name == '.' || name == '..') {
-      throw CliException.usage('invalid output path: $path',
-          fields: {'path': path});
-    }
-    resolved = parent.resolveSymbolicLinksSync() + Platform.pathSeparator + name;
+  final parent = f.parent;
+  if (!parent.existsSync()) {
+    throw CliException.usage(
+      'no such directory: ${parent.path}',
+      fields: {'path': path},
+    );
   }
-  if (!isWithinRoot(resolved, root)) {
+  final name = _basename(path);
+  if (name.isEmpty || name == '.' || name == '..') {
+    throw CliException.usage('invalid output path: $path',
+        fields: {'path': path});
+  }
+  final target =
+      parent.resolveSymbolicLinksSync() + Platform.pathSeparator + name;
+  // Where the write would really go, for an existing file behind a link.
+  final resolved = f.existsSync() ? f.resolveSymbolicLinksSync() : target;
+  if (!isWithinRoot(resolved, root) || !isWithinRoot(target, root)) {
     throw _escapesRoot(path, resolved, root);
   }
-  return resolved;
+  // Asked of the canonical target, not of [path]: with a trailing separator the
+  // OS would follow the link before answering.
+  if (FileSystemEntity.typeSync(target, followLinks: false) ==
+      FileSystemEntityType.link) {
+    throw CliException.usage(
+      'refusing to write through a symbolic link: $path',
+      fields: {'path': path},
+    );
+  }
+  return target;
 }
 
 CliException _escapesRoot(String path, String resolved, String root) =>
