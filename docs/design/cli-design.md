@@ -315,15 +315,40 @@ Design choices worth recording:
   `read` builds a client that has no key, and everything else is a usage error.
   Sending the key to whatever host a pasted link names would hand the whole
   corpus to it. Redirects are reported rather than followed for the same reason.
+  The refusal names no flag: whoever wrote the link chose that host, so advice
+  on how to reach it with a key would be advice on their behalf.
+- **A key is bound to the origin it was configured for** (`mergeConfig`). Base
+  and key used to resolve independently, so redirecting the base took the stored
+  key along. Now a key's origin is the base that applies when only its own source
+  and the ones below it are consulted (environment → profile → default), and the
+  key is withheld when the base in effect is anywhere else. The rule covers a
+  base from the environment over a profile's key as well as `--base`, since both
+  redirect one invocation. `--key` is exempt: it was typed next to the base it is
+  for. The cost is that a profile with a key and no base belongs to the default
+  deployment, so a self-hoster needs `config set base`; the error says so by
+  naming both origins. A withheld key is a usage error (`64`), not `77`: the
+  credential is fine, the command line doesn't match it.
+- **Another host's words are not the CLI's.** When a keyless read of a foreign
+  link fails, the CLI prints fixed text with the HTTP status, under one code
+  (`cli_foreign_host`), and never exits `77`. An agent reads an error message, a
+  `hint` field or "you need a key" as coming from its own tool, so none of that
+  may be written by a server the user never configured. A successful read passes
+  the document on, labelled with its `origin`.
 - **Other people's text is defused for a terminal, never for a program**
   (`terminal.dart`). Titles, snippets, notes and diffs are written by whoever
   holds a key. `Output.result` and the stderr helpers replace control and bidi
   characters with `<U+001B>`-style markers, so a new command gets this without
   asking. `diff` also marks zero-width characters, because it is what someone
   approves a change from; elsewhere they are left alone, since emoji and
-  right-to-left text need them. `--json`, `-o` and document bodies are verbatim.
-  Each line of a note sits behind a `|` gutter, so a body can't imitate the next
-  note's header.
+  right-to-left text need them. Document bodies get the same treatment when
+  stdout is a terminal (`Output.body`) and are byte-exact to a pipe or `-o`.
+  `--json` is the exact text, with DEL, C1 and bidi controls as `\u` escapes,
+  which `dart:convert` leaves raw. Each line of a note sits behind a `|` gutter,
+  so a body can't imitate the next note's header, and the payload line has a
+  different one (`=`), so a body can't imitate that either.
+- **Terminal detection for the filter uses `stdioType`, not `hasTerminal`.** The
+  latter is false on a terminal that reports no window size, which many
+  pseudo-terminals in CI and agent harnesses are.
 - **`diff` says what its text leaves out.** Truncation, a markup-only change, a
   changed title or script profile, and the markdown view's omission of large
   scripts all go to stderr. It exits `0` on a difference: in this CLI a non-zero
@@ -365,7 +390,9 @@ Design choices worth recording:
   explicit, visible act in the invocation a harness permission prompt or audit
   log shows, never the silent default. Both chokepoints (`readInput`/`emitBody` in
   `command_base.dart`) read/write the *canonical* path the check approved, so a
-  symlink can't split "what was checked" from "what was opened"; internal CLI
+  symlink can't split "what was checked" from "what was opened". An output target
+  that is itself a link is refused outright, because a dangling one resolves to
+  nothing that could be checked. Internal CLI
   paths (the XDG config file) are not confined — only command-line values.
   stdin/stdout (`-`) always pass.
 
@@ -447,7 +474,7 @@ older backend is the one being written — and for the reported read version.)
   rejections, ancestor widening, Windows drive-root case-insensitivity), and
   real-filesystem escapes against temp dirs — `../` traversal, symlinks
   pointing out of the root (input, existing output, and
-  new-output-under-a-symlinked-parent), and the reserved null-root passthrough.
+  new-output-under-a-symlinked-parent, a link as the target), and the reserved null-root passthrough.
 - **Edit logic** (`test/edit_test.dart`): the pure `applyEdits` find/replace
   (unique-or-`--replace-all`, missing/empty/non-unique rejection, literal
   replacement), the `--find`/`--replace` parser (comma-bearing values stay a
@@ -472,7 +499,10 @@ older backend is the one being written — and for the reported read version.)
   against both kinds of server (returns scripted HTML / withholds it; honours the
   profile header / ignores it), including that stdout is never touched.
 - **Public reads and links** (`test/public_read_test.dart`): above all that no
-  request to another origin carries the key, and which version each read reports.
+  request to another origin carries the key (from a link, `--base` or the
+  environment), that a foreign host's words don't reach the output, and which
+  version each read reports. `test/config_test.dart` has the full matrix of where
+  the key and the base came from.
 - **Notes, diff and terminal safety** (`test/notes_diff_test.dart`).
 - **Version drift** (`test/version_test.dart`): pins `runner.dart`'s `cliVersion`
   to `pubspec.yaml`'s `version:` — they once read 0.3.0 and 0.1.0, so neither

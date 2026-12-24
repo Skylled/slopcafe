@@ -4,6 +4,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'doc_ref.dart';
 import 'errors.dart';
 import 'format.dart';
 
@@ -69,13 +70,50 @@ class ResolvedConfig {
     required this.baseUrl,
     required this.key,
     required this.profile,
+    this.withheldKey,
   });
 
   final String baseUrl;
+
+  /// The key to send to [baseUrl], or null when there is none for it.
   final String? key;
+
+  /// Set when a key is configured but belongs to another origin than [baseUrl],
+  /// so [key] is null.
+  final WithheldKey? withheldKey;
 
   /// The profile name that was consulted (for diagnostics / `config` output).
   final String profile;
+}
+
+/// A configured key that is not sent, because it was configured for another
+/// origin than the base in effect. Never holds the key itself.
+class WithheldKey {
+  const WithheldKey({
+    required this.source,
+    required this.configuredFor,
+    required this.baseUrl,
+  });
+
+  /// Where the key came from: `environment` or `profile`.
+  final String source;
+
+  /// The origin the key was configured for.
+  final String configuredFor;
+
+  /// The base in effect, which the key was not sent to.
+  final String baseUrl;
+
+  /// What happened, as a clause for messages.
+  String get reason =>
+      'the key from the $source is configured for $configuredFor, so it is '
+      'not sent to $baseUrl';
+
+  Map<String, dynamic> get fields => {
+    'base': baseUrl,
+    'key_source': source,
+    'key_configured_for': configuredFor,
+  };
 }
 
 /// Pure precedence merge — the single source of truth for "what wins". No I/O,
@@ -91,6 +129,20 @@ class ResolvedConfig {
 /// The active profile is itself resolved by precedence (flag → env → file's
 /// `default_profile` → `"default"`), then that profile's stored values feed the
 /// base/key fallback.
+///
+/// **A key is bound to the origin it was configured for**, and is withheld when
+/// the base in effect is on any other origin. That origin is the base that
+/// applies when only the key's own source, and the sources below it, are
+/// consulted:
+///
+/// | key from      | configured for                                      |
+/// |---------------|-----------------------------------------------------|
+/// | `--key`       | whatever base is in effect (never withheld)          |
+/// | environment   | the environment's base → the profile's → the default |
+/// | profile       | that profile's base → the default                    |
+///
+/// So redirecting one invocation, with `--base` or with a base in the
+/// environment over a profile's key, cannot carry a stored key along.
 ResolvedConfig mergeConfig({
   String? baseFlag,
   String? keyFlag,
@@ -105,21 +157,41 @@ ResolvedConfig mergeConfig({
       'default';
   final entry = file?.profiles[profile];
 
-  final baseUrl =
-      baseFlag ??
-      env['SLOPCAFE_BASE'] ??
-      env['AWH_BASE'] ??
-      entry?.base ??
-      defaultBaseUrl;
+  final profileBase = entry?.base ?? defaultBaseUrl;
+  final envBase = env['SLOPCAFE_BASE'] ?? env['AWH_BASE'] ?? profileBase;
+  final baseUrl = _normalizeBase(baseFlag ?? envBase);
 
-  final key =
-      keyFlag ?? env['SLOPCAFE_KEY'] ?? env['AWH_KEY'] ?? entry?.key;
+  final envKey = env['SLOPCAFE_KEY'] ?? env['AWH_KEY'];
+  // An empty key is an explicit "no key" and still shadows the sources below.
+  final (String? key, String? source, String keyBase) = keyFlag != null
+      ? (keyFlag, null, baseUrl)
+      : envKey != null
+      ? (envKey, 'environment', envBase)
+      : (entry?.key, 'profile', profileBase);
+  final hasKey = key != null && key.isNotEmpty;
+  final withheld =
+      hasKey && source != null && !sameOrigin(_normalizeBase(keyBase), baseUrl);
 
   return ResolvedConfig(
-    baseUrl: _normalizeBase(baseUrl),
-    key: (key != null && key.isEmpty) ? null : key,
+    baseUrl: baseUrl,
+    key: hasKey && !withheld ? key : null,
     profile: profile,
+    withheldKey: withheld
+        ? WithheldKey(
+            source: source,
+            configuredFor: _displayOrigin(keyBase),
+            baseUrl: baseUrl,
+          )
+        : null,
   );
+}
+
+/// The origin of [base] for a message, or [base] itself when it has none (a
+/// schemeless value, which [assertUsableBaseUrl] would refuse).
+String _displayOrigin(String base) {
+  final uri = Uri.tryParse(_normalizeBase(base));
+  final web = uri != null && (uri.isScheme('https') || uri.isScheme('http'));
+  return web && uri.host.isNotEmpty ? uri.origin : base;
 }
 
 /// Fail fast on a base URL that can never work, instead of letting it surface

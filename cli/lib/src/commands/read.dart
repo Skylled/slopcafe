@@ -3,6 +3,8 @@
 
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
+
 import '../client.dart';
 import '../command_base.dart';
 import '../doc_ref.dart';
@@ -124,8 +126,7 @@ class ReadCommand extends SlopcafeCommand {
       if (!sameOrigin(link.origin, base)) {
         if (as != 'text') {
           throw foreignUrl(link, base,
-              why: 'A link to another host can only be read as markdown, '
-                  'without a key');
+              why: 'A link to another host can only be read as markdown');
         }
         foreign = link.origin;
       }
@@ -133,6 +134,13 @@ class ReadCommand extends SlopcafeCommand {
 
     final client = buildClient(publicOrigin: foreign);
     try {
+      if (foreign != null) {
+        await _readForeign(client,
+            origin: foreign, id: id, slug: slug,
+            followed: argResults!['follow'] as bool, outPath: outPath);
+        return ExitCodes.ok;
+      }
+      if (!public && as != 'source') warnIfKeyWithheld(client);
       // A 22-char lowercase positional (`zenyatta-shared-memory`) is BOTH a
       // well-formed public_id and a well-formed slug. resolveDocId probes the
       // live-slug namespace first and falls back to the id reading on a miss
@@ -189,6 +197,35 @@ class ReadCommand extends SlopcafeCommand {
     } finally {
       client.close();
     }
+  }
+
+  /// Read a link on another host. Its document is passed on, labelled with the
+  /// [origin]; its errors are not (see [foreignReadFailed]).
+  Future<void> _readForeign(
+    SlopcafeClient client, {
+    required String origin,
+    required String? id,
+    required String? slug,
+    required bool followed,
+    required String? outPath,
+  }) async {
+    final ReadResult r;
+    try {
+      r = await client.readPublic(
+          publicId: id, slug: slug, followRedirects: followed);
+    } on CliException catch (e) {
+      throw foreignReadFailed(origin, status: e.status, retryable: e.retryable);
+    } on DioException catch (e) {
+      final cause = CliException.fromDio(e);
+      throw foreignReadFailed(origin,
+          timedOut: cause.errorCode == CliErrorCodes.timeout,
+          retryable: cause.retryable);
+    }
+    // Before the body, so it is read first on a terminal.
+    out.warn('this document comes from $origin, not from the configured base. '
+        'It was read without a key');
+    emitRendered(r, format: 'markdown', id: id, slug: slug, followed: followed,
+        versionKind: VersionKinds.published, origin: origin, outPath: outPath);
   }
 
   /// The keyless read. A 22-char lowercase name can be an id or a slug; both

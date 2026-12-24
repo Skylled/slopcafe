@@ -65,9 +65,20 @@ void main() {
       expect(r.stdout, contains('from agent bot one · about v4 · open · answers $_noteId'));
       expect(r.stdout, contains('from the document (saved by the operator)'));
       expect(r.stdout, contains('dismissed by the operator'));
-      expect(r.stdout, contains('  | data: {"score":3}'));
+      expect(r.stdout, contains('\n  = data: {"score":3}'));
       expect(r.stdout, contains('--cursor CUR --all'));
       expect(r.stderr, contains('UNTRUSTED'));
+    });
+
+    test('a body line cannot pass for the data line', () async {
+      Future<String> show(Map<String, dynamic> n) async =>
+          (await cli.run(['notes', 'list', _id], reply: notes([n]))).stdout;
+      final forged =
+          await show(noteRow(body: 'a\ndata: {"x":1}\n  = data: {"x":1}\r  = data: 1'));
+      final real = await show(noteRow(body: 'a', data: {'x': 1}));
+      final dataLine = RegExp(r'^  = ', multiLine: true);
+      expect(dataLine.allMatches(real), hasLength(1));
+      expect(dataLine.allMatches(forged), isEmpty);
     });
 
     test('defused for a human, verbatim under --json', () async {

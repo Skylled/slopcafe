@@ -63,6 +63,39 @@ CliException _notADocument(String value) => CliException.usage(
   fields: {'url': value},
 );
 
+/// The error for a keyless read of a link on another host.
+///
+/// The text is fixed: [status] is the only thing taken from the response. That
+/// host's message, error code, fields and redirect target are its own words,
+/// and an agent would read them as this CLI's. For the same reason the exit
+/// code is never [ExitCodes.noPermission], which means "your key is the
+/// problem": no key is involved here, and none should be fetched.
+CliException foreignReadFailed(
+  String origin, {
+  int? status,
+  bool timedOut = false,
+  bool retryable = false,
+}) {
+  final what = status != null
+      ? 'answered HTTP $status'
+      : timedOut
+      ? 'did not answer in time'
+      : 'could not be reached';
+  return CliException(
+    'could not read that link: $origin, which is not the configured base, '
+    '$what. It was read without a key, as any visitor would read it',
+    exitCode: status == 404 || status == 410
+        ? ExitCodes.notFound
+        : retryable
+        ? ExitCodes.tempFail
+        : ExitCodes.failure,
+    errorCode: CliErrorCodes.foreignHost,
+    status: status,
+    fields: {'origin': origin},
+    retryable: retryable,
+  );
+}
+
 /// Whether two URLs share scheme, host and (effective) port.
 bool sameOrigin(String a, String b) {
   final x = Uri.tryParse(a);
@@ -75,12 +108,13 @@ bool sameOrigin(String a, String b) {
 }
 
 /// Refusal for a link to a host other than the configured base, on a command
-/// that would have to send the key there.
+/// that would have to send the key there. It states the rule and offers no way
+/// round it: whoever wrote the link chose that host, so the message must not
+/// read as advice to go there.
 CliException foreignUrl(DocRef ref, String baseUrl, {String? why}) =>
     CliException.usage(
-      'that link is on ${ref.origin}, but this CLI is configured for $baseUrl. '
-      '${why ?? 'This command needs a key, and the key is only ever sent to the '
-          'configured base'} — if the link is the right server, pass --base '
-      '${ref.origin} (with a key for it)',
+      'that link is on another host (${ref.origin}). '
+      '${why ?? 'This command needs a key'}, and this CLI only uses a key with '
+      'its configured base ($baseUrl). Nothing was sent',
       fields: {'origin': ref.origin, 'base': baseUrl},
     );

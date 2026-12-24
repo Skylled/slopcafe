@@ -10,7 +10,8 @@
 ///
 /// Such characters are replaced by a visible `<U+001B>` marker rather than
 /// dropped: the terminal never receives them, and the reader still learns that
-/// something was there. JSON output and `-o` files are never touched.
+/// something was there. Pipes and `-o` files get the exact bytes, and JSON
+/// carries the exact text with such characters escaped (`Output.encodeJson`).
 library;
 
 /// C0 controls except tab and newline, DEL and C1 controls, and the bidi

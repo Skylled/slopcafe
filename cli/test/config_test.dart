@@ -127,6 +127,111 @@ void main() {
     });
   });
 
+  // Every pairing of where the key came from and where the base came from. The
+  // three configured origins differ, so a key that shows up under a base it was
+  // not configured for is a key on its way to the wrong server.
+  group('a key is bound to the origin it was configured for', () {
+    const flag = 'https://flag.example';
+    const envB = 'https://env.example';
+    const prof = 'https://profile.example';
+
+    ResolvedConfig merge({
+      required String key,
+      bool flagBase = false,
+      bool envBase = false,
+      bool profileBase = false,
+    }) =>
+        mergeConfig(
+          baseFlag: flagBase ? flag : null,
+          keyFlag: key == 'flag' ? 'awh_k' : null,
+          env: {
+            if (envBase) 'SLOPCAFE_BASE': envB,
+            if (key == 'env') 'SLOPCAFE_KEY': 'awh_k',
+          },
+          file: ConfigFile(profiles: {
+            'default': ProfileEntry(
+              base: profileBase ? prof : null,
+              key: key == 'profile' ? 'awh_k' : null,
+            ),
+          }),
+        );
+
+    test('the full matrix', () {
+      for (final f in [false, true]) {
+        for (final e in [false, true]) {
+          for (final p in [false, true]) {
+            final base = f ? flag : e ? envB : p ? prof : defaultBaseUrl;
+            for (final (key, configuredFor) in [
+              ('flag', base),
+              ('env', e ? envB : p ? prof : defaultBaseUrl),
+              ('profile', p ? prof : defaultBaseUrl),
+            ]) {
+              final why = 'key: $key, base flag/env/profile: $f/$e/$p';
+              final c =
+                  merge(key: key, flagBase: f, envBase: e, profileBase: p);
+              expect(c.baseUrl, base, reason: why);
+              if (configuredFor == base) {
+                expect(c.key, 'awh_k', reason: why);
+                expect(c.withheldKey, isNull, reason: why);
+              } else {
+                expect(c.key, isNull, reason: why);
+                expect(c.withheldKey!.configuredFor, configuredFor, reason: why);
+                expect(c.withheldKey!.source,
+                    key == 'env' ? 'environment' : 'profile', reason: why);
+              }
+            }
+          }
+        }
+      }
+    });
+
+    test('--base naming the same origin keeps the key', () {
+      for (final base in [
+        'https://slopcafe.com/', 'https://SLOPCAFE.com', 'https://slopcafe.com:443', //
+      ]) {
+        final c = mergeConfig(baseFlag: base, env: {'AWH_KEY': 'awh_k'});
+        expect(c.key, 'awh_k', reason: base);
+      }
+    });
+
+    test('a different scheme, port or lookalike host does not', () {
+      for (final base in [
+        'http://slopcafe.com',
+        'https://slopcafe.com:8443',
+        'https://slopcafe.com.other.example',
+        'https://slopcafe.com@other.example',
+        'https://www.slopcafe.com',
+        'slopcafe.com',
+      ]) {
+        final c = mergeConfig(baseFlag: base, env: {'AWH_KEY': 'awh_k'});
+        expect(c.key, isNull, reason: base);
+        expect(c.withheldKey, isNotNull, reason: base);
+      }
+    });
+
+    test('AWH_BASE binds an environment key too', () {
+      final env = {'AWH_BASE': envB, 'SLOPCAFE_KEY': 'awh_k'};
+      expect(mergeConfig(env: env).key, 'awh_k');
+      expect(mergeConfig(baseFlag: flag, env: env).key, isNull);
+    });
+
+    test('--profile brings its own base and key', () {
+      final file = ConfigFile(profiles: {
+        'dev': ProfileEntry(base: 'http://localhost:8787', key: 'awh_dev'),
+      });
+      expect(mergeConfig(profileFlag: 'dev', env: const {}, file: file).key,
+          'awh_dev');
+    });
+
+    test('no key, or an empty one, is not a withheld key', () {
+      expect(mergeConfig(baseFlag: flag, env: const {}).withheldKey, isNull);
+      final c = mergeConfig(baseFlag: flag, env: const {
+        'SLOPCAFE_KEY': '',
+      }, file: ConfigFile(profiles: {'default': ProfileEntry(key: 'awh_k')}));
+      expect((c.key, c.withheldKey), (null, null));
+    });
+  });
+
   group('configPathFor', () {
     test('honors XDG_CONFIG_HOME', () {
       expect(

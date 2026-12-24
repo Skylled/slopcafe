@@ -174,7 +174,8 @@ class NotesAddCommand extends SlopcafeCommand {
 
 /// One note for a human. Everything the author controls sits behind a `  | `
 /// gutter, line by line, so a note's text can't imitate the header of the next
-/// note. (Control characters are neutralized by [Output.result].)
+/// note. The payload has a gutter of its own, `  = `, which no body line can
+/// start with. (Control characters are neutralized by [Output.result].)
 String noteBlock(DocumentNote n) {
   final who = switch (n.via) {
     'agent' => 'agent ${_oneLine(n.authorName ?? n.authorId ?? '(unknown)')}',
@@ -191,7 +192,7 @@ String noteBlock(DocumentNote n) {
     '  from $who · about v${n.version} · $state'
         '${n.resolves != null ? ' · answers ${n.resolves}' : ''}',
     for (final line in n.body.split('\n')) '  | $line',
-    if (n.data != null) '  | data: ${jsonEncode(n.data)}',
+    if (n.data != null) '  = data: ${jsonEncode(n.data)}',
   ].join('\n');
 }
 

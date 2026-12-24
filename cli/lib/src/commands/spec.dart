@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import '../command_base.dart';
 import '../errors.dart';
+import '../output.dart';
 
 /// `slopcafe spec` — fetch the backend's OpenAPI document (`GET /openapi.json`).
 class SpecCommand extends SlopcafeCommand {
@@ -25,8 +26,7 @@ class SpecCommand extends SlopcafeCommand {
     final client = buildClient();
     try {
       final spec = await client.openapi();
-      final pretty = const JsonEncoder.withIndent('  ').convert(spec);
-      emitBody(utf8.encode(pretty), argResults!['output'] as String?);
+      emitBody(utf8.encode(Output.encodeJson(spec)), argResults!['output'] as String?);
       return ExitCodes.ok;
     } finally {
       client.close();

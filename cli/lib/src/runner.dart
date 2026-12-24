@@ -50,6 +50,7 @@ class SlopcafeRunner extends CommandRunner<int> implements HasEnv, HasCommandIo 
     this.dio,
     this.stdoutSink,
     this.stderrSink,
+    this.stdoutIsTerminal,
   })  : env = env ?? Platform.environment,
       super(
         'slopcafe',
@@ -118,6 +119,9 @@ class SlopcafeRunner extends CommandRunner<int> implements HasEnv, HasCommandIo 
   @override
   final IOSink? stderrSink;
 
+  @override
+  final bool? stdoutIsTerminal;
+
   GlobalOptions _globals = GlobalOptions();
 
   /// The global options parsed during [run], stashed on the runner so the
@@ -134,7 +138,12 @@ class SlopcafeRunner extends CommandRunner<int> implements HasEnv, HasCommandIo 
   /// runner's own streams, so a failure is rendered to the same place a result
   /// would have been.
   Output get output =>
-      Output(_globals, stdoutSink: stdoutSink, stderrSink: stderrSink);
+      Output(
+        _globals,
+        stdoutSink: stdoutSink,
+        stderrSink: stderrSink,
+        stdoutIsTerminal: stdoutIsTerminal,
+      );
 
   @override
   Future<int> run(Iterable<String> args) async {

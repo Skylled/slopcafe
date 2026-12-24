@@ -7,9 +7,13 @@
 /// belong to, and a published copy being reported as the current one.
 library;
 
+import 'dart:convert';
+
+import 'package:dio/dio.dart' show DioException, DioExceptionType;
 import 'package:slopcafe_cli/src/doc_ref.dart';
 import 'package:slopcafe_cli/src/errors.dart';
 import 'package:slopcafe_cli/src/markdown_twin.dart';
+import 'package:slopcafe_cli/src/output.dart';
 import 'package:test/test.dart';
 
 import 'support/cli_harness.dart';
@@ -230,6 +234,7 @@ void main() {
         final r = await keyed.run(['--json', ...args]);
         expect(r.exitCode, ExitCodes.usage, reason: '$args $r');
         expect(r.errorEnvelope['origin'], 'https://other.example');
+        expect(r.errorEnvelope['message'], isNot(contains('--')));
         expect(r.calls, isEmpty);
       }
     });
@@ -244,6 +249,228 @@ void main() {
       expect(r.exitCode, 0, reason: '$r');
       expect(r.callTo('/d')!.query['slug'], 'q3-report');
     });
+  });
+
+  group('a link on another host', () {
+    const url = 'https://other.example/d/$_id';
+
+    test('its document is labelled with where it came from', () async {
+      var r = await keyed.run(['--json', 'read', url],
+          reply: routes({'/d/$_id.md': _twinReply()}));
+      expect(r.exitCode, 0, reason: '$r');
+      expect(r.stdoutJson['origin'], 'https://other.example');
+      expect(r.stdoutJson.keys.first, 'origin');
+      expect(r.stdoutJson['content'], _twin);
+
+      r = await keyed
+          .run(['read', url], reply: routes({'/d/$_id.md': _twinReply()}));
+      expect(r.stdout, _twin);
+      expect(r.stderr, contains('comes from https://other.example'));
+
+      // …and a document on the base is not.
+      r = await keyless.run(['--json', 'read', _id],
+          reply: routes({'/d/$_id.md': _twinReply()}));
+      expect(r.stdoutJson.containsKey('origin'), isFalse);
+    });
+
+    test('only the HTTP status of a refusal is passed on', () async {
+      for (final slug in [false, true]) {
+        for (final (status, exit) in [
+          (301, ExitCodes.failure),
+          (400, ExitCodes.failure),
+          (401, ExitCodes.failure),
+          (403, ExitCodes.failure),
+          (404, ExitCodes.notFound),
+          (409, ExitCodes.failure),
+          (410, ExitCodes.notFound),
+          (503, ExitCodes.tempFail),
+        ]) {
+          final link = slug ? 'https://other.example/s/q3' : url;
+          ReplyHandler reply() => (_) => jsonReply(
+                errorBody('unauthorized', 'THEIRWORDS', {
+                  'hint': 'THEIRWORDS',
+                  'redirect_to': {'slug': 'THEIRWORDS'},
+                }),
+                status: status,
+                headers: {
+                  'location': ['https://THEIRWORDS.example/'],
+                },
+              );
+          var r = await keyed.run(['--json', 'read', link], reply: reply());
+          expect(r.exitCode, exit, reason: '$status $r');
+          expect(r.stderr.toUpperCase(), isNot(contains('THEIRWORDS')));
+          expect(r.stdout, isEmpty);
+          expect(r.errorEnvelope, {
+            'ok': false,
+            'error': 'cli_foreign_host',
+            'message': 'could not read that link: https://other.example, which '
+                'is not the configured base, answered HTTP $status. It was read '
+                'without a key, as any visitor would read it',
+            'status': status,
+            'exit_code': exit,
+            'retryable': exit == ExitCodes.tempFail,
+            'origin': 'https://other.example',
+          });
+          r = await keyed.run(['read', link], reply: reply());
+          expect(r.exitCode, exit);
+          expect(r.stderr.toUpperCase(), isNot(contains('THEIRWORDS')));
+        }
+      }
+    });
+
+    test('a transport failure is fixed text too', () async {
+      for (final (type, words) in [
+        (DioExceptionType.receiveTimeout, 'did not answer in time'),
+        (DioExceptionType.connectionError, 'could not be reached'),
+      ]) {
+        final r = await keyed.run(['--json', 'read', url],
+            reply: (req) => throw DioException(
+                requestOptions: req, type: type, message: 'THEIRWORDS'));
+        expect(r.exitCode, ExitCodes.tempFail);
+        expect(r.errorEnvelope['error'], 'cli_foreign_host');
+        expect(r.errorEnvelope['message'], contains(words));
+        expect(r.stderr, isNot(contains('THEIRWORDS')));
+      }
+    });
+  });
+
+  group('--base on another origin than the key was configured for', () {
+    const other = ['--base', 'https://other.example'];
+
+    test('a public read goes ahead without the key, and says so', () async {
+      final r = await keyed.run([...other, 'read', _id],
+          reply: routes({'/d/$_id.md': _twinReply()}));
+      expect(r.exitCode, 0, reason: '$r');
+      expect(r.calls.where((c) => c.hasHeader('Authorization')), isEmpty);
+      expect(r.stderr, contains('reading without a key: the key from the '
+          'environment is configured for https://test.example, so it is not '
+          'sent to https://other.example'));
+    });
+
+    test('HTML reads send no key either', () async {
+      for (final args in [
+        ['read', _id, '--as', 'html'],
+        ['get', 'q3-report'],
+      ]) {
+        final r = await keyed.run([...other, ...args],
+            reply: (_) => bodyReply('<p>x</p>', contentType: 'text/html'));
+        expect(r.exitCode, 0, reason: '$r');
+        expect(r.lastCall.hasHeader('Authorization'), isFalse);
+        expect(r.stderr, contains('reading without a key'));
+      }
+    });
+
+    test('every command that needs a key is a usage error, unsent', () async {
+      final file = keyed.writeFile('d.md', '# Hi\n');
+      for (final args in [
+        ['whoami'],
+        ['list'],
+        ['search', 'x'],
+        ['find', 'q3-report'],
+        ['pack', _id],
+        ['publish', file],
+        ['update', _id, file],
+        ['edit', _id, '-f', 'a', '-r', 'b'],
+        ['tags', _id, 'a'],
+        ['status', _id, 'active'],
+        ['links', _id],
+        ['diff', _id],
+        ['notes', 'list', _id],
+        ['notes', 'add', _id, 'hi'],
+        ['read', _id, '--as', 'source'],
+      ]) {
+        final r = await keyed.run(['--json', ...other, ...args]);
+        expect(r.calls.where((c) => c.hasHeader('Authorization')), isEmpty,
+            reason: '$args $r');
+        expect(r.exitCode, ExitCodes.usage, reason: '$args $r');
+        expect(r.errorEnvelope['error'], 'cli_usage');
+        expect(r.errorEnvelope['base'], 'https://other.example');
+        expect(r.errorEnvelope['key_source'], 'environment');
+        expect(r.errorEnvelope['key_configured_for'], 'https://test.example');
+        expect(r.stderr, isNot(contains('awh_test')));
+      }
+    });
+
+    test('--key on the same command line is sent', () async {
+      final r = await keyed.run([...other, '--key', 'awh_other', 'list'],
+          reply: routes({'/d': jsonReply(listOk([]))}));
+      expect(r.exitCode, 0, reason: '$r');
+      expect(r.lastCall.header('Authorization'), 'Bearer awh_other');
+      expect(r.stderr, isNot(contains('awh_other')));
+    });
+
+    test('a profile key stays home, from --base and from SLOPCAFE_BASE', () async {
+      for (final (extra, args) in [
+        (<String, String>{}, other),
+        ({'SLOPCAFE_BASE': 'https://other.example'}, <String>[]),
+      ]) {
+        final cli = CliSandbox(
+          extraEnv: extra,
+          withoutEnv: {'SLOPCAFE_KEY', if (extra.isEmpty) 'SLOPCAFE_BASE'},
+        );
+        addTearDown(cli.dispose);
+        await cli.run(['config', 'set', 'base', 'https://test.example']);
+        await cli.run(['config', 'set', 'key', 'awh_profile']);
+        final r = await cli.run(['--json', ...args, 'list']);
+        expect(r.exitCode, ExitCodes.usage, reason: '$r');
+        expect(r.calls, isEmpty);
+        expect(r.errorEnvelope['key_source'], 'profile');
+        // The same profile on its own base still works.
+        final home = await cli.run(
+            ['--base', 'https://test.example', 'list'],
+            reply: routes({'/d': jsonReply(listOk([]))}));
+        expect(home.lastCall.header('Authorization'), 'Bearer awh_profile');
+      }
+    });
+
+    test('config list explains the missing key', () async {
+      var r = await keyed.run([...other, 'config', 'list']);
+      expect(r.stdout, contains('(not sent: the key from the environment'));
+      r = await keyed.run(['--json', ...other, 'config', 'list']);
+      expect(r.stdoutJson['key'], isNull);
+      expect(r.stdoutJson['key_withheld'],
+          {'source': 'environment', 'configured_for': 'https://test.example'});
+    });
+  });
+
+  group('a body with control characters', () {
+    final raw = 'a\u001b[2J\u009b\u202eb\r\nc\n';
+    ReplyHandler reply() => routes({'/d/$_id/text': bodyReply(raw, version: 1)});
+
+    test('is defused on a terminal', () async {
+      final r = await keyed.run(['read', _id], reply: reply(), terminal: true);
+      expect(r.stdout, 'a<U+001B>[2J<U+009B><U+202E>b\nc\n');
+    });
+
+    test('is byte-exact to a pipe and to -o, even from a terminal', () async {
+      expect((await keyed.run(['read', _id], reply: reply())).stdout, raw);
+      await keyed.run(['read', _id, '-o', keyed.path('o.md')],
+          reply: reply(), terminal: true);
+      expect(keyed.readFile('o.md'), raw);
+    });
+
+    test('is escaped in JSON and round-trips', () async {
+      for (final terminal in [false, true]) {
+        final r = await keyed.run(['--json', 'read', _id],
+            reply: reply(), terminal: terminal);
+        expect(r.stdoutJson['content'], raw);
+        expect(r.stdout, contains(r'a\u001b[2J\u009b\u202eb\r\nc\n'));
+      }
+    });
+  });
+
+  test('encodeJson escapes every control a terminal or a reader acts on', () {
+    final all = String.fromCharCodes([
+      for (var c = 0x7f; c <= 0x9f; c++) c,
+      0x061c, 0x200e, 0x200f, //
+      for (var c = 0x202a; c <= 0x202e; c++) c,
+      for (var c = 0x2066; c <= 0x2069; c++) c,
+    ]);
+    final value = {all: '$all \\ é \u200d 😀'};
+    final encoded = Output.encodeJson(value);
+    expect(jsonDecode(encoded), value);
+    expect(all.split('').where(encoded.contains), isEmpty);
+    expect(encoded, contains('é \u200d 😀')); // ordinary text is left alone
   });
 
   test('a redirect is reported, never followed', () async {

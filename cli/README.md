@@ -68,6 +68,23 @@ slopcafe config set base http://localhost:8787 --profile dev
 slopcafe --profile dev whoami
 ```
 
+**A key belongs to the origin it was configured for**, and is only ever sent
+there:
+
+| The key comes from | It is configured for |
+|---|---|
+| `--key` | whatever base this command uses |
+| the environment | the environment's base; if it sets none, the profile's; else the default |
+| a profile | that profile's base; else the default |
+
+If the base in effect is on any other origin (scheme, host and port), the key
+stays home. A read that works without a key goes ahead without it and warns;
+every other command stops with a usage error (`64`) before sending anything. So
+`--base` alone never carries your stored key to a different server, and neither
+does a `SLOPCAFE_BASE` that differs from the base of the profile holding the
+key. If you keep a key in a profile for a server other than the default, set
+that profile's `base` too. `slopcafe config list` shows when a key is withheld.
+
 The base must be an absolute `http(s)` URL — a schemeless value
 (`slopcafe.com`) is rejected up front with a usage error rather than failing as
 an opaque connection error later. `whoami` goes further: it confirms the base
@@ -88,7 +105,7 @@ A document's **URL** works in that position too: `https://<host>/d/<id>` or
 `https://<host>/s/<slug>`, with or without `.md`. **Your key is only ever sent to
 the configured base.** A link to any other host is readable with `read`, as
 anyone could read it and with no key attached; every other command refuses it
-(exit `64`) and suggests `--base`.
+(exit `64`).
 
 | Command | HTTP | What |
 |---|---|---|
@@ -242,7 +259,8 @@ a typo in `--base`, not a flap, and a retry loop on it would never terminate.
 File arguments — the `<file>` you publish/update and the `-o <file>` you write —
 are **confined to the working directory**: the path must resolve (after
 symlinks) to somewhere under the CWD, or the command fails with a usage error
-before anything is read or sent. This keeps a sandboxed agent driving the CLI
+before anything is read or sent. An `-o` target that is itself a symbolic link is
+refused too, wherever it points. This keeps a sandboxed agent driving the CLI
 from uploading `~/.ssh/id_rsa` — or overwriting a file elsewhere — just because
 the *process* can reach it. stdin/stdout (`-`, no `-o`) are always allowed.
 
@@ -324,6 +342,11 @@ version, date). A private document is a `404` without a key, the same as one tha
 doesn't exist. A key that the server *rejects* is an error (`77`), never a quiet
 fall-back to the public copy. `--as html|source` don't have a public form.
 
+A document from another host is labelled with where it came from: a warning on
+stderr, and `origin` as the first key under `--json`. If that host refuses, the
+CLI reports the HTTP status and nothing else the host said, under one code,
+`cli_foreign_host`. It never exits `77` there, because no key is involved.
+
 ```sh
 slopcafe read <id-or-slug>             # markdown (default) — ingest-as-context view
 slopcafe read <id-or-slug> --as html -o page.html
@@ -333,7 +356,8 @@ slopcafe get my-doc > page.html        # rendered HTML by slug
 ```
 
 Without `--json` stdout is the **raw body**, so `> out.md` and `-o out.md`
-capture exactly the bytes. With `--json` it is the **read envelope** — the body
+capture exactly the bytes. (Only when stdout is a terminal are control
+characters in it drawn as `<U+001B>`, since a terminal would act on them.) With `--json` it is the **read envelope** — the body
 plus the metadata that response carried — for every `--as` value:
 
 ```sh
@@ -343,6 +367,7 @@ slopcafe read q3-report --json | jq -r .version     # …and what version it is
 
 ```jsonc
 {
+  // "origin" comes first when the document is on another host
   "slug": "q3-report",          // or "public_id", whichever addressed the doc
   "representation": "rendered", // "source" with --as source
   "content": "# Q3 …",
@@ -532,9 +557,13 @@ generate_report | slopcafe notes add q3-report -
   note unanswered, and deleting one, are operator actions and not in the CLI.
 - Adding a note writes no version and changes nothing readers see.
 
-Titles, snippets and note text are other people's words, so human output
-replaces terminal control characters in them with visible markers. `--json` is
-always verbatim.
+In the listing, note text sits behind a `  | ` gutter and the structured payload
+behind `  = data: `, so neither can pass for the other.
+
+Titles, snippets, note text and document bodies are other people's words, so on
+a terminal their control characters are replaced with visible markers. `--json`
+carries the exact text: DEL, C1 and bidirectional control characters are written
+as `\u` escapes, which decode to the same characters.
 
 ## Exit codes
 
@@ -542,7 +571,7 @@ always verbatim.
 |---|---|
 | `0` | success |
 | `1` | a failure with no code of its own (a 4xx the CLI can't classify further, an I/O error, an unexpected exception) |
-| `64` | usage error — **argv problems only** (bad flag/argument, a non-ASCII header value, a path outside the confinement root) |
+| `64` | usage error — **argv problems only** (bad flag/argument, a non-ASCII header value, a path outside the confinement root, a base the configured key doesn't belong to) |
 | `66` | the named document/slug does not exist (`404 not_found`, `410 gone`, or a slug matching no live document) |
 | `75` | transient — worth retrying (timeout, connection error, `408`/`429`/`5xx`) |
 | `77` | the **credential** was missing, rejected, or insufficient (no key, `401`, any `unauthorized`) |
