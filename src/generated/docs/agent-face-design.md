@@ -47,11 +47,17 @@ the current one. Layout attributes are left out. It extends the existing
 **The notation can't be confused with prose.** The converter already escapes
 literal brackets in text, so a bare `[input …]` can only be a control. Static
 `<pre>` blocks have never had an info string, so a fence that has one can only be
-a script or data block. Consumers may rely on both.
+a script or data block. Consumers may rely on both. The runs that are copied
+unescaped (inline `<code>`, link URLs, SVG alt text) are kept on one line, and a
+code span's delimiter outgrows any backticks inside it, so none of them can start
+a line with a fence or close early and leave a bare `[input …]` behind.
 
 **Static documents don't move.** Every new path starts at an element that the
 static allowlist drops. `sanitizer/tests/golden/static_v3.md` holds the bytes the
-previous converter produced and fails if they change.
+previous converter produced and fails if they change. The only exceptions are the
+shapes that could imitate the notation above: a line break or backtick inside an
+inline `<code>`, a line break in SVG alt text, whitespace in an `href`, an empty
+`<code>`, and text after an empty `<pre>` that opens the document.
 
 **The text is still a pure function of the sanitized bytes.** Handlers, external
 script URLs and comments are gone before the converter runs, so they can't

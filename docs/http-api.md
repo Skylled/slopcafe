@@ -1384,7 +1384,7 @@ With a valid key: `200 text/markdown; charset=utf-8`, with:
 - `X-Sanitizer-Version`, `X-Converter-Version` — so a caller can detect when the
   sanitizer or markdown-converter policy changed without parsing the body. The
   converter is `awh-md-v4`, which added the [scripted](#script-profiles) code,
-  data and control forms and left static documents' text unchanged.
+  data and control forms and left ordinary static documents' text unchanged.
 - `Vary: Accept` (both branches — see below).
 
 **Content-negotiated on `Accept`.** Send **`Accept: application/json`** and the

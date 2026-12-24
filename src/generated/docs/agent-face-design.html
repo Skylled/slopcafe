@@ -37,10 +37,16 @@ the current one. Layout attributes are left out. It extends the existing
 <p><strong>The notation can't be confused with prose.</strong> The converter already escapes
 literal brackets in text, so a bare <code>[input …]</code> can only be a control. Static
 <code>&lt;pre&gt;</code> blocks have never had an info string, so a fence that has one can only be
-a script or data block. Consumers may rely on both.</p>
+a script or data block. Consumers may rely on both. The runs that are copied
+unescaped (inline <code>&lt;code&gt;</code>, link URLs, SVG alt text) are kept on one line, and a
+code span's delimiter outgrows any backticks inside it, so none of them can start
+a line with a fence or close early and leave a bare <code>[input …]</code> behind.</p>
 <p><strong>Static documents don't move.</strong> Every new path starts at an element that the
 static allowlist drops. <code>sanitizer/tests/golden/static_v3.md</code> holds the bytes the
-previous converter produced and fails if they change.</p>
+previous converter produced and fails if they change. The only exceptions are the
+shapes that could imitate the notation above: a line break or backtick inside an
+inline <code>&lt;code&gt;</code>, a line break in SVG alt text, whitespace in an <code>href</code>, an empty
+<code>&lt;code&gt;</code>, and text after an empty <code>&lt;pre&gt;</code> that opens the document.</p>
 <p><strong>The text is still a pure function of the sanitized bytes.</strong> Handlers, external
 script URLs and comments are gone before the converter runs, so they can't
 reappear. The bypass corpus runs through the text channel too, and checks that

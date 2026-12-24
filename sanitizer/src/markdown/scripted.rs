@@ -20,8 +20,10 @@
 //!
 //! Two properties make the notation unambiguous, and consumers rely on both:
 //!   - literal brackets in document text are always escaped (`\[`), so a bare
-//!     `[input …]` can only have come from here;
-//!   - an ordinary `<pre>` emits a fence with NO info string, so a fence that
+//!     `[input …]` outside code and link URLs can only have come from here;
+//!   - an ordinary `<pre>` emits a fence with NO info string, and no other text
+//!     can start a line with a bare fence (`emit_code_span`, `one_line_url` and
+//!     `emit_svg` in the parent keep their raw runs on one line), so a fence that
 //!     has one is always a script or data block. `src/vector.ts` uses this to
 //!     keep code out of the embeddings.
 
