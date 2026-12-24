@@ -40,18 +40,99 @@
 //!    room was set aside by `reserve`), so a cut never leaves a fence, code
 //!    span or link open, and the notice that ends a cut text can't land in one.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 
 use html5ever::driver::{parse_document, ParseOpts};
-use html5ever::interface::Attribute;
-use html5ever::tendril::TendrilSink;
+use html5ever::interface::{Attribute, ElementFlags, ExpandedName, NodeOrText, QuirksMode, TreeSink};
+use html5ever::tendril::{StrTendril, TendrilSink};
+use html5ever::QualName;
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
 
 mod scripted;
 
+/// The tree both passes in this file read: `RcDom`'s, built without one step.
+///
+/// For every `</option>` it reads, `RcDom` looks through the whole `<select>`
+/// for a `<selectedcontent>` to copy the option into, so a list of n options
+/// costs n² (16,000 of them: four seconds). Nothing here wants that copy.
+/// Sanitized HTML can't hold the element, the sanitizer's own parse doesn't
+/// make the copy either, and where the element does exist the copy would only
+/// say the chosen option twice. Everything else goes to `RcDom` unchanged;
+/// the hooks it leaves at the trait's defaults stay there.
+struct Dom(RcDom);
+
+/// Parse `html` as a whole document, in time linear in its length.
+fn parse(html: &str) -> RcDom {
+    parse_document(Dom(RcDom::default()), ParseOpts::default()).one(html)
+}
+
+impl TreeSink for Dom {
+    type Output = RcDom;
+    type Handle = Handle;
+    type ElemName<'a>
+        = ExpandedName<'a>
+    where
+        Self: 'a;
+
+    fn finish(self) -> RcDom {
+        self.0
+    }
+    // Nobody reads the list `RcDom` keeps, and its length is the author's to choose.
+    fn parse_error(&self, _msg: Cow<'static, str>) {}
+    fn get_document(&self) -> Handle {
+        self.0.get_document()
+    }
+    fn get_template_contents(&self, target: &Handle) -> Handle {
+        self.0.get_template_contents(target)
+    }
+    fn set_quirks_mode(&self, mode: QuirksMode) {
+        self.0.set_quirks_mode(mode)
+    }
+    fn same_node(&self, x: &Handle, y: &Handle) -> bool {
+        self.0.same_node(x, y)
+    }
+    fn elem_name<'a>(&'a self, target: &'a Handle) -> ExpandedName<'a> {
+        self.0.elem_name(target)
+    }
+    fn create_element(&self, name: QualName, attrs: Vec<Attribute>, flags: ElementFlags) -> Handle {
+        self.0.create_element(name, attrs, flags)
+    }
+    fn create_comment(&self, text: StrTendril) -> Handle {
+        self.0.create_comment(text)
+    }
+    fn create_pi(&self, target: StrTendril, data: StrTendril) -> Handle {
+        self.0.create_pi(target, data)
+    }
+    fn append(&self, parent: &Handle, child: NodeOrText<Handle>) {
+        self.0.append(parent, child)
+    }
+    fn append_before_sibling(&self, sibling: &Handle, child: NodeOrText<Handle>) {
+        self.0.append_before_sibling(sibling, child)
+    }
+    fn append_based_on_parent_node(&self, element: &Handle, prev_element: &Handle, child: NodeOrText<Handle>) {
+        self.0.append_based_on_parent_node(element, prev_element, child)
+    }
+    fn append_doctype_to_document(&self, name: StrTendril, public_id: StrTendril, system_id: StrTendril) {
+        self.0.append_doctype_to_document(name, public_id, system_id)
+    }
+    fn add_attrs_if_missing(&self, target: &Handle, attrs: Vec<Attribute>) {
+        self.0.add_attrs_if_missing(target, attrs)
+    }
+    fn remove_from_parent(&self, target: &Handle) {
+        self.0.remove_from_parent(target)
+    }
+    fn reparent_children(&self, node: &Handle, new_parent: &Handle) {
+        self.0.reparent_children(node, new_parent)
+    }
+    fn is_mathml_annotation_xml_integration_point(&self, target: &Handle) -> bool {
+        self.0.is_mathml_annotation_xml_integration_point(target)
+    }
+}
+
 /// Public entry — convert a sanitized HTML string to GFM Markdown.
 pub fn convert(html: &str) -> String {
-    let dom = parse_document(RcDom::default(), ParseOpts::default()).one(html);
+    let dom = parse(html);
     let mut em = Emitter::new(output_budget(html.len()));
     em.walk(&dom.document);
     em.finish()
@@ -82,7 +163,7 @@ const CUT_NOTICE: &str = "[document text elided: the output limit was reached he
 /// `html5ever` wraps a fragment in `html`>`head`/`body`, so a bare top-level
 /// element reports ~3; the cap has ~10× headroom over real content regardless.
 pub fn max_depth(html: &str) -> u32 {
-    let dom = parse_document(RcDom::default(), ParseOpts::default()).one(html);
+    let dom = parse(html);
     let mut max = 0u32;
     // (node, depth) work-stack — mirrors ammonia's own stack-safe `clean_dom`.
     // CLONE the root handle rather than moving `dom.document` out: `dom` must
@@ -1426,7 +1507,7 @@ fn collect_text(node: &Handle) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{convert, max_depth, parse_document, Emitter, ParseOpts, RcDom, TendrilSink, CUT_NOTICE};
+    use super::{convert, max_depth, parse, Emitter, CUT_NOTICE};
     use crate::{markdown_to_html, sanitize};
 
     /// Assert exact equality. Most tests use this since the converter is
@@ -2007,7 +2088,7 @@ mod tests {
              <a href=\"/d/y\"></a><svg><title>alt</title></svg><dl><dt>t</dt><dd>d</dd></dl>\
              <input id=\"q\"><blockquote><script id=\"s\">f()\ng()</script></blockquote><dialog>d</dialog>"
         );
-        let dom = parse_document(RcDom::default(), ParseOpts::default()).one(html.as_str());
+        let dom = parse(html.as_str());
         let run = |limit: usize| {
             let mut em = Emitter::new(limit);
             em.walk(&dom.document);

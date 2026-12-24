@@ -8,7 +8,7 @@
 
 use std::time::{Duration, Instant};
 
-use sanitizer::{html_to_markdown, markdown_to_html, sanitize, sanitize_scripted};
+use sanitizer::{html_to_markdown, markdown_to_html, max_dom_depth, sanitize, sanitize_scripted};
 
 const NOTICE: &str = "[document text elided: ";
 
@@ -143,4 +143,21 @@ fn unmatched_brackets_in_cells_do_not_multiply_the_work() {
     let row = ["(a+b)"; 6].join(" & ");
     let matrix = format!(r"$$\begin{{pmatrix}} {} \end{{pmatrix}}$$", [row.as_str(); 6].join(r" \\ "));
     assert_eq!(markdown_to_html(&matrix).matches("<mtd").count(), 36);
+}
+
+#[test]
+fn a_long_list_of_options_is_read_once() {
+    // With its end tags, the way the serializer writes them. One option more
+    // must not cost a look at all the others, in the text or in the depth check.
+    let n = 40_000;
+    let html = sanitize_scripted(&format!("<p>Pick</p><select>{}</select><p>after</p>", "<option>ab</option>".repeat(n)));
+    assert_eq!(html.matches("</option>").count(), n);
+    let md = bounded(&html);
+    assert!(md.contains("Pick") && md.contains("[select") && md.ends_with("after\n"), "{md}");
+    let start = Instant::now();
+    assert!(max_dom_depth(&html) < 10);
+    assert!(start.elapsed() < Duration::from_secs(4), "{:?}", start.elapsed());
+    // Whatever asks for a copy of the chosen option gets the option, once.
+    let md = html_to_markdown("<select><button><selectedcontent></selectedcontent></button><option selected>one</option><option>two</option></select>");
+    assert_eq!(md.matches("one").count(), 1, "{md}");
 }

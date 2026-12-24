@@ -136,9 +136,10 @@ at the same address, with notes going back the other way.
 - **Converting a document to Markdown costs in proportion to its size.** The text
   is limited to twice the HTML plus 64 KiB and says so when it is cut
   (`[document text elided: …]`), short table rows are no longer padded to the
-  widest one, and every pass over the input is linear. The public Markdown address
-  also keeps recently converted bodies in memory, consulted only after the access
-  check.
+  widest one, and every pass over the input is linear, the parse included (a
+  list control with thousands of options used to cost their square). The public
+  Markdown address also keeps recently converted bodies in memory, consulted only
+  after the access check.
 - **Unmatched brackets in a formula's table cells and environments are counted**
   before it is typeset, so a short formula can't take seconds to convert.
 - **A formula's TeX is kept only if it is the formula shown.** A TeX annotation in
