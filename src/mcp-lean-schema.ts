@@ -3,7 +3,7 @@
 /**
  * Lean MCP output schemas (issue #59, the "safe now" tier).
  *
- * Measured on the wire, `tools/list` is ~90 KB, and the eleven `outputSchema`s
+ * Measured on the wire, `tools/list` is ~90 KB, and the (then eleven) `outputSchema`s
  * are ~35 KB of it — the largest single block, and one the issue never counted.
  * A little under half of those bytes are `.describe()` text that exists for the
  * OpenAPI document (`contract.ts` is the single source of truth for BOTH the

@@ -6,7 +6,7 @@
 import { z } from "zod";
 
 import type { DocumentMetadataInput } from "./metadata.js";
-import { PUBLICATION_FILTERS } from "./pagination.js";
+import { OPEN_NOTES_FILTERS, PUBLICATION_FILTERS } from "./pagination.js";
 
 // -- shared schema fields: document identity ----------------------------------
 // Every document-addressing tool uses this same pair, exactly one
@@ -117,6 +117,16 @@ export const PUBLICATION_FILTER_FIELD = z
     "PUBLIC doc readers see older bytes and a promote is owed; on a private doc it " +
     "also covers never-published. \"current\" = the published version IS the newest. " +
     "You cannot move the pointer — promotion is operator-only.",
+  );
+
+// The notes filter on list_documents (migration 0023).
+export const OPEN_NOTES_FILTER_FIELD = z
+  .enum(OPEN_NOTES_FILTERS)
+  .optional()
+  .describe(
+    "Optional. Only documents with unresolved notes: \"for_agent\" = written by the " +
+    "operator or saved from a document's form, waiting for an agent; " +
+    "\"for_operator\" = written by agents, waiting for the operator.",
   );
 
 // -- shared schema fields for optional metadata -------------------------------

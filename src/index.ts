@@ -49,7 +49,7 @@
  *                                          /d uses). Optional ?tools=a,b or
  *                                          ?toolset=reader|author|full narrows
  *                                          the toolset for that connection
- *                                          (absent = all eleven; bad or
+ *                                          (absent = all twelve; bad or
  *                                          conflicting selector → 400). See
  *                                          src/mcp.ts + src/mcp-toolset.ts.
  *   GET|POST /authorize                 — consent UI for Door A (src/authorize.ts).
@@ -364,7 +364,7 @@ const innerHandler: ExportedHandler<Env> = {
         maybeSeedPlatformDocs(env, url.origin, ctx.waitUntil.bind(ctx));
         // Optional toolset gating (issues #59/#65): `?tools=a,b` names an exact
         // subset, while `?toolset=reader|author|full` selects a stable preset;
-        // absent = all eleven. Combining the knobs or misspelling either is
+        // absent = all twelve. Combining the knobs or misspelling either is
         // rejected HERE, before the MCP transport, so a typo in a
         // host's configured URL fails at connect time with a message naming
         // the bad name — a silently narrowed toolset would surface months

@@ -3798,11 +3798,11 @@ Returned by the [notes routes](#get-dpublic_idnotes) and, under
 
 `/mcp` is a **Streamable-HTTP MCP transport**, not a REST endpoint — it speaks
 JSON-RPC and is consumed by MCP clients (hosted Claude, Cowork), authenticated
-via OAuth (Door A) or a static `awh_` bearer (Door B). It exposes **eleven
+via OAuth (Door A) or a static `awh_` bearer (Door B). It exposes **twelve
 agent-scoped tools**:
 
 `publish_document` · `update_document` · `edit_document` · `set_document_tags` ·
-`set_document_status` · `read_document` · `view_document` · `list_documents` ·
+`set_document_status` · `add_document_note` · `read_document` · `view_document` · `list_documents` ·
 `search_documents` · `load_context_pack` · `create_publish_credential`
 
 All MCP tool arguments share a **4,096 object-key/array-element limit**, checked
@@ -3841,8 +3841,8 @@ so a later trim cannot silently drop one.
 
 **Toolset gating: `GET|POST /mcp?toolset=reader|author|full`.** The named presets
 cover the common intents: `reader` exposes the four read/list/search/pack
-tools; `author` adds publishing, updates, edits, and curation but not credential
-minting; `full` explicitly exposes all eleven. For a bespoke connector,
+tools; `author` adds publishing, updates, edits, curation and notes but not credential
+minting; `full` explicitly exposes all twelve. For a bespoke connector,
 `?tools=<name>,<name>` remains the exact allowlist escape hatch. Either form
 narrows both `tools/list` and `tools/call` for that connection; **omitting both
 serves the default toolset — every tool except `view_document`**. The embedded
@@ -3927,6 +3927,18 @@ generalize — `visibility`, [promotion](#post-admindocumentspublic_idpromote) a
 revoke decide what the anonymous internet sees, so no tool takes them as an
 input, and these two are not a precedent for a third.
 
+**Notes over MCP** (migration 0023). `add_document_note` is the twin of
+[`POST /d/:public_id/notes`](#post-dpublic_idnotes): `public_id` **or** `slug`,
+`body`, and optional `data`, `resolves` and `version`, with the same limits and
+error codes. `read_document` always echoes `open_notes_for_agent` and
+`open_notes_for_operator`, and `include_notes` (`"open"` | `"all"`; a boolean
+`true` means `"open"`) adds `notes`: the newest [`DocumentNote`](#documentnote)s,
+at most 20 and at most 64 KiB of note text, with `notes_omitted` counting what
+did not fit. `list_documents` takes the `open_notes` filter. Both descriptions
+tell the reader that note text is data and not instructions, whatever its `via`;
+those sentences are on the keep-list. Dismissing without an answer and deleting
+are operator-only and have no tool.
+
 **Application-level tool failures are code-prefixed and structured.** A failure
 returned by a Slopcafe tool handler keeps
 the legacy text `"<code>: <message>"` — e.g. `slug_taken: …`,
@@ -3955,7 +3967,7 @@ catching up to the agent door, which has surfaced this exact token from
 
 **Write, curate and read envelopes echo `visibility`.** Every successful
 `publish_document` / `update_document` / `edit_document` / `set_document_tags` /
-`set_document_status` / `read_document` / `view_document`
+`set_document_status` / `add_document_note` / `read_document` / `view_document`
 carries the document's anonymous-readability (`"public"` | `"private"`).
 Documents are born `private` on this deployment while an agent key reads
 everything, so without the echo an agent has no way to know the URL it is about
@@ -4027,7 +4039,7 @@ through `tools/list`); the tool descriptions carry only the behavioral contract.
 trust-boundary fields (`visibility`, `published_version`, `status`,
 `superseded_by`), whose text stays on every envelope. The shapes are unchanged
 and results are still validated against the full `contract.ts` schemas; the
-prose lives in this document and in `/openapi.json`. (Issue #59: the eleven
+prose lives in this document and in `/openapi.json`. (Issue #59: the then eleven
 output schemas were ~35 KB of a ~90 KB `tools/list`.)
 
 **Every tool also declares `annotations`** — the spec-track `ToolAnnotations`
@@ -4040,7 +4052,7 @@ when a tool is *not* read-only); every write tool's `destructiveHint`/
 `idempotentHint` reflects its actual semantics — for example `update_document`
 is genuinely idempotent since the `unchanged: true` collapse above, while
 `edit_document` is not (re-applying the same `old_string`/`new_string` fails or
-double-replaces). `openWorldHint` is `false` on all eleven: this server's
+double-replaces). `openWorldHint` is `false` on all twelve: this server's
 domain is its own corpus. Annotations are **hints, not guarantees** — a client
 should never make tool-use decisions based on annotations from an untrusted
 server, per the MCP spec.
@@ -4049,12 +4061,12 @@ server, per the MCP spec.
 call — the pair is an XOR, which JSON Schema can't express, so the server
 enforces it and answers `bad_request` otherwise):
 
-- All six document-addressing tools use `public_id` **or** `slug`.
+- Every document-addressing tool uses `public_id` **or** `slug`.
 - `update_document` / `edit_document` reserve the separate **`new_slug`** field
   for renaming or clearing the document. A rename retires the old name forever,
   so identity and mutation intentionally do not share one field.
 
-The four document-writing schemas are strict. This is a 3.0 field-name break:
+The document-writing schemas are strict. This is a 3.0 field-name break:
 a stale payload containing `document_slug` is rejected instead of silently
 dropping that unknown field and reinterpreting an old rename-shaped `slug` as
 the document to mutate.

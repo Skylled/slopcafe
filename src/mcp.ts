@@ -4,7 +4,7 @@
 /**
  * MCP transport mount for /mcp — transport, the Apps resource, and the
  * registration ORCHESTRATION. No tool is registered inline here: each of the
- * eleven lives in its own `src/mcp-tools/<tool>.ts` module exporting a
+ * twelve lives in its own `src/mcp-tools/<tool>.ts` module exporting a
  * `register<Tool>Tool(server, ctx)` registrar, and `handleMcp` calls them in
  * wire order (MCP_TOOL_NAMES in src/mcp-toolset.ts records it).
  *
@@ -18,7 +18,7 @@
  * (Claude web/ChatGPT/Claude Code) send no Origin header and pass
  * untouched; if a browser-resident MCP client ever calls /mcp directly,
  * set `allowedOriginHostnames` — documented here, deliberately not
- * configured. Eleven agent-scoped tools:
+ * configured. Twelve agent-scoped tools:
  *   publish_document            update_document
  *   edit_document               set_document_tags
  *   set_document_status         read_document
@@ -50,6 +50,8 @@
  * reachable for the reason spelled out at their registration — neither field
  * reaches an anonymous surface, unlike visibility and publication. Their HTTP
  * twins are PUT /d/:id/tags and PUT /d/:id/status.
+ * `add_document_note` is the return channel (migration 0023): append-only, no
+ * bytes, no version. HTTP twin POST /d/:id/notes.
  * Slug lookup is not a dedicated tool — every document-addressing tool takes
  * EITHER `public_id` OR `slug` (exactly one, resolved by the shared resolvers
  * in src/mcp-document-target.ts); on update_document / edit_document the
@@ -112,7 +114,7 @@
  * write tool's destructiveHint/idempotentHint is chosen per its actual
  * semantics — see the one-line reasoning at each registration in
  * src/mcp-tools/, and GitHub issue #51 for the full tiering table this was
- * built against. openWorldHint is `false` on all eleven: this server's
+ * built against. openWorldHint is `false` on all twelve: this server's
  * domain is its own corpus, never an open world of external entities. WRONG
  * hints are a real risk in the other direction too — a false `readOnlyHint`
  * on a write tool could get a host to auto-approve a mutation — so every
@@ -143,6 +145,7 @@ import type { AwhProps } from "./mcp-auth.js";
 import { DEFAULT_MCP_TOOLS } from "./mcp-toolset.js";
 import { MAX_MCP_TOOL_INPUT_ELEMENTS } from "./mcp-limits.js";
 import type { McpToolContext, ToolRegistrar } from "./mcp-tool-context.js";
+import { registerAddDocumentNoteTool } from "./mcp-tools/add-document-note.js";
 import { registerCreatePublishCredentialTool } from "./mcp-tools/create-publish-credential.js";
 import { registerEditDocumentTool } from "./mcp-tools/edit-document.js";
 import { registerListDocumentsTool } from "./mcp-tools/list-documents.js";
@@ -267,7 +270,7 @@ export async function handleMcp(
   // Every tool registrar receives `server`, so each registration passes
   // through `toolsetGate`, which forwards when the connection's allowlist
   // admits that tool and does nothing when it doesn't. Gating at REGISTRATION
-  // (rather than registering all eleven and disabling some) is what makes this
+  // (rather than registering all twelve and disabling some) is what makes this
   // cheap: the server is built per request, so an excluded tool costs no zod →
   // JSON-Schema conversion, and it is absent from `tools/list` and unknown to
   // `tools/call` because it genuinely was never registered.
@@ -299,6 +302,7 @@ export async function handleMcp(
   registerEditDocumentTool(server, toolContext);
   registerSetDocumentTagsTool(server, toolContext);
   registerSetDocumentStatusTool(server, toolContext);
+  registerAddDocumentNoteTool(server, toolContext);
   registerReadDocumentTool(server, toolContext);
   registerViewDocumentTool(server, toolContext);
   registerListDocumentsTool(server, toolContext);

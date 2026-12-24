@@ -1660,7 +1660,7 @@ const ROUTES: Route[] = [
     summary:
       "Streamable-HTTP MCP transport (JSON-RPC 2.0, NOT REST). Agent-authed via Door A (OAuth token) " +
       "or Door B (awh_ bearer). Tools: publish_document, update_document, edit_document, " +
-      "set_document_tags, set_document_status, read_document, list_documents, search_documents, " +
+      "set_document_tags, set_document_status, add_document_note, read_document, list_documents, search_documents, " +
       "load_context_pack, create_publish_credential. The " +
       "request/response bodies are JSON-RPC envelopes (optionally an SSE stream), not schema-validated " +
       "here — see docs/http-api.md. Every tool declares an `outputSchema` and returns " +
@@ -1669,7 +1669,7 @@ const ROUTES: Route[] = [
       "machine-readable without parsing prose. SDK-level failures such as input-schema " +
       "rejection retain the SDK's native shape. " +
       "An optional `?toolset=reader|author|full` query selects a stable named preset; `?tools=a,b` " +
-      "remains the exact-list escape hatch. Omit both for all eleven. Unknown or empty selectors, " +
+      "remains the exact-list escape hatch. Omit both for the default set (all twelve except view_document). Unknown or empty selectors, " +
       "or supplying both together, are refused with 400 bad_request before the transport. This " +
       "narrows model context and host affordances, not the credential's authorization.",
     security: SEC.mcp,

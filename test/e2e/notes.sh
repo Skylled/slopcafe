@@ -131,6 +131,35 @@ ck "7. the public shell is byte-identical with a note waiting" "$(cksum < "$TMP/
 ck "7. so are the public bytes" "$(cksum < "$TMP/raw0")" "$(cksum < "$TMP/raw1")"
 lacks "7. no response header mentions notes" "note" "$(tr A-Z a-z < "$TMP/raw1h")"
 
+# --- 8. the MCP door, both directions ---------------------------------------------------
+mcp() { # mcp <tool> <args-json> → the tool result
+  local body out
+  body=$(jq -nc --arg n "$1" --argjson a "$2" '{jsonrpc:"2.0",id:1,method:"tools/call",
+    params:{name:$n,arguments:$a,"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}')
+  out=$(curl -sS -X POST "$B/mcp" -H "authorization: Bearer $KEY" -H "$J" -H 'accept: application/json, text/event-stream' \
+    -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/call' -H "Mcp-Name: $1" --data-binary "$body")
+  case "$out" in "{"*) ;; *) out=$(printf '%s\n' "$out" | sed -n 's/^data: //p' | tail -n1) ;; esac
+  printf '%s' "$out" | jq -c '.result'
+}
+R=$(mcp list_documents '{"open_notes":"for_agent","limit":200}')
+has "8. list_documents open_notes finds the waiting document" "$D" "$(echo "$R" | jq -r '.structuredContent.documents[].public_id')"
+R=$(mcp read_document "{\"public_id\":\"$D\"}")
+ck "8. a plain read reports what waits, and carries no note" "1 0 null" "$(echo "$R" | jq -r '.structuredContent | "\(.open_notes_for_agent) \(.open_notes_for_operator) \(.notes)"')"
+R=$(mcp read_document "{\"public_id\":\"$D\",\"include_notes\":\"open\"}")
+ck "8. include_notes:open carries it, with provenance" "from the browser operator 1 0" "$(echo "$R" | jq -r '.structuredContent | "\(.notes[0].body) \(.notes[0].via) \(.notes[0].version) \(.notes_omitted)"')"
+ck "8. a boolean true is taken as open" 1 "$(mcp read_document "{\"public_id\":\"$D\",\"include_notes\":true}" | jq -r '.structuredContent.notes | length')"
+R=$(mcp add_document_note "{\"public_id\":\"$D\",\"body\":\"Handled.\",\"resolves\":\"$N3\",\"data\":{\"version\":1}}")
+ck "8. add_document_note answers it" "agent $AGID $N3 0 1 public" "$(echo "$R" | jq -r '.structuredContent | "\(.note.via) \(.note.author_id) \(.note.resolves) \(.open_notes_for_agent) \(.open_notes_for_operator) \(.visibility)"')"
+ck "8. include_notes:all shows the pair" 1 "$(mcp read_document "{\"public_id\":\"$D\",\"include_notes\":\"all\"}" | jq -r "[.structuredContent.notes[] | select(.id == \"$N3\" and .resolved_by != null)] | length")"
+ck "8. a second answer is a coded error" "true note_already_resolved" "$(mcp add_document_note "{\"public_id\":\"$D\",\"body\":\"x\",\"resolves\":\"$N3\"}" | jq -r '"\(.isError) \(.structuredContent.error)"')"
+ck "8. both identities → bad_request" bad_request "$(mcp add_document_note "{\"public_id\":\"$D\",\"slug\":\"x\",\"body\":\"x\"}" | jq -r '.structuredContent.error')"
+ck "8. a claimed via is refused" true "$(mcp add_document_note "{\"public_id\":\"$D\",\"body\":\"x\",\"via\":\"operator\"}" | jq -r '.isError')"
+# Each note is legal, together they exceed one read's budget: whole notes, and a
+# count of the rest.
+FILL=$(head -c 16000 /dev/zero | tr '\0' b)
+for _ in 1 2 3 4 5; do req agent POST "/d/$D/notes" "{\"body\":\"big\",\"data\":[\"$FILL\"]}" >/dev/null; done
+ck "8. a read carries whole notes up to its budget and counts the rest" "4 2" "$(mcp read_document "{\"public_id\":\"$D\",\"include_notes\":\"open\"}" | jq -r '.structuredContent | "\(.notes | length) \(.notes_omitted)"')"
+
 # --- 10. revoke takes the notes with it --------------------------------------------------
 req op DELETE "/d/$D" >/dev/null; ck "10. revoke" 200 "$(st)"
 ck "10. its notes are gone from D1" 0 "$(d1 "select count(*) as v from document_notes n join documents d on d.id = n.document_id where d.public_id = '$D'")"

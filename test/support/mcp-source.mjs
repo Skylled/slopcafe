@@ -36,6 +36,7 @@ export function readMcpSource() {
     "mcp-tool-input.ts",
     "mcp-tool-result.ts",
     "mcp-write-errors.ts",
+    "note-input.ts",
   ].map((path) => readFileSync(`${srcDir}/${path}`, "utf8"));
   return [transport, ...support].join("\n");
 }

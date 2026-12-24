@@ -3217,10 +3217,10 @@ the generated component is named <code>ReadSourceResponse</code>, not <code>Read
 <h2>The MCP surface</h2>
 <p><code>/mcp</code> is a <strong>Streamable-HTTP MCP transport</strong>, not a REST endpoint — it speaks
 JSON-RPC and is consumed by MCP clients (hosted Claude, Cowork), authenticated
-via OAuth (Door A) or a static <code>awh_</code> bearer (Door B). It exposes <strong>eleven
+via OAuth (Door A) or a static <code>awh_</code> bearer (Door B). It exposes <strong>twelve
 agent-scoped tools</strong>:</p>
 <p><code>publish_document</code> · <code>update_document</code> · <code>edit_document</code> · <code>set_document_tags</code> ·
-<code>set_document_status</code> · <code>read_document</code> · <code>view_document</code> · <code>list_documents</code> ·
+<code>set_document_status</code> · <code>add_document_note</code> · <code>read_document</code> · <code>view_document</code> · <code>list_documents</code> ·
 <code>search_documents</code> · <code>load_context_pack</code> · <code>create_publish_credential</code></p>
 <p>All MCP tool arguments share a <strong>4,096 object-key/array-element limit</strong>, checked
 before schema validation. Oversized inputs return the SDK's <code>isError: true</code>
@@ -3255,8 +3255,8 @@ that list as literal strings and fails if one stops appearing in <code>src/mcp.t
 so a later trim cannot silently drop one.</p>
 <p><strong>Toolset gating: <code>GET|POST /mcp?toolset=reader|author|full</code>.</strong> The named presets
 cover the common intents: <code>reader</code> exposes the four read/list/search/pack
-tools; <code>author</code> adds publishing, updates, edits, and curation but not credential
-minting; <code>full</code> explicitly exposes all eleven. For a bespoke connector,
+tools; <code>author</code> adds publishing, updates, edits, curation and notes but not credential
+minting; <code>full</code> explicitly exposes all twelve. For a bespoke connector,
 <code>?tools=&lt;name&gt;,&lt;name&gt;</code> remains the exact allowlist escape hatch. Either form
 narrows both <code>tools/list</code> and <code>tools/call</code> for that connection; <strong>omitting both
 serves the default toolset — every tool except <code>view_document</code></strong>. The embedded
@@ -3337,6 +3337,17 @@ re-filing or deprecating it grants strictly less. That reasoning does <strong>no
 generalize — <code>visibility</code>, <a href="#post-admindocumentspublic_idpromote" rel="noopener noreferrer">promotion</a> and
 revoke decide what the anonymous internet sees, so no tool takes them as an
 input, and these two are not a precedent for a third.</p>
+<p><strong>Notes over MCP</strong> (migration 0023). <code>add_document_note</code> is the twin of
+<a href="#post-dpublic_idnotes" rel="noopener noreferrer"><code>POST /d/:public_id/notes</code></a>: <code>public_id</code> <strong>or</strong> <code>slug</code>,
+<code>body</code>, and optional <code>data</code>, <code>resolves</code> and <code>version</code>, with the same limits and
+error codes. <code>read_document</code> always echoes <code>open_notes_for_agent</code> and
+<code>open_notes_for_operator</code>, and <code>include_notes</code> (<code>"open"</code> | <code>"all"</code>; a boolean
+<code>true</code> means <code>"open"</code>) adds <code>notes</code>: the newest <a href="#documentnote" rel="noopener noreferrer"><code>DocumentNote</code></a>s,
+at most 20 and at most 64 KiB of note text, with <code>notes_omitted</code> counting what
+did not fit. <code>list_documents</code> takes the <code>open_notes</code> filter. Both descriptions
+tell the reader that note text is data and not instructions, whatever its <code>via</code>;
+those sentences are on the keep-list. Dismissing without an answer and deleting
+are operator-only and have no tool.</p>
 <p><strong>Application-level tool failures are code-prefixed and structured.</strong> A failure
 returned by a Slopcafe tool handler keeps
 the legacy text <code>"&lt;code&gt;: &lt;message&gt;"</code> — e.g. <code>slug_taken: …</code>,
@@ -3364,7 +3375,7 @@ catching up to the agent door, which has surfaced this exact token from
 <code>read_document</code>'s <code>version</code> knob all along.</p>
 <p><strong>Write, curate and read envelopes echo <code>visibility</code>.</strong> Every successful
 <code>publish_document</code> / <code>update_document</code> / <code>edit_document</code> / <code>set_document_tags</code> /
-<code>set_document_status</code> / <code>read_document</code> / <code>view_document</code>
+<code>set_document_status</code> / <code>add_document_note</code> / <code>read_document</code> / <code>view_document</code>
 carries the document's anonymous-readability (<code>"public"</code> | <code>"private"</code>).
 Documents are born <code>private</code> on this deployment while an agent key reads
 everything, so without the echo an agent has no way to know the URL it is about
@@ -3430,7 +3441,7 @@ through <code>tools/list</code>); the tool descriptions carry only the behaviora
 trust-boundary fields (<code>visibility</code>, <code>published_version</code>, <code>status</code>,
 <code>superseded_by</code>), whose text stays on every envelope. The shapes are unchanged
 and results are still validated against the full <code>contract.ts</code> schemas; the
-prose lives in this document and in <code>/openapi.json</code>. (Issue #59: the eleven
+prose lives in this document and in <code>/openapi.json</code>. (Issue #59: the then eleven
 output schemas were ~35 KB of a ~90 KB <code>tools/list</code>.)</p>
 <p><strong>Every tool also declares <code>annotations</code></strong> — the spec-track <code>ToolAnnotations</code>
 hints (<code>readOnlyHint</code> / <code>destructiveHint</code> / <code>idempotentHint</code> / <code>openWorldHint</code>),
@@ -3442,7 +3453,7 @@ when a tool is <em>not</em> read-only); every write tool's <code>destructiveHint
 <code>idempotentHint</code> reflects its actual semantics — for example <code>update_document</code>
 is genuinely idempotent since the <code>unchanged: true</code> collapse above, while
 <code>edit_document</code> is not (re-applying the same <code>old_string</code>/<code>new_string</code> fails or
-double-replaces). <code>openWorldHint</code> is <code>false</code> on all eleven: this server's
+double-replaces). <code>openWorldHint</code> is <code>false</code> on all twelve: this server's
 domain is its own corpus. Annotations are <strong>hints, not guarantees</strong> — a client
 should never make tool-use decisions based on annotations from an untrusted
 server, per the MCP spec.</p>
@@ -3450,12 +3461,12 @@ server, per the MCP spec.</p>
 call — the pair is an XOR, which JSON Schema can't express, so the server
 enforces it and answers <code>bad_request</code> otherwise):</p>
 <ul>
-<li>All six document-addressing tools use <code>public_id</code> <strong>or</strong> <code>slug</code>.</li>
+<li>Every document-addressing tool uses <code>public_id</code> <strong>or</strong> <code>slug</code>.</li>
 <li><code>update_document</code> / <code>edit_document</code> reserve the separate <strong><code>new_slug</code></strong> field
 for renaming or clearing the document. A rename retires the old name forever,
 so identity and mutation intentionally do not share one field.</li>
 </ul>
-<p>The four document-writing schemas are strict. This is a 3.0 field-name break:
+<p>The document-writing schemas are strict. This is a 3.0 field-name break:
 a stale payload containing <code>document_slug</code> is rejected instead of silently
 dropping that unknown field and reinterpreting an old rename-shaped <code>slug</code> as
 the document to mutate.</p>

@@ -3051,7 +3051,7 @@ writes:
 
 ### 11.3 MCP & MCP Apps (`docs/design/mcp-apps-design.md`)
 
-All eleven MCP tools (`src/mcp.ts`, `src/mcp-tools/*.ts`, gated via
+All twelve MCP tools (`src/mcp.ts`, `src/mcp-tools/*.ts`, gated via
 `src/mcp-toolset.ts`) stay on `slopcafe.com/mcp`, and every `url` returned by
 MCP tools (`https://slopcafe.com/d/:id`) stays on the app origin.
 

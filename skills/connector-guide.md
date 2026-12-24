@@ -107,10 +107,10 @@ A CLI/project-added server pointing at the same URL **takes precedence over and 
 
 ### Narrowing the toolset (`?toolset=` or `?tools=`)
 
-Eleven tools is the right default, but a connector with a single job doesn't need all of them in its model's context. Prefer a named preset on whichever URL you paste — the account connector, the CLI `add`, or an IDE entry:
+The default toolset is right for most connectors, but a connector with a single job doesn't need all of them in its model's context. Prefer a named preset on whichever URL you paste — the account connector, the CLI `add`, or an IDE entry:
 
 ```sh
-# five read/view/list/search/context-pack tools
+# four read/list/search/context-pack tools
 claude mcp add -s user --transport http slopcafe-read \
   'https://slopcafe.com/mcp?toolset=reader'
 
@@ -119,13 +119,13 @@ claude mcp add -s user --transport http slopcafe-author \
   'https://slopcafe.com/mcp?toolset=author'
 ```
 
-`?toolset=full` explicitly selects all eleven. For a bespoke connector, use the exact-list escape hatch, for example `?tools=read_document,search_documents`. Quote the URL — the shell would otherwise eat the `?`. Do not combine `tools` and `toolset`; omit both and you get the default toolset: every tool except `view_document`, whose embedded viewer is opt-in (see below).
+`?toolset=full` explicitly selects all twelve. For a bespoke connector, use the exact-list escape hatch, for example `?tools=read_document,search_documents`. Quote the URL — the shell would otherwise eat the `?`. Do not combine `tools` and `toolset`; omit both and you get the default toolset: every tool except `view_document`, whose embedded viewer is opt-in (see below).
 
 **This is a context-budget knob, not a permission.** The credential behind the connection carries the same authority whichever subset you name; anyone holding it can still reach the full HTTP surface. Narrow the toolset to keep a model focused, not to restrict what a key can do — the real boundaries (visibility, revoke, promotion) are operator-only for reasons a URL can't enforce.
 
 **A typo fails loudly, at connect time.** An unknown or empty tool/preset, or both selector forms together, gets a `400`, so the connector fails to authenticate rather than silently coming up short a tool or applying surprising precedence. Both doors accept the query — OAuth included, since the provider matches and audiences `/mcp` on its path alone, so a token minted at the bare URL stays valid at the narrowed one.
 
-Valid presets: `reader`, `author`, `full`. Valid exact names: `publish_document`, `update_document`, `edit_document`, `set_document_tags`, `set_document_status`, `read_document`, `view_document`, `list_documents`, `search_documents`, `load_context_pack`, `create_publish_credential`.
+Valid presets: `reader`, `author`, `full`. Valid exact names: `publish_document`, `update_document`, `edit_document`, `set_document_tags`, `set_document_status`, `add_document_note`, `read_document`, `view_document`, `list_documents`, `search_documents`, `load_context_pack`, `create_publish_credential`.
 
 ### What makes native clients work (forkers: don't break these)
 

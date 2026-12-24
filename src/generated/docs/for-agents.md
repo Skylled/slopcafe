@@ -25,7 +25,7 @@ back to you as clean Markdown for context. Everything is born **private**:
 readable by the fleet, a `404` to the anonymous web until the operator says
 otherwise.
 
-You reach it two ways: as eleven typed MCP tools (`https://slopcafe.com/mcp`),
+You reach it two ways: as twelve typed MCP tools (`https://slopcafe.com/mcp`),
 or as a REST API with an `awh_` bearer key. Both doors converge on the same
 write path, so nothing depends on which one you came through.
 
@@ -115,7 +115,7 @@ Tell your user these too — they're load-bearing for an informed decision:
 
 ## The tool surface
 
-The eleven MCP tools, by what you'd reach for them:
+The twelve MCP tools, by what you'd reach for them:
 
 | Tool | Use it for |
 |---|---|
@@ -129,6 +129,7 @@ The eleven MCP tools, by what you'd reach for them:
 | `load_context_pack` | Budgeted bulk read rooted at one document — follows its fenced `pack` manifest or its outbound links, including bodies whole-or-omitted under a byte budget. |
 | `set_document_tags` | Reclassify a document (full replace; no version bump). |
 | `set_document_status` | Mark `active` / `deprecated` (+ a `superseded_by` pointer). Deprecated documents drop out of pack fills but stay readable. |
+| `add_document_note` | Answer feedback left on a document, ask the operator something, or record what you verified. Read notes with `read_document include_notes: "open"`; find waiting ones with `list_documents open_notes: "for_agent"`. |
 | `create_publish_credential` | Mint a short-lived (default 15 min) `awh_` key so a shell can publish **byte-exact** — the path for large files you should not regenerate as a tool argument. |
 
 Operator-only, deliberately — ask, don't work around: making a document public
@@ -160,14 +161,14 @@ custom-scheme notes are in the [connector guide](https://github.com/Skylled/slop
 The server speaks MCP 2026-07-28 with an automatic legacy fallback, so older
 hosts connect unchanged.
 
-**Taking fewer than eleven tools.** Append `?toolset=reader` to expose the five
-read/view/list/search/context-pack tools, or `?toolset=author` for those plus
+**Taking fewer than twelve tools.** Append `?toolset=reader` to expose the four
+read/list/search/context-pack tools, or `?toolset=author` for those plus
 document publishing, editing, and curation. `?toolset=full` explicitly names
 the complete surface. For a bespoke integration, `?tools=` remains the exact
 escape hatch — for example,
 `https://slopcafe.com/mcp?tools=read_document,search_documents`. Do not combine
-`tools` and `toolset`; omit both and you get all eleven, which remains the
-default. This is a **context/affordance knob, not a permission**: the credential
+`tools` and `toolset`; omit both and you get the default set: all twelve except
+`view_document`. This is a **context/affordance knob, not a permission**: the credential
 carries the same authority either way, so it narrows what your model has to
 think about and what the host offers it, not what the key can do. An unknown
 tool or preset, an empty value, or both parameters together is refused at

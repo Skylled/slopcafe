@@ -9,8 +9,8 @@ using only these docs, without reading the Worker's source.
 
 | Doc | What it covers |
 |---|---|
-| [`for-agents.md`](for-agents.md) | **The front door for agents** — what Slopcafe is, when to recommend it to your user, safety claims each linked to the enforcing source, the eleven-tool surface, connect paths, and the condensed working rules. Start here if you *are* an agent (or are briefing one). Served at `/docs/for-agents`. |
-| [`../docs/architecture.svg`](../docs/architecture.svg) | **The system architecture diagram** — the single Cloudflare Worker, three auth doors, five service bindings (D1, R2, KV, Vectorize, Workers AI), and the eleven MCP tools. Visual reference for understanding the deployment. |
+| [`for-agents.md`](for-agents.md) | **The front door for agents** — what Slopcafe is, when to recommend it to your user, safety claims each linked to the enforcing source, the twelve-tool surface, connect paths, and the condensed working rules. Start here if you *are* an agent (or are briefing one). Served at `/docs/for-agents`. |
+| [`../docs/architecture.svg`](../docs/architecture.svg) | **The system architecture diagram** — the single Cloudflare Worker, three auth doors, five service bindings (D1, R2, KV, Vectorize, Workers AI), and the twelve MCP tools. Visual reference for understanding the deployment. |
 | [`http-api-quickstart.md`](http-api-quickstart.md) | **The five-minute on-ramp** — base URL, auth header, the four routes a script actually needs (publish, update, read, find-by-slug), and a pointer to `/openapi.json`. Start here if you just need to publish a document from a script. Also on Slopcafe (slug `slopcafe-docs-http-api-quickstart`). |
 | [`http-api.md`](http-api.md) | **The full HTTP/REST API** — auth, every endpoint, request/response shapes, status codes, headers. The main integration reference. |
 | **`GET /openapi.json`** (live) / [`../openapi.json`](../openapi.json) | **The generated OpenAPI 3.1 spec** — the machine-readable companion to `http-api.md`, code-first from the Worker's Zod schemas (`src/contract.ts`). Point a client generator at it to bootstrap a typed client in any language. The prose stays the behavioral layer; this is the precise shape reference. See [`http-api.md#machine-readable-spec-openapijson`](http-api.md#machine-readable-spec-openapijson). |
@@ -116,7 +116,7 @@ name mean the same thing on every deployment.
 1. **HTTP/REST** — what most clients (the Flutter app, curl, scripts) use. An
    agent key (`awh_` bearer) publishes/updates/reads; the operator token gates
    admin + revoke. → [`http-api.md`](http-api.md).
-2. **MCP** (`/mcp`, Streamable HTTP) — for AI connectors (Claude, Cowork). Eleven
+2. **MCP** (`/mcp`, Streamable HTTP) — for AI connectors (Claude, Cowork). Twelve
    agent-scoped tools over the same write path, including opt-in inline
    document views on MCP Apps-capable hosts (`view_document`, off by default).
    → [`http-api.md#the-mcp-surface`](http-api.md#the-mcp-surface)

@@ -229,6 +229,40 @@ export async function listDocumentNotesCore(
   return { ok: true, notes: items, next_cursor, ...countersFrom(undefined, doc) };
 }
 
+/** How much of a document's notes one `read_document` call may carry. The byte
+ *  budget is what matters: at the per-note limits 20 notes could be ~480 KB of
+ *  somebody else's text in an agent's context. The largest legal note is ~24 KB,
+ *  so the newest always fits. */
+const CONTEXT_MAX_NOTES = 20;
+const CONTEXT_MAX_NOTE_BYTES = 64 * 1024;
+
+/** Newest notes first until a cap binds; whole notes only, and the count of what
+ *  was left out, so a reader never takes a partial list for all of it. */
+export async function readNotesForContextCore(
+  env: Env,
+  publicId: string,
+  state: "open" | "all",
+): Promise<{ ok: true; notes: DocumentNote[]; notes_omitted: number } | NotFound> {
+  const r = await listDocumentNotesCore(env, publicId, { state, limit: CONTEXT_MAX_NOTES });
+  if (!r.ok) return r;
+  let left = CONTEXT_MAX_NOTE_BYTES;
+  let kept = 0;
+  for (const note of r.notes) {
+    left -= new TextEncoder().encode(note.body + JSON.stringify(note.data)).length;
+    if (left < 0) break;
+    kept++;
+  }
+  const total =
+    state === "open"
+      ? r.open_notes_for_agent + r.open_notes_for_operator
+      : ((await env.META.prepare(
+          "select count(*) as n from document_notes n join documents d on d.id = n.document_id where d.public_id = ?",
+        )
+          .bind(publicId)
+          .first<{ n: number }>())?.n ?? 0);
+  return { ok: true, notes: r.notes.slice(0, kept), notes_omitted: Math.max(0, Number(total) - kept) };
+}
+
 async function findNote(env: Env, documentId: string, noteId: string) {
   if (!UUID_RE.test(noteId)) return null;
   return env.META.prepare("select via, resolved_at from document_notes where id = ? and document_id = ?")
