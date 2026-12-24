@@ -192,6 +192,62 @@ function markCommon(
   return false;
 }
 
+/** Elements whose text a Markdown rendering drops or rewrites. */
+const KEEP_TEXT = new Set(["svg", "math", "caption", "title"]);
+
+/**
+ * The markup of SANITIZED HTML with its prose taken out: every tag with its
+ * attributes, stylesheets in full, and one marker where a run of visible text
+ * stands. Two versions with the same skeleton differ only in what their text
+ * says. The marker matters: without it, text that moves into another element
+ * would leave the skeleton unchanged. Text inside a drawing, a formula or a
+ * table caption is kept, because Markdown doesn't show it as written.
+ *
+ * One pass, no regular expression and no parse. It relies on the serializer's
+ * output (attributes double-quoted, `<` escaped in text), so never give it raw
+ * input.
+ */
+export function markupSkeleton(html: string): string {
+  const out: string[] = [];
+  let keep = 0; // nesting inside KEEP_TEXT elements
+  let i = 0;
+  while (i < html.length) {
+    if (html.charCodeAt(i) !== 60 /* < */) {
+      const next = html.indexOf("<", i);
+      const end = next === -1 ? html.length : next;
+      if (keep > 0) out.push(html.slice(i, end));
+      else {
+        let j = i;
+        while (j < end && html.charCodeAt(j) <= 32) j++;
+        if (j < end) out.push("\u0001");
+      }
+      i = end;
+      continue;
+    }
+    let end = i + 1;
+    for (let quoted = false; end < html.length; end++) {
+      const c = html.charCodeAt(end);
+      if (c === 34 /* " */) quoted = !quoted;
+      else if (c === 62 /* > */ && !quoted) break;
+    }
+    const closing = html.charCodeAt(i + 1) === 47; /* / */
+    let n = closing ? i + 2 : i + 1;
+    const nameStart = n;
+    while (n < end && html.charCodeAt(n) > 32 && html.charCodeAt(n) !== 47) n++;
+    const name = html.slice(nameStart, n).toLowerCase();
+    if (KEEP_TEXT.has(name)) keep = closing ? Math.max(0, keep - 1) : keep + 1;
+    end = Math.min(end + 1, html.length);
+    if (name === "style" && !closing) {
+      // CSS is raw text: a `<` in it is not a tag.
+      const close = html.indexOf("</style", end);
+      end = close === -1 ? html.length : close;
+    }
+    out.push(html.slice(i, end));
+    i = end;
+  }
+  return out.join("");
+}
+
 /** Indices (and ids) of the lines whose id also occurs on the other side. */
 function sharedOnly(ids: Int32Array, inOther: Uint8Array): { ids: Int32Array; map: Int32Array } {
   const map = new Int32Array(ids.length);

@@ -466,6 +466,11 @@ import {
  *     output object `diff`, which replaces `content` when asked for. The `412`
  *     message of `PUT /d/{public_id}` names the diff URL. No existing field,
  *     status or code moved.
+ *     Version `0` on the `from` side (`?from=0`, MCP `diff_from: 0`) is an empty
+ *     document, so the whole text shows as added; the operator page compares
+ *     with it by default while nothing is published. The REQUIRED boolean
+ *     `unshown_markup` (on the response and on MCP `diff`) says that a Markdown
+ *     diff leaves out a change to styling, attributes or structure.
  *   - `POST /admin/documents/{public_id}/visibility` accepts an optional
  *     `expected_version`: when going public would publish the current version
  *     (nothing published yet), it publishes that version or answers `412
@@ -1492,11 +1497,11 @@ const ROUTES: Route[] = [
       "publishing this change?\": `to` = the current version; `from` = the published version when it is older than " +
       "`to`, else the version before `to`. A version compared with itself is an empty diff, not an error. " +
       "`representation` / `format` mean what they mean on MCP `read_document`; a source comparison carries " +
-      "`unsanitized: true`. Markdown omits styling and elides large script blocks: check `markup_only` and the sides' `script_profile`. " +
+      "`unsanitized: true`. Markdown omits styling and elides large script blocks: check `markup_only`, `unshown_markup` and the sides' `script_profile`. " +
       "Requires a credential — an agent key OR operator (token/session); operator ≥ agent.",
     security: SEC.reader,
     params: [
-      { name: "from", in: "query", description: "Version to compare from (positive integer).", schema: { type: "integer", minimum: 1 } },
+      { name: "from", in: "query", description: "Version to compare from. `0` is an empty document: everything shows as added.", schema: { type: "integer", minimum: 0 } },
       { name: "to", in: "query", description: "Version to compare to (positive integer). Default: the current version.", schema: { type: "integer", minimum: 1 } },
       {
         name: "representation",
@@ -1730,6 +1735,16 @@ const ROUTES: Route[] = [
     tag: "Management",
     summary: "Operator document-management page (visibility, slug, version history, revoke). Cookie session.",
     security: SEC.operatorOptional,
+    params: [
+      {
+        name: "reviewed",
+        in: "query",
+        description:
+          "Set by the review pages: the version the operator just read. While nothing is published, \"Make public\" " +
+          "publishes that version or is refused. Ignored unless it is a version number no greater than the current one.",
+        schema: { type: "integer", minimum: 1 },
+      },
+    ],
     responses: [html(200, "HTML management page, or a sign-in card when logged out (no DB hit)."), html(404, "Plain-text 'Not Found'.")],
   },
   {
@@ -1738,10 +1753,11 @@ const ROUTES: Route[] = [
     tag: "Management",
     summary:
       "Operator review page: the diff between two versions, with their script profiles and authors. " +
-      "The browser twin of GET /d/{public_id}/diff, same defaults.",
+      "The browser twin of GET /d/{public_id}/diff. Same defaults, except that while nothing is published " +
+      "`from` defaults to `0`, an empty document: the whole text is what publishing would expose.",
     security: SEC.operatorOptional,
     params: [
-      { name: "from", in: "query", description: "Version to compare from.", schema: { type: "integer", minimum: 1 } },
+      { name: "from", in: "query", description: "Version to compare from. `0` is an empty document.", schema: { type: "integer", minimum: 0 } },
       { name: "to", in: "query", description: "Version to compare to.", schema: { type: "integer", minimum: 1 } },
       {
         name: "view",
@@ -1752,7 +1768,7 @@ const ROUTES: Route[] = [
     ],
     responses: [
       html(200, "HTML review page, or a sign-in card when logged out (no DB hit)."),
-      html(400, "HTML card: `from` or `to` is not a positive integer."),
+      html(400, "HTML card: `from` or `to` is not a version number."),
       html(404, "Plain-text 'Not Found' (also for a non-operator credential), or an HTML card when the document has no such version."),
       html(409, "HTML card: `view=source`, and one of the versions has no retained source."),
     ],
@@ -2574,7 +2590,8 @@ const ROUTES: Route[] = [
       "`published_ver` from `current_ver` when it is still null, so a newly-public document always " +
       "has bytes to serve; flipping back to private deliberately leaves the pointer standing. Optional " +
       "`expected_version` guards that fill: when nothing is published yet, the flip publishes exactly " +
-      "that version or fails `412`, so a write landing between review and flip is never what goes public.",
+      "that version or fails `412`, so a write landing between review and flip is never what goes public. " +
+      "Omitting it publishes whatever is current at that moment, reviewed or not.",
     security: SEC.operator,
     requestBody: jsonBody({
       type: "object",

@@ -22,18 +22,25 @@
  *   - Markdown is a lossy view: styling and attributes do not appear in it, and
  *     a scripted version's large script blocks are elided (its other scripts,
  *     data and controls DO appear — sanitizer/src/markdown/scripted.rs).
- *     `markup_only` reports the case where that hides the whole change.
+ *     `markup_only` reports the case where that hides the whole change, and
+ *     `unshown_markup` any case where it hides part of one (`hidesMarkup`).
+ *   - Version 0 is the empty document, valid only as `from`: "show me all of
+ *     it", which is the question when nothing has been published yet.
  */
 
 import type { DiffSide, DiffStats, DocumentDiffOk, DocumentStatus, ScriptProfile } from "./contract.js";
-import { diffLines, type DiffOptions } from "./diff.js";
+import { DEPTH_SCAN_CAP, maxNestingDepth } from "./depth.js";
+import { diffLines, type DiffOptions, markupSkeleton } from "./diff.js";
 import { loadRetainedSource, readDocumentCore } from "./document-read.js";
 import type { Env } from "./env.js";
 import { PUBLIC_ID_RE } from "./ids.js";
-import { converterVersion, htmlToMarkdown } from "./sanitizer.js";
+import { converterVersion, htmlToMarkdown, markdownToHtml, sanitize } from "./sanitizer.js";
 
 export type DiffRepresentation = "rendered" | "source";
 export type DiffFormat = "markdown" | "html";
+
+/** `from: 0` compares with an empty document. Real versions start at 1. */
+export const EMPTY_VERSION = 0;
 
 export type DiffErr =
   | { ok: false; code: "not_found" }
@@ -55,12 +62,17 @@ export type DiffPair = {
  * published version when it is older than `to`, else the version before `to`
  * (which is looked up, not computed as `to - 1` — a restored corpus can have
  * gaps). A first version has nothing before it and compares with itself.
+ *
+ * `unpublishedBase: "empty"` changes the default for a document with NOTHING
+ * published: publishing would expose the whole text, including what an earlier
+ * unpublished version added, so the operator's review starts from nothing.
  */
 export async function resolveDiffPair(
   env: Env,
   publicId: string,
   from: number | null,
   to: number | null,
+  unpublishedBase: "previous" | "empty" = "previous",
 ): Promise<DiffPair | DiffErr> {
   if (!PUBLIC_ID_RE.test(publicId)) return { ok: false, code: "not_found" };
   const doc = await env.META.prepare(
@@ -74,6 +86,9 @@ export async function resolveDiffPair(
   let fromVer = from;
   if (fromVer === null && doc.published_ver !== null && doc.published_ver < toVer) {
     fromVer = doc.published_ver;
+  }
+  if (fromVer === null && doc.published_ver === null && unpublishedBase === "empty") {
+    fromVer = EMPTY_VERSION;
   }
   if (fromVer === null) {
     const prev = await env.META.prepare(
@@ -90,6 +105,8 @@ export async function resolveDiffPair(
     .bind(doc.id, fromVer, toVer)
     .all<{ version_no: number; script_profile: ScriptProfile }>();
   const profiles = new Map((rows.results ?? []).map((r) => [r.version_no, r.script_profile]));
+  // Nothing in it, so nothing scripted: only `to` can carry a profile here.
+  if (fromVer === EMPTY_VERSION) profiles.set(EMPTY_VERSION, "static");
   for (const version of [toVer, fromVer]) {
     if (!profiles.has(version)) return { ok: false, code: "version_not_found", version };
   }
@@ -129,6 +146,59 @@ async function loadSide(
   return { ok: true, side: sideOf(r), doc: docFieldsOf(r), text: format === "html" ? html : htmlToMarkdown(html), html };
 }
 
+/** The empty `from` side. It has no authoring facts of its own, so the ones that
+ *  only matter when they DIFFER (format, sanitizer) repeat the other side's. */
+function emptySide(to: LoadedSide): LoadedSide {
+  const side: DiffSide = { ...to.side, version: EMPTY_VERSION, title: null, description: null, script_profile: "static" };
+  return { ok: true, side, doc: to.doc, text: "", html: to.html === null ? null : "" };
+}
+
+/** Beyond this much Markdown, `markdownShowsAll` answers "no" without trying. */
+const MAX_ROUND_TRIP_CHARS = 256 * 1024;
+
+/**
+ * Whether Markdown carries ALL of this version's markup: turning it back into
+ * HTML gives the same skeleton. That proves the markup is a function of the
+ * Markdown, so any difference in it also shows in a Markdown diff. Every
+ * shortcut below answers "no", the safe direction. The HTML made here is only
+ * compared, never stored or served.
+ */
+function markdownShowsAll(html: string, markdown: string): boolean {
+  if (html === "") return true;
+  if (markdown.length > MAX_ROUND_TRIP_CHARS) return false;
+  let back: string;
+  try {
+    const raw = markdownToHtml(markdown);
+    if (maxNestingDepth(raw) >= DEPTH_SCAN_CAP) return false;
+    back = sanitize(raw);
+  } catch {
+    return false;
+  }
+  // The converter writes a multi-paragraph quote as several. Undone on this side
+  // only, so real empty or adjacent quotes still count as a difference.
+  const again = markupSkeleton(back)
+    .replaceAll("<blockquote></blockquote>", "")
+    .replaceAll("</blockquote><blockquote>", "");
+  // A fence's language class isn't in the Markdown, and does nothing without a
+  // stylesheet, which alone would fail this comparison.
+  return again === markupSkeleton(html).replace(/<code class="language-[^"]*">/g, "<code>");
+}
+
+/**
+ * For a Markdown comparison: whether the sanitized HTML of the two sides differs
+ * in something the diff may not show. Errs towards true: a needless notice costs
+ * a click, a missing one lets a style change that hides text pass as a spelling
+ * fix.
+ */
+function hidesMarkup(from: LoadedSide, to: LoadedSide): boolean {
+  if (from.html === null || to.html === null || from.html === to.html) return false;
+  // Same text, different HTML; or script, which Markdown may elide.
+  if (from.text === to.text) return true;
+  if (from.side.script_profile === "scripted" || to.side.script_profile === "scripted") return true;
+  if (markupSkeleton(from.html) === markupSkeleton(to.html)) return false;
+  return !(markdownShowsAll(from.html, from.text) && markdownShowsAll(to.html, to.text));
+}
+
 function sideOf(r: Omit<DiffSide, "version"> & { version_no: number }): DiffSide {
   return {
     version: r.version_no,
@@ -165,17 +235,23 @@ export async function diffDocumentCore(
 
   const to = await loadSide(env, publicId, pair.to, representation, format);
   if (!to.ok) return to;
-  const from = pair.from === pair.to ? to : await loadSide(env, publicId, pair.from, representation, format);
+  const from =
+    pair.from === pair.to
+      ? to
+      : pair.from === EMPTY_VERSION
+        ? emptySide(to)
+        : await loadSide(env, publicId, pair.from, representation, format);
   if (!from.ok) return from;
 
   const d = diffLines(from.text, to.text, {
     ...req.limits,
-    fromLabel: `v${pair.from}`,
+    fromLabel: pair.from === EMPTY_VERSION ? "empty" : `v${pair.from}`,
     toLabel: `v${pair.to}`,
   });
   const change: DiffStats = {
     identical: d.identical,
     markup_only: d.identical && from.html !== to.html,
+    unshown_markup: representation === "rendered" && format === "markdown" && hidesMarkup(from, to),
     unified: d.unified,
     added: d.added,
     removed: d.removed,

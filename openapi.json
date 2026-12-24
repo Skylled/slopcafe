@@ -2100,7 +2100,7 @@
         "tags": [
           "Documents"
         ],
-        "summary": "What changed between two versions of the document, as a bounded unified diff. Defaults answer \"what would publishing this change?\": `to` = the current version; `from` = the published version when it is older than `to`, else the version before `to`. A version compared with itself is an empty diff, not an error. `representation` / `format` mean what they mean on MCP `read_document`; a source comparison carries `unsanitized: true`. Markdown omits styling and elides large script blocks: check `markup_only` and the sides' `script_profile`. Requires a credential — an agent key OR operator (token/session); operator ≥ agent.",
+        "summary": "What changed between two versions of the document, as a bounded unified diff. Defaults answer \"what would publishing this change?\": `to` = the current version; `from` = the published version when it is older than `to`, else the version before `to`. A version compared with itself is an empty diff, not an error. `representation` / `format` mean what they mean on MCP `read_document`; a source comparison carries `unsanitized: true`. Markdown omits styling and elides large script blocks: check `markup_only`, `unshown_markup` and the sides' `script_profile`. Requires a credential — an agent key OR operator (token/session); operator ≥ agent.",
         "security": [
           {
             "ApiKeyBearer": []
@@ -2174,10 +2174,10 @@
           {
             "name": "from",
             "in": "query",
-            "description": "Version to compare from (positive integer).",
+            "description": "Version to compare from. `0` is an empty document: everything shows as added.",
             "schema": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 0
             }
           },
           {
@@ -3353,6 +3353,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "reviewed",
+            "in": "query",
+            "description": "Set by the review pages: the version the operator just read. While nothing is published, \"Make public\" publishes that version or is refused. Ignored unless it is a version number no greater than the current one.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
           }
         ]
       }
@@ -3362,7 +3371,7 @@
         "tags": [
           "Management"
         ],
-        "summary": "Operator review page: the diff between two versions, with their script profiles and authors. The browser twin of GET /d/{public_id}/diff, same defaults.",
+        "summary": "Operator review page: the diff between two versions, with their script profiles and authors. The browser twin of GET /d/{public_id}/diff. Same defaults, except that while nothing is published `from` defaults to `0`, an empty document: the whole text is what publishing would expose.",
         "security": [
           {},
           {
@@ -3381,7 +3390,7 @@
             }
           },
           "400": {
-            "description": "HTML card: `from` or `to` is not a positive integer.",
+            "description": "HTML card: `from` or `to` is not a version number.",
             "content": {
               "text/html": {
                 "schema": {
@@ -3424,10 +3433,10 @@
           {
             "name": "from",
             "in": "query",
-            "description": "Version to compare from.",
+            "description": "Version to compare from. `0` is an empty document.",
             "schema": {
               "type": "integer",
-              "minimum": 1
+              "minimum": 0
             }
           },
           {
@@ -7573,7 +7582,7 @@
         "tags": [
           "Admin: Documents"
         ],
-        "summary": "Set a live doc public/private (no version bump). Idempotent. Flipping to `public` also fills `published_ver` from `current_ver` when it is still null, so a newly-public document always has bytes to serve; flipping back to private deliberately leaves the pointer standing. Optional `expected_version` guards that fill: when nothing is published yet, the flip publishes exactly that version or fails `412`, so a write landing between review and flip is never what goes public.",
+        "summary": "Set a live doc public/private (no version bump). Idempotent. Flipping to `public` also fills `published_ver` from `current_ver` when it is still null, so a newly-public document always has bytes to serve; flipping back to private deliberately leaves the pointer standing. Optional `expected_version` guards that fill: when nothing is published yet, the flip publishes exactly that version or fails `412`, so a write landing between review and flip is never what goes public. Omitting it publishes whatever is current at that moment, reviewed or not.",
         "security": [
           {
             "ApiKeyBearer": []
@@ -10535,7 +10544,8 @@
         "type": "object",
         "properties": {
           "version": {
-            "type": "number"
+            "type": "number",
+            "description": "The version number. 0 on the `from` side of a `from=0` comparison: an empty document, whose `source_format` and `sanitizer_v` just repeat the other side's."
           },
           "title": {
             "type": [
@@ -10646,6 +10656,10 @@
             "type": "boolean",
             "description": "Markdown comparisons only: the text is identical but the sanitized HTML is NOT — styling, attributes or an elided script block changed. Compare format:\"html\" to see it."
           },
+          "unshown_markup": {
+            "type": "boolean",
+            "description": "Markdown comparisons only: the sanitized HTML also differs in styling, attributes or structure that `unified` may not show, even when some text changed too. Compare format:\"html\" before approving. Always true when `markup_only` is."
+          },
           "unified": {
             "type": "string",
             "description": "Unified diff, 3 lines of context. Empty when `identical`, or when the input was too large to diff."
@@ -10702,6 +10716,7 @@
           "superseded_by",
           "identical",
           "markup_only",
+          "unshown_markup",
           "unified",
           "added",
           "removed",

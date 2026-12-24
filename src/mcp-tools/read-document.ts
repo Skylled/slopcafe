@@ -136,12 +136,14 @@ export function registerReadDocumentTool(
             "`version_not_found`. Pair with `include_history`.",
         ),
         diff_from: coerceInt(
-          z.number().int().positive().optional(),
+          z.number().int().min(0).optional(),
           "Optional. Return a unified `diff` from this version to the one being read, " +
             "INSTEAD of `content`, in the chosen `representation`/`format`. Pair with " +
-            "representation:\"source\" before an edit. Markdown omits styling and " +
+            "representation:\"source\" before an edit. 0 = an empty document, so everything shows as " +
+            "added. Markdown omits styling and " +
             "elides large script blocks: check `diff.markup_only` and `script_profile`, and use " +
-            "format:\"html\" to see those. `diff.truncated` → read the full body.",
+            "format:\"html\" to see those. `diff.unshown_markup` → the markup changed in a way this diff " +
+            "leaves out. `diff.truncated` → read the full body.",
         ),
         include_history: coerceBool(
           z.boolean().optional(),
@@ -405,6 +407,7 @@ export function registerReadDocumentTool(
                 from: d.from,
                 identical: d.identical,
                 markup_only: d.markup_only,
+                unshown_markup: d.unshown_markup,
                 unified: d.unified,
                 added: d.added,
                 removed: d.removed,
