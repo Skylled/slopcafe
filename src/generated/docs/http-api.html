@@ -316,6 +316,16 @@ uniform and lives here.</p>
 <li><code>text/markdown</code> (or <code>text/x-markdown</code>) — parsed as CommonMark + GFM to HTML,
 then sanitized.</li>
 </ul>
+<p><strong>Math in Markdown.</strong> <code>$…$</code> (inline) and <code>$$…$$</code> (display) hold TeX, which is
+converted to native MathML when the document is written; nothing is loaded and
+no script runs. A <code>$…$</code> span needs a non-space character just inside each
+dollar, and is left as text when the closing dollar is followed by a digit
+(<code>$5–$10</code>), when the opening one follows a capital letter (<code>US$</code>), or when it
+encloses a shell-variable path (<code>$HOME/$USER</code>). Write <code>\$</code> for a dollar that
+must be literal. A formula that can't be typeset stays in the page as TeX inside
+<code>&lt;code class="math-unrendered"&gt;</code> and is reported in <code>will_not_render[]</code>; it never
+fails the write. Existing versions are unaffected until they are written again.
+In <code>text/html</code>, write <code>&lt;math&gt;</code> yourself; <code>$…$</code> is not interpreted there.</p>
 <p>Any other type → <strong><code>415 unsupported_media_type</code></strong>. Charset parameters
 (<code>; charset=utf-8</code>) are ignored. Either way, the stored bytes are <strong>sanitized
 static HTML</strong> — see <code>skills/publishing.md</code> for what survives sanitization.</p>
@@ -615,7 +625,7 @@ script (contract <code>3.3.0</code>).</p>
 <li><strong><code>static</code></strong> — the allowlist this API has always enforced. Every existing
 version is <code>static</code> unless a writer asked for <code>scripted</code>.</li>
 <li><strong><code>scripted</code></strong> — a separate allowlist (sanitizer stamp
-<code>ammonia-scripted-v1.0</code>): the static set plus <strong>inline</strong> <code>&lt;script&gt;</code> and the
+<code>ammonia-scripted-v1.1</code>): the static set plus <strong>inline</strong> <code>&lt;script&gt;</code> and the
 interactive elements <code>button</code>, <code>input</code>, <code>select</code>/<code>option</code>/<code>optgroup</code>,
 <code>textarea</code>, <code>canvas</code>, <code>dialog</code>. <code>&lt;script src&gt;</code> is dropped (nothing external
 ever loads), and any <code>type</code> that isn't classic JavaScript or a data block
@@ -1237,6 +1247,9 @@ converter is <code>awh-md-v4</code>, which added the <a href="#script-profiles" 
 data and control forms and left ordinary static documents' text unchanged.</li>
 <li><code>Vary: Accept</code> (both branches — see below).</li>
 </ul>
+<p><strong>Math</strong> comes back as the TeX it was written in: <code>$…$</code> inline, <code>$$…$$</code> on its
+own line for display. Hand-written MathML without a TeX annotation comes back as
+a linear reading such as <code>(a + b)/2</code>.</p>
 <p><strong>Content-negotiated on <code>Accept</code>.</strong> Send <strong><code>Accept: application/json</code></strong> and the
 same read comes back as the <a href="#readtextresponse" rel="noopener noreferrer"><code>ReadTextResponse</code></a> envelope —
 the body <strong>plus</strong> <code>title</code> / <code>description</code> / <code>tags</code> / <code>slug</code> / <code>status</code> /

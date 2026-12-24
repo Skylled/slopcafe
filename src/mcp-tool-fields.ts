@@ -53,7 +53,8 @@ export const WRITE_FORMAT_FIELD = z
   .describe(
     "REQUIRED. How to interpret `content`: \"html\" (raw static HTML) or \"markdown\" " +
     "(CommonMark + GFM, converted to HTML server-side). Prefer \"markdown\" for prose; " +
-    "\"html\" when you need precise layout or inline SVG.",
+    "\"html\" when you need precise layout or inline SVG. In markdown, $…$ and $$…$$ " +
+    "are TeX math; write a literal dollar as \\$ if in doubt.",
   );
 
 export const READ_FORMAT_FIELD = z

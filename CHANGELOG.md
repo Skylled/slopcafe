@@ -11,6 +11,14 @@ whole.
 ## [Unreleased]
 
 ### Added
+- **Math.** `$…$` and `$$…$$` in Markdown render as native MathML, converted from
+  TeX when the document is written; no script, font or image is loaded. The
+  sanitizer admits a presentation-only MathML subset in both profiles
+  (**`ammonia-v1.9`**, **`ammonia-scripted-v1.1`**), agents read formulas back as
+  TeX (**`awh-md-v4`**), and a formula that can't be typeset is shown as TeX and
+  reported in `will_not_render[]`. Markdown that relied on a literal `$…$` pair
+  now needs `\$`. Rationale and threat analysis:
+  [`docs/design/math-support-design.md`](docs/design/math-support-design.md).
 - **An installable Agent Skill** at `skills/slopcafe/`, valid against the Agent
   Skills specification. Its reference guide is generated from
   `skills/publishing.md` by `npm run build:skill`, and every deployment serves

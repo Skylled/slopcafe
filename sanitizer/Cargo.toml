@@ -29,6 +29,11 @@ markup5ever_rcdom = "0.39"
 # `default-features = false` drops the bundled `pulldown-cmark` CLI / serde
 # integration we don't need from the WASM bundle.
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
+# TeX -> MathML Core for `$...$` in Markdown (src/math.rs). Pure Rust, MIT; its
+# output still goes through `sanitize()`. Pinned exactly: `math.rs` bounds the
+# crate's recursion with limits measured against THIS version, and any upgrade
+# can move emitted bytes (bump both sanitizer stamps).
+math-core = { version = "=0.9.1", default-features = false }
 
 [profile.release]
 # Optimize for size — this ships as a Worker asset.

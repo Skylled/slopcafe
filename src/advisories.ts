@@ -131,12 +131,40 @@ export function detectAdvisories(
     if (outCount === 0) continue;
     will_not_render.push(rule.message(outCount));
   }
+  const math = unrenderedMath(cleaned);
+  if (math) will_not_render.push(math);
 
   if (opts.profile === "scripted") {
     scriptedAdvisories(input, cleaned, opts.staticTextLength, stripped, will_not_render);
   }
 
   return { stripped, will_not_render };
+}
+
+// --- math --------------------------------------------------------------------
+
+/** The Markdown ingress's fallback for a formula it couldn't typeset. The exact
+ *  serialization `sanitizer/src/math.rs` emits, reason in `title`. */
+const UNRENDERED_MATH = /<code class="math-unrendered" title="math not typeset: ([^"]*)">/g;
+const MAX_MATH_REASONS = 3;
+
+function unrenderedMath(cleaned: string): string | null {
+  let n = 0;
+  const reasons = new Set<string>();
+  for (const m of cleaned.matchAll(UNRENDERED_MATH)) {
+    n++;
+    if (reasons.size < MAX_MATH_REASONS) {
+      reasons.add(
+        m[1]!
+          .replace(/&quot;/g, '"')
+          .replace(/&lt;/g, "<")
+          .replace(/&gt;/g, ">")
+          .replace(/&amp;/g, "&"),
+      );
+    }
+  }
+  if (n === 0) return null;
+  return `${n} formula${n === 1 ? "" : "s"} could not be typeset, shown as TeX source in <code> (${[...reasons].join("; ")}); if a dollar sign was meant literally, escape it as \\$`;
 }
 
 // --- scripted profile (QL-871 PR 3) -----------------------------------------
@@ -221,7 +249,18 @@ function detectStrippedElements(input: string, cleaned: string): string[] {
   const inTags = countOpenTags(stripNoise(input));
   const outTags = countOpenTags(stripNoise(cleaned));
   const out: string[] = [];
+  const mathDropped = inTags.has("math") && !outTags.has("math");
+  if (mathDropped) {
+    out.push(
+      `${inTags.get("math")} <math> (removed with its content: a <math> may hold only the allowed MathML elements, with plain text in <mi>/<mn>/<mo>/<ms>/<mtext>/<annotation> — no HTML, SVG or nested <math>; one violation removes every formula)`,
+    );
+  }
   for (const [tag, inCount] of inTags) {
+    if (tag === "annotation-xml") {
+      out.push(`${inCount} <annotation-xml> (removed with its content; use <annotation encoding="application/x-tex">)`);
+      continue;
+    }
+    if (tag === "math" || (mathDropped && MATHML_TAGS.has(tag))) continue;
     if (
       SPECIFICALLY_COVERED.has(tag) ||
       UNWRAPPED_OK.has(tag) ||
@@ -260,6 +299,15 @@ function countOpenTags(s: string): Map<string, number> {
   }
   return counts;
 }
+
+/** The MathML elements the sanitizer admits (`MATHML_TAGS` in
+ *  `sanitizer/src/math.rs`). When a document's math is dropped as a whole, the
+ *  one `<math>` line covers them. */
+const MATHML_TAGS = new Set([
+  "math", "mrow", "mi", "mn", "mo", "mtext", "mspace", "ms", "mfrac", "msqrt", "mroot", "mstyle",
+  "merror", "mpadded", "mphantom", "msub", "msup", "msubsup", "munder", "mover", "munderover",
+  "mmultiscripts", "mprescripts", "mtable", "mtr", "mtd", "semantics", "annotation",
+]);
 
 /** Allowed-but-unwrapped by html5ever — losing the wrapper is intended, not a
  *  content strip, so the generic detector must not flag these. */

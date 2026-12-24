@@ -64,6 +64,7 @@ single list.
 | `cure53-dompurify-mxss` | Cure53 DOMPurify bypass history + Heiderich et al. mXSS research — <https://github.com/cure53/DOMPurify/tree/main/test> | DOMPurify is Apache-2.0 / MPL-2.0; research write-ups |
 | `awh-*`, `svg-*` | Hand-authored probes of *our* `make_builder()` allowlist | this repo |
 | `awh-style-surface` | Hand-authored probes of *our* v1.4 `<style>`-block allowance in `make_builder()` (RAWTEXT-breakout / namespace-confusion vectors; the inert `@import`/`position:fixed` cases) | this repo (no third-party license) |
+| `awh-mathml-surface` | Original, hand-authored probes of *our* v1.9 MathML allowance and Markdown math ingress (`sanitizer/src/math.rs`). They exercise publicly documented mutation-XSS *techniques* (integration points, `mglyph`/`malignmark` namespace pivots, raw-text confusion) but no string is copied from a third-party list | this repo (no third-party license) |
 
 If you vendor a whole upstream list later (e.g. `payloadbox/xss-payload-list`,
 MIT), drop the raw `.txt` in this directory and add a one-line `(file, format)`

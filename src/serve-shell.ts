@@ -197,6 +197,8 @@ figcaption{color:var(--muted);font-size:.9em;margin-top:.5em}
 mark{background:var(--mark);color:inherit;padding:.05em .2em;border-radius:3px}
 del{color:var(--muted)}
 sub,sup{font-size:.75em}
+math{font-size:1.1em}
+math[display=block]{max-width:100%;overflow-x:auto;overflow-y:hidden;padding:.2em 0}
 abbr[title]{text-decoration:underline dotted;cursor:help}
 `;
 

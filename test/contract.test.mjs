@@ -773,7 +773,7 @@ parses("McpViewDocumentResponse (scripted — body withheld)", McpViewDocumentRe
   ...viewEnvelope,
   script_profile: "scripted",
   content: "",
-  sanitizer_v: "ammonia-scripted-v1.0",
+  sanitizer_v: "ammonia-scripted-v1.1",
 });
 rejects("McpViewDocumentResponse: script_profile must be the enum", McpViewDocumentResponseSchema, {
   ...viewEnvelope,

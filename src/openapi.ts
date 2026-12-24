@@ -393,7 +393,7 @@ import {
  *      of an HTML card or plain text. Wildcards, `text/html` and an absent
  *      `Accept` are unchanged. Remedy: don't ask for Markdown if you want HTML.
  *
- *   A1. A credentialed byte read of a SCRIPTED version returns a static
+ *   2. A credentialed byte read of a SCRIPTED version returns a static
  *     placeholder by default (QL-871 fail-safe). `GET /d/{public_id}` and
  *     `GET /s/{slug}` with `Authorization`, `GET /d/{public_id}/raw` with
  *     `Authorization`, and `GET /d/{public_id}/v/{n}/raw` with `Authorization`
@@ -403,16 +403,24 @@ import {
  *     `X-Script-Withheld: 1`, under its own `ETag: "v<n>-withheld"`. Static
  *     versions, `/text`, `/source` and MCP reads are unchanged.
  *
- *   A2. Asking for `"script_profile": "scripted"` on `POST /admin/documents` or
+ *   3. Asking for `"script_profile": "scripted"` on `POST /admin/documents` or
  *     `PUT /admin/documents/{public_id}` while the deployment has document
  *     scripts off is now `409 scripts_disabled`, was `400 bad_request`. An
  *     unknown `script_profile` value is still `400 bad_request`.
  *
- *   A3. An AGENT write that omits the profile now INHERITS `scripted` (`PUT
+ *   4. An AGENT write that omits the profile now INHERITS `scripted` (`PUT
  *     /d/{public_id}`, MCP `update_document` / `edit_document`). In 3.3.0 it was
  *     silently stored `static`, with the scripts stripped. A pipeline that
  *     writes content derived from untrusted input should send
  *     `X-Doc-Script-Profile: static` explicitly.
+ *
+ *   5. `$…$` / `$$…$$` IN MARKDOWN IS MATH. No route, field or status changes,
+ *      but the meaning of a `text/markdown` body does: a dollar-delimited span
+ *      that used to publish as literal text now publishes as MathML, on
+ *      `POST /d`, `PUT /d/:id`, the operator write doors, restore, and the MCP
+ *      write tools. Dollar amounts and shell variables stay text by rule
+ *      (docs/http-api.md, "Math in Markdown"); a literal pair that does match
+ *      is written `\$…\$`. Stored versions keep their bytes until rewritten.
  *
  * ADDITIVE SINCE 3.3.0 (no ledger entry needed):
  *
@@ -426,7 +434,7 @@ import {
  *   - `GET /llms.txt`: static plain-text orientation for agents; and a REQUIRED
  *     `llms` pointer to it in `HealthzResponse`.
  *   - Request header `X-Accept-Script-Profile` and response header
- *     `X-Script-Withheld` on the byte reads in ledger entry A1 (both in the CORS
+ *     `X-Script-Withheld` on the byte reads in ledger entry 2 (both in the CORS
  *     lists). `If-Match` accepts `"v<n>-withheld"` as version n.
  *   - Agents can write scripted documents: request header `X-Doc-Script-Profile`
  *     on `POST /d` and `PUT /d/{public_id}` (in the CORS request list), and an
@@ -475,6 +483,13 @@ import {
  *     (`document_note` records, `BackupDocumentRecord.note_count`, footer
  *     `document_notes`, `RestoreOutcome.kind` `document_note`); v1 and v2 files
  *     still restore.
+ *   - Rendered HTML may contain MathML (`<math>` and the presentation subset in
+ *     sanitizer/src/math.rs). Stamps: `sanitizer_v` `ammonia-v1.9` /
+ *     `ammonia-scripted-v1.1`, `converter_v` `awh-md-v4`.
+ *   - `/text` (and every Markdown read) returns a formula as its TeX, `$…$` or
+ *     `$$…$$`. A document without math converts byte-identically.
+ *   - New advisory strings: `will_not_render[]` reports formulas that could not
+ *     be typeset, `stripped[]` reports a removed `<math>` or `<annotation-xml>`.
  */
 export const OPENAPI_INFO_VERSION = "4.0.0";
 
