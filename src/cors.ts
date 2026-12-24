@@ -374,6 +374,7 @@ export function isCorsEligible(method: string, path: string): boolean {
       case "/text":
       case "/source":
       case "/links":
+      case "/diff":
         return isRead;
       // Two doors share these two paths: PUT is the agent/operator JSON twin,
       // POST is the manage page's HTML form. Only the JSON one is API — which
@@ -382,7 +383,7 @@ export function isCorsEligible(method: string, path: string): boolean {
       case "/status":
         return m === "PUT";
       default:
-        // /manage, /revoke, /visibility, /slug, /promote, /restore.
+        // /manage (and /manage/*), /revoke, /visibility, /slug, /promote, /restore.
         return false;
     }
   }

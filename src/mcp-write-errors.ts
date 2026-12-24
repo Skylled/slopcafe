@@ -68,7 +68,13 @@ export function translateUpdateError(
     case "not_found":
       return DOC_NOT_FOUND_TEXT;
     case "version_conflict":
-      return `version conflict, current is v${err.current_version} (you sent v${err.expected}); re-read the document, re-apply your change on top of v${err.current_version}, and retry`;
+      return (
+        `version conflict, current is v${err.current_version} (you sent v${err.expected}); ` +
+        (err.expected < err.current_version
+          ? `read_document with representation:"source", diff_from:${err.expected} returns just what changed (or re-read the document). `
+          : "re-read the document. ") +
+        `Re-apply your change on top of v${err.current_version}, and retry`
+      );
     // Migration 0018 / issue #43 — an UpdateErr code with no PublishErr twin, so
     // it must be handled here rather than falling through to the delegate (which
     // is typed to PublishErr and would not compile). Phrased as a retry

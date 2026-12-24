@@ -83,6 +83,8 @@ import md_style_support_design from "./docs/style-support-design.md";
 import html_style_support_design from "./docs/style-support-design.html";
 import md_vector_search_design from "./docs/vector-search-design.md";
 import html_vector_search_design from "./docs/vector-search-design.html";
+import md_version_diff_design from "./docs/version-diff-design.md";
+import html_version_diff_design from "./docs/version-diff-design.html";
 import md_viewer_help from "./docs/viewer-help.md";
 import html_viewer_help from "./docs/viewer-help.html";
 
@@ -264,9 +266,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 251321,
-    htmlBytes: 333509,
-    sourceSha256: "b5aaef00a3363af87a52767ef567a4872c952c8d0d05f02dd81395942029a85e",
+    markdownBytes: 257577,
+    htmlBytes: 342562,
+    sourceSha256: "b58c35a539ddb33a086c39d2c2ed125b0f94ad60a1116a1f994873d385c06435",
     markdown: md_http_api,
     html: html_http_api,
   },
@@ -316,9 +318,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: "The Slopcafe document authoring contract: what HTML/CSS/SVG survives sanitization (static-only, inline styles, inline SVG, the allowed tag/attribute list, the URL-scheme allowlist, and the table of what is silently stripped), plus the Markdown input path. Read before publishing anything with layout or visuals.",
     tags: ["slopcafe", "guide", "security", "publishing"],
     seed: true,
-    markdownBytes: 123724,
-    htmlBytes: 155368,
-    sourceSha256: "0710d6df1439ce5f5b51e8cceb6aae55122efb05e3686bec480b5beb9d285991",
+    markdownBytes: 125047,
+    htmlBytes: 157014,
+    sourceSha256: "7e0b7e63dfc82ad09b745d2a3c8dc94acf096b699140f92a219bb97138acc580",
     markdown: md_publishing_guide,
     html: html_publishing_guide,
   },
@@ -399,6 +401,19 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     sourceSha256: "97c7eb9c294a550cb4ddbf9287aec62a2f0ff61ef6874c91c1dcf8be447501bd",
     markdown: md_vector_search_design,
     html: html_vector_search_design,
+  },
+  {
+    name: "version-diff-design",
+    path: "docs/design/version-diff-design.md",
+    title: "Version diff and source review",
+    description: null,
+    tags: [],
+    seed: false,
+    markdownBytes: 3982,
+    htmlBytes: 4766,
+    sourceSha256: "705e6174badf0031e69caf7b2ea23446eca89793ac65dbdcc1fb99a4562e3905",
+    markdown: md_version_diff_design,
+    html: html_version_diff_design,
   },
   {
     name: "viewer-help",

@@ -46,6 +46,7 @@ import { escapeHtml, formatCreatedAt } from "./html.js";
 import { PUBLIC_ID_RE } from "./ids.js";
 import { documentLinksCore } from "./links-core.js";
 import { formatSlugReject, normalizeTitleForDisplay, SITE_BRAND } from "./metadata.js";
+import { diffHref, versionReviewLinks } from "./review-html.js";
 import { COMMON_HEADERS, notFound } from "./serve-policy.js";
 import { authenticateOperatorRequest, authorizeOperatorForm, csrfMatches } from "./session.js";
 import type { WaitUntil } from "./vector-io.js";
@@ -55,7 +56,7 @@ import type { WaitUntil } from "./vector-io.js";
  * except `form-action 'self'` so the confirmation form can POST same-origin.
  * No iframe is loaded from these pages, so `frame-src` is irrelevant.
  */
-const REVOKE_CSP = [
+export const REVOKE_CSP = [
   "default-src 'none'",
   "style-src 'unsafe-inline'",
   "frame-ancestors 'none'",
@@ -850,6 +851,7 @@ table.vers .pub{color:#1d4f8a;font-weight:600;font-size:12px}
 table.vers .nosrc{color:#999;font-size:12px}
 table.vers .client{color:#999;font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 table.vers td:nth-child(7){white-space:normal;max-width:170px;overflow:hidden;text-overflow:ellipsis}
+table.vers .review{font-size:12px}
 table.vers .prof{color:#999;font-size:12px}
 table.vers .prof.scripted{color:#7a5c12;background:#fdf6e3;border:1px solid #ecd9a0;border-radius:3px;padding:1px 6px;font-weight:600}
 table.vers form{display:inline;margin:0 6px 0 0}
@@ -890,7 +892,7 @@ ${body}
  */
 function renderVersionHistory(state: ManageState, csrf: string): string {
   const rows = state.versions
-    .map((ver) => {
+    .map((ver, i) => {
       const when = escapeHtml(formatCreatedAt(ver.created_at));
       const tRaw = ver.title ? normalizeTitleForDisplay(ver.title) : "";
       const t = escapeHtml(tRaw.length > 0 ? tRaw : "(untitled)");
@@ -934,8 +936,15 @@ function renderVersionHistory(state: ManageState, csrf: string): string {
       const clientCell = ver.author_client_id
         ? `<span class="client" title="OAuth client that authorized this write">${escapeHtml(ver.author_client_id)}</span>`
         : "";
+      // Newest first, so the row below is the version this one replaced.
+      const review = versionReviewLinks(
+        state.publicId,
+        ver.version_no,
+        state.versions[i + 1]?.version_no ?? null,
+        state.publishedVer,
+      );
 
-      return `<tr><td><a class="mono" href="${viewHref}">v${ver.version_no}</a></td><td>${when}</td><td>${t}</td><td>${sizeKb}</td><td>${profileCell}</td><td>${badges}</td><td>${clientCell}</td><td>${publishBtn}${restoreBtn}</td></tr>`;
+      return `<tr><td><a class="mono" href="${viewHref}">v${ver.version_no}</a></td><td>${when}</td><td>${t}</td><td>${sizeKb}</td><td>${profileCell}</td><td>${badges}</td><td>${clientCell}</td><td class="review">${review}</td><td>${publishBtn}${restoreBtn}</td></tr>`;
     })
     .join("");
   const count = state.versions.length;
@@ -951,8 +960,12 @@ function renderVersionHistory(state: ManageState, csrf: string): string {
       ? `<p class="notice err">No version is published — the public page has nothing to serve. Publish one below.</p>`
       : `<p class="hint">No version is published yet. Publishing one decides what the open web sees the moment this document is made public.</p>`;
   } else if (state.publishedVer !== state.currentVer) {
+    const review =
+      state.currentVer === null
+        ? ""
+        : ` <a href="${diffHref(state.publicId, state.publishedVer, state.currentVer)}">Review changes</a>`;
     pubLine = isPublic
-      ? `<p class="notice err">Readers see <b>v${state.publishedVer}</b>. <b>v${state.currentVer}</b> is newer and is <b>not</b> visible to them.</p>`
+      ? `<p class="notice err">Readers see <b>v${state.publishedVer}</b>. <b>v${state.currentVer}</b> is newer and is <b>not</b> visible to them.${review}</p>`
       : `<p class="hint"><b>v${state.publishedVer}</b> is the published version — that's what goes live when this document is made public, not the newer <b>v${state.currentVer}</b>.</p>`;
   }
 
@@ -965,15 +978,15 @@ function renderVersionHistory(state: ManageState, csrf: string): string {
       (v) => v.script_profile === "scripted" && (state.publishedVer === null || v.version_no > state.publishedVer),
     );
   const scriptedLine = pendingScripted
-    ? `<p class="notice warn">A newer version is <b>scripted</b>. Publishing it (<b>Publish scripted</b>) runs its sandboxed JavaScript for every anonymous visitor — review it first via <b>View</b>.</p>`
+    ? `<p class="notice warn">A newer version is <b>scripted</b>. Publishing it (<b>Publish scripted</b>) runs its sandboxed JavaScript for every anonymous visitor — review it first via the links in the <b>Review</b> column.</p>`
     : "";
 
   return `<section>
 <h2>Version history</h2>
-<p>${count} version${plural}. <b>View</b> opens that version (operator-only). <b>Publish</b> makes it the version the public page serves — a pointer move, no new version is written. <b>Restore</b> re-publishes that version's content and title/description as a NEW version — the current custom link and tags are kept. <b>Client</b> names the OAuth client whose grant authorized the write, when one did — blank for your own writes, for a static <code>awh_</code> key, and for versions written before this was recorded. Older bytes stay in R2 until the document is revoked.</p>
+<p>${count} version${plural}. <b>View</b> opens that version (operator-only). <b>Review</b> shows what it changed, and its source as plain text. <b>Publish</b> makes it the version the public page serves — a pointer move, no new version is written. <b>Restore</b> re-publishes that version's content and title/description as a NEW version — the current custom link and tags are kept. <b>Client</b> names the OAuth client whose grant authorized the write, when one did — blank for your own writes, for a static <code>awh_</code> key, and for versions written before this was recorded. Older bytes stay in R2 until the document is revoked.</p>
 ${pubLine}
 ${scriptedLine}
-<div class="vers-wrap"><table class="vers"><thead><tr><th>Version</th><th>When</th><th>Title</th><th>Size</th><th>Profile</th><th>State</th><th>Client</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="vers-wrap"><table class="vers"><thead><tr><th>Version</th><th>When</th><th>Title</th><th>Size</th><th>Profile</th><th>State</th><th>Client</th><th>Review</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
 </section>`;
 }
 

@@ -405,6 +405,24 @@ curl -s -X POST "$BASE/admin/documents/$PUBLIC_ID/slug" \
 # → { public_id, slug, retired, redirected }
 ```
 
+### Review what an agent changed
+
+Before publishing an agent's newer version, look at what it changes.
+
+**Console.** On a public page that is behind, follow **Review changes** in the
+yellow bar. Or: Manage page → **Version history** → *Diff vs published*, *Diff vs
+previous*, or *Source*. Switch between the text, the sanitized HTML (what readers
+get) and the submitted source. The page says so when a version is **scripted** —
+publishing one runs its JavaScript for every visitor — and the text view cannot
+show script changes, so read the HTML.
+
+**curl** (agent keys work here too):
+
+```sh
+curl -s "$BASE/d/$PUBLIC_ID/diff?format=html" -H "authorization: $OP" | jq -r .unified
+# default: published version → current version
+```
+
 ### Lifecycle status (deprecate / reactivate)
 
 Mark a document **deprecated** when it's superseded but shouldn't be killed: it

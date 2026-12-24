@@ -31,10 +31,13 @@
  *   GET  /d/:public_id/text             — agent-auth: Markdown derivation (for agents reading as context)
  *   GET  /d/:public_id/source           — agent-auth: retained unsanitized source S (for read-source → edit → republish)
  *   GET  /d/:public_id/links            — agent/operator-auth: link-graph neighborhood — backlinks + outbound link health (issue #40)
+ *   GET  /d/:public_id/diff             — agent/operator-auth: unified diff between two versions (?from=&to=&representation=&format=)
  *   GET  /s/:slug                       — shell page direct (slug stays in the bar) or raw bytes — same content negotiation + visibility gate as /d/:public_id (private → 404 to anon, slug stays claimed)
  *   GET  /s/:slug.md                    — Markdown twin by slug (also Accept: text/markdown on /s/:slug)
  *   GET  /s/:slug/text                  — agent-auth: Markdown derivation by slug (gated, same as /d/:public_id/text)
  *   GET  /d/:public_id/manage           — operator browser page: visibility toggle + slug editor + version history + revoke (cookie session required for the controls)
+ *   GET  /d/:public_id/manage/diff      — operator browser page: review the diff between two versions
+ *   GET  /d/:public_id/manage/source    — operator browser page: one version's source / sanitized HTML as escaped text
  *   POST /d/:public_id/visibility       — operator-auth via form field: set public/private (no version bump)
  *   POST /d/:public_id/slug             — operator-auth via form field: add/rename/clear the slug (no version bump; rename auto-forwards)
  *   POST /d/:public_id/status           — operator-auth via form field: set lifecycle status active|deprecated (no version bump)
@@ -219,6 +222,8 @@ import {
   serveManagePage,
   serveRevokeConfirm,
 } from "./manage.js";
+import { serveManageDiff, serveManageSource } from "./manage-diff.js";
+import { serveDiff } from "./serve-diff.js";
 import { API_DISCOVERY_HINT, coopHeaders, idShapeHint, SERVICE_DESC_LINK } from "./serve-policy.js";
 import { withContentOrigin } from "./serve-content.js";
 import { serveLlmsTxt } from "./llms-txt.js";
@@ -740,6 +745,8 @@ const innerHandler: ExportedHandler<Env> = {
           // Link-graph neighborhood: backlinks + outbound link health
           // (migration 0016 / issue #40). Credentialed like /text + /source.
           return await serveLinks(tail.slice(0, slash), request, env);
+        } else if (method === "GET" && tail.slice(slash) === "/diff") {
+          return await serveDiff(tail.slice(0, slash), request, env);
         } else if (method === "PUT" && tail.slice(slash) === "/tags") {
           // The AGENT-reachable classification writes (JSON), deliberately PUT
           // rather than POST: POST on these two paths is already taken by the
@@ -754,6 +761,10 @@ const innerHandler: ExportedHandler<Env> = {
           // Operator-only document-management page (visibility toggle, slug
           // editor, revoke). Reached from the shell topbar's "Manage…" item.
           return await serveManagePage(tail.slice(0, slash), request, env);
+        } else if (method === "GET" && tail.slice(slash) === "/manage/diff") {
+          return await serveManageDiff(tail.slice(0, slash), request, env);
+        } else if (method === "GET" && tail.slice(slash) === "/manage/source") {
+          return await serveManageSource(tail.slice(0, slash), request, env);
         } else if (method === "POST" && tail.slice(slash) === "/visibility") {
           return await handleVisibilityForm(tail.slice(0, slash), request, env, waitUntil);
         } else if (method === "POST" && tail.slice(slash) === "/slug") {
@@ -815,7 +826,7 @@ const innerHandler: ExportedHandler<Env> = {
  * its opener. Pure header addition on an HTML response; never touches status
  * or body, and a deployment without scripts gets no header at all.
  */
-const OPERATOR_PAGE_RE = /^\/d\/[A-Za-z0-9_-]{22}\/(?:manage|revoke|visibility|slug|tags|status|restore|promote)$/;
+const OPERATOR_PAGE_RE = /^\/d\/[A-Za-z0-9_-]{22}\/(?:manage(?:\/(?:diff|source))?|revoke|visibility|slug|tags|status|restore|promote)$/;
 function withOperatorPageIsolation(inner: ExportedHandler<Env>): ExportedHandler<Env> {
   return {
     async fetch(
@@ -1533,7 +1544,10 @@ async function updateDocument(
         return jsonError(
           412,
           "precondition_failed",
-          `current version is v${result.current_version}`,
+          `current version is v${result.current_version}` +
+            (result.expected < result.current_version
+              ? `; GET /d/${publicId}/diff?from=${result.expected}&representation=source shows what changed since v${result.expected}`
+              : ""),
           { current_version: result.current_version, expected: result.expected },
         );
       case "invalid_slug":

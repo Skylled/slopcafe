@@ -55,8 +55,9 @@ export function registerEditDocumentTool(
         "CONCURRENCY DIFFERS FROM update_document: an explicit `expected_version` " +
         "behaves the same, but OMITTING it is NOT a clobber here — the edit is guarded " +
         "against the version whose source it matched, so a concurrent write surfaces as " +
-        "`version_conflict` instead of silently reverting it. On conflict, re-read with " +
-        "representation:\"source\", re-apply, retry. " +
+        "`version_conflict` instead of silently reverting it. On conflict, read_document " +
+        "with representation:\"source\" + `diff_from` your version shows just what " +
+        "changed; re-apply, retry. " +
         "Optional metadata behaves exactly as in update_document. In the response, " +
         "`replacements` is the patch-landed signal; `unchanged: true` means the edit " +
         "was a byte-identical no-op, not a failure; `visibility` echoes anonymous " +

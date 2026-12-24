@@ -4,7 +4,7 @@
 /** Document addressing + envelope helpers shared by the MCP tools: the visibility/publication echo, the write-target resolver, and the read_document envelope. */
 
 import type { Visibility } from "./access.js";
-import type { DocumentListing, OutboundLink } from "./contract.js";
+import type { DocumentListing, McpReadDocumentResponse, OutboundLink } from "./contract.js";
 import { findSlugTombstoneCore } from "./document-slug.js";
 import { resolvePublicIdBySlug } from "./document-query.js";
 import type { Env } from "./env.js";
@@ -154,7 +154,9 @@ export async function resolveWriteTarget(
 export function readEnvelope(input: {
   public_id: string;
   representation: "rendered" | "source";
-  content: string;
+  // Absent only on a `diff_from` read, where `diff` stands in for the body.
+  content?: string;
+  diff?: McpReadDocumentResponse["diff"];
   format: string;
   version: number;
   sanitizer_v: string;
@@ -222,7 +224,6 @@ export function readEnvelope(input: {
   const envelope: Record<string, unknown> = {
     public_id: input.public_id,
     representation: input.representation,
-    content: input.content,
     format: input.format,
     version: input.version,
     sanitizer_v: input.sanitizer_v,
@@ -235,6 +236,8 @@ export function readEnvelope(input: {
     status: input.status,
     superseded_by: input.superseded_by,
   };
+  if (input.content !== undefined) envelope.content = input.content;
+  if (input.diff !== undefined) envelope.diff = input.diff;
   if (input.visibility !== undefined) envelope.visibility = input.visibility;
   if (input.published_version !== undefined) envelope.published_version = input.published_version;
   if (input.current_author_kind !== undefined) envelope.current_author_kind = input.current_author_kind;

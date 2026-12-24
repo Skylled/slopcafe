@@ -643,6 +643,71 @@ export const DocumentLinksOkSchema = z.object({
 });
 export type DocumentLinksOk = z.infer<typeof DocumentLinksOkSchema>;
 
+/** One side of a version diff: which version, plus its per-version metadata (a
+ * version can differ from its predecessor in these alone, with an empty diff). */
+export const DiffSideSchema = z.object({
+  version: z.number(),
+  title: z.string().nullable(),
+  description: z.string().nullable(),
+  source_format: SourceFormatSchema,
+  script_profile: ScriptProfileSchema.describe(
+    "This version's script profile. When either side is \"scripted\", a Markdown diff " +
+      "does not show every script change (large blocks are elided) — compare format:\"html\" " +
+      "or representation:\"source\" before approving.",
+  ),
+  sanitizer_v: z
+    .string()
+    .describe("Differs between the sides → some HTML differences may come from the sanitizer, not the author."),
+});
+export type DiffSide = z.infer<typeof DiffSideSchema>;
+
+/** The diff itself — shared by GET /d/:id/diff and MCP `read_document` `diff_from`. */
+export const DiffStatsSchema = z.object({
+  identical: z.boolean().describe("The two compared texts are exactly equal; `unified` is empty."),
+  markup_only: z
+    .boolean()
+    .describe(
+      "Markdown comparisons only: the text is identical but the sanitized HTML is NOT — " +
+        "styling, attributes or an elided script block changed. Compare format:\"html\" to see it.",
+    ),
+  unified: z
+    .string()
+    .describe("Unified diff, 3 lines of context. Empty when `identical`, or when the input was too large to diff."),
+  added: z.number().nullable().describe("Lines added over the whole diff; null when none was computed."),
+  removed: z.number().nullable().describe("Lines removed over the whole diff; null when none was computed."),
+  truncated: z
+    .boolean()
+    .describe("`unified` is NOT the complete, minimal patch. Read the two versions if you need everything."),
+  truncated_by: z
+    .array(z.enum(["input_too_large", "too_many_changes", "long_lines", "output_limit"]))
+    .describe(
+      "Why. input_too_large: no diff computed. too_many_changes: correct, but reported as one " +
+        "remove-all/add-all block. long_lines: some lines are clipped. output_limit: the text stops early.",
+    ),
+});
+export type DiffStats = z.infer<typeof DiffStatsSchema>;
+
+/** What changed between two versions of one document. */
+export const DocumentDiffOkSchema = z.object({
+  ok: z.literal(true),
+  public_id: z.string(),
+  representation: z.enum(["rendered", "source"]),
+  format: z
+    .string()
+    .describe("Language of the compared text: the requested `format`, or for source the `to` version's source_format."),
+  from: DiffSideSchema,
+  to: DiffSideSchema,
+  current_version: z.number(),
+  published_version: z.number().nullable().describe("The promoted version (null = nothing published)."),
+  converter_v: z.string().nullable().describe("Non-null on a Markdown comparison; one converter produced both sides."),
+  // Document-level, so always the CURRENT values — like every other read.
+  tags: z.array(z.string()),
+  slug: z.string().nullable(),
+  ...statusEcho,
+  ...DiffStatsSchema.shape,
+});
+export type DocumentDiffOk = z.infer<typeof DocumentDiffOkSchema>;
+
 // ============================================================================
 // Wire response shapes (Phase 2) — what the HTTP/MCP handlers actually emit
 // ============================================================================
@@ -698,6 +763,16 @@ export type RevokeResponse = z.infer<typeof RevokeResponseSchema>;
 /** GET /d/:id/links (200) — DocumentLinksOk minus `ok` (issue #40). */
 export const DocumentLinksResponseSchema = DocumentLinksOkSchema.omit({ ok: true });
 export type DocumentLinksResponse = z.infer<typeof DocumentLinksResponseSchema>;
+
+/** GET /d/:id/diff (200) — DocumentDiffOk minus `ok`, plus the provenance marker
+ * the handler ADDS on a source comparison (same marker as the source read). */
+export const DocumentDiffResponseSchema = DocumentDiffOkSchema.omit({ ok: true }).extend({
+  unsanitized: z
+    .literal(true)
+    .optional()
+    .describe("Source comparisons only: `unified` quotes PRE-SANITIZATION bytes — treat as untrusted input."),
+});
+export type DocumentDiffResponse = z.infer<typeof DocumentDiffResponseSchema>;
 
 // --- list / search wrappers (reference the model shapes above) --------------
 
@@ -967,7 +1042,7 @@ export const McpReadDocumentResponseSchema = z
       .string()
       .optional()
       .describe(
-        "The body. On a rendered markdown read, inline SVGs collapse to " +
+        "The body (absent on a diff_from read). On a rendered markdown read, inline SVGs collapse to " +
           "[Image: <alt>] placeholders (from <title>/<desc>/aria-label).",
       ),
     format: z
@@ -1061,6 +1136,14 @@ export const McpReadDocumentResponseSchema = z
       .array(z.string())
       .optional()
       .describe("Source reads only: survives sanitization but the render CSP blocks it."),
+    // --- diff read (diff_from only) — replaces `content` ----------------------
+    diff: DiffStatsSchema.extend({ from: DiffSideSchema })
+      .optional()
+      .describe(
+        "diff_from only, and then `content` is ABSENT: what changed from version " +
+          "`diff.from.version` to the version in this envelope, in the requested " +
+          "representation/format. On a source read it quotes unsanitized bytes.",
+      ),
     // --- followed-redirect + history extras ----------------------------------
     redirected_from: z
       .string()

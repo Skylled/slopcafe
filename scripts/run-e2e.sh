@@ -22,6 +22,10 @@ WRANGLER_PID=""
 WRANGLER_LOG="/tmp/slopcafe-e2e-wrangler-$$.log"
 PORT="${PORT:-8787}"
 export PORT
+# wrangler's devtools inspector defaults to 9229 for every instance, so two runs
+# on one machine collide there even on different PORTs. Derive it from PORT
+# (8787 → 9229, the usual default) unless the caller pins one.
+INSPECTOR_PORT="${INSPECTOR_PORT:-$((PORT + 442))}"
 
 # Every run gets its OWN local D1/R2/KV state. The suites assert on absolute
 # corpus facts ("no scripted document exists yet"), so a second run against the
@@ -134,7 +138,7 @@ echo "== applying local D1 migrations =="
 
 # 4. Start wrangler dev in the background
 echo "== starting wrangler dev on port $PORT =="
-"${WRANGLER[@]}" dev --port "$PORT" --persist-to "$E2E_PERSIST_TO" --var CORS_ALLOWED_ORIGINS:https://app.example > "$WRANGLER_LOG" 2>&1 &
+"${WRANGLER[@]}" dev --port "$PORT" --inspector-port "$INSPECTOR_PORT" --persist-to "$E2E_PERSIST_TO" --var CORS_ALLOWED_ORIGINS:https://app.example > "$WRANGLER_LOG" 2>&1 &
 WRANGLER_PID=$!
 
 # 5. Wait for the server to be ready
@@ -167,6 +171,7 @@ SCRIPTS=(
   test/e2e/mcp-toolset.sh
   test/e2e/cors.sh
   test/e2e/curation-and-detail.sh
+  test/e2e/diff.sh
   test/e2e/backup-restore.sh
   test/e2e/script-profile.sh
   test/e2e/scripted-docs.sh
@@ -193,7 +198,7 @@ echo "== restarting wrangler dev in multi-origin mode (QL-871) =="
 stop_wrangler
 E2E_ORIGIN_LABEL_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(36).toString("base64url"))')"
 export E2E_ORIGIN_LABEL_KEY
-"${WRANGLER[@]}" dev --port "$PORT" --persist-to "$E2E_PERSIST_TO" \
+"${WRANGLER[@]}" dev --port "$PORT" --inspector-port "$INSPECTOR_PORT" --persist-to "$E2E_PERSIST_TO" \
   --var "APP_ORIGIN:http://127.0.0.1:$PORT" \
   --var "CONTENT_ORIGIN:http://localhost:$PORT" \
   --var "ORIGIN_LABEL_KEY:$E2E_ORIGIN_LABEL_KEY" > "$WRANGLER_LOG" 2>&1 &
@@ -228,7 +233,7 @@ PORT="$PORT" bash test/e2e/scripted-agents.sh
 echo
 echo "== restarting wrangler dev at rung 3 (ALLOW_DOCUMENT_SCRIPTS=true) =="
 stop_wrangler
-"${WRANGLER[@]}" dev --port "$PORT" --persist-to "$E2E_PERSIST_TO" \
+"${WRANGLER[@]}" dev --port "$PORT" --inspector-port "$INSPECTOR_PORT" --persist-to "$E2E_PERSIST_TO" \
   --var "APP_ORIGIN:http://127.0.0.1:$PORT" \
   --var "CONTENT_ORIGIN:http://localhost:$PORT" \
   --var "ORIGIN_LABEL_KEY:$E2E_ORIGIN_LABEL_KEY" \
@@ -245,11 +250,13 @@ done
 [ "$READY" -eq 1 ] || { echo "FATAL: timed out waiting for rung-3 wrangler dev"; exit 1; }
 echo
 echo "================================================================================"
-echo "== RUNNING: test/e2e/content-domain.sh + scripted-docs.sh + scripted-agents.sh (rung 3) =="
+echo "== RUNNING: test/e2e/content-domain.sh + scripted-docs.sh + scripted-agents.sh + diff.sh (rung 3) =="
 echo "================================================================================"
 PORT="$PORT" bash test/e2e/content-domain.sh
 PORT="$PORT" bash test/e2e/scripted-docs.sh
 PORT="$PORT" bash test/e2e/scripted-agents.sh
+# Again with scripts on: the review page's scripted-version checks need rung 3.
+PORT="$PORT" bash test/e2e/diff.sh
 
 echo
 echo "================================================================================"
