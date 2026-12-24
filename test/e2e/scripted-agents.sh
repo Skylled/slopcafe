@@ -151,6 +151,7 @@ ck "3. the flip alone is refused" scripted_version_requires_promote "$(opjson PO
 opjson POST "/admin/documents/$D/promote" '{"version":4}' >/dev/null
 opjson POST "/admin/documents/$D/visibility" '{"visibility":"public"}' >/dev/null
 A1=$(anon_raw "$D")
+S1=$(curl -sS "$B/d/$D")
 ck "3. after promote + flip a logged-out reader runs v4" yes "$(grep -q 'window.agentTool = "FOUR"' <<< "$A1" && echo yes || echo no)"
 
 # --- 4. THE BOUNDARY: an agent write to a public document reaches no reader -------------
@@ -158,7 +159,9 @@ R=$(agent PUT "/d/$D" "$(body FIVE)" -H 'if-match: "v4"')
 ck "4. agent scripted update of a PUBLIC doc: stored, published_version still 4" "200 scripted/public/4/v5" "$(st) $(who "$R")"
 A2=$(anon_raw "$D")
 ck "4. the logged-out bytes are identical to before" yes "$( [ "$A1" = "$A2" ] && echo yes || echo no)"
-ck "4. … and the shell names no newer version" no "$(curl -sS "$B/d/$D" | grep -q 'FIVE\|v5' && echo yes || echo no)"
+# Compared whole, not searched for "v5": the shell carries the document's random origin
+# label, which contains those two characters about 2% of the time.
+ck "4. … and the shell is the one they had, so it names no newer version" yes "$( [ -n "$S1" ] && [ "$S1" = "$(curl -sS "$B/d/$D")" ] && echo yes || echo no)"
 R=$(agent PUT "/d/$SID" "$(body S2)" -H 'if-match: *' -H "$ST")
 opjson POST "/admin/documents/$SID/visibility" '{"visibility":"public"}' >/dev/null
 S1=$(anon_raw "$SID")
