@@ -244,7 +244,7 @@ export async function serveManageSource(publicId: string, req: Request, env: Env
 ${scripted}
 <p class="tabs">${tabs}</p>
 <p class="hint">${hint}</p>
-<pre class="diff">${renderPlainText(text)}</pre>
+<pre class="diff source">${renderPlainText(text)}</pre>
 <p><a href="${diffHref(publicId, null, n)}">Diff this version</a> · <a href="/d/${publicId}/manage">← Manage</a></p>`,
   );
 }
@@ -301,8 +301,11 @@ form{margin:0 0 14px}
 label{margin-right:8px}
 .plus{color:#256029}.minus{color:#a02020}
 pre.diff{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid #e5e5e5;border-radius:4px;margin:0 0 14px;padding:0;white-space:pre-wrap;overflow-wrap:anywhere}
-pre.diff div{min-height:1.5em;padding-right:8px}
-pre.diff i{display:inline-block;width:44px;margin-right:8px;text-align:right;color:#999;font-style:normal;user-select:none}
+/* A wrapped line continues beside the numbers, never under them, where a long
+   line could be padded to look like a row of its own. */
+pre.diff div{min-height:1.5em;padding:0 8px 0 104px;text-indent:-104px}
+pre.source div{padding-left:52px;text-indent:-52px}
+pre.diff i{display:inline-block;width:44px;margin-right:8px;text-align:right;text-indent:0;color:#999;font-style:normal;user-select:none}
 pre.diff .add{background:#e8f6e8}
 pre.diff .del{background:#fdeaea}
 pre.diff .hunk{background:#eef2f8;color:#4a5a78}
