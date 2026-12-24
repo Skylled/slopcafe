@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { type DocumentListing, McpReadDocumentResponseSchema, type OutboundLink } from "../contract.js";
 import { findSlugTombstoneCore, resolveRedirectTarget } from "../document-slug.js";
+import { diffDocumentCore } from "../document-diff.js";
 import {
   listVersionsCore,
   readDocumentCore,
@@ -24,6 +25,9 @@ import { logUnexpectedMcpThrow, structuredOk } from "../mcp-tool-result.js";
 import { DOC_NOT_FOUND_TEXT, slugReasonText } from "../mcp-write-errors.js";
 import { validateSlugInput } from "../metadata.js";
 import type { McpToolContext, ToolRegistrar } from "../mcp-tool-context.js";
+
+/** A diff longer than this costs more context than re-reading the document. */
+const MCP_DIFF_LIMITS = { maxOutputChars: 64 * 1024 };
 
 /** Register `read_document` on the request's gated server. */
 export function registerReadDocumentTool(
@@ -72,7 +76,9 @@ export function registerReadDocumentTool(
         "(`current_author_*`) — weigh it before trusting content you didn't write. " +
         "VERSIONS: omit `version` for current; `include_history:true` adds the manifest " +
         "(restore is OPERATOR-ONLY); `include_links:true` adds `backlinks` and " +
-        "`outbound_links`. A deprecated doc still reads fine — prefer its " +
+        "`outbound_links`; `diff_from:<n>` returns only WHAT CHANGED since version n " +
+        "instead of the body — use it after a `version_conflict` or when you already " +
+        "know an older version. A deprecated doc still reads fine — prefer its " +
         "`superseded_by` replacement when set. " +
         "REDIRECTS: a RETIRED slug pointed at another document is NOT silently " +
         "followed — you get a redirect report; re-call with follow_redirects:true. " +
@@ -116,6 +122,14 @@ export function registerReadDocumentTool(
             "appends one and the prior bytes are retained. Nonexistent → " +
             "`version_not_found`. Pair with `include_history`.",
         ),
+        diff_from: coerceInt(
+          z.number().int().positive().optional(),
+          "Optional. Return a unified `diff` from this version to the one being read, " +
+            "INSTEAD of `content`, in the chosen `representation`/`format`. Pair with " +
+            "representation:\"source\" before an edit. Markdown omits script and " +
+            "styling: check `diff.markup_only` and `script_profile`, and use " +
+            "format:\"html\" to see those. `diff.truncated` → read the full body.",
+        ),
         include_history: coerceBool(
           z.boolean().optional(),
           "Optional, default false. When true the response also carries " +
@@ -138,7 +152,7 @@ export function registerReadDocumentTool(
         openWorldHint: false,
       },
     },
-    async ({ public_id, slug, representation, format, follow_redirects, version, include_history, include_links }) => {
+    async ({ public_id, slug, representation, format, follow_redirects, version, diff_from, include_history, include_links }) => {
       try {
         // Resolve identity to a public_id. Two params (not one polymorphic
         // `id`) on purpose: PUBLIC_ID_RE and the slug charset OVERLAP on
@@ -303,6 +317,71 @@ export function registerReadDocumentTool(
           current_author_name,
           current_author_client_id,
         } = await currentEcho(env, resolvedId);
+
+        // diff_from: the same read, answered with what changed instead of the
+        // body. The envelope's version-level fields describe the `to` side. The
+        // credential gate is the one below — a source diff quotes only bytes a
+        // source read would return, and carries the same `unsanitized` marker.
+        if (diff_from !== undefined) {
+          const d = await diffDocumentCore(env, resolvedId, {
+            from: diff_from,
+            to: versionNo,
+            representation: representation ?? "rendered",
+            format: format ?? "markdown",
+            limits: MCP_DIFF_LIMITS,
+          });
+          if (!d.ok) {
+            return textError(
+              d.code,
+              d.code === "version_not_found"
+                ? `this document has no version ${d.version} — call read_document with include_history:true to list the versions that exist`
+                : d.code === "source_unavailable"
+                  ? `version ${d.version} has no retained source, so it can't be compared as source — use representation:"rendered"`
+                  : DOC_NOT_FOUND_TEXT,
+            );
+          }
+          return structuredOk(
+            readEnvelope({
+              public_id: resolvedId,
+              representation: d.representation,
+              ...(d.representation === "source"
+                ? { unsanitized: true as const, source_format: d.to.source_format }
+                : {}),
+              format: d.format,
+              version: d.to.version,
+              sanitizer_v: d.to.sanitizer_v,
+              converter_v: d.converter_v,
+              script_profile: d.to.script_profile,
+              title: d.to.title,
+              description: d.to.description,
+              tags: d.tags,
+              slug: d.slug,
+              status: d.status,
+              superseded_by: d.superseded_by,
+              visibility,
+              published_version,
+              current_author_kind,
+              current_author_id,
+              current_author_name,
+              current_author_client_id,
+              redirected_from: redirectedFrom ?? undefined,
+              current_version: historyExtra.current_version,
+              history: historyExtra.history,
+              backlinks: linksExtra.backlinks,
+              outbound_links: linksExtra.outbound_links,
+              diff: {
+                from: d.from,
+                identical: d.identical,
+                markup_only: d.markup_only,
+                unified: d.unified,
+                added: d.added,
+                removed: d.removed,
+                truncated: d.truncated,
+                truncated_by: d.truncated_by,
+              },
+            }),
+          );
+        }
 
         // GATING NOTE (representation:"source"): the source read below is
         // AGENT-KEY gated, exactly like every other read_document branch — auth
