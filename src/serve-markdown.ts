@@ -62,14 +62,16 @@ export function withNegotiatedVary(res: Response): Response {
   // ADD to whatever the page handler already varies on, never replace it: the
   // bytes branch of a scripted version varies on `X-Accept-Script-Profile` too
   // (src/script-withhold.ts), and dropping that would let a cache hand the
-  // withheld placeholder to a caller who opted in, or the reverse.
-  const names = (out.headers.get("vary") ?? "")
-    .split(",")
-    .map((n) => n.trim())
-    .filter(Boolean);
+  // withheld placeholder to a caller who opted in, or the reverse. The
+  // negotiated names lead, so the common value stays the documented one.
+  const names = NEGOTIATED_VARY.split(", ");
   const seen = new Set(names.map((n) => n.toLowerCase()));
-  for (const n of NEGOTIATED_VARY.split(", ")) {
-    if (!seen.has(n.toLowerCase())) names.push(n);
+  for (const raw of (out.headers.get("vary") ?? "").split(",")) {
+    const n = raw.trim();
+    if (n && !seen.has(n.toLowerCase())) {
+      seen.add(n.toLowerCase());
+      names.push(n);
+    }
   }
   out.headers.set("vary", names.join(", "));
   return out;
