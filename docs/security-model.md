@@ -64,6 +64,7 @@ gets them at all is a second axis — per-document `visibility`, operator-set, w
 `published_ver`, also operator-set, so a public document renders what the
 operator promoted rather than whatever an agent wrote last
 ([the publication boundary](#the-publication-boundary--what-the-anonymous-web-serves)).
+An anonymous reader can take that same version as a page or as Markdown.
 The credentialed read surfaces ignore both. All three axes, and where each one
 stops, are in Non-guarantees.
 
@@ -270,7 +271,7 @@ The two walls are **containment**: they bound what a document's bytes may do
 once a browser has them. This is a different kind of control — **authorization**:
 it decides *whose decision* put those bytes in front of an anonymous reader.
 The rule lives in [`../src/served-version.ts`](../src/served-version.ts) and is
-enforced on the HTML byte path in [`../src/serve.ts`](../src/serve.ts) (`/raw`) and [`../src/serve-shell.ts`](../src/serve-shell.ts) (the shells).
+enforced on the HTML byte path in [`../src/serve.ts`](../src/serve.ts) (`/raw`) and [`../src/serve-shell.ts`](../src/serve-shell.ts) (the shells), and on the page's Markdown twin in [`../src/serve-markdown.ts`](../src/serve-markdown.ts).
 
 **The hole it closes.** Visibility is operator-only: no agent surface sets it,
 and documents are born `private`. That was a true statement about the **flag**
@@ -318,14 +319,47 @@ explicitly.
 path moved: `GET /d/:public_id`, `GET /d/:public_id/raw`, `GET /s/:slug`, and
 the homepage. Their **ETag now names the served version**, so a promote changes
 it without a new version being written, and a write to a staged public document
-does not change it at all. Everything machine-readable stays on `current_ver`
-and is meant to: `/text`, `/source`, `/links`, every MCP read, list, search and
-context pack, plus the FTS index, the vectors and the link graph. All of those
+does not change it at all. The Markdown twin (below) follows the same rule.
+Every *credentialed* machine surface stays on `current_ver` and is meant to:
+`/text`, `/source`, `/links`, every MCP read, list, search and context pack, plus the FTS index, the vectors and the link graph. All of those
 are credentialed — operator or agent key — which is to say *inside the fleet*,
 and inside the fleet an agent key already reads and overwrites the whole corpus.
 Pinning them to the published version would hide agents' work from the agents
 that have to edit it while protecting nothing. **The boundary is between the
 fleet and the anonymous web, not between agents.**
+
+**The Markdown twin: how the anonymous surface grew, and by exactly what.**
+`GET /d/:public_id.md`, `GET /s/:slug.md`, and those pages under
+`Accept: text/markdown` return a document's text to anyone who may open its page.
+Until contract `4.0.0` Markdown was credentialed everywhere, so that this service
+did not offer a clean public text API. That is reversed on purpose. The gate
+never protected any content: a public document's HTML was already anonymous, and
+anyone could convert it. What it did was make a public link unreadable to the
+assistants people paste links into. Why the twin discloses nothing new:
+
+- **Same readers.** It asks `canRead`, the page's own gate. Private, missing,
+  revoked and malformed are one constant `404` body, with no id-shape hint, and
+  the `304` check runs only after the gate.
+- **Same version.** It joins through `SERVED_VER_SQL`, so staged work stays
+  staged for every caller, and no header or field says that any exists. This is
+  what separates it from `/text`, which still needs a credential *because* it
+  reads the working copy.
+- **Same bytes.** It is derived from the sanitized render, never from the
+  retained source. Its front matter carries only what the page already shows
+  (title, description, address, served version, created time): no tags, status,
+  author, or slug the caller did not use.
+- **It cannot become a page.** The text can quote markup and script verbatim, and
+  it is served from the app origin, so it goes out as `text/markdown` with
+  `nosniff`, `default-src 'none'`, `frame-ancestors 'none'` and a bare CSP
+  `sandbox`. The containment does not rest on any one of them.
+
+What does change is **reach**: a public document is now easy for software to read,
+not only for people. A hostile document's prompt-injection text therefore reaches
+more assistants than before, and the sanitizer does not and cannot judge prose.
+Which text that is remains the publication boundary's decision. The twin
+also converts on each anonymous request, which costs more CPU than `/raw`; only
+promoted public documents can trigger that, and a deployment that sees abuse can
+rate-limit `*.md` at the edge.
 
 **Keeping the invariant** (`visibility = 'public'` ⇒ `published_ver IS NOT
 NULL`, because a public document with a null pointer would have nothing to
@@ -735,7 +769,7 @@ The transferable lessons, ordered by how much they matter:
 | Want to change… | Touch | …and keep in lockstep |
 |---|---|---|
 | The render CSP / sandbox | `src/serve-policy.ts` (`RAW_CSP`, `SHELL_CSP`, `SANDBOX`) | Re-verify in a real browser against a hostile doc; the quoted constants in this doc |
-| What the anonymous web serves (published vs current) | `src/served-version.ts` (`SERVED_VER_SQL`, `servedVersion`) + its callers on the HTML byte path in `src/serve.ts` + `src/serve-shell.ts` | Keep the SQL and the TypeScript predicate saying the same thing; keep the invariant that a `public` document always has a non-null `published_ver` (birth, the visibility flip, revoke); **never** mirror the rule onto a credentialed surface (`/text`, `/source`, `/links`, MCP, list/search/packs are current-version *by design*) |
+| What the anonymous web serves (published vs current) | `src/served-version.ts` (`SERVED_VER_SQL`, `servedVersion`) + its callers on the HTML byte path in `src/serve.ts` + `src/serve-shell.ts`, and the Markdown twin in `src/serve-markdown.ts` | Keep the SQL and the TypeScript predicate saying the same thing; keep the invariant that a `public` document always has a non-null `published_ver` (birth, the visibility flip, revoke); **never** mirror the rule onto a credentialed surface (`/text`, `/source`, `/links`, MCP, list/search/packs are current-version *by design*) |
 | The allowlist (allow/deny a tag/attr/scheme) | `sanitizer/src/lib.rs` (`make_builder()`) → bump `sanitizer_version()` | `skills/publishing.md` (+ its published Slopcafe copy), the `contract_*` tests in `lib.rs`, the advisories in `src/advisories.ts`, **and** run the bypass corpus |
 | Where a link opens (the `target="_blank"` post-pass) | `sanitizer/src/lib.rs` (`add_new_tab_targets`, `is_on_platform_path`) → bump `sanitizer_version()` | `skills/publishing.md`, the advisory message in `src/advisories.ts` (it tells authors what the server did), and the `SANDBOX` rationale in `src/serve-policy.ts` |
 | The Markdown output shape | `sanitizer/src/markdown.rs` → bump `converter_version()` **in the same commit** | `skills/publishing.md` (agents are told to diff the stamp), the converter corpus tests |

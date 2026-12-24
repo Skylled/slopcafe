@@ -43,6 +43,7 @@ import {
   SITE_BRAND,
 } from "./metadata.js";
 import { mintContentCap } from "./content-cap.js";
+import { markdownAlternateLink, markdownTwinUrl } from "./markdown-twin.js";
 import {
   allowDocumentScripts,
   capEpoch,
@@ -309,6 +310,15 @@ function renderPublishNotice(n: PublishNotice | null): string {
   return `\n<div class="pubbar">${text}</div>`;
 }
 
+/** Off-screen until focused: the standard skip-link pattern. */
+const MARKDOWN_LINK_CSS = `.mdlink{position:absolute;left:8px;top:8px;transform:translateY(-200%);z-index:20;padding:8px 12px;border-radius:6px;background:#fbfaf7;border:1px solid #3a6ea5;color:#2c5580;font:13px/1.4 system-ui,sans-serif}
+.mdlink:focus{transform:none}`;
+
+/** The first element of a document shell's body. `escapedUrl` is already HTML-escaped. */
+function renderMarkdownLink(escapedUrl: string): string {
+  return `<a class="mdlink" href="${escapedUrl}">Read this document as Markdown: ${escapedUrl}</a>`;
+}
+
 /**
  * Build the toolbar + iframe shell Response from a document's served-version
  * metadata. Shared by `serveShell` (keyed on public_id, canonical `/d/:id`) and
@@ -389,6 +399,14 @@ export function renderShell(
   const ogTitleRaw = meta.title ? normalizeTitleForDisplay(meta.title) : "";
   const ogTitle = escapeHtml(ogTitleRaw.length > 0 ? ogTitleRaw : SITE_BRAND);
   const canonicalUrl = escapeHtml(links.canonicalUrl);
+  // The Markdown twin (src/serve-markdown.ts), advertised four ways because
+  // readers differ in what they keep: the HTTP `Link` header, `<link
+  // rel=alternate>`, a menu entry for the human handing the document to an
+  // assistant, and `.mdlink`, the first text in <body>. The framed document is
+  // invisible to a fetch tool that turns this page into text, so that line is
+  // all such a tool learns about where the content is. It is an ordinary skip
+  // link: off-screen until focused, useful to screen-reader and keyboard users.
+  const markdownUrl = escapeHtml(markdownTwinUrl(links.canonicalUrl));
 
   // Toolbar action menu items, chosen by operator session state. Signed in →
   // Manage… (the document-management page: visibility toggle, slug editor, and
@@ -414,10 +432,11 @@ export function renderShell(
     scripted === null
       ? ""
       : `\n<a class="item" role="menuitem" href="${escapeHtml(scripted.resetSrc)}" target="docframe" data-reset>Reset saved data</a>`;
+  const markdownItem = `<a class="item" role="menuitem" href="${markdownUrl}">Markdown</a>\n`;
   const menuItems = authenticated
-    ? `<a class="item" role="menuitem" href="${links.manageHref}">Manage…</a>
+    ? `${markdownItem}<a class="item" role="menuitem" href="${links.manageHref}">Manage…</a>
 <a class="item" role="menuitem" href="/logout">Sign out</a>${resetItem}${helpItem}`
-    : `<a class="item" role="menuitem" href="${loginHref}">Sign in</a>${resetItem}${helpItem}`;
+    : `${markdownItem}<a class="item" role="menuitem" href="${loginHref}">Sign in</a>${resetItem}${helpItem}`;
 
   // <meta name=description> and social card metas render in link previews
   // (Slack, Twitter, etc.) and search engines. Because the Open Graph/Twitter
@@ -444,6 +463,7 @@ export function renderShell(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${pageTitle}</title>${metaDescriptionTag}
+<link rel="alternate" type="text/markdown" href="${markdownUrl}">
 <meta name="robots" content="noindex">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="${SITE_BRAND}">
@@ -458,6 +478,7 @@ export function renderShell(
 :root{color-scheme:light dark}
 html,body{margin:0;padding:0;height:100%;background:#f4f2ee;font:13px/1.4 system-ui,sans-serif;color:#2c2a27}
 .app{display:flex;flex-direction:column;height:100vh}
+${MARKDOWN_LINK_CSS}
 .bar{flex:0 0 auto;display:flex;align-items:center;gap:16px;padding:8px 14px;border-bottom:1px solid #e3ddd2;background:#fbfaf7;font-size:12px;color:#6b655c}
 .bar .meta{display:flex;gap:14px;flex:1 1 auto;min-width:0;flex-wrap:wrap}
 .bar .meta span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -498,6 +519,7 @@ iframe{background:#201f1c}
 </style>
 </head>
 <body>
+${renderMarkdownLink(markdownUrl)}
 <div class="app">
 <div class="bar">
 <div class="meta">
@@ -525,6 +547,7 @@ ${renderLiveIframe(links.iframeSrc, scripted)}
     headers: {
       "content-type": "text/html; charset=utf-8",
       "content-security-policy": shellCspFor(links.frameOrigin),
+      link: markdownAlternateLink(links.canonicalUrl),
       // The toolbar menu varies with the operator session cookie. Already
       // `no-store` (COMMON_HEADERS), so this is belt-and-suspenders, matching
       // serveRevokeConfirm.
@@ -784,6 +807,10 @@ export async function serveHomepage(env: Env, origin: string): Promise<Response>
   const titleRaw = row.doc_title ? normalizeTitleForDisplay(row.doc_title) : "";
   const visibleTitle = escapeHtml(titleRaw.length > 0 ? titleRaw : SITE_BRAND);
   const canonicalUrl = escapeHtml(`${origin}/`);
+  // The Markdown twin, at the document's own address (`/` is an alias for it).
+  // The id is no news here: the frame URL below already carries it.
+  const documentUrl = `${origin}/d/${homepageId}`;
+  const markdownUrl = escapeHtml(markdownTwinUrl(documentUrl));
   // Always public (gated above), so never a capability token.
   const frame = await rawSrc(env, homepageId);
   // QL-871 PR 4a: `/` is normally toolbar-less, but a scripted homepage still
@@ -816,6 +843,7 @@ export async function serveHomepage(env: Env, origin: string): Promise<Response>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${visibleTitle}</title>${metaDescriptionTag}
 <link rel="canonical" href="${canonicalUrl}">
+<link rel="alternate" type="text/markdown" href="${markdownUrl}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${SITE_BRAND}">
 <meta property="og:title" content="${visibleTitle}">
@@ -825,6 +853,7 @@ export async function serveHomepage(env: Env, origin: string): Promise<Response>
 <style>
 :root{color-scheme:light dark}
 html,body{margin:0;padding:0;height:100%;background:#f4f2ee}
+${MARKDOWN_LINK_CSS}
 iframe{border:0;display:block;width:100%;height:100vh;background:#f4f2ee}
 @media (prefers-color-scheme:dark){html,body,iframe{background:#1a1917}}${
     scripted === null
@@ -834,6 +863,7 @@ iframe{border:0;display:block;width:100%;height:100vh;background:#f4f2ee}
 </style>
 </head>
 <body>
+${renderMarkdownLink(markdownUrl)}
 ${
   scripted === null
     ? `<iframe sandbox="${SANDBOX}" src="${frame.src}" referrerpolicy="no-referrer"></iframe>`
@@ -848,6 +878,7 @@ ${
     headers: {
       "content-type": "text/html; charset=utf-8",
       "content-security-policy": shellCspFor(frame.frameOrigin),
+      link: markdownAlternateLink(documentUrl),
       // Landing page, not a capability URL: no `x-robots-tag: noindex`, so
       // this intentionally does NOT spread COMMON_HEADERS.
       "cache-control": "no-store",

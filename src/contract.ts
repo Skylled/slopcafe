@@ -1229,6 +1229,7 @@ export const HealthzResponseSchema = z.object({
   openapi: z.string().describe("Absolute URL of this deployment's OpenAPI 3.1 spec."),
   docs: z.string().describe("Absolute URL of the on-platform HTTP quickstart."),
   mcp: z.string().describe("Absolute URL of the Streamable HTTP MCP endpoint."),
+  llms: z.string().describe("Absolute URL of /llms.txt, the plain-text orientation page for agents."),
   /**
    * Cross-origin state, for a browser client on a separate origin whose
    * requests are failing with the deliberately opaque CORS error. The allowlist

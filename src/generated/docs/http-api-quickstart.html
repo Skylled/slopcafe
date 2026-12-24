@@ -115,7 +115,10 @@ the body <em>plus</em> <code>title</code> / <code>description</code> / <code>tag
 </code></pre>
 <p>Any other <code>Accept</code> (including <code>*/*</code> or none at all) keeps the plain
 <code>text/markdown</code> body; both branches send <code>Vary: Accept</code>.</p>
-<p><code>/text</code> is <strong>credentialed</strong> — an agent key or the operator, never anonymous.
+<p><code>/text</code> is <strong>credentialed</strong> — an agent key or the operator, never anonymous —
+and reads the newest version, published or not. To read a <em>public</em> document with
+no key, add <code>.md</code> to its page URL (<code>/d/:id.md</code>, <code>/s/:slug.md</code>): the published
+version, as Markdown.
 Don't reach for <code>GET /d/:id/source</code> just to get metadata: that route returns the
 <strong>unsanitized</strong> authored bytes and is meant for the read-before-edit path, not
 for ingestion. For the rendered HTML bytes use <code>GET /d/:id/raw</code> (public for a

@@ -55,6 +55,7 @@ gets them at all is a second axis — per-document <code>visibility</code>, oper
 <code>published_ver</code>, also operator-set, so a public document renders what the
 operator promoted rather than whatever an agent wrote last
 (<a href="#the-publication-boundary--what-the-anonymous-web-serves" rel="noopener noreferrer">the publication boundary</a>).
+An anonymous reader can take that same version as a page or as Markdown.
 The credentialed read surfaces ignore both. All three axes, and where each one
 stops, are in Non-guarantees.</p>
 <p><strong>Who the author might be.</strong> Adversarial, buggy, or compromised. We assume the
@@ -231,7 +232,7 @@ changes before that was noticed.)</p>
 once a browser has them. This is a different kind of control — <strong>authorization</strong>:
 it decides <em>whose decision</em> put those bytes in front of an anonymous reader.
 The rule lives in <a href="https://github.com/Skylled/slopcafe/blob/main/src/served-version.ts" rel="noopener noreferrer" target="_blank"><code>../src/served-version.ts</code></a> and is
-enforced on the HTML byte path in <a href="https://github.com/Skylled/slopcafe/blob/main/src/serve.ts" rel="noopener noreferrer" target="_blank"><code>../src/serve.ts</code></a> (<code>/raw</code>) and <a href="https://github.com/Skylled/slopcafe/blob/main/src/serve-shell.ts" rel="noopener noreferrer" target="_blank"><code>../src/serve-shell.ts</code></a> (the shells).</p>
+enforced on the HTML byte path in <a href="https://github.com/Skylled/slopcafe/blob/main/src/serve.ts" rel="noopener noreferrer" target="_blank"><code>../src/serve.ts</code></a> (<code>/raw</code>) and <a href="https://github.com/Skylled/slopcafe/blob/main/src/serve-shell.ts" rel="noopener noreferrer" target="_blank"><code>../src/serve-shell.ts</code></a> (the shells), and on the page's Markdown twin in <a href="https://github.com/Skylled/slopcafe/blob/main/src/serve-markdown.ts" rel="noopener noreferrer" target="_blank"><code>../src/serve-markdown.ts</code></a>.</p>
 <p><strong>The hole it closes.</strong> Visibility is operator-only: no agent surface sets it,
 and documents are born <code>private</code>. That was a true statement about the <strong>flag</strong>
 and a misleading one about the <strong>effect</strong>. Under the single-tenant trust model
@@ -271,14 +272,46 @@ explicitly.</p>
 path moved: <code>GET /d/:public_id</code>, <code>GET /d/:public_id/raw</code>, <code>GET /s/:slug</code>, and
 the homepage. Their <strong>ETag now names the served version</strong>, so a promote changes
 it without a new version being written, and a write to a staged public document
-does not change it at all. Everything machine-readable stays on <code>current_ver</code>
-and is meant to: <code>/text</code>, <code>/source</code>, <code>/links</code>, every MCP read, list, search and
-context pack, plus the FTS index, the vectors and the link graph. All of those
+does not change it at all. The Markdown twin (below) follows the same rule.
+Every <em>credentialed</em> machine surface stays on <code>current_ver</code> and is meant to:
+<code>/text</code>, <code>/source</code>, <code>/links</code>, every MCP read, list, search and context pack, plus the FTS index, the vectors and the link graph. All of those
 are credentialed — operator or agent key — which is to say <em>inside the fleet</em>,
 and inside the fleet an agent key already reads and overwrites the whole corpus.
 Pinning them to the published version would hide agents' work from the agents
 that have to edit it while protecting nothing. <strong>The boundary is between the
 fleet and the anonymous web, not between agents.</strong></p>
+<p><strong>The Markdown twin: how the anonymous surface grew, and by exactly what.</strong>
+<code>GET /d/:public_id.md</code>, <code>GET /s/:slug.md</code>, and those pages under
+<code>Accept: text/markdown</code> return a document's text to anyone who may open its page.
+Until contract <code>4.0.0</code> Markdown was credentialed everywhere, so that this service
+did not offer a clean public text API. That is reversed on purpose. The gate
+never protected any content: a public document's HTML was already anonymous, and
+anyone could convert it. What it did was make a public link unreadable to the
+assistants people paste links into. Why the twin discloses nothing new:</p>
+<ul>
+<li><strong>Same readers.</strong> It asks <code>canRead</code>, the page's own gate. Private, missing,
+revoked and malformed are one constant <code>404</code> body, with no id-shape hint, and
+the <code>304</code> check runs only after the gate.</li>
+<li><strong>Same version.</strong> It joins through <code>SERVED_VER_SQL</code>, so staged work stays
+staged for every caller, and no header or field says that any exists. This is
+what separates it from <code>/text</code>, which still needs a credential <em>because</em> it
+reads the working copy.</li>
+<li><strong>Same bytes.</strong> It is derived from the sanitized render, never from the
+retained source. Its front matter carries only what the page already shows
+(title, description, address, served version, created time): no tags, status,
+author, or slug the caller did not use.</li>
+<li><strong>It cannot become a page.</strong> The text can quote markup and script verbatim, and
+it is served from the app origin, so it goes out as <code>text/markdown</code> with
+<code>nosniff</code>, <code>default-src 'none'</code>, <code>frame-ancestors 'none'</code> and a bare CSP
+<code>sandbox</code>. The containment does not rest on any one of them.</li>
+</ul>
+<p>What does change is <strong>reach</strong>: a public document is now easy for software to read,
+not only for people. A hostile document's prompt-injection text therefore reaches
+more assistants than before, and the sanitizer does not and cannot judge prose.
+Which text that is remains the publication boundary's decision. The twin
+also converts on each anonymous request, which costs more CPU than <code>/raw</code>; only
+promoted public documents can trigger that, and a deployment that sees abuse can
+rate-limit <code>*.md</code> at the edge.</p>
 <p><strong>Keeping the invariant</strong> (<code>visibility = 'public'</code> ⇒ <code>published_ver IS NOT NULL</code>, because a public document with a null pointer would have nothing to
 serve). Three write paths maintain it and one migration established it: a
 document born <code>public</code> binds <code>published_ver</code> to its own v1 at birth; flipping a
@@ -651,7 +684,7 @@ rules that produced it (and so you can reason about drift across upgrades).</li>
 <h2>If you maintain this</h2>
 <table><thead><tr><th>Want to change…</th><th>Touch</th><th>…and keep in lockstep</th></tr></thead><tbody>
 <tr><td>The render CSP / sandbox</td><td><code>src/serve-policy.ts</code> (<code>RAW_CSP</code>, <code>SHELL_CSP</code>, <code>SANDBOX</code>)</td><td>Re-verify in a real browser against a hostile doc; the quoted constants in this doc</td></tr>
-<tr><td>What the anonymous web serves (published vs current)</td><td><code>src/served-version.ts</code> (<code>SERVED_VER_SQL</code>, <code>servedVersion</code>) + its callers on the HTML byte path in <code>src/serve.ts</code> + <code>src/serve-shell.ts</code></td><td>Keep the SQL and the TypeScript predicate saying the same thing; keep the invariant that a <code>public</code> document always has a non-null <code>published_ver</code> (birth, the visibility flip, revoke); <strong>never</strong> mirror the rule onto a credentialed surface (<code>/text</code>, <code>/source</code>, <code>/links</code>, MCP, list/search/packs are current-version <em>by design</em>)</td></tr>
+<tr><td>What the anonymous web serves (published vs current)</td><td><code>src/served-version.ts</code> (<code>SERVED_VER_SQL</code>, <code>servedVersion</code>) + its callers on the HTML byte path in <code>src/serve.ts</code> + <code>src/serve-shell.ts</code>, and the Markdown twin in <code>src/serve-markdown.ts</code></td><td>Keep the SQL and the TypeScript predicate saying the same thing; keep the invariant that a <code>public</code> document always has a non-null <code>published_ver</code> (birth, the visibility flip, revoke); <strong>never</strong> mirror the rule onto a credentialed surface (<code>/text</code>, <code>/source</code>, <code>/links</code>, MCP, list/search/packs are current-version <em>by design</em>)</td></tr>
 <tr><td>The allowlist (allow/deny a tag/attr/scheme)</td><td><code>sanitizer/src/lib.rs</code> (<code>make_builder()</code>) → bump <code>sanitizer_version()</code></td><td><code>skills/publishing.md</code> (+ its published Slopcafe copy), the <code>contract_*</code> tests in <code>lib.rs</code>, the advisories in <code>src/advisories.ts</code>, <strong>and</strong> run the bypass corpus</td></tr>
 <tr><td>Where a link opens (the <code>target="_blank"</code> post-pass)</td><td><code>sanitizer/src/lib.rs</code> (<code>add_new_tab_targets</code>, <code>is_on_platform_path</code>) → bump <code>sanitizer_version()</code></td><td><code>skills/publishing.md</code>, the advisory message in <code>src/advisories.ts</code> (it tells authors what the server did), and the <code>SANDBOX</code> rationale in <code>src/serve-policy.ts</code></td></tr>
 <tr><td>The Markdown output shape</td><td><code>sanitizer/src/markdown.rs</code> → bump <code>converter_version()</code> <strong>in the same commit</strong></td><td><code>skills/publishing.md</code> (agents are told to diff the stamp), the converter corpus tests</td></tr>
