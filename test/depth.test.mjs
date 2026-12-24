@@ -295,6 +295,96 @@ check(
   5,
 );
 check("a table cell keeps its stray formatting to itself", maxNestingDepth("<table>" + "<tr><td><b>x</td></tr>".repeat(600)), 4);
+
+// An end tag closes a formatting element only where the parser can still reach
+// it. Behind a cell, a caption, an `<object>`, a `<template>`, an integration
+// point or a `<select>` it is ignored, so the element is still reopened in
+// every later block: one level per repeat, in markup where each `<b>` seems to
+// get its `</b>`.
+const repeated = (unit, n = 600) => Array.from({ length: n }, (_, i) => unit(i)).join("");
+for (const [label, unit] of [
+  ["in a table cell", (i) => `<p><b id=${i}>x</p><table><tr><td></b></td></tr></table>`],
+  ["in a table cell, after text", (i) => `<p><b id=${i}>x</p><table><tr><td>y</b></td></tr></table>`],
+  ["in a caption", (i) => `<p><i id=${i}>x</p><table><caption></i></caption></table>`],
+  ["in a <select>", (i) => `<p><b id=${i}>x</p><select><option></b></select>`],
+  ["in an <object>", (i) => `<blockquote><s id=${i}>x</blockquote><object></s></object>`],
+  ["in a <template>", (i) => `<blockquote><small id=${i}>x</blockquote><template><div></small></div></template>`],
+  ["in <math><mtext>", (i) => `<p><small id=${i}>x</p><math><mtext></small></mtext></math>`],
+  ["in <svg><desc>", (i) => `<p><b id=${i}>x</p><svg><desc><br></b></desc></svg>`],
+  ["opened before a cell, closed inside it", (i) => `<table><b id=${i}><tr><td></b></td></tr></table>`],
+]) {
+  check(`an end tag ${label} leaves the element to be reopened`, maxNestingDepth(repeated(unit)), DEPTH_SCAN_CAP);
+}
+// Only a real table cell forgets what was left open inside it. An SVG or MathML
+// element that is merely NAMED `td` does not.
+for (const unit of [
+  (i) => `<svg><td><foreignObject><p><b id=${i}>x</p></foreignObject></td></svg>`,
+  (i) => `<svg><caption><foreignObject><p><b id=${i}>x</p></foreignObject></caption></svg>`,
+  (i) => `<math><th><mtext><p><b id=${i}>x</p></mtext></th></math>`,
+]) {
+  check(`a foreign element named like a cell hides nothing: ${unit(0)}`, maxNestingDepth(repeated(unit)), DEPTH_SCAN_CAP);
+}
+// …and where the parser does act on the end tag, so does the scan.
+check("an end tag at the same level still closes it", maxNestingDepth(repeated((i) => `<p><b id=${i}>x</p></b>`)), 2);
+check("an end tag directly inside <svg> still closes it", maxNestingDepth(repeated((i) => `<p><b id=${i}>x</p><svg></b></svg>`)) < 8, true);
+check("formatting closed inside its own cell stays there", maxNestingDepth(repeated((i) => `<table><tr><td><p><b id=${i}>x</p></b></td></tr></table>`)), 5);
+
+// An HTML element left open inside an integration point keeps the foreign
+// content around it open: from there the HTML rules are in charge, and they
+// never match an SVG or MathML element.
+for (const unit of [
+  "<svg><foreignObject><span></foreignObject></svg>",
+  "<svg><desc><span></desc></svg>",
+  "<svg><title><i></title></svg>",
+  "<math><mtext><span></mtext></math>",
+  "<math><mi><i></mi></math>",
+]) {
+  check(`nests per repeat: ${unit}`, maxNestingDepth(unit.repeat(600)), DEPTH_SCAN_CAP);
+}
+check("…closed properly, it nests nothing", maxNestingDepth("<svg><foreignObject><span></span></foreignObject></svg>".repeat(600)), 3);
+check("ordinary MathML still closes", maxNestingDepth("<math><mrow><mi>x</mi><mo>+</mo></mrow></math>".repeat(600)), 3);
+// A formatting end tag can take the foreign content it sits in down with it.
+// What follows is then HTML again, where `/>` closes nothing.
+check(
+  "after `</b>` inside <svg>, `/>` is no longer trusted",
+  maxNestingDepth("<p><b></p><p><svg></b>" + "<foo/>".repeat(600)),
+  DEPTH_SCAN_CAP,
+);
+// `</p>` inside foreign content ends it AND closes the paragraph. Leaving the
+// paragraph open let the next `<p>` "close" it, with everything opened since.
+check(
+  "`</p>` inside <svg> closes the paragraph as well",
+  maxNestingDepth(repeated((i) => `<mtext><p><nobr id=${i}></p><p><svg></nobr></p>`)),
+  DEPTH_SCAN_CAP,
+);
+check("…and a paragraph closed that way nests nothing", maxNestingDepth("<p><svg></p><p>x</p>".repeat(600)), 2);
+// A cell closed with an `<object>` still open leaves its marker behind, and a
+// new `<a>` then no longer replaces the one already reopened.
+check(
+  "a marker left behind stops `<a>` replacing the last one",
+  maxNestingDepth(repeated((i) => `<li><a id=${i}>x</li>y<table><tr><td><object></td></tr></table>`)),
+  DEPTH_SCAN_CAP,
+);
+check(
+  "…a cell closed properly leaves none",
+  maxNestingDepth(repeated((i) => `<li><a id=${i}>x</li>y<table><tr><td><object></object></td></tr></table>`)),
+  5,
+);
+// `<a>` inside an open `<a>` ends the outer one. Counting both as open let a
+// later `</a>` close the one that was already gone, with the `<span>` above it.
+check(
+  "a link opened inside a link leaves one open, not two",
+  maxNestingDepth("<b>" + repeated((i) => `</a><span></a><a id=${i}><a id=${i}>`)),
+  DEPTH_SCAN_CAP,
+);
+check("…and nested links by themselves stay flat", maxNestingDepth(repeated((i) => `<a href="/d/${i}">x<a href="/d/${i}b">y</a>`)), 1);
+// Ordinary documents are untouched by any of this.
+check("links and bold in paragraphs", maxNestingDepth(repeated((i) => `<p>see <a href="/d/${i}">this</a> and <b>that</b></p>`)), 2);
+check(
+  "links and bold in table cells",
+  maxNestingDepth("<table>" + repeated((i) => `<tr><td><a href="/d/${i}">x</a></td><td><b>y</b></td></tr>`) + "</table>"),
+  4,
+);
 check("`a=b/>` is a value, `a=\"b\"/>` self-closes", [maxNestingDepth("<svg>" + "<g a=b/>".repeat(9)), maxNestingDepth("<svg>" + '<g a="b"/>'.repeat(9))].join(), "10,1");
 
 // ----------------------------------------------------------------------------

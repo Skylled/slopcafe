@@ -46,11 +46,28 @@
  *     it (`FOREIGN_BREAKOUT`), and formatting elements left open are reopened in
  *     every later block (`FORMATTING_ELEMENTS`). Both nest one level per repeat
  *     in markup that looks balanced.
+ *   - LOAD-BEARING. A formatting element left open is FORGOTTEN only where the
+ *     parser would act on its end tag. It does not behind a scope barrier (a
+ *     table, cell or caption, `<object>`, `<template>`, an integration point),
+ *     inside a `<select>`, or past a marker that a badly closed cell left
+ *     behind. Forgetting one the parser keeps misses a level per repeat:
+ *     `<p><b id=N>x</p><table><tr><td></b></td></tr></table>` once scanned as
+ *     4 deep. In doubt this scan keeps the element, which over-counts.
+ *   - LOAD-BEARING. Once an HTML element is open inside an integration point,
+ *     end tags follow the HTML rules, and those never match an SVG or MathML
+ *     element: `<svg><foreignObject><span></foreignObject></svg>` closes
+ *     nothing and nests three levels per repeat.
  *   - OVER-counts. A start tag that the real parser would treat as implicitly
- *     closing an open sibling (`<li>` under an open `<li>`, `<p>` under `<p>`,
- *     a table cell under a cell) is pushed anyway — this scan tracks tags, not
+ *     closing an open sibling (`<li>` under an open `<li>`, a table cell under
+ *     a cell) is pushed anyway — this scan tracks tags, not
  *     insertion modes, so a long run of unclosed siblings accumulates depth the
  *     real parse would not.
+ *     That includes VALID markup: 512 `<li>`, `<tr><td>` or `<dt><dd>` in a
+ *     row with their optional end tags left out are refused, though the parser
+ *     nests none of them. So are several hundred `<p><b>x</p>` with the `<b>`
+ *     never closed, which the parser holds to three identical copies as long
+ *     as no text sits between the blocks. A cap of three here would be wrong
+ *     the moment text does (`<p><b></p>x` nests one level per repeat).
  *   - OVER-counts. Deeply-nested DISALLOWED tags (`<foo>…`) DO count — they
  *     cost the same to parse, which is exactly what we're bounding.
  *   - LOAD-BEARING, exact for the common shapes. End tags run against a real
@@ -141,6 +158,16 @@ const FORMATTING_ELEMENTS = new Set([
 const FORMATTING_SCOPES = new Set(["td", "th", "caption"]);
 /** Most reopened formatting elements accepted, over the whole document. */
 const MAX_REOPENED = 200_000;
+/**
+ * HTML elements an end tag can't see past when it looks for the formatting
+ * element it closes (the parser's "in scope" test, and its markers). With one
+ * of these open, `</b>` leaves alone every `<b>` that lost its place before it
+ * opened: `<p><b id=1></p><table><td></b></td></table>` nests one level per
+ * repeat, although each `<b>` seems to get its end tag.
+ */
+const HTML_SCOPE_BARRIERS = new Set(["applet", "caption", "marquee", "object", "table", "td", "template", "th"]);
+/** The ones that put a marker in the parser's list of formatting elements. */
+const MARKER_ELEMENTS = new Set(["applet", "caption", "marquee", "object", "td", "template", "th"]);
 
 /**
  * Elements that a block's end tag closes on its way but nothing else does:
@@ -396,6 +423,10 @@ type Stack = {
   marks: number[];
   /** Formatting elements that lost their place without an end tag of their own. */
   unclosed: string[];
+  /** Indices in `names` of the open scope barriers, innermost last. */
+  scopes: number[];
+  /** Entries of `unclosed` below this are out of every end tag's reach for good. */
+  floor: number;
   /** How many of each name are open: end tags matching nothing cost no search. */
   counts: Map<string, number>;
 };
@@ -405,35 +436,90 @@ function tally(open: Stack, name: string, by: number): void {
 }
 
 function push(open: Stack, name: string, kids: Mode): void {
+  const at = open.names.length;
+  const own = modeAt(open, at);
+  // An integration point (`<foreignObject>`, `<mtext>`, …) is a barrier too,
+  // and so is anything this scan can't place.
+  if (own === "html" ? HTML_SCOPE_BARRIERS.has(name) || kids === "either" : kids !== own || own === "either") {
+    open.scopes.push(at);
+  }
   open.names.push(name);
   open.kids.push(kids);
   open.marks.push(open.unclosed.length);
   tally(open, name, 1);
 }
 
+/** Where the entries of `unclosed` that an end tag can still reach begin. */
+function scopeStart(open: Stack): number {
+  const at = open.scopes[open.scopes.length - 1];
+  return Math.max(open.floor, at === undefined ? 0 : open.marks[at]!);
+}
+
 /** Pop down to `length`. `closed` is the end tag's name, if one did this. */
 function truncate(open: Stack, length: number, closed?: string): void {
-  const { names, marks, unclosed } = open;
+  const { names, marks, scopes } = open;
   for (let k = length; k < names.length; k++) tally(open, names[k]!, -1);
+  while (scopes.length > 0 && scopes[scopes.length - 1]! >= length) scopes.pop();
+  // A cell or caption going away takes what was left open inside it. Only a
+  // real one: an SVG element that happens to be called `td` has no such effect.
+  // And only when it goes alone. The parser clears its list back to ONE marker
+  // per closed cell, so `<td><object></td>` leaves the cell's own marker behind
+  // for good: nothing before it is ever closed by an end tag again, and a new
+  // `<a>` no longer replaces the last one. Then keep everything, out of reach.
+  let end = names.length;
+  let markers = 0;
+  let cell = -1;
   for (let k = length; k < names.length; k++) {
+    if (!MARKER_ELEMENTS.has(names[k]!) || modeAt(open, k) !== "html") continue;
+    markers++;
+    if (cell < 0 && FORMATTING_SCOPES.has(names[k]!)) cell = k;
+  }
+  const own = markers === 1 && MARKER_ELEMENTS.has(names[length]!) && names[length] === closed;
+  const stale = markers > 1 || (markers === 1 && cell < 0 && !own);
+  if (cell >= 0 && !stale) {
+    open.unclosed.length = Math.min(open.unclosed.length, marks[cell]!);
+    end = cell;
+  }
+  for (let k = length; k < end; k++) {
     const name = names[k]!;
-    if (FORMATTING_SCOPES.has(name)) {
-      unclosed.length = Math.min(unclosed.length, marks[k]!);
-      break;
-    }
     if (FORMATTING_ELEMENTS.has(name) && modeAt(open, k) === "html" && !(k === length && name === closed)) {
-      unclosed.push(name);
+      // Every later block reopens it — identical ones included: the parser
+      // keeps only three of those in its list, but the copies it has already
+      // reopened stay open (`<p><b></p>x` nests one level per repeat).
+      open.unclosed.push(name);
     }
   }
+  if (stale) open.floor = open.unclosed.length;
   names.length = length;
   open.kids.length = length;
   marks.length = length;
 }
 
-/** `name` is closed (or replaced) for good: don't reopen it. */
-function forget(open: Stack, name: string): void {
-  const at = open.unclosed.lastIndexOf(name);
-  if (at >= 0) open.unclosed.splice(at, 1);
+/**
+ * `name` is closed (or replaced) for good: don't reopen it. Only where the
+ * parser would act on it — nothing inside a `<select>` is, and a scope barrier
+ * hides whatever lost its place before it opened.
+ */
+function forget(open: Stack, name: string): boolean {
+  if (open.counts.get("select")) return false;
+  const from = scopeStart(open);
+  for (let at = open.unclosed.length - 1; at >= from; at--) {
+    if (open.unclosed[at] === name) {
+      open.unclosed.splice(at, 1);
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The parser may just have closed the foreign content we are in: an end tag for
+ * a formatting element it had reopened underneath takes everything above that
+ * element with it. Stop trusting that we are still inside.
+ */
+function doubtForeign(open: Stack): void {
+  const { kids } = open;
+  for (let j = kids.length - 1; j >= 0 && (kids[j] === "svg" || kids[j] === "math"); j--) kids[j] = "either";
 }
 
 /** The mode in which the element at `k` was itself parsed. */
@@ -454,7 +540,7 @@ function closeElement(open: Stack, name: string): void {
   // ignored when it opened.
   if (name === "body" || name === "html" || name === "frameset") return;
   if (!open.counts.get(name) && name !== "p" && name !== "br") {
-    if (FORMATTING_ELEMENTS.has(name)) forget(open, name);
+    if (FORMATTING_ELEMENTS.has(name) && forget(open, name)) doubtForeign(open);
     return;
   }
   // Foreign content: the parser searches it to its root, past any name, before
@@ -463,7 +549,13 @@ function closeElement(open: Stack, name: string): void {
   while (k >= 0 && foreign(kids[k]!)) {
     if (names[k] === name) return truncate(open, k, name);
     if (!foreign(modeAt(open, k))) {
-      if (name === "p" || name === "br") return truncate(open, k);
+      // `</p>` and `</br>` end the foreign content; `</p>` then closes a `<p>`
+      // like any other. Leaving that `<p>` open would let a later `<p>` "close"
+      // it, and everything opened since along with it.
+      if (name === "p" || name === "br") {
+        truncate(open, k);
+        if (name === "br") return;
+      }
       k--;
       break;
     }
@@ -490,13 +582,20 @@ function closeElement(open: Stack, name: string): void {
     // Matched: this element and everything the parser would auto-close above
     // it come off together, so the new depth is this element's own index.
     if (openName === name) {
+      // Once an HTML element is open inside an integration point, the HTML
+      // rules are in charge and they only ever match an HTML element:
+      // `<svg><foreignObject><span></foreignObject></svg>` closes nothing.
+      if (k < names.length - 1 && modeAt(open, k) !== "html") break;
       if (!formatting || !crossed) return truncate(open, k, name);
       names.splice(k, 1);
       kids.splice(k, 1);
       open.marks.splice(k, 1);
+      for (let j = 0; j < open.scopes.length; j++) if (open.scopes[j]! > k) open.scopes[j]!--;
       tally(open, name, -1);
       return;
     }
+    // A cell or caption hides the formatting elements opened outside it.
+    if (formatting && FORMATTING_SCOPES.has(openName) && modeAt(open, k) === "html") break;
     if (SOFT_BARRIERS.has(openName)) {
       if (!block && !formatting) break;
       crossed = true;
@@ -507,11 +606,36 @@ function closeElement(open: Stack, name: string): void {
     if (name === "p" && openName === "button") break;
     if (name === "li" && (openName === "ol" || openName === "ul")) break;
   }
-  if (formatting) forget(open, name);
+  const forgot = formatting && forget(open, name);
   // The match is out of this scan's sight, but the parser might reach it and
   // take foreign content down with it: stop trusting that we are still inside.
-  if (foreign(kids[kids.length - 1] ?? "html") && names.includes(name)) {
-    for (let j = kids.length - 1; j >= 0 && foreign(kids[j]!); j--) kids[j] = "either";
+  if (forgot || names.includes(name)) doubtForeign(open);
+}
+
+/**
+ * `<a>` with an `<a>` still open: the parser ends the outer one first, as if by
+ * `</a>`. Where that end tag can't reach it (a table in between) the outer one
+ * stays an ancestor but stops being an open `<a>`, so no later `</a>` may close
+ * it — it would take everything opened since along. Behind a marker (a cell, an
+ * `<object>`) the parser doesn't see the outer one at all and it stays as it is.
+ */
+function closeLink(open: Stack): void {
+  if (open.counts.get("select")) return;
+  if (!open.counts.get("a")) {
+    forget(open, "a");
+    return;
+  }
+  closeElement(open, "a");
+  const { names } = open;
+  for (let k = names.length - 1; k >= 0; k--) {
+    if (modeAt(open, k) !== "html") continue;
+    if (MARKER_ELEMENTS.has(names[k]!)) return;
+    if (names[k] === "a") {
+      names[k] = "#a";
+      tally(open, "a", -1);
+      tally(open, "#a", 1);
+      return;
+    }
   }
 }
 
@@ -537,7 +661,7 @@ function childMode(name: string, mode: Mode, open: Stack): Mode {
 export function maxNestingDepth(html: string, cap: number = DEPTH_SCAN_CAP): number {
   const n = html.length;
   let i = 0;
-  const open: Stack = { names: [], kids: [], marks: [], unclosed: [], counts: new Map() };
+  const open: Stack = { names: [], kids: [], marks: [], unclosed: [], scopes: [], floor: 0, counts: new Map() };
   const seen = new Set<string>();
   let reopened = 0;
   let max = 0;
@@ -667,7 +791,7 @@ export function maxNestingDepth(html: string, cap: number = DEPTH_SCAN_CAP): num
           }
         }
         // A new link closes the last one instead of nesting in it.
-        if (name === "a") forget(open, name);
+        if (name === "a") closeLink(open);
         reopened += open.unclosed.length;
         if (reopened > MAX_REOPENED) return cap;
       }

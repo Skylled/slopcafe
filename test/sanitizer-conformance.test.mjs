@@ -70,6 +70,60 @@ const MAX_DOM_DEPTH = 512; // src/document-write.ts
   check("depth: the pre-screen misses at most one", missed.slice(0, missed.length > 1 ? 5 : 0), []);
 }
 {
+  // The same question asked on purpose: leave a formatting element open, then
+  // offer its end tag (or a start tag that would replace it) somewhere the
+  // parser may or may not act on it. Wherever the screen "forgets" the element
+  // and the parser does not, each repeat nests one level it never sees. The
+  // random soup above almost never builds these, and they used to get through:
+  // `<p><b id=N>x</p><table><tr><td></b></td></tr></table>` scanned as 4 deep.
+  const FMT = ["b", "i", "code", "font", "nobr", "em", "s", "u", "strong", "small", "tt", "big", "strike", "a"];
+  const LEAVE = [
+    (f, i) => `<p><${f} id=${i}>x</p>`, (f, i) => `<p><${f} id=${i}></p>`, (f, i) => `<div><${f} id=${i}>x</div>`,
+    (f, i) => `<li><${f} id=${i}>x</li>`, (f, i) => `<${f} id=${i}>`, (f, i) => `<p><${f}></p>x`,
+    (f, i) => `<blockquote><${f} id=${i}>x</blockquote>`, (f, i) => `<table><${f} id=${i}><tr><td>`,
+  ];
+  const AROUND = [
+    ["<table><tr><td>", "</td></tr></table>"], ["<table><caption>", "</caption></table>"], ["<table>", "</table>"],
+    ["<svg><td><foreignObject>", "</foreignObject></td></svg>"], ["<svg><foreignObject>", "</foreignObject></svg>"],
+    ["<svg><desc>", "</desc></svg>"], ["<svg>", "</svg>"], ["<svg><g>", "</g></svg>"], ["<math><mtext>", "</mtext></math>"],
+    ["<math><mi>", "</mi></math>"], ["<math>", "</math>"], ["<math><th><mtext>", "</mtext></th></math>"],
+    ["<select>", "</select>"], ["<select><option>", "</select>"], ["<template>", "</template>"], ["<object>", "</object>"],
+    ["<marquee>", "</marquee>"], ["<button>", "</button>"], ["<div>", "</div>"], ["<ul><li>", "</li></ul>"],
+    ["<table><tr><td><object>", "</td></tr></table>"], ["<table><tr><td><select>", "</select></td></tr></table>"],
+    ["<svg><foreignObject><table><tr><td>", "</td></tr></table></foreignObject></svg>"], ["<p>", "</p>"], ["", ""],
+  ];
+  const INSIDE = [
+    (f) => `</${f}>`, (f) => `x</${f}>`, (f) => `<span></${f}>`, (f) => `<p></${f}></p>`, (f) => `<${f}></${f}>`, () => "<a>",
+    (f) => `<div></${f}></div>`, (f) => `<br></${f}>`, (f) => `<${f}>`, (f) => `<td></${f}>`, (f) => `<svg></${f}>`, () => "</p>",
+    (f) => `<select></${f}>`, () => "x", () => "",
+  ];
+  const AFTER = ["", "", "x", "<p>x</p>", "<foo/>", "</p>", "<p>"];
+  const r = rng(11);
+  const REPEAT = 60;
+  const N = Number(process.env.CONFORMANCE_ROUNDS ?? 1) * 1500;
+  const missed = [];
+  let bombs = 0;
+  for (let n = 0; n < N; n++) {
+    const parts = [];
+    for (let k = 1 + r(2); k > 0; k--) {
+      const f = FMT[r(FMT.length)];
+      const leave = LEAVE[r(LEAVE.length)];
+      const [open, close] = AROUND[r(AROUND.length)];
+      const inside = INSIDE[r(INSIDE.length)](f);
+      const after = AFTER[r(AFTER.length)];
+      const closed = r(5) > 0;
+      parts.push((i) => leave(f, i) + open + inside + (closed ? close : "") + after);
+    }
+    let html = "";
+    for (let i = 0; i < REPEAT; i++) for (const part of parts) html += part(i);
+    const real = m.max_dom_depth(html);
+    if (real >= REPEAT) bombs++;
+    if (real > 2 * maxNestingDepth(html) + 25) missed.push(`${parts.map((part) => part(0)).join("")} (real ${real})`);
+  }
+  check("depth: the formatting scenarios produce bombs", bombs > N / 10, true);
+  check("depth: the pre-screen misses none of them", missed.slice(0, 5), []);
+}
+{
   // The bundled documents: the screen must not refuse what the parser accepts.
   const worst = ["publishing-guide", "http-api", "spec-solo", "for-agents"].map((name) => {
     const html = readFileSync(new URL(`../src/generated/docs/${name}.html`, import.meta.url), "utf8");
