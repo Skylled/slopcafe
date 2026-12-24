@@ -67,6 +67,10 @@
       "name": "librarian-design"
     },
     {
+      "path": "docs/design/math-support-design.md",
+      "name": "math-support-design"
+    },
+    {
       "path": "docs/design/mcp-apps-design.md",
       "name": "mcp-apps-design"
     },

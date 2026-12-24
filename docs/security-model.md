@@ -242,6 +242,7 @@ on a bounded input — so it's worth keeping behind the wall.
 The effective allowlist is **`ammonia defaults ∪ make_builder() additions`** —
 nothing more. The additions ([`make_builder()`](../sanitizer/src/lib.rs)) are:
 structural tags (`<html>`/`<head>`/`<title>`/`<body>`, `<section>`, `<tfoot>`),
+a presentation-only **MathML** subset (v1.9, next section),
 `<style>` (v1.4 — a whole inline stylesheet, CSS passed through verbatim and
 never parsed; see the CSS non-guarantee), SVG drawing primitives + their
 geometry/presentation attributes, `role` and the `aria-*` prefix (minus the four
@@ -251,16 +252,40 @@ authoritative, human-readable contract is
 [`../skills/publishing.md`](../skills/publishing.md) (also published on Slopcafe,
 slug `slopcafe-docs-publishing-guide`); keep it in lockstep with the allowlist.
 
-The policy is **version-stamped** (`sanitizer_version()` → `ammonia-v1.8` at the
+The policy is **version-stamped** (`sanitizer_version()` → `ammonia-v1.9` at the
 time of writing) and recorded on every stored version, so any byte stream traces
 back to the exact policy that produced it. The read-side Markdown converter
-carries its own independent stamp (`converter_version()` → `awh-md-v2`), returned
+carries its own independent stamp (`converter_version()` → `awh-md-v4`), returned
 on every text read as `X-Converter-Version`: agents are told to diff that stamp
 across reads to detect a policy change, so **any edit to
 [`markdown.rs`](../sanitizer/src/markdown.rs) that changes emitted bytes must
 bump it in the same commit** — the same discipline `make_builder()` edits have
 with `sanitizer_version()`. (It sat at `awh-md-v1` across two output-shape
 changes before that was noticed.)
+
+### MathML: the closed-island rule
+
+MathML is foreign content, and foreign content is where most published
+sanitizer bypasses live: the same bytes can mean different things depending on
+which namespace the parser thinks it is in. Allowing it at all
+([`math-support-design.md`](design/math-support-design.md)) rests on three
+things, all in [`../sanitizer/src/math.rs`](../sanitizer/src/math.rs):
+
+1. **The pivots are refused.** `<annotation-xml>` (dropped with its content),
+   `<mglyph>` and `<malignmark>` are the elements that move a parser between the
+   HTML and MathML namespaces. `<maction>` and every URL-typed attribute are out
+   too.
+2. **Every `<math>` is a closed island.** After ammonia has cleaned the
+   document, a read-only check requires each `<math>` to contain nothing but the
+   allowed MathML elements, with only text inside token elements. If any fails,
+   the *original* input is cleaned again with MathML off, so the document loses
+   its math rather than keeping a mixed-namespace tree. The check never edits
+   ammonia's output.
+3. **The TeX converter is not trusted.** `$…$` becomes MathML *before*
+   `sanitize()`, which treats it like any other input. The converter is bounded
+   for availability instead: a stack overflow in WASM would disable the module
+   for the rest of the isolate's life, so formula size, nesting and worst-case
+   work are checked before it runs.
 
 ---
 
@@ -604,6 +629,11 @@ Read this section if you are **relying on** Slopcafe, or copying its design.
   `<style>`; it is a **tracked, accepted residual** (see the design note
   [`style-support-design.md`](design/style-support-design.md) and the frozen
   PLATFORM v2 spec §6.7), to revisit pre-public.
+- **A formula's TeX annotation is not checked against the formula.** Hand-written
+  MathML can display one thing to a human and carry different TeX for an agent.
+  Hidden text is already possible in other ways (`display:none`, an SVG
+  `<title>`), and all of it is untrusted content to the reading agent. The TeX
+  is emitted so that it can't leave its `$…$`.
 - **Capability URLs are the access control for public documents.** An unguessable
   `public_id` / `slug` *is* the read capability; anyone with the URL can read a
   public doc. We harden the URL against leakage (`no-referrer`, `noopener`,

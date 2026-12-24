@@ -37,6 +37,7 @@ reading.
 | [`context-packs-design.md`](context-packs-design.md) | Bulk-read-under-budget "packs," the lifecycle/status axis, and config-as-document curation. | Built (all three phases) | `/docs/context-packs-design` |
 | [`backlinks-design.md`](backlinks-design.md) | The document link graph (wiki-style backlinks, issue #40): write-time extraction, late-binding resolution, backlinks/orphans/broken-link surfaces. | Built | `/docs/backlinks-design` |
 | [`style-support-design.md`](style-support-design.md) | Allow `<style>` blocks through the sanitizer — class-driven theming, `:hover`/`@media`/`@keyframes`/`prefers-color-scheme`, data: `@font-face`. Verbatim CSS passthrough; safety owned by the render CSP+sandbox. | Built (v1.4) | `/docs/style-support-design` |
+| [`math-support-design.md`](math-support-design.md) | Math as native MathML: `$…$` in Markdown converted at write time, a presentation-only MathML allowlist, TeX back out for agents. Threat analysis and limits. | Built | `/docs/math-support-design` |
 | [`mcp-apps-design.md`](mcp-apps-design.md) | MCP Apps (SEP-1865): the `view_document` tool + `ui://` viewer template, so documents render as inline interactive views in Apps-capable hosts (Claude web/desktop, ChatGPT); non-Apps hosts degrade to plain JSON. | Built (mcp-2026-07-28 branch) | `/docs/mcp-apps-design` |
 
 ## Design notes — proposed / deferred

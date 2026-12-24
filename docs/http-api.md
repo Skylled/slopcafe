@@ -373,6 +373,17 @@ uniform and lives here.
 - `text/markdown` (or `text/x-markdown`) — parsed as CommonMark + GFM to HTML,
   then sanitized.
 
+**Math in Markdown.** `$…$` (inline) and `$$…$$` (display) hold TeX, which is
+converted to native MathML when the document is written; nothing is loaded and
+no script runs. A `$…$` span needs a non-space character just inside each
+dollar, and is left as text when the closing dollar is followed by a digit
+(`$5–$10`), when the opening one follows a capital letter (`US$`), or when it
+encloses a shell-variable path (`$HOME/$USER`). Write `\$` for a dollar that
+must be literal. A formula that can't be typeset stays in the page as TeX inside
+`<code class="math-unrendered">` and is reported in `will_not_render[]`; it never
+fails the write. Existing versions are unaffected until they are written again.
+In `text/html`, write `<math>` yourself; `$…$` is not interpreted there.
+
 Any other type → **`415 unsupported_media_type`**. Charset parameters
 (`; charset=utf-8`) are ignored. Either way, the stored bytes are **sanitized
 static HTML** — see `skills/publishing.md` for what survives sanitization.
@@ -673,7 +684,7 @@ script (contract `3.3.0`).
 - **`static`** — the allowlist this API has always enforced. Every existing
   version is `static`, and every agent write is `static` today.
 - **`scripted`** — a separate allowlist (sanitizer stamp
-  `ammonia-scripted-v1.0`): the static set plus **inline** `<script>` and the
+  `ammonia-scripted-v1.1`): the static set plus **inline** `<script>` and the
   interactive elements `button`, `input`, `select`/`option`/`optgroup`,
   `textarea`, `canvas`, `dialog`. `<script src>` is dropped (nothing external
   ever loads), and any `type` that isn't classic JavaScript or a data block
@@ -1300,6 +1311,10 @@ With a valid key: `200 text/markdown; charset=utf-8`, with:
 - `X-Sanitizer-Version`, `X-Converter-Version` — so a caller can detect when the
   sanitizer or markdown-converter policy changed without parsing the body.
 - `Vary: Accept` (both branches — see below).
+
+**Math** comes back as the TeX it was written in: `$…$` inline, `$$…$$` on its
+own line for display. Hand-written MathML without a TeX annotation comes back as
+a linear reading such as `(a + b)/2`.
 
 **Content-negotiated on `Accept`.** Send **`Accept: application/json`** and the
 same read comes back as the [`ReadTextResponse`](#readtextresponse) envelope —

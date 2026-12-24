@@ -12,7 +12,7 @@
 // its own deployed build by construction (GitHub issue #4).
 
 /** Sanitizer version the bundled HTML was rendered with, for diagnostics. */
-export const DOCS_SANITIZER_VERSION = "ammonia-v1.8";
+export const DOCS_SANITIZER_VERSION = "ammonia-v1.9";
 
 export type PlatformDoc = {
   /** Route segment: `/docs/<name>`. Unique across the corpus. */
@@ -63,6 +63,8 @@ import md_http_api_quickstart from "./docs/http-api-quickstart.md";
 import html_http_api_quickstart from "./docs/http-api-quickstart.html";
 import md_librarian_design from "./docs/librarian-design.md";
 import html_librarian_design from "./docs/librarian-design.html";
+import md_math_support_design from "./docs/math-support-design.md";
+import html_math_support_design from "./docs/math-support-design.html";
 import md_mcp_apps_design from "./docs/mcp-apps-design.md";
 import html_mcp_apps_design from "./docs/mcp-apps-design.html";
 import md_publishing_guide from "./docs/publishing-guide.md";
@@ -234,9 +236,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 239755,
-    htmlBytes: 318037,
-    sourceSha256: "dd9ac12aceec692a27935ee67313f02252cfc7a6998a19381a6d907a2f61b9f4",
+    markdownBytes: 240746,
+    htmlBytes: 319243,
+    sourceSha256: "4b908e92f3065c634bfe83b818cd0223d232d31b2b9459353cd909339d40cf37",
     markdown: md_http_api,
     html: html_http_api,
   },
@@ -267,6 +269,19 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     html: html_librarian_design,
   },
   {
+    name: "math-support-design",
+    path: "docs/design/math-support-design.md",
+    title: "Math support: native MathML, no script",
+    description: null,
+    tags: [],
+    seed: false,
+    markdownBytes: 7724,
+    htmlBytes: 9891,
+    sourceSha256: "e18084d4f30e2835673c0c18b2cf6f4d406ab6b7fe80a027f5ab19df5a9f641c",
+    markdown: md_math_support_design,
+    html: html_math_support_design,
+  },
+  {
     name: "mcp-apps-design",
     path: "docs/design/mcp-apps-design.md",
     title: "MCP Apps (SEP-1865) — design note",
@@ -286,9 +301,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: "The Slopcafe document authoring contract: what HTML/CSS/SVG survives sanitization (static-only, inline styles, inline SVG, the allowed tag/attribute list, the URL-scheme allowlist, and the table of what is silently stripped), plus the Markdown input path. Read before publishing anything with layout or visuals.",
     tags: ["slopcafe", "guide", "security", "publishing"],
     seed: true,
-    markdownBytes: 113560,
-    htmlBytes: 142608,
-    sourceSha256: "e53358dd7eae536746e517024b646ccb82ff59349cee9070bbdfcd8863f3ad75",
+    markdownBytes: 117178,
+    htmlBytes: 148399,
+    sourceSha256: "3b6df22a08778bf9b35db2b90c52f29739b804aad18732fc365d584251bb9d51",
     markdown: md_publishing_guide,
     html: html_publishing_guide,
   },
@@ -299,9 +314,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 47997,
-    htmlBytes: 58424,
-    sourceSha256: "58f03d81b82b09ffa3ea2d2ba5301d5554480ba62cea46e47b328ab0d03cd722",
+    markdownBytes: 49862,
+    htmlBytes: 60660,
+    sourceSha256: "42a70c1416c3ab45c5cbc9c74d874d7a98624813e9a42d155ba2fe8211d97ae2",
     markdown: md_security_model,
     html: html_security_model,
   },
@@ -351,9 +366,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 24456,
-    htmlBytes: 31602,
-    sourceSha256: "747bd753d64e5f7b33ea539c13b04e111abb7608d8bbfbfacf5a402f054f221e",
+    markdownBytes: 24581,
+    htmlBytes: 31791,
+    sourceSha256: "50e70e63d953c60a40babe02a008af038874dbc0de256d158cbceb0e97d177bd",
     markdown: md_style_support_design,
     html: html_style_support_design,
   },

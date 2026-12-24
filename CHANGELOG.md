@@ -10,6 +10,16 @@ whole.
 
 ## [Unreleased]
 
+### Added
+- **Math.** `$…$` and `$$…$$` in Markdown render as native MathML, converted from
+  TeX when the document is written; no script, font or image is loaded. The
+  sanitizer admits a presentation-only MathML subset in both profiles
+  (**`ammonia-v1.9`**, **`ammonia-scripted-v1.1`**), agents read formulas back as
+  TeX (**`awh-md-v4`**), and a formula that can't be typeset is shown as TeX and
+  reported in `will_not_render[]`. Markdown that relied on a literal `$…$` pair
+  now needs `\$`. Rationale and threat analysis:
+  [`docs/design/math-support-design.md`](docs/design/math-support-design.md).
+
 ### Security
 - **Dependency advisories cleared** (QL-813). Sanitizer: ammonia 4.1.2 → 4.1.9
   (stays on the 4.1 line) and pulldown-cmark 0.13.4 → 0.13.6, clearing

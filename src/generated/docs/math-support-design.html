@@ -1,0 +1,114 @@
+<h1>Math support: native MathML, no script</h1>
+<p><strong>Status: built.</strong> <code>$…$</code> and <code>$$…$$</code> in Markdown render as typeset math. The
+conversion happens once, when the document is written; the browser receives
+MathML and nothing else. Code: <a href="https://github.com/Skylled/slopcafe/blob/main/sanitizer/src/math.rs" rel="noopener noreferrer" target="_blank"><code>sanitizer/src/math.rs</code></a>.</p>
+<h2>Decision</h2>
+<table><thead><tr><th>Question</th><th>Choice</th><th>Why</th></tr></thead><tbody>
+<tr><td>How is math drawn?</td><td>Native MathML Core</td><td>Every current browser engine draws it. KaTeX and MathJax need script or a font stylesheet, and the render wall allows neither.</td></tr>
+<tr><td>Where does TeX become MathML?</td><td>In the sanitizer WASM, at write time, <strong>before</strong> <code>sanitize()</code></td><td>The converter's output is ordinary untrusted input to the one sanitization pass. Trust in the converter is not required.</td></tr>
+<tr><td>What does an agent read?</td><td>The original TeX</td><td>Kept in <code>&lt;annotation encoding="application/x-tex"&gt;</code>, which browsers hide and the text channel turns back into <code>$…$</code>.</td></tr>
+<tr><td>What if it can't be converted?</td><td>The TeX, in <code>&lt;code class="math-unrendered"&gt;</code>, plus a <code>will_not_render[]</code> entry</td><td>A typo in a formula must not fail a publish.</td></tr>
+</tbody></table>
+<p>Existing versions keep the bytes they have. A document picks math up when it is
+next written, or when a restore re-renders it from source.</p>
+<h2>The converter</h2>
+<p><code>math-core</code> 0.9.1 (MIT, pure Rust, <code>no_std</code>), pinned exactly. It was compared
+with the alternatives on 68 formulas typical of model output:</p>
+<table><thead><tr><th>Crate</th><th>Converted</th><th>Notes</th></tr></thead><tbody>
+<tr><td><strong><code>math-core</code> 0.9.1</strong></td><td>58</td><td>Targets MathML Core. Self-contained output.</td></tr>
+<tr><td><code>pulldown-latex</code> 0.8.0</td><td>57</td><td>Smaller, but its output needs a companion stylesheet.</td></tr>
+<tr><td><code>latex2mathml</code>, <code>tex2math</code>, <code>katex-rs</code></td><td>not measured</td><td>Unmaintained since 2020; LGPL; far larger than needed.</td></tr>
+</tbody></table>
+<p>A short macro and rename table (<code>\substack</code>, <code>\widetilde</code>, <code>\mbox</code>, <code>split</code>,
+<code>alignat</code>, …) covers common gaps. Its few constructs outside MathML Core are
+rewritten: <code>\boxed</code> and <code>\cancel</code> become a styled <code>&lt;mrow&gt;</code>.</p>
+<p>It adds 221 KB to the WASM, or 84 KB gzipped (1,102 → 1,323 KB raw, 379 → 463 KB
+gzipped), including our own code.</p>
+<h2>Which dollars are math</h2>
+<p>The parser's rule: a <code>$</code> opens math if no space follows it and closes math if no
+space precedes it, within one paragraph. That already leaves <code>costs $5 to $10</code>
+alone. We add three exclusions, applied by escaping the dollars and re-parsing:</p>
+<ul>
+<li>the closing <code>$</code> is followed by a digit: <code>$5–$10</code></li>
+<li>the opening <code>$</code> follows an ASCII capital: <code>US$</code>, <code>A$</code></li>
+<li>the span is an all-capitals name plus punctuation, followed by a letter:
+<code>$HOME/$PATH</code></li>
+</ul>
+<p>What still misfires is prose such as <code>$5,000/yr or 400$/mo</code>, where a trailing
+dollar sign looks like a closer. <code>\$</code> fixes it.</p>
+<p>A multi-line <code>$$</code> block is joined onto one line when one of its lines would
+otherwise start a list, quote or heading (<code>+ b</code>). This is not done inside a
+blockquote.</p>
+<h2>Threat analysis</h2>
+<p>The render wall (sandbox and <code>default-src 'none'</code>) would still hold if all of
+this failed. The sanitizer is meant to be clean on its own, so MathML had to
+earn its place.</p>
+<p><strong>Mutation XSS.</strong> The known attacks need a parser to disagree with itself about
+whether some raw-text element (<code>&lt;style&gt;</code>, <code>&lt;title&gt;</code>) is HTML or foreign. MathML
+offers two routes: integration points that switch into HTML (<code>&lt;annotation-xml&gt;</code>,
+and the text elements <code>&lt;mi&gt;</code>, <code>&lt;mo&gt;</code>, <code>&lt;mn&gt;</code>, <code>&lt;ms&gt;</code>, <code>&lt;mtext&gt;</code>), and
+<code>&lt;mglyph&gt;</code>/<code>&lt;malignmark&gt;</code>, which switch back. We refuse <code>&lt;annotation-xml&gt;</code>,
+<code>&lt;mglyph&gt;</code> and <code>&lt;malignmark&gt;</code>. The text elements are needed, so instead nothing
+but text may be inside them.</p>
+<p><strong>The closed-island check</strong> enforces that. ammonia allows any allowlisted HTML
+inside <code>&lt;mtext&gt;</code>, so <code>islands_are_closed</code> reads ammonia's <em>output</em> and requires
+every <code>&lt;math&gt;</code> to hold only <code>MATHML_TAGS</code>, with text only in token elements, no
+nested <code>&lt;math&gt;</code>, and every tag closed. On failure the original input is cleaned
+again with MathML off. That costs the document all its math, which is severe but
+simple to reason about: there is no partially trusted state, and no code edits
+sanitized HTML. The scan is exact because html5ever escapes <code>&lt;</code> and <code>&gt;</code> in text
+and attribute values, and it skips raw-text elements by their closing tag.</p>
+<p><strong>Attributes.</strong> Only layout keywords and lengths. No <code>href</code>, <code>xlink:href</code>,
+<code>src</code>, <code>altimg</code>, <code>definitionURL</code> or <code>actiontype</code>. <code>encoding</code> accepts one value.</p>
+<p><strong>Excluded elements:</strong> <code>annotation-xml</code>, <code>maction</code>, <code>mglyph</code>, <code>malignmark</code>,
+<code>menclose</code>, <code>none</code>, and all of Content MathML.</p>
+<p><strong>What was tried.</strong> 63 original vectors in the bypass corpus
+(<a href="https://github.com/Skylled/slopcafe/blob/main/sanitizer/tests/corpus/SOURCES.md" rel="noopener noreferrer" target="_blank"><code>awh-mathml-surface</code></a>) and inline
+tests for both profiles. Separately, during development, about 520,000 randomly
+assembled namespace-confusion documents (both profiles) were sanitized with the
+shipped WASM and parsed in Chromium: as a document, and by assigning
+<code>innerHTML</code> three times over. None produced a script, handler, dangerous URL,
+non-MathML element inside <code>&lt;math&gt;</code>, or a <code>&lt;math&gt;</code> that changed between parses.
+The same harness flagged thousands of failures when the sanitizer was bypassed,
+so it does detect them. Firefox and Safari were not tested.</p>
+<p><strong>The agent face.</strong> Hand-written MathML can show a human one formula and carry
+different TeX for an agent. This is hidden text, which HTML already allows in
+other ways, and agents must treat document text as untrusted regardless. What we
+do guarantee is that the annotation can't escape its delimiters: TeX containing a
+bare <code>$</code>, unbalanced braces or a blank line is emitted as a code span, and <code>&lt;</code>
+before a letter gets a space after it so that it can't read as a tag.</p>
+<h2>Limits, and why they exist</h2>
+<p><code>math-core</code> is recursive and unbounded. In WASM a stack overflow is a trap, and
+a trapped module fails <strong>every</strong> later call in that isolate, so one bad formula
+could take down writes and reads for everyone. All limits are therefore checked
+before it runs.</p>
+<table><thead><tr><th>Limit</th><th>Value</th><th>What it prevents</th></tr></thead><tbody>
+<tr><td>Formula length</td><td>4 KB</td><td>Quadratic cost</td></tr>
+<tr><td>Brace nesting</td><td>50</td><td>Stack overflow (first seen near 390)</td></tr>
+<tr><td>Structural commands</td><td>250</td><td>Stack overflow through <code>\hat\hat…</code> (first seen near 770)</td></tr>
+<tr><td>Work per formula</td><td>bytes × 2^(open delimiters) ≤ 2^18</td><td>Exponential time, below</td></tr>
+<tr><td>Work per document</td><td>2^22</td><td>Many slow formulas</td></tr>
+<tr><td>Output per formula / document</td><td>128 KB / 2 MB</td><td><code>$x$</code> is 3 bytes in, about 110 out</td></tr>
+<tr><td>Element nesting of the result</td><td>100</td><td>One formula using up the document's 512</td></tr>
+<tr><td><code>\newcommand</code>, <code>\def</code>, <code>\let</code>, …</td><td>refused</td><td>Macro expansion multiplying all of the above</td></tr>
+</tbody></table>
+<p><strong>The exponential case.</strong> When <code>math-core</code> finds an opening delimiter with no
+partner it parses everything after it twice, so <code>\lfloor</code> repeated 20 times takes
+a second and each further one doubles that. <code>prescan</code> counts how many
+delimiters are open at once. A closing delimiter only counts when it can't be
+some command's argument (<code>\hat)</code>), so its errors are overestimates, which at
+worst show a formula as TeX.</p>
+<p>The prescan's command lists were read from version 0.9.1. <strong>Upgrading the crate
+means re-deriving them</strong> and repeating the stack and timing fuzz (every command,
+in several nesting patterns, against the release WASM), as well as bumping both
+sanitizer stamps. The last run was about 279,000 formulas
+with no trap, the slowest taking 21 ms. A 5 MB document built to be
+slow converts in under 2 seconds.</p>
+<h2>Known gaps</h2>
+<ul>
+<li><code>\ce</code>, <code>\href</code>, <code>$…$</code> inside <code>\text</code>, <code>\ref</code>, and automatic equation numbers.</li>
+<li>Brackets and roots only stretch where an OpenType math font is installed.
+macOS, iOS and Windows ship one; some Linux and Android systems don't, and
+show normal-size brackets.</li>
+<li><code>$…$</code> in HTML documents and inside raw HTML blocks in Markdown is not read.</li>
+</ul>
