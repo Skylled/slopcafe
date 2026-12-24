@@ -39,6 +39,7 @@
  *   POST /d/:public_id/slug             — operator-auth via form field: add/rename/clear the slug (no version bump; rename auto-forwards)
  *   POST /d/:public_id/status           — operator-auth via form field: set lifecycle status active|deprecated (no version bump)
  *   POST /d/:public_id/promote          — operator-auth via form field: publish version n (what a PUBLIC doc renders)
+ *   POST /d/:public_id/manage/notes     — operator-auth via form field: add / resolve / delete a note (the manage page's Notes panel)
  *   POST /d/:public_id/restore          — operator-auth via form field: restore historical version n as a new version
  *   GET  /d/:public_id/revoke           — operator-paste confirmation form (HTML)
  *   POST /d/:public_id/revoke           — operator-auth via form field: revoke + purge
@@ -213,6 +214,7 @@ import { sanitizerVersion } from "./sanitizer.js";
 import { toRevokeResponse, toWriteResponse } from "./wire.js";
 import {
   handleRevokeForm,
+  handleNotesForm,
   handlePromoteForm,
   handleRestoreForm,
   handleSlugForm,
@@ -757,6 +759,8 @@ const innerHandler: ExportedHandler<Env> = {
           // Operator-only document-management page (visibility toggle, slug
           // editor, revoke). Reached from the shell topbar's "Manage…" item.
           return await serveManagePage(tail.slice(0, slash), request, env);
+        } else if (method === "POST" && tail.slice(slash) === "/manage/notes") {
+          return await handleNotesForm(tail.slice(0, slash), request, env, waitUntil);
         } else if (method === "POST" && tail.slice(slash) === "/visibility") {
           return await handleVisibilityForm(tail.slice(0, slash), request, env, waitUntil);
         } else if (method === "POST" && tail.slice(slash) === "/slug") {
@@ -818,7 +822,7 @@ const innerHandler: ExportedHandler<Env> = {
  * its opener. Pure header addition on an HTML response; never touches status
  * or body, and a deployment without scripts gets no header at all.
  */
-const OPERATOR_PAGE_RE = /^\/d\/[A-Za-z0-9_-]{22}\/(?:manage|revoke|visibility|slug|tags|status|restore|promote)$/;
+const OPERATOR_PAGE_RE = /^\/d\/[A-Za-z0-9_-]{22}\/(?:manage|revoke|visibility|slug|tags|status|restore|promote|manage\/notes)$/;
 function withOperatorPageIsolation(inner: ExportedHandler<Env>): ExportedHandler<Env> {
   return {
     async fetch(

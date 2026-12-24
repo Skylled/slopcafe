@@ -1363,6 +1363,24 @@ const ROUTES: Route[] = [
   },
   {
     method: "post",
+    path: "/d/{public_id}/manage/notes",
+    tag: "Management",
+    summary:
+      "Operator form (Manage page): add, resolve or delete a note. Auth ladder: operator_token OR cookie+csrf_token.",
+    security: SEC.operator,
+    requestBody: formBody({
+      action: { type: "string", enum: ["add", "resolve", "delete"] },
+      body: { type: "string", description: "The note text (add)." },
+      version: { type: "string", description: "The version the page was showing (add)." },
+      resolves: { type: "string", description: "Id of the note this answers (add)." },
+      note_id: { type: "string", description: "The note to resolve or delete." },
+      operator_token: { type: "string" },
+      csrf_token: { type: "string" },
+    }, ["action"]),
+    responses: [html(200, "The Manage page with a notice."), html(401, "Not signed in."), html(403, "CSRF check failed.")],
+  },
+  {
+    method: "post",
     path: "/admin/documents/{public_id}/notes/{note_id}/resolve",
     tag: "Notes",
     summary:

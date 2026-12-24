@@ -66,6 +66,7 @@ import {
   revokeKeyCore,
 } from "./admin-agents.js";
 import { type BackfillMode, backfillVectorsCore } from "./vector-backfill.js";
+import { countDocumentsAwaitingOperatorCore } from "./document-notes.js";
 import { countPendingPromotionCore, listDocumentsCore } from "./document-query.js";
 import { currentStorageUsedBytes } from "./document-storage.js";
 import { listAuditEventsCore } from "./audit.js";
@@ -170,6 +171,7 @@ a.mono:hover,td a:hover{text-decoration:underline}
 .badge.private{background:#f2eefb;color:#5b3b9e}
 .badge.revoked{background:#fdecec;color:#a02020}
 .badge.active{background:#eef7ee;color:#256029}
+.badge.notes{background:#e8f1fb;color:#1d4f8a;text-decoration:none}
 .badge.expired{background:#fff4e5;color:#9a5b00}
 .badge.dead{background:#f3f3f3;color:#888}
 .badge.scripted{background:#fff1d6;color:#7a5c12;border:1px solid #e0b26b}
@@ -344,6 +346,17 @@ export function buildNextHref(currentUrl: URL, cursor: string, basePath?: string
  */
 const REVIEW_QUEUE_HREF = "/admin/console/documents?visibility=public&amp;publication=pending";
 
+/** Documents with notes agents left for the operator (migration 0023) — the one
+ *  copy of that query string, for the dashboard stat and the Documents page. */
+const NOTES_WAITING_HREF = "/admin/console/documents?open_notes=for_operator";
+
+/** "2 notes" beside a document whose notes wait for the operator. */
+function notesBadge(d: DocumentListing): string {
+  const n = d.open_notes_for_operator;
+  if (n === 0 || !PUBLIC_ID_RE.test(d.public_id)) return "";
+  return ` <a class="badge notes" href="/d/${d.public_id}/manage#notes">${n} note${n === 1 ? "" : "s"}</a>`;
+}
+
 /** A live document's Public/Private (or Revoked) badge. */
 function visibilityBadge(d: DocumentListing): string {
   if (d.revoked_at) return `<span class="badge revoked">revoked</span>`;
@@ -400,6 +413,7 @@ export async function serveConsoleDashboard(req: Request, env: Env): Promise<Res
   const docs = Number(counts?.docs ?? 0);
   const agents = Number(counts?.agents ?? 0);
   const pending = await countPendingPromotionCore(env);
+  const notesWaiting = await countDocumentsAwaitingOperatorCore(env);
   const used = await currentStorageUsedBytes(env);
   const cap = Number(env.STORAGE_CAP_BYTES) || 0;
   const pct = cap > 0 ? Math.min(100, Math.round((used / cap) * 100)) : 0;
@@ -411,6 +425,7 @@ export async function serveConsoleDashboard(req: Request, env: Env): Promise<Res
 <div class="stat"><div class="n">${docs}</div><div class="l">live documents</div></div>
 <div class="stat"><div class="n">${agents}</div><div class="l">agents</div></div>
 <div class="stat"><div class="n">${pending}</div><div class="l"><a href="${REVIEW_QUEUE_HREF}">pending promotion</a></div></div>
+<div class="stat"><div class="n">${notesWaiting}</div><div class="l"><a href="${NOTES_WAITING_HREF}">with notes for you</a></div></div>
 </section>
 <section>
 <h2>Storage</h2>
@@ -1095,10 +1110,10 @@ export async function serveConsoleDocuments(req: Request, env: Env): Promise<Res
   const visibilityFilter = params.visibility ?? "";
   const publicationFilter = params.publication ?? "";
   const profileFilter = params.scriptProfile ?? "";
-  const filters = renderDocFilters(q, tagFilter, slugFilter, visibilityFilter, publicationFilter, profileFilter);
+  const filters = renderDocFilters(q, tagFilter, slugFilter, visibilityFilter, publicationFilter, profileFilter, params.openNotes ?? "");
   // One-click preset (issue #57): visibility=public&publication=pending IS the
   // review queue — see REVIEW_QUEUE_HREF and the documentPublicationClause bullet.
-  const reviewQueueLink = `<p class="hint"><a href="${REVIEW_QUEUE_HREF}">Review queue →</a> public documents awaiting promotion.</p>`;
+  const reviewQueueLink = `<p class="hint"><a href="${REVIEW_QUEUE_HREF}">Review queue →</a> public documents awaiting promotion. <a href="${NOTES_WAITING_HREF}">Notes for you →</a> documents where an agent left you a note.</p>`;
 
   if (q !== "") {
     // Search mode: hybrid (keyword + semantic). No cursor pagination on search.
@@ -1170,6 +1185,7 @@ function renderDocFilters(
   visibility: string,
   publication: string,
   scriptProfile = "",
+  openNotes = "",
 ): string {
   const option = (selected: string, value: string, label: string) =>
     `<option value="${value}"${selected === value ? " selected" : ""}>${label}</option>`;
@@ -1180,6 +1196,7 @@ function renderDocFilters(
 <div class="f"><label for="visibility">Visibility</label><select id="visibility" name="visibility">${option(visibility, "", "any")}${option(visibility, "public", "public")}${option(visibility, "private", "private")}</select></div>
 <div class="f"><label for="publication">Publication</label><select id="publication" name="publication">${option(publication, "", "any")}${option(publication, "pending", "pending promotion")}${option(publication, "current", "up to date")}</select></div>
 <div class="f"><label for="script_profile">Profile</label><select id="script_profile" name="script_profile">${option(scriptProfile, "", "any")}${option(scriptProfile, "static", "static")}${option(scriptProfile, "scripted", "scripted")}</select></div>
+<div class="f"><label for="open_notes">Notes</label><select id="open_notes" name="open_notes">${option(openNotes, "", "any")}${option(openNotes, "for_operator", "waiting for you")}${option(openNotes, "for_agent", "waiting for an agent")}</select></div>
 <button type="submit">Filter</button>
 </form>`;
 }
@@ -1205,7 +1222,7 @@ function renderDocRow(d: DocumentListing): string {
   return `<tr>
 <td>${docIdCell(d.public_id)}</td>
 <td>${docTitleCell(d.title)}</td>
-<td>${visibilityBadge(d)}${scriptBadge(d)}</td>
+<td>${visibilityBadge(d)}${scriptBadge(d)}${notesBadge(d)}</td>
 <td>${tags}</td>
 <td>${ver}${size}</td>
 <td>${escapeHtml(formatCreatedAt(d.created_at))}</td>
@@ -1216,7 +1233,7 @@ function renderSearchRow(h: SearchHit): string {
   return `<tr>
 <td>${docIdCell(h.public_id)}</td>
 <td>${docTitleCell(h.title)}</td>
-<td>${visibilityBadge(h)}${scriptBadge(h)}</td>
+<td>${visibilityBadge(h)}${scriptBadge(h)}${notesBadge(h)}</td>
 <td>${escapeHtml(h.matched_field)}</td>
 <td>${escapeHtml(h.score.toFixed(3))}</td>
 <td>${escapeHtml(h.snippet)}</td>

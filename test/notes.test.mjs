@@ -31,6 +31,7 @@ import {
   validateNoteInput,
 } from "../src/note-input.ts";
 import { addNote, deleteNote, listNotes, resolveNote, respondFromDocument } from "../src/notes-http.ts";
+import { applyNotesForm, loadNotesPanel, renderNotesAlert, renderNotesPanel } from "../src/notes-panel.ts";
 import { parseHttpListParams } from "../src/pagination.ts";
 import { mintCsrfNonce, mintSessionCookieValue } from "../src/session.ts";
 import { createD1 } from "./support/d1-sqlite.mjs";
@@ -290,6 +291,38 @@ check("respond: saved as via document at the version on screen", [saved.note?.vi
 check("agents can't dismiss", await status(await resolveNote(http.publicId, saved.note.id, new Request(url, { method: "POST", headers: agentBearer }), env)), "401 unauthorized");
 check("agents can't delete", await status(await deleteNote(http.publicId, saved.note.id, new Request(url, { method: "DELETE", headers: agentBearer }), env, () => {})), "401 unauthorized");
 check("operator deletes", await status(await deleteNote(http.publicId, saved.note.id, new Request(url, { method: "DELETE", headers: bearer }), env, () => {})), "200 ok");
+
+// ----- the Manage page's panel -------------------------------------------------
+
+const formOf = (fields) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(fields)) f.set(k, v);
+  return f;
+};
+const RLO = String.fromCodePoint(0x202e);
+const evil = `</pre><script>alert(1)</script>"${RLO}txt`;
+const hostile = await addDocumentNoteCore(
+  env,
+  http.publicId,
+  { body: evil, data: { "<img src=x onerror=1>": evil } },
+  { kind: "agent", agentId: AGENT },
+);
+check("hostile note stored as written", hostile.note?.body, evil);
+const panel = await loadNotesPanel(env, http.publicId);
+const html = renderNotesPanel(http.publicId, 2, "nonce", panel, { body: "</textarea><b>x", resolves: null });
+check("panel: no note text becomes markup", /<script|<img|<b>x|<\/textarea><b/.test(html), false);
+check("panel: a bidi override is shown, not obeyed", [html.includes(RLO), html.includes("[U+202E]")], [false, true]);
+check("panel: every form carries the nonce", html.match(/<form /g).length, html.match(/name="csrf_token" value="nonce"/g).length);
+check("panel: a refused draft comes back", html.includes("&lt;/textarea&gt;&lt;b&gt;x</textarea>"));
+check("panel: the alert counts what waits for the operator", renderNotesAlert(panel).includes(`${panel.open_notes_for_operator} note`));
+check("panel: no alert when nothing waits", renderNotesAlert({ ...panel, open_notes_for_operator: 0 }), "");
+const refused = await applyNotesForm(env, http.publicId, formOf({ action: "add", body: "é".repeat(MAX_NOTE_BODY_BYTES), version: "2" }), () => {});
+check("form: over the limit keeps the text", [refused.ok, refused.status, refused.draft?.body.length], [false, 413, MAX_NOTE_BODY_BYTES]);
+const viaForm = await applyNotesForm(env, http.publicId, formOf({ action: "add", body: "ok", version: "1", resolves: hostile.note.id }), () => {});
+check("form: answer", [viaForm.ok, viaForm.status], [true, 200]);
+const late = await applyNotesForm(env, http.publicId, formOf({ action: "add", body: "me too", version: "1", resolves: hostile.note.id }), () => {});
+check("form: a late answer falls back to the main form", [late.status, late.draft], [409, { body: "me too", resolves: null }]);
+check("form: unknown action", (await applyNotesForm(env, http.publicId, formOf({ action: "promote" }), () => {})).status, 400);
 
 if (fails > 0) {
   console.log(`\n${fails} notes test(s) FAILED`);

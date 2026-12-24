@@ -131,6 +131,7 @@ const EXPECTED_ROUTES = [
   "GET /d/{public_id}/notes",
   "POST /d/{public_id}/notes",
   "POST /d/{public_id}/respond",
+  "POST /d/{public_id}/manage/notes",
   "POST /admin/documents/{public_id}/notes/{note_id}/resolve",
   "DELETE /admin/documents/{public_id}/notes/{note_id}",
   // agent-door curation (the first agent-reachable writes outside the content path)

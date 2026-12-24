@@ -160,6 +160,34 @@ FILL=$(head -c 16000 /dev/zero | tr '\0' b)
 for _ in 1 2 3 4 5; do req agent POST "/d/$D/notes" "{\"body\":\"big\",\"data\":[\"$FILL\"]}" >/dev/null; done
 ck "8. a read carries whole notes up to its budget and counts the rest" "4 2" "$(mcp read_document "{\"public_id\":\"$D\",\"include_notes\":\"open\"}" | jq -r '.structuredContent | "\(.notes | length) \(.notes_omitted)"')"
 
+# --- 9. the Manage page and the console ----------------------------------------------------
+form() { # form <jar|token|none> <fields…> → page; status in $TMP/st
+  local who="$1"; shift; local -a a=()
+  case "$who" in
+    jar) a=(-b "$TMP/jar" --data-urlencode "csrf_token=$CSRF") ;;
+    nocsrf) a=(-b "$TMP/jar") ;;
+    token) a=(--data-urlencode "operator_token=$OP") ;;
+  esac
+  for f in "$@"; do a+=(--data-urlencode "$f"); done
+  curl -sS -D "$TMP/fh" -o "$TMP/body" -w '%{http_code}' -X POST "${a[@]}" "$B/d/$D/manage/notes" > "$TMP/st"; cat "$TMP/body"
+}
+P=$(curl -sS -b "$TMP/jar" "$B/d/$D/manage")
+has "9. the Manage page says how many wait" "6 notes are waiting for you" "$P"
+has "9. ...and names the agent" "Agent <b>e2e-notes</b>" "$P"
+lacks "9. logged out, the page mentions no notes" "waiting" "$(curl -sS "$B/d/$D/manage")"
+P=$(form jar action=add "body=<script>x</script>" version=1); ck "9. the add form saves" 200 "$(st)"
+has "9. ...rendered as text" "&lt;script&gt;x&lt;/script&gt;" "$P"
+has "9. ...under the page's CSP" "default-src 'none'" "$(cat "$TMP/fh")"
+form nocsrf action=add body=forged version=1 >/dev/null; ck "9. a cookie without the nonce → 403" 403 "$(st)"
+form none action=add body=forged version=1 >/dev/null; ck "9. no credential → 401" 401 "$(st)"
+form token action=add body=pasted version=1 >/dev/null; ck "9. a pasted token works" 200 "$(st)"
+NID=$(req op GET "/d/$D/notes" | jq -r '[.notes[] | select(.via == "agent")][0].id')
+form jar action=resolve "note_id=$NID" >/dev/null; ck "9. dismiss" 200 "$(st)"
+form jar action=delete "note_id=$NID" >/dev/null; ck "9. delete" 200 "$(st)"
+form jar action=delete "note_id=$NID" >/dev/null; ck "9. deleting it twice says so" 404 "$(st)"
+has "9. the dashboard links to what waits" "/admin/console/documents?open_notes=for_operator" "$(curl -sS -b "$TMP/jar" "$B/admin/console")"
+has "9. the console list takes the filter" "$D" "$(curl -sS -b "$TMP/jar" "$B/admin/console/documents?open_notes=for_operator")"
+
 # --- 10. revoke takes the notes with it --------------------------------------------------
 req op DELETE "/d/$D" >/dev/null; ck "10. revoke" 200 "$(st)"
 ck "10. its notes are gone from D1" 0 "$(d1 "select count(*) as v from document_notes n join documents d on d.id = n.document_id where d.public_id = '$D'")"

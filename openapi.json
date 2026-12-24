@@ -2338,6 +2338,110 @@
         }
       }
     },
+    "/d/{public_id}/manage/notes": {
+      "post": {
+        "tags": [
+          "Management"
+        ],
+        "summary": "Operator form (Manage page): add, resolve or delete a note. Auth ladder: operator_token OR cookie+csrf_token.",
+        "security": [
+          {
+            "ApiKeyBearer": []
+          },
+          {
+            "CookieSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Manage page with a notice.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF check failed.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "public_id",
+            "in": "path",
+            "required": true,
+            "description": "Path parameter `public_id`.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "add",
+                      "resolve",
+                      "delete"
+                    ]
+                  },
+                  "body": {
+                    "type": "string",
+                    "description": "The note text (add)."
+                  },
+                  "version": {
+                    "type": "string",
+                    "description": "The version the page was showing (add)."
+                  },
+                  "resolves": {
+                    "type": "string",
+                    "description": "Id of the note this answers (add)."
+                  },
+                  "note_id": {
+                    "type": "string",
+                    "description": "The note to resolve or delete."
+                  },
+                  "operator_token": {
+                    "type": "string"
+                  },
+                  "csrf_token": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "action"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/documents/{public_id}/notes/{note_id}/resolve": {
       "post": {
         "tags": [

@@ -20,6 +20,8 @@
  *   POST /d/:public_id/status     → lifecycle status (setDocumentStatusCore)
  *   POST /d/:public_id/restore    → restore a version as a NEW version
  *   POST /d/:public_id/promote    → promote a version to `published_ver`
+ *   POST /d/:public_id/manage/notes → add / resolve / delete a note
+ *                                   (panel + actions: src/notes-panel.ts)
  *
  * Edges are strictly one-way: this module imports serve-policy.ts (`COMMON_HEADERS` +
  * `notFound`, so its 404s stay byte-identical to the render wall's), the document cores,
@@ -46,6 +48,15 @@ import { escapeHtml, formatCreatedAt } from "./html.js";
 import { PUBLIC_ID_RE } from "./ids.js";
 import { documentLinksCore } from "./links-core.js";
 import { formatSlugReject, normalizeTitleForDisplay, SITE_BRAND } from "./metadata.js";
+import {
+  applyNotesForm,
+  loadNotesPanel,
+  type NoteDraft,
+  NOTES_PANEL_CSS,
+  type NotesPanel,
+  renderNotesAlert,
+  renderNotesPanel,
+} from "./notes-panel.js";
 import { COMMON_HEADERS, notFound } from "./serve-policy.js";
 import { authenticateOperatorRequest, authorizeOperatorForm, csrfMatches } from "./session.js";
 import type { WaitUntil } from "./vector-io.js";
@@ -364,10 +375,12 @@ type ManageState = {
     target_public_id: string | null;
     title: string | null;
   }>;
+  /** Document notes (migration 0023); null on a revoke race. */
+  notes: NotesPanel | null;
 };
 
 /** A one-line banner above the manage sections after a POST. */
-type ManageNotice = { kind: "ok" | "err"; message: string };
+type ManageNotice = { kind: "ok" | "err"; message: string; draft?: NoteDraft };
 
 /**
  * Load the live document's management-relevant state. Returns null for a
@@ -424,6 +437,7 @@ async function loadManageState(env: Env, publicId: string): Promise<ManageState 
       ? links.backlinks.map((b) => ({ public_id: b.public_id, slug: b.slug, title: b.title }))
       : [],
     outbound: links.ok ? links.outbound : [],
+    notes: await loadNotesPanel(env, publicId),
   };
 }
 
@@ -768,6 +782,22 @@ export async function handlePromoteForm(
   });
 }
 
+/** POST /d/:public_id/manage/notes — `action=add|resolve|delete`. Not `/notes`:
+ *  that path is the JSON API, whose cookie door wants X-CSRF-Token. */
+export async function handleNotesForm(
+  publicId: string,
+  req: Request,
+  env: Env,
+  waitUntil: WaitUntil,
+): Promise<Response> {
+  if (!PUBLIC_ID_RE.test(publicId)) return notFound();
+  const form = await req.formData();
+  const authz = await authorizeOperatorForm(req, env, form);
+  if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
+  const r = await applyNotesForm(env, publicId, form, waitUntil);
+  return finishManage(publicId, env, authz, { kind: r.ok ? "ok" : "err", message: r.message, draft: r.draft }, r.status);
+}
+
 /** Human-readable success line for a slug change, by which transition occurred. */
 function slugSuccessMessage(r: SetSlugOk): string {
   if (r.slug === null) {
@@ -857,6 +887,7 @@ table.vers form:last-child{margin-right:0}
 button.link-restore,button.link-publish{padding:4px 11px;font-size:12px}
 button.link-publish{background:#1d4f8a;border-color:#1d4f8a}
 button.link-publish.scripted{background:#8a5a00;border-color:#8a5a00}
+${NOTES_PANEL_CSS}
 </style>
 </head>
 <body>
@@ -1151,7 +1182,7 @@ function renderManagePage(state: ManageState, csrfToken: string, notice?: Manage
 
   const body = `<h1>Manage <span class="mono">${safeId}</span></h1>
 <p class="sub">${subtitle}</p>
-${noticeHtml}
+${noticeHtml}${renderNotesAlert(state.notes)}
 <section>
 <h2>Visibility</h2>
 <p>${visState}</p>${visWarn}${scriptedVisWarn}
@@ -1184,6 +1215,7 @@ ${statusForm}
 <button type="submit">Save tags</button>
 </form>
 </section>
+${renderNotesPanel(state.publicId, state.currentVer, csrf, state.notes, notice?.draft)}
 ${renderLinkGraph(state)}
 ${renderVersionHistory(state, csrf)}
 <section class="danger">
