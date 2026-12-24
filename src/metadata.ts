@@ -375,6 +375,13 @@ const H1_RE = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i;
 /** Strip every HTML tag — used to flatten H1 inner content (or whole-doc). */
 const TAG_RE = /<[^>]+>/g;
 
+/**
+ * `<script>` elements, whose body is code rather than text. `<style>` is matched
+ * (and kept) only so its CSS can't be misread as opening a script. A static
+ * document has no `<script>`, so this never changes its title.
+ */
+const SCRIPT_OR_STYLE_RE = /<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+
 /** Cap on the fallback-to-first-N-chars derivation when no <h1> exists. */
 const TITLE_FALLBACK_CHARS = 80;
 
@@ -392,7 +399,10 @@ const TITLE_FALLBACK_CHARS = 80;
  * stripped can't leak back through the title channel.
  */
 export function deriveTitleFromHtml(cleanedHtml: string): string | null {
-  const h1 = H1_RE.exec(cleanedHtml);
+  const html = cleanedHtml.replace(SCRIPT_OR_STYLE_RE, (el, tag: string) =>
+    tag.toLowerCase() === "script" ? " " : el,
+  );
+  const h1 = H1_RE.exec(html);
   if (h1) {
     const text = flattenHtmlText(h1[1]!);
     if (text.length > 0) {
@@ -401,7 +411,7 @@ export function deriveTitleFromHtml(cleanedHtml: string): string | null {
   }
 
   // Fallback: whole-document text, first N chars.
-  const allText = flattenHtmlText(cleanedHtml);
+  const allText = flattenHtmlText(html);
   if (allText.length === 0) return null;
   return allText.slice(0, TITLE_FALLBACK_CHARS);
 }

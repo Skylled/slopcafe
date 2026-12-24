@@ -7,6 +7,10 @@
       "name": "action-plan-v1"
     },
     {
+      "path": "docs/design/agent-face-design.md",
+      "name": "agent-face-design"
+    },
+    {
       "path": "skills/slopcafe/SKILL.md",
       "name": "agent-skill",
       "verbatim": true

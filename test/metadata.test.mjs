@@ -177,6 +177,17 @@ check(
   (deriveTitleFromHtml("<p>" + "x".repeat(200) + "</p>") ?? "").length,
   80,
 );
+check(
+  "derive: script is code, never a title (fallback)",
+  deriveTitleFromHtml("<script>var t = 1;</script><p>Tip splitter</p>"),
+  "Tip splitter",
+);
+check(
+  "derive: an <h1> inside a script string is not the heading",
+  deriveTitleFromHtml('<script>el.innerHTML = "<h1>Built</h1>";</script><h1>Real</h1>'),
+  "Real",
+);
+check("derive: script-only doc → null", deriveTitleFromHtml("<div></div><script>go()</script>"), null);
 check("derive: empty doc → null", deriveTitleFromHtml(""), null);
 check("derive: tags-only doc → null", deriveTitleFromHtml("<div></div>"), null);
 check(

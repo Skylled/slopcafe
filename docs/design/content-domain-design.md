@@ -760,6 +760,10 @@ shared Worker request budget.)*
    collapse e2e can't create a scripted version through a document door yet.
    The collapse key is pinned by source and covered by the backup-restore e2e
    (see the PR).
+   *Superseded in 4.0:* PR 3's converter dropped scripts and controls from the
+   text channel. `awh-md-v4` shows them instead, and the sparse-text advisory now
+   measures only the text outside scripts
+   ([agent-face-design](agent-face-design.md)).
 4. **PR 4a — Scripted render gate, CSP/sandbox activation, viewer link &
    fragment bridge, badge, storage reset route, promotion/console UI
    transparency & operator write door ONLY**
@@ -3082,6 +3086,11 @@ writes:
   `skills/publishing.md` to include static semantic markup / title / description
   **and a write-time advisory** in `src/advisories.ts` whenever a scripted
   write's extracted text is empty or sparse.)*
+  *Reversed in 4.0 ([agent-face-design](agent-face-design.md)):* the text channel
+  now carries scripts, data blocks and controls in a compact notation
+  (`awh-md-v4`), because for a tool those are the content. What still holds:
+  script never runs there, so content it would build stays absent; and
+  embeddings don't ingest raw JavaScript.
 - **Backup & restore (`src/backup.ts`, `src/backup-format.ts`, issue #9):**
   `POST /admin/restore` re-renders every live version's `H` from retained source
   `S`. Once scripted versions exist, `BackupRecordSchema` (`src/contract.ts`)

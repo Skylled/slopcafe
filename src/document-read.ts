@@ -21,7 +21,7 @@
  * runtime cycle.
  */
 
-import { detectAdvisories } from "./advisories.js";
+import { detectAdvisories, withoutScripts } from "./advisories.js";
 import { parseStoredTags } from "./document-listing.js";
 import type { Env } from "./env.js";
 import { PUBLIC_ID_RE } from "./ids.js";
@@ -83,14 +83,14 @@ export function computeAdvisories(
 } {
   const asHtml = preconvertedHtml ?? (format === "markdown" ? markdownToHtml(body) : body);
   const cleanedHtml = sanitizeForProfile(asHtml, profile);
-  // The sparse-text advisory needs the text-channel view of a SCRIPTED render;
-  // static writes skip the extra conversion entirely (and their advisories stay
-  // byte-identical).
+  // The built-by-script advisory needs the text a SCRIPTED render carries
+  // outside its scripts; static writes skip the extra conversion entirely (and
+  // their advisories stay byte-identical).
   const advisories =
     profile === "scripted"
       ? detectAdvisories(asHtml, cleanedHtml, {
           profile,
-          extractedTextLength: htmlToMarkdown(cleanedHtml).replace(/\s+/g, "").length,
+          staticTextLength: htmlToMarkdown(withoutScripts(cleanedHtml)).replace(/\s+/g, "").length,
         })
       : detectAdvisories(asHtml, cleanedHtml, { scriptsAvailable });
   return {

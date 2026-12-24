@@ -584,8 +584,9 @@ export const ReadTextOkSchema = z.object({
   sanitizer_v: z.string(),
   converter_v: z.string(),
   script_profile: ScriptProfileSchema.describe(
-    "The version's script profile. A \"scripted\" version's text is extracted from its " +
-      "static markup only — content its script would build is absent here.",
+    "The version's script profile. A \"scripted\" version's text also carries its script " +
+      "and data blocks as fenced code and its controls as [input …] markers; script is " +
+      "never run, so content it would build is absent.",
   ),
   ...metadataEcho,
   ...statusEcho,
@@ -977,8 +978,8 @@ export const McpReadDocumentResponseSchema = z
     sanitizer_v: z.string().optional(),
     script_profile: ScriptProfileSchema.optional().describe(
       "Script profile of the version in this envelope (rendered AND source reads). " +
-        "\"scripted\" = inline <script> + interactive elements; its text read covers " +
-        "static markup only. An update/edit that omits a profile inherits the current one.",
+        "\"scripted\" = inline <script> + interactive elements; its markdown read shows " +
+        "both (code fenced, controls as markers) but runs nothing. An update/edit that omits a profile inherits the current one.",
     ),
     converter_v: z
       .string()

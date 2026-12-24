@@ -28,6 +28,9 @@
 //!  - SVG collapses to `[Image: <alt>]` using `<title>` / `<desc>` /
 //!    `aria-label` in that order. Agents reading text care that a visual
 //!    was there and what it depicted — not the path data.
+//!  - Scripts and form controls exist only in SCRIPTED documents; their whole
+//!    notation lives in the `scripted` submodule. Every path into it is an
+//!    element the static allowlist drops, so static output can't move with it.
 
 use std::cell::RefCell;
 
@@ -35,6 +38,8 @@ use html5ever::driver::{parse_document, ParseOpts};
 use html5ever::interface::Attribute;
 use html5ever::tendril::TendrilSink;
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
+
+mod scripted;
 
 /// Public entry — convert a sanitized HTML string to GFM Markdown.
 pub fn convert(html: &str) -> String {
@@ -107,6 +112,24 @@ struct Emitter {
     /// (`emit_raw`, used by inline `<code>`/`<pre>`) so code-span pipes in a
     /// cell don't break the row.
     in_table_cell: bool,
+    /// > 0 while inside a construct that can't contain a fenced block (heading,
+    /// inline wrapper, `<pre>`, table). Scripts met there wait in
+    /// `held_scripts` and are emitted right after the outermost one closes.
+    hold_scripts: u32,
+    held_scripts: Vec<Handle>,
+    /// Script/data bytes emitted so far, against the per-document limit.
+    code_bytes: usize,
+    /// Set by the first control marker; always false for a static document.
+    has_markers: bool,
+}
+
+/// Elements whose Markdown form a fenced block would break apart.
+fn holds_scripts(local: &str) -> bool {
+    matches!(
+        local,
+        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "pre" | "code" | "strong" | "b" | "em"
+            | "i" | "s" | "del" | "a" | "dt" | "table" | "svg" | "select" | "button"
+    )
 }
 
 impl Emitter {
@@ -119,6 +142,10 @@ impl Emitter {
             pending_break: false,
             at_doc_start: true,
             in_table_cell: false,
+            hold_scripts: 0,
+            held_scripts: Vec::new(),
+            code_bytes: 0,
+            has_markers: false,
         }
     }
 
@@ -138,23 +165,27 @@ impl Emitter {
             NodeData::Document => self.walk_children(node),
             NodeData::Element { name, attrs, .. } => {
                 let local = name.local.as_ref();
+                let holds = holds_scripts(local);
+                if holds {
+                    self.hold_scripts += 1;
+                }
                 match local {
                     // Structural wrappers: descend transparently.
                     "html" | "body" => self.walk_children(node),
-                    // `<head>` carries no rendered content; drop wholesale.
-                    "head" => {}
+                    // `<head>` carries no rendered content, except that a
+                    // `<script>` opening the document is parsed into it.
+                    "head" => {
+                        self.hold_descendant_scripts(node);
+                        self.emit_held_scripts();
+                    }
                     // `<title>` is metadata, not document content.
                     "title" => {}
-                    // Shouldn't survive the sanitizer; never emit their
-                    // contents if they somehow do.
-                    "script" | "style" | "noscript" => {}
-                    // Scripted-profile controls (QL-871 PR 3, awh-md-v3): no
-                    // prose lives in a control's value, a canvas's pixels or a
-                    // select's option list, so they emit nothing. (A select's
-                    // option labels would otherwise run together as one word.)
-                    "canvas" | "input" | "select" | "option" | "optgroup" | "textarea" => {}
-                    // A button's label is inline text; walk it transparently.
-                    "button" => self.walk_children(node),
+                    // CSS is not content; <noscript> never survives.
+                    "style" | "noscript" => {}
+                    // Scripted profile only (awh-md-v4) — see `scripted`.
+                    "script" => self.script(node),
+                    "button" | "input" | "select" | "option" | "optgroup" | "textarea"
+                    | "canvas" | "dialog" => self.control(local, node, attrs),
 
                     // Headings — `#` count matches the level.
                     "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
@@ -172,7 +203,7 @@ impl Emitter {
                     // Paragraph-ish blocks.
                     "p" | "div" | "section" | "article" | "aside" | "header"
                     | "footer" | "nav" | "hgroup" | "figure" | "figcaption"
-                    | "details" | "summary" | "dialog" => {
+                    | "details" | "summary" => {
                         self.start_block();
                         self.walk_children(node);
                         self.end_block();
@@ -285,19 +316,33 @@ impl Emitter {
 
                     "a" => self.emit_link(node, attrs),
 
-                    "table" => self.emit_table(node),
+                    "table" => {
+                        self.emit_table(node);
+                        // Cells render through sub-emitters whose held scripts
+                        // are discarded; the outermost table collects them all.
+                        if !self.in_table_cell {
+                            self.hold_descendant_scripts(node);
+                        }
+                    }
                     // Cells/rows are handled inside `emit_table`; if we
                     // land on one outside that context, just walk through.
                     "thead" | "tbody" | "tfoot" | "tr" | "th" | "td"
                     | "caption" | "colgroup" | "col" => self.walk_children(node),
 
-                    "svg" => self.emit_svg(node, attrs),
+                    "svg" => {
+                        self.emit_svg(node, attrs);
+                        self.hold_descendant_scripts(node);
+                    }
 
                     // Unknown / not explicitly handled: walk through so text
-                    // content survives even when structure is lost. Form
-                    // controls land here — the sanitizer keeps their text
-                    // but drops the elements per skills/publishing.md.
+                    // content survives even when structure is lost.
                     _ => self.walk_children(node),
+                }
+                if holds {
+                    self.hold_scripts -= 1;
+                    if self.hold_scripts == 0 && !self.held_scripts.is_empty() {
+                        self.emit_held_scripts();
+                    }
                 }
             }
             NodeData::Text { contents } => {
@@ -389,6 +434,11 @@ impl Emitter {
         }
         self.flush_pending();
         self.at_doc_start = false;
+        // Keep a control marker and the text after it separate words, so
+        // `<input>(required)` can't read as a `[…](…)` link.
+        if self.has_markers && self.out.ends_with(']') && !self.out.ends_with("\\]") {
+            self.out.push(' ');
+        }
         let mut prev_space = self.out.is_empty()
             || self.out.ends_with(|c: char| c.is_whitespace());
         for c in s.chars() {
@@ -618,6 +668,7 @@ impl Emitter {
                                     let mut sub = Emitter::new();
                                     sub.at_doc_start = false;
                                     sub.in_table_cell = true;
+                                    sub.hold_scripts = 1;
                                     sub.walk_children(c);
                                     let mut t = sub.out;
                                     while t.ends_with(|c: char| c.is_whitespace()) {
@@ -780,14 +831,15 @@ fn fence_len(content: &str) -> usize {
     (longest + 1).max(3)
 }
 
-/// Concatenate every descendant text node into a single string. Used by
-/// SVG alt-text extraction where we want the raw text of `<title>`/`<desc>`,
-/// not Markdown-formatted text.
+/// Concatenate every descendant text node into a single string. Used where we
+/// want raw text rather than Markdown: SVG `<title>`/`<desc>` alt text, and the
+/// labels of scripted controls. Script bodies are never label text.
 fn collect_text(node: &Handle) -> String {
     let mut out = String::new();
     fn walk(node: &Handle, out: &mut String) {
         match &node.data {
             NodeData::Text { contents } => out.push_str(&contents.borrow()),
+            NodeData::Element { name, .. } if name.local.as_ref() == "script" => {}
             _ => {
                 for c in node.children.borrow().iter() {
                     walk(c, out);
@@ -805,7 +857,8 @@ fn collect_text(node: &Handle) -> String {
 // Mostly positive assertions ("given X, produces Y") — unlike the sanitizer
 // tests, where negative assertions are the safety property. Here the safety
 // property is "no script/style content leaks into text," and that's covered
-// by the post-sanitization tests at the bottom.
+// by the post-sanitization tests at the bottom. The scripted profile, where
+// script IS content, is covered by tests/scripted_text.rs.
 // ============================================================================
 
 #[cfg(test)]

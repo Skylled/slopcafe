@@ -40,6 +40,15 @@ check(
   `"publish" "docs"`,
 );
 
+// Script source is in the FTS body since awh-md-v4; identifiers and option
+// values tokenize like any other word, with no operator or syntax leaking.
+check("snake_case identifier stays one phrase", buildFtsMatchQuery("loan_amount"), `"loan_amount"`);
+check(
+  "a pasted code expression is just its words",
+  buildFtsMatchQuery('document.getElementById("rates") || NOT'),
+  `"document" "getelementbyid" "rates" "not"`,
+);
+
 // ----- prefix match ---------------------------------------------------------
 
 // `"base"*` is FTS5's phrase-prefix form — the `*` sits OUTSIDE the quotes.

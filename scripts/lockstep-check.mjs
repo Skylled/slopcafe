@@ -94,7 +94,7 @@ const GROUPS = [
   {
     name: "sanitizer-markdown-emitter",
     kind: "directional",
-    trigger: ["sanitizer/src/markdown.rs"],
+    trigger: ["sanitizer/src/markdown.rs", "sanitizer/src/markdown/*.rs"],
     companions: ["skills/publishing.md"],
     hint:
       "an emitted-bytes change here needs converter_version() bumped and skills/publishing.md's X-Converter-Version guidance kept accurate (CLAUDE.md's converter_version bullet)",

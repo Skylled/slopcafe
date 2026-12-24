@@ -208,6 +208,12 @@ already holds. The split:
   than a single 8,192-token pass) — body past that is dropped and the drop is
   logged (code only). Far more coverage than the old single-vector 512-token
   truncation; rare to hit on this corpus.
+- **A scripted document's code stays out** (`withoutScriptBlocks`). Since
+  `awh-md-v4` the Markdown carries `<script>` and data blocks as fences with an
+  info string. Those are dropped before chunking, since source code embeds as
+  "some JavaScript" whatever the tool does and would use up `MAX_CHUNKS`. FTS
+  keeps them. A static `<pre>` fence has no info string, so static chunks are
+  unchanged. Why: [agent-face-design](/docs/agent-face-design).
 - **Deterministic** — same `(title, description, body)` → same chunk array,
   byte-for-byte — so a re-embed/backfill reproduces the stored vectors exactly.
   `TARGET_CHUNK_CHARS` / `CHUNK_OVERLAP_CHARS` / `MAX_CHUNKS` are named constants

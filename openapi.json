@@ -11488,7 +11488,7 @@
               "static",
               "scripted"
             ],
-            "description": "The version's script profile. A \"scripted\" version's text is extracted from its static markup only — content its script would build is absent here."
+            "description": "The version's script profile. A \"scripted\" version's text also carries its script and data blocks as fenced code and its controls as [input …] markers; script is never run, so content it would build is absent."
           },
           "title": {
             "type": [

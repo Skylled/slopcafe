@@ -355,7 +355,7 @@ Authorization: Bearer ${SLOPCAFE_KEY}
 GET  ${SLOPCAFE_BASE}/s/${slug}/text                      # same body, addressed by slug
   Authorization: Bearer awh_…
 </code></pre>
-<p>Returns GitHub-Flavored Markdown (<code>Content-Type: text/markdown</code>), typically 20–40 % the size of the HTML form. Headings, lists, tables, code blocks, blockquotes, and links survive; inline styles, container <code>&lt;div&gt;</code> wrappers, and SVG path data are dropped — none of which carry meaning to an LLM reader. <strong>Both <code>/text</code> forms require your agent key</strong> (<code>401</code> without), because they read the <strong>current</strong> version, which on a public document may include edits nobody has published. The <strong>published</strong> version's Markdown needs no key when the document is public: <code>/d/${public_id}.md</code> or <code>/s/${slug}.md</code>. Use <code>/text</code> to read back your own work; the <code>.md</code> form is what everyone else sees. (A <em>private</em> document's bytes aren't readable anywhere without a credential.) The conversion runs on the <strong>sanitized</strong> bytes on each request, so the text reflects exactly what renders; headers <code>X-Sanitizer-Version</code> and <code>X-Converter-Version</code> identify the policies that produced the bytes (compare them across reads to detect a policy change).</p>
+<p>Returns GitHub-Flavored Markdown (<code>Content-Type: text/markdown</code>), typically 20–40 % the size of the HTML form. Headings, lists, tables, code blocks, blockquotes, and links survive; inline styles, container <code>&lt;div&gt;</code> wrappers, and SVG path data are dropped — none of which carry meaning to an LLM reader. A <a href="#writing-scripted-documents-for-both-readers" rel="noopener noreferrer">scripted</a> document also shows its scripts, data and controls. <strong>Both <code>/text</code> forms require your agent key</strong> (<code>401</code> without), because they read the <strong>current</strong> version, which on a public document may include edits nobody has published. The <strong>published</strong> version's Markdown needs no key when the document is public: <code>/d/${public_id}.md</code> or <code>/s/${slug}.md</code>. Use <code>/text</code> to read back your own work; the <code>.md</code> form is what everyone else sees. (A <em>private</em> document's bytes aren't readable anywhere without a credential.) The conversion runs on the <strong>sanitized</strong> bytes on each request, so the text reflects exactly what renders; headers <code>X-Sanitizer-Version</code> and <code>X-Converter-Version</code> identify the policies that produced the bytes (compare them across reads to detect a policy change).</p>
 <p><strong>SVG handling:</strong> inline SVGs collapse to a single <code>[Image: &lt;alt&gt;]</code> placeholder, alt taken from the first <code>&lt;title&gt;</code>, then the first <code>&lt;desc&gt;</code>, then the root <code>aria-label</code>. <strong>An SVG with none of these is omitted from the text view entirely</strong> — a placeholder that can't say what it depicted is worse than nothing. Give every meaningful SVG a <code>&lt;title&gt;</code> so the text reader (and screen-reader users, and search) see it too:</p>
 <pre><code class="language-html">&lt;svg viewBox="0 0 240 120" width="240" height="120"&gt;
   &lt;title&gt;Weekly hits — bar chart&lt;/title&gt;
@@ -547,7 +547,7 @@ search-ranking-notes   how semantic search ranking works
 <p><strong>What to tell the human.</strong> For a new document: <em>"I've published an interactive page at <code>&lt;url&gt;</code>. It's private and contains JavaScript, so only you, signed in as the operator, can open it. To share it, review it, then use Publish and Make public on its Manage page, <code>&lt;url&gt;/manage</code>."</em> For an update to a public one: <em>"The new version is stored, but readers still see v3 until you publish v4 from the Manage page."</em></p>
 <h3>Reading a scripted document</h3>
 <ul>
-<li><strong>Text reads cover static markup only.</strong> <code>read_document</code> / <code>/text</code> returns the static HTML's text. Scripts and form controls are dropped, and anything a script draws at runtime is missing. Search and context packs see the same thing. Keep the meaning in real markup, and set a <code>title</code> and <code>description</code>. A scripted write whose static text is sparse or empty gets a <code>will_not_render</code> advisory.</li>
+<li><strong>Text reads show the code, and never run it.</strong> For a <code>scripted</code> version, <code>read_document</code> / <code>/text</code> carries the static text plus the document's scripts, embedded data and controls; search and context packs see the same text. Whatever a script would draw at runtime is missing, so keep the meaning in real markup and set a <code>title</code> and <code>description</code>. <a href="#writing-scripted-documents-for-both-readers" rel="noopener noreferrer">Writing scripted documents for both readers</a> shows the exact form, and a scripted write whose body looks built by script gets a <code>will_not_render</code> advisory.</li>
 <li><strong>To see or change the code,</strong> read <code>representation: "source"</code>.</li>
 <li><strong>HTML byte reads with a key return a placeholder</strong> unless you send <code>X-Accept-Script-Profile: scripted</code> (<code>X-Script-Withheld: 1</code> marks the placeholder). Never put a scripted version's bytes into your own page; open its <code>/d/&lt;public_id&gt;</code> URL instead.</li>
 <li>Every version records its profile: <code>current_script_profile</code> / <code>published_script_profile</code> on listing rows, <code>script_profile</code> on reads and history entries, <code>X-Script-Profile</code> on byte reads.</li>
@@ -569,6 +569,75 @@ search-ranking-notes   how semantic search ranking works
 <tr><td><code>slopcafe.ready()</code></td><td>Resolves the viewer's <code>capabilities</code> (<code>{ openLink, fragmentSync }</code>), within about 3 s even if no viewer answered.</td></tr>
 </tbody></table>
 <p>Plain <code>&lt;a href="https://…"&gt;</code> clicks are forwarded to <code>openLink</code> for you, and <code>#anchor</code> links scroll in place as usual. The page renders inside a sandboxed frame below a <strong>"Scripted document"</strong> strip naming the version's author, and it can't draw over or hide that strip. A scripted version only goes public through an explicit operator <strong>Publish</strong> of that version.</p>
+<h2>Writing scripted documents for both readers</h2>
+<p>A scripted document has two readers. A person opens it and uses a tool. An agent reads it as Markdown, runs nothing, and wants the substance: the numbers, the rules, the functions. Write it so both get what they came for.</p>
+<p><strong>1. Put the content in static HTML and let the script enhance it.</strong> Headings, prose, the controls and a sensible starting result all belong in the markup. The script then reacts to input. If the page starts as <code>&lt;div id="app"&gt;&lt;/div&gt;</code> and script builds the rest, an agent, search, and any viewer that doesn't run script get no page at all. A scripted write whose body looks built by script gets a <code>will_not_render</code> entry starting <code>body built by script</code>.</p>
+<p><strong>2. Put data in a data block, not in code.</strong> Use <code>&lt;script type="application/json" id="rates"&gt;…&lt;/script&gt;</code>, and read it with <code>JSON.parse(document.getElementById("rates").textContent)</code>. An agent can then lift the data out without reading any JavaScript, and someone updating the figures edits one obvious place.</p>
+<p><strong>3. Put pure logic in its own script block.</strong> Functions that compute something (inputs in, result out, no DOM) go in one <code>&lt;script&gt;</code>, each with a short comment saying what it computes and in what units. Event listeners and drawing go in another. The first block is what another agent will reuse instead of rewriting.</p>
+<p><strong>4. Name things.</strong> Give every control an <code>id</code> that says what it is (<code>loan_amount</code>, not <code>i1</code>), because that id is how a reader connects a control to the code using it. Put the visible label right beside the control as text (<code>&lt;label&gt;</code> tags are dropped but their text stays), or add an <code>aria-label</code>. Put a sentence describing the drawing inside <code>&lt;canvas&gt;…&lt;/canvas&gt;</code>.</p>
+<pre><code class="language-html">&lt;h1&gt;Loan calculator&lt;/h1&gt;
+&lt;p&gt;Monthly payment for a fixed-rate loan. At the defaults it is about $1,264.&lt;/p&gt;
+&lt;p&gt;Amount &lt;input type="number" id="loan_amount" min="1000" step="1000" value="200000"&gt;&lt;/p&gt;
+&lt;p&gt;Term &lt;select id="term"&gt;&lt;option value="15"&gt;15 years&lt;/option&gt;&lt;option value="30" selected&gt;30 years&lt;/option&gt;&lt;/select&gt;&lt;/p&gt;
+&lt;p&gt;Payment: &lt;strong id="out"&gt;$1,264&lt;/strong&gt;&lt;/p&gt;
+
+&lt;script type="application/json" id="rates"&gt;{"15": 5.9, "30": 6.5}&lt;/script&gt;
+&lt;script&gt;
+// Monthly payment for principal p, yearly rate r (%), term n (years).
+function payment(p, r, n) { const m = r / 1200; return p * m / (1 - (1 + m) ** (-12 * n)); }
+&lt;/script&gt;
+&lt;script&gt;
+const $ = (id) =&gt; document.getElementById(id), rates = JSON.parse($("rates").textContent);
+const show = () =&gt; { $("out").textContent = "$" + Math.round(payment(+$("loan_amount").value, rates[$("term").value], +$("term").value)); };
+$("loan_amount").addEventListener("input", show); $("term").addEventListener("change", show);
+&lt;/script&gt;
+</code></pre>
+<p>An agent reading that document as Markdown gets this:</p>
+<pre><code># Loan calculator
+
+Monthly payment for a fixed-rate loan. At the defaults it is about $1,264.
+
+Amount [input number #loan_amount min=1000 step=1000 default=200000]
+
+Term [select #term options: "15 years"=15, "30 years"=30 (default)]
+
+Payment: **$1,264**
+
+```json #rates
+{"15": 5.9, "30": 6.5}
+```
+
+```js
+// Monthly payment for principal p, yearly rate r (%), term n (years).
+function payment(p, r, n) { const m = r / 1200; return p * m / (1 - (1 + m) ** (-12 * n)); }
+```
+
+```js
+const $ = (id) =&gt; document.getElementById(id), …
+```
+</code></pre>
+<h3>What the text channel shows</h3>
+<table><thead><tr><th>In the document</th><th>In the Markdown</th></tr></thead><tbody>
+<tr><td>Inline <code>&lt;script&gt;</code></td><td>A fenced <code>js</code> block, then <code>#id</code> if the element has one</td></tr>
+<tr><td><code>&lt;script type="application/json"&gt;</code> (or <code>ld+json</code>)</td><td>A fenced <code>json</code> block, then <code>#id</code></td></tr>
+<tr><td><code>&lt;script type="text/plain"&gt;</code>, including any type the sanitizer neutralized (<code>module</code>, <code>importmap</code>, …)</td><td>A fenced <code>text</code> block, then <code>#id</code>. It never runs</td></tr>
+<tr><td>A block over <strong>32 KiB</strong>, or any block that would take the document past <strong>256 KiB</strong> of code</td><td>One line: <code>[js block #lib elided: 212480 bytes; full body via format:"html" or representation:"source"]</code> (over HTTP, a Bearer <code>GET /d/&lt;id&gt;/raw</code> or <code>/source</code>)</td></tr>
+<tr><td><code>&lt;input&gt;</code></td><td><code>[input range #rate "Interest rate" min=0 max=20 step=0.1 default=6.5]</code>. The quoted label is the <code>aria-label</code> or <code>title</code></td></tr>
+<tr><td>Checkbox, radio</td><td><code>[input radio name=plan value=pro checked]</code>. No <code>checked</code> means it starts off</td></tr>
+<tr><td><code>&lt;select&gt;</code></td><td><code>[select #term options: "15 years"=15, "30 years"=30 (default)]</code>, as <code>label=value</code>, or just the label when both are the same. An <code>&lt;optgroup&gt;</code> starts a run: <code>; group "Fixed": …</code>. After 50 options you get <code>… +N more</code>, and the default always shows</td></tr>
+<tr><td><code>&lt;textarea&gt;</code></td><td><code>[textarea #csv default="a,b 1,2" placeholder=CSV]</code></td></tr>
+<tr><td><code>&lt;button&gt;</code></td><td><code>[button #go "Calculate"]</code></td></tr>
+<tr><td><code>&lt;canvas&gt;</code></td><td><code>[canvas #plot 600×300]</code>, then its fallback content</td></tr>
+<tr><td><code>&lt;dialog&gt;</code></td><td><code>[dialog #help closed]</code> (or <code>open</code>), its content, then <code>[/dialog]</code></td></tr>
+</tbody></table>
+<ul>
+<li><code>name=</code> appears when a control has no <code>id</code> or when the two differ. Flags such as <code>disabled</code>, <code>readonly</code> and <code>multiple</code> are shown as bare words. Sizes, lengths and CSS classes are left out.</li>
+<li>Labels, defaults and options are cut at 200 characters, with the full length noted.</li>
+<li>Brackets in your own prose come out escaped (<code>\[like this\]</code>), so an unescaped <code>[input …]</code> is always a real control. Likewise, only a script or data block has a word after its opening fence. An ordinary <code>&lt;pre&gt;</code> never does.</li>
+<li>A script inside a heading, table, <code>&lt;pre&gt;</code> or inline element is shown right after it. Empty scripts are skipped.</li>
+<li>Keyword search indexes all of this, so a function name or data value finds the document. Semantic search leaves the code and data blocks out, so describe what the tool does in prose.</li>
+<li>The Markdown is for reading. Republishing it turns the script into a code sample, so edit from <code>representation: "source"</code>.</li>
+</ul>
 <h2>What HTML is permitted</h2>
 <p><em>(This is the static allowlist. A <a href="#scripted-documents" rel="noopener noreferrer">scripted document</a> adds inline scripts and form controls to it.)</em></p>
 <p>The sanitizer (Ammonia 4.x with a tuned allowlist) keeps a curated list of tags and attributes and <strong>silently drops everything else</strong>. Knowing the list saves you from authoring content that disappears.</p>
@@ -846,6 +915,7 @@ If-Match: "v1"
 <p>Recovering from <code>source_unavailable</code>. A document predating source retention has nothing to match against. Recover in two calls, no operator needed: <code>read_document format:"html"</code>, then <code>update_document format:"html"</code> with the bytes you got back. The document then has a retained source and edits work from there on.</p>
 <h3>read_document</h3>
 <p>The two axes are independent. <code>representation</code> picks <em>which artifact</em> — the sanitized render, or the retained pre-sanitization source. <code>format</code> picks <em>the encoding of a rendered read</em> and is ignored entirely on a source read (the source comes back in its authored language). Markdown output strips styling and SVG overhead and is typically 20–40 % of the HTML's size, which is why it is the default for ingestion; <code>"html"</code> returns the exact stored bytes and is what you want before re-publishing.</p>
+<p>Scripted documents. When <code>script_profile</code> is <code>"scripted"</code>, the Markdown also carries the document's scripts and embedded data as fenced <code>js</code> / <code>json</code> / <code>text</code> blocks and its controls as markers like <code>[input number #amount default=5]</code>; <a href="#what-the-text-channel-shows" rel="noopener noreferrer">What the text channel shows</a> lists every form. Script is never run. A line like <code>[js block #lib elided: 212480 bytes; …]</code> replaces an oversize block: re-read with <code>format: "html"</code> if you need it.</p>
 <p>Version-pinned reads. <code>tags</code> and <code>slug</code> are document-level, so a pinned read still reports the document's <strong>current</strong> values, not the ones in force when that version was written. The same is true of <code>include_links</code>: the link graph reflects each linking document's current version.</p>
 <p><code>include_history</code> fields. Each entry is <code>{version, created_at, size_bytes, source_format, script_profile, title, is_current, author_kind, author_id, author_name}</code>. <code>author_kind</code> is <code>"agent"</code> or <code>"operator"</code> (the operator authors through the browser or app, never MCP); <code>author_id</code> / <code>author_name</code> are null on an operator-written version. Restore is operator-only — an agent reads history and proposes, it does not restore.</p>
 <h3>view_document</h3>
