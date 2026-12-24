@@ -419,8 +419,9 @@ The API has **no `/v1` prefix** today and this note doesn't add one. Decisions:
   instructive: the `3.0` ledger above `OPENAPI_INFO_VERSION` has **no HTTP
   break** — the major was spent on the MCP surface (2026-07-28 protocol line, MCP
   Apps, strict write-tool input objects), which this document does not model,
-  while the HTTP wire moved `2.4.0` → `3.0.0` additively. Per-change bumping is
-  back; the next break is `4.0.0` and opens its own window.
+  while the HTTP wire moved `2.4.0` → `3.0.0` additively. Per-change bumping
+  came back until the next break opened the `4.0.0` window; its ledger is in the
+  same place.
 - **`2.0.0` — the first MAJOR since launch. SHIPPED: the window closed when `2.0`
   merged to `main` on 2026-07-25.** It was cut on a dedicated breaking-change
   branch where breaks **accumulated under a single major** instead of each taking

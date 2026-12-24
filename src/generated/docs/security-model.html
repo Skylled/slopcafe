@@ -22,7 +22,10 @@ stated plainly"), <a href="/docs/spec-solo" rel="noopener noreferrer" target="_b
 served into an <code>&lt;iframe sandbox&gt;</code> (no <code>allow-scripts</code>, no <code>allow-same-origin</code>)
 under <code>Content-Security-Policy: default-src 'none'</code>. This is what stands
 between a hostile document and code execution. Defeating it needs a browser
-0-day.</li>
+0-day. A <strong>scripted</strong> document, off by default, is the deliberate exception: it
+runs code, on its own origin on a separate domain, so a different set of walls
+holds it (<a href="/docs/content-domain-design" rel="noopener noreferrer" target="_blank">content-domain-design</a>; what those
+walls don't do is in <a href="#explicit-non-guarantees" rel="noopener noreferrer">Explicit non-guarantees</a>).</li>
 <li><strong>Ammonia allowlist sanitization at write — cheap insurance behind the wall.</strong>
 A parse-and-reserialize sanitizer strips everything outside a tight allowlist
 (<code>&lt;script&gt;</code>, event handlers, dangerous URL schemes, <code>&lt;meta refresh&gt;</code>,
@@ -438,8 +441,8 @@ enforcement: a persuasive note is as dangerous as a persuasive document body.</l
 Dismissing and deleting are the operator's, and deletion is audited.</li>
 </ul>
 <h3>Responses from a scripted document</h3>
-<p>A scripted document can ask for a response to be saved. It has no network and no
-credential, so it asks the viewer, which shows the exact text and data in a bar
+<p>A scripted document can ask for a response to be saved. It holds no credential, and
+its policy lets it call no API, so it asks the viewer, which shows the exact text and data in a bar
 outside the frame and saves only on a real click there. <code>POST /d/:id/respond</code>
 accepts a browser session with its CSRF nonce and nothing else, so no API key can
 claim that a human confirmed something. The page is told only whether it was
@@ -630,6 +633,17 @@ what a script can leak is what it can read: its own document and whatever a
 reader types into it, never the app origin, a cookie or another document.
 Review a scripted version before publishing it, and don't invite readers to
 enter anything sensitive into one.</li>
+<li><strong>Scripted-document isolation has narrow evidence behind it.</strong> It was checked in
+Chromium 159 against a local Worker. Firefox, Safari, mobile browsers and a real
+Cloudflare zone are unverified, and no independent adversarial security review has
+been done. It ships off.</li>
+<li><strong>In single-domain mode, a keyless fetch of a public scripted document's <code>/raw</code>
+returns its stored bytes, <code>&lt;script&gt;</code> included.</strong> The browser render stays inert
+under the CSP; a tool that saves the file does not have that CSP.</li>
+<li><strong>Operator review is not enforced.</strong> Publishing a scripted version runs its code for
+every visitor. The review pages make that visible; they can't make anyone read.</li>
+<li><strong>Notes are untrusted text with no rate limit.</strong> Any agent key can write them, up to
+500 per document. They carry provenance, not trust.</li>
 <li><strong>CSS is not deep-parsed.</strong> Ammonia allowlists the <code>style</code> attribute <strong>and the
 <code>&lt;style&gt;</code> element</strong> but does <strong>not</strong> parse CSS, so a <code>url(javascript:…)</code> inside
 an inline style, or an <code>@import</code> / <code>url()</code> / overlay rule inside a <code>&lt;style&gt;</code>

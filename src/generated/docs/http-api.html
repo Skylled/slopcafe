@@ -68,7 +68,7 @@ endpoint below.</p>
 <h3>1. Agent key — <code>awh_</code> bearer  <em>(publish/update/read documents)</em></h3>
 <p>A long-lived secret string beginning <code>awh_</code>, minted by the operator
 (<a href="#post-adminagents" rel="noopener noreferrer"><code>POST /admin/agents</code></a> or
-<a href="#post-adminagentsidkeys" rel="noopener noreferrer"><code>POST /admin/agents/:id/keys</code></a>). Send it as:</p>
+<a href="#post-adminagentsagent_idkeys" rel="noopener noreferrer"><code>POST /admin/agents/:id/keys</code></a>). Send it as:</p>
 <pre><code>Authorization: Bearer awh_xxxxxxxxxxxxxxxxxxxxxxxx
 </code></pre>
 <p>This is the credential a connected app embeds. It authorizes <strong>writes</strong>
@@ -124,7 +124,7 @@ resolve the full principal, operator-first). Only <strong>anonymous</strong> is 
 <h3>3. OAuth 2.1 + PKCE  <em>(the <code>/mcp</code> connector path — "Door A")</em></h3>
 <p>Used by hosted Claude / Cowork / ChatGPT connectors. A client can be obtained
 three ways: minted <strong>bound</strong> via
-<a href="#post-adminagentsidoauth-clients" rel="noopener noreferrer"><code>POST /admin/agents/:id/oauth-clients</code></a>;
+<a href="#post-adminagentsagent_idoauth-clients" rel="noopener noreferrer"><code>POST /admin/agents/:id/oauth-clients</code></a>;
 minted <strong>unbound</strong> via <a href="#post-adminoauth-clients" rel="noopener noreferrer"><code>POST /admin/oauth-clients</code></a>; or
 <strong>self-registered</strong> via Dynamic Client Registration (RFC 7591) when a connector is
 given only the MCP URL with no client_id. Unbound and DCR-registered clients are
@@ -3106,7 +3106,7 @@ rules above are the only ones in force between majors.</p>
 <p><strong><code>3.0.0</code> SHIPPED on 2026-09-05</strong> when branch <code>mcp-2026-07-28</code> merged to <code>main</code>,
 closing the breaking-change window that opened 2026-09-03. <code>3.0.0</code> now denotes a
 fixed contract, <code>^3.0.0</code> is safe, and strict per-change semver is back in force
-(the next break is <code>4.0.0</code>). The ledger above <code>OPENAPI_INFO_VERSION</code> in
+(the next break opened the <code>4.0</code> window, below). The ledger above <code>OPENAPI_INFO_VERSION</code> in
 <code>src/openapi.ts</code> records what the window carried: <strong>no HTTP break at all</strong> — the
 major was spent on the MCP surface (the 2026-07-28 protocol line, MCP Apps, and
 strict input objects on <code>update_document</code>/<code>edit_document</code>), and the HTTP wire
@@ -3140,10 +3140,12 @@ guards the visibility flip, the two list routes take <code>?script_profile=</cod
 config-gated (<code>ALLOW_DOCUMENT_SCRIPTS</code> on top of <code>CONTENT_ORIGIN</code>) and off by
 default; see <a href="#script-profiles" rel="noopener noreferrer">Script profiles</a>.</p>
 <p><code>4.0.0</code> (window open since 2026-12-24) is a <strong>MAJOR</strong>. Its ledger lives above
-<code>OPENAPI_INFO_VERSION</code> in <code>src/openapi.ts</code>. For every document it carries one
+<code>OPENAPI_INFO_VERSION</code> in <code>src/openapi.ts</code>. For every public document it carries one
 break: <code>GET /d/:public_id</code> and <code>GET /s/:slug</code> answer a request that names
 <code>text/markdown</code> in <code>Accept</code> with the
 <a href="#get-dpublic_idmd-and-get-sslugmd" rel="noopener noreferrer">Markdown twin</a>, where it used to get HTML.
+For Markdown writes it carries another: <code>$…$</code> and <code>$$…$$</code> that parse as TeX are
+stored as MathML, where the dollars used to be kept as text.
 For scripted documents it carries three more: a credentialed byte read of a scripted version returns a
 placeholder unless it opts in; requesting <code>scripted</code> where scripts are off is
 <code>409 scripts_disabled</code>, was <code>400 bad_request</code>; and an agent update that omits
