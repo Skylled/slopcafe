@@ -557,6 +557,13 @@ can't exercise a browser's CSP engine.</p>
 <h2>Explicit non-guarantees</h2>
 <p>Read this section if you are <strong>relying on</strong> Slopcafe, or copying its design.</p>
 <ul>
+<li><strong>A scripted document's frame is not a perfect network seal.</strong> <code>connect-src 'none'</code> stops <code>fetch</code>, WebSocket, beacons and every subresource load, but no
+CSP directive that browsers agree on covers WebRTC. We send <code>webrtc 'block'</code>;
+Chromium ignores it, so a script there can still send small STUN messages to a
+server of its choosing. What it can put in them is limited to what the frame
+can see: the document itself, its own saved data and what the reader types into
+it, never the app, the session or another document. Review a script before
+publishing it, and don't invite readers to enter anything sensitive.</li>
 <li><strong>Not a defense against browser 0-days.</strong> Wall 1 assumes the browser honors
 the sandbox and CSP. A sandbox-escape bug in the browser is out of scope.</li>
 <li><strong>CSS is not deep-parsed.</strong> Ammonia allowlists the <code>style</code> attribute <strong>and the

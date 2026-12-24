@@ -3693,7 +3693,10 @@ static <code>&lt;link&gt;</code>), still listed as a residual channel and verifi
 PR 4a staging test matrix across Chrome, Firefox, and Safari.</li>
 <li><em>WebRTC (STUN/DNS):</em> <code>connect-src 'none'</code> does not govern WebRTC;
 <code>webrtc 'block'</code> closes it in supporting engines, leaving residual
-STUN/DNS exposure on browsers that do not enforce <code>webrtc 'block'</code>.</li>
+STUN/DNS exposure on browsers that do not enforce <code>webrtc 'block'</code>.
+<em>Measured 2026-12:</em> Chromium 159 reports the directive as unrecognized, and
+a scripted frame's <code>RTCPeerConnection</code> does send STUN packets out. So this
+channel is open for most readers today, not a corner case.</li>
 <li><em>In-frame popups / <code>window.open</code>:</em> closed by omitting <code>allow-popups</code> and
 <code>allow-popups-to-escape-sandbox</code> on scripted frames (<code>sandbox="allow-scripts allow-same-origin"</code> only). Links open solely through the viewer
 <code>postMessage</code> bridge (<code>noopener,noreferrer</code>, no <code>WindowProxy</code> returned to

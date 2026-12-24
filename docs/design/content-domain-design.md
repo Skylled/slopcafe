@@ -3732,6 +3732,9 @@ and Universal SSL documentation:
   2. *WebRTC (STUN/DNS):* `connect-src 'none'` does not govern WebRTC;
      `webrtc 'block'` closes it in supporting engines, leaving residual
      STUN/DNS exposure on browsers that do not enforce `webrtc 'block'`.
+     *Measured 2026-12:* Chromium 159 reports the directive as unrecognized, and
+     a scripted frame's `RTCPeerConnection` does send STUN packets out. So this
+     channel is open for most readers today, not a corner case.
   3. *In-frame popups / `window.open`:* closed by omitting `allow-popups` and
      `allow-popups-to-escape-sandbox` on scripted frames (`sandbox="allow-scripts
      allow-same-origin"` only). Links open solely through the viewer

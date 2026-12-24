@@ -726,7 +726,8 @@ content-security-policy: default-src 'none'; script-src 'unsafe-inline';
 ```
 
 So inline classic scripts run, with no network (`fetch`, XHR, WebSocket,
-beacons, external images or fonts), no workers, no `eval`/`new Function`, no
+beacons, external images or fonts; WebRTC only where the browser honours
+`webrtc 'block'`, which Chromium does not), no workers, no `eval`/`new Function`, no
 WebAssembly, no modules, no forms, no popups and no top navigation. Because
 each document has its own origin, `localStorage`/`IndexedDB` persist **per
 document** and no document can read another's. A `/d/:id/v/:n` preview of a

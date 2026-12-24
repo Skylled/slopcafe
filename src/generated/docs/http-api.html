@@ -641,7 +641,8 @@ cases a reader gets it only after the operator promotes that version.</li>
   webrtc 'block'; sandbox allow-scripts allow-same-origin
 </code></pre>
 <p>So inline classic scripts run, with no network (<code>fetch</code>, XHR, WebSocket,
-beacons, external images or fonts), no workers, no <code>eval</code>/<code>new Function</code>, no
+beacons, external images or fonts; WebRTC only where the browser honours
+<code>webrtc 'block'</code>, which Chromium does not), no workers, no <code>eval</code>/<code>new Function</code>, no
 WebAssembly, no modules, no forms, no popups and no top navigation. Because
 each document has its own origin, <code>localStorage</code>/<code>IndexedDB</code> persist <strong>per
 document</strong> and no document can read another's. A <code>/d/:id/v/:n</code> preview of a
