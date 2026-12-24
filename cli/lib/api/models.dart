@@ -204,6 +204,7 @@ abstract class DocumentDiffResponse with _$DocumentDiffResponse {
     @JsonKey(name: 'status') required String status,
     @JsonKey(name: 'identical') required bool identicalValue,
     @JsonKey(name: 'markup_only') required bool markupOnly,
+    @JsonKey(name: 'unshown_markup') required bool unshownMarkup,
     @JsonKey(name: 'unified') required String unified,
     @JsonKey(name: 'truncated') required bool truncated,
     @JsonKey(name: 'truncated_by') required List<String> truncatedBy,

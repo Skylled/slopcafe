@@ -258,11 +258,12 @@ abstract class SlopcafeCommand extends Command<int> {
   }
 
   /// Parse a document-version option (`3` or `v3`), or null when not passed.
-  int? versionOption(String name) {
+  /// [allowZero] also takes `0`, which a diff reads as the empty document.
+  int? versionOption(String name, {bool allowZero = false}) {
     final raw = argResults![name] as String?;
     if (raw == null) return null;
-    final m = RegExp(r'^v?([1-9]\d{0,8})$').firstMatch(raw.trim());
-    if (m == null) {
+    final m = RegExp(r'^v?(0|[1-9]\d{0,8})$').firstMatch(raw.trim());
+    if (m == null || (m[1] == '0' && !allowZero)) {
       throw CliException.usage('--$name must be a version number (3 or v3)');
     }
     return int.parse(m[1]!);

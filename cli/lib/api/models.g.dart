@@ -262,6 +262,7 @@ _DocumentDiffResponse _$DocumentDiffResponseFromJson(
   status: json['status'] as String,
   identicalValue: json['identical'] as bool,
   markupOnly: json['markup_only'] as bool,
+  unshownMarkup: json['unshown_markup'] as bool,
   unified: json['unified'] as String,
   truncated: json['truncated'] as bool,
   truncatedBy: (json['truncated_by'] as List<dynamic>)
@@ -289,6 +290,7 @@ Map<String, dynamic> _$DocumentDiffResponseToJson(
   'status': instance.status,
   'identical': instance.identicalValue,
   'markup_only': instance.markupOnly,
+  'unshown_markup': instance.unshownMarkup,
   'unified': instance.unified,
   'truncated': instance.truncated,
   'truncated_by': instance.truncatedBy,

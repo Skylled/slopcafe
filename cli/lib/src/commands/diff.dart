@@ -26,7 +26,8 @@ class DiffCommand extends SlopcafeCommand {
       ..addOption('from',
           valueHelp: 'version',
           help: 'Compare from this version. Default: the published version when '
-              'it is older than --to, else the version before --to.')
+              'it is older than --to, else the version before --to. 0 compares '
+              'with an empty document, which shows all of --to.')
       ..addOption('to',
           valueHelp: 'version',
           help: 'Compare to this version. Default: the current version.')
@@ -60,7 +61,7 @@ class DiffCommand extends SlopcafeCommand {
     if (rest.length != 1) {
       throw CliException.usage('expected exactly one <id-or-slug>');
     }
-    final from = versionOption('from');
+    final from = versionOption('from', allowZero: true);
     final to = versionOption('to');
     final as = argResults!['as'] as String;
     final outPath = argResults!['output'] as String?;
@@ -138,6 +139,10 @@ class DiffCommand extends SlopcafeCommand {
 List<String> diffCaveats(DocumentDiffResponse r) {
   final from = r.from;
   final to = r.to;
+  final scriptedMarkdown = to.scriptProfile == ScriptProfiles.scripted &&
+      r.format == 'markdown' &&
+      r.representation != 'source' &&
+      !r.markupOnly;
   final caveats = <String>[
     if (r.truncated)
       'this diff is INCOMPLETE (${r.truncatedBy.join(', ')})'
@@ -149,12 +154,12 @@ List<String> diffCaveats(DocumentDiffResponse r) {
     if (from.description != to.description) 'description changed',
     if (from.scriptProfile != to.scriptProfile)
       'script profile changed: ${from.scriptProfile} → ${to.scriptProfile}',
-    if (to.scriptProfile == ScriptProfiles.scripted &&
-        r.format == 'markdown' &&
-        r.representation != 'source' &&
-        !r.markupOnly)
+    if (scriptedMarkdown)
       'v${to.version} is scripted, and the markdown view leaves out large '
           'scripts and all styling — check --as html before approving it',
+    if (r.unshownMarkup && !r.markupOnly && !scriptedMarkdown)
+      'the HTML also changed in styling, attributes or structure that this '
+          'view may not show — check --as html before approving it',
   ];
   return caveats;
 }

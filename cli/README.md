@@ -173,11 +173,12 @@ the server runs only inside the document's own isolated origin.
 > instead of stripped.
 
 Whether an agent key *may* write `scripted` is up to the server. A deployment
-that doesn't run document scripts refuses an explicit `--script-profile
-scripted` with `scripts_disabled` (exit `1`, nothing stored); one that predates
-agent scripted writes ignores the flag and stores `static`. An unflagged update
-of an already scripted document still goes through and stays `scripted`, even
-while scripts are off. So the CLI reports what the response says was **stored**,
+that doesn't run document scripts refuses any write that would store a
+scripted version with `scripts_disabled` (exit `1`, nothing stored): an explicit
+`--script-profile scripted`, and an unflagged `update` or `edit` of a document
+that is already scripted. Pass `--script-profile static` to write it as a static
+page instead. A deployment that predates agent scripted writes ignores the flag
+and stores `static`. So the CLI reports what the response says was **stored**,
 in the `profile …` part of the result line and as `script_profile` under
 `--json`, and warns on stderr when:
 
@@ -525,6 +526,7 @@ costs a second full-body `update` and an extra version.
 ```sh
 slopcafe diff q3-report                    # published → current: what publishing would change
 slopcafe diff q3-report --from 3 --to 5
+slopcafe diff q3-report --from 0           # all of the current version, against an empty document
 slopcafe diff q3-report --as html          # markdown leaves out styling and attributes
 slopcafe diff q3-report --as source -o changes.patch
 slopcafe diff q3-report --json | jq '{added, removed, markup_only}'

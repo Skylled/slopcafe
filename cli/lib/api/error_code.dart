@@ -34,6 +34,7 @@ enum ErrorCode {
   notesFull('notes_full'),
   preconditionFailed('precondition_failed'),
   preconditionRequired('precondition_required'),
+  reservedDocument('reserved_document'),
   scriptedVersionRequiresPromote('scripted_version_requires_promote'),
   scriptsDisabled('scripts_disabled'),
   slugLocked('slug_locked'),

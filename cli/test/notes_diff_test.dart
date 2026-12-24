@@ -231,6 +231,22 @@ void main() {
       expect(scripted, contains('--as html before approving'));
       expect(scripted, contains('title changed: "Report" → "New"'));
       expect(await err(diffOk()), isNot(contains('⚠')));
+      // Text changed AND markup the Markdown view doesn't show.
+      final unshown = await err(diffOk(unshownMarkup: true));
+      expect(unshown, contains('may not show'));
+      expect(unshown, contains('--as html before approving'));
+      // One warning per cause: a scripted version already says so.
+      final both = await err(diffOk(toProfile: 'scripted', unshownMarkup: true));
+      expect(both, isNot(contains('may not show')));
+    });
+
+    test('--from 0 asks for the whole text; --to 0 is refused', () async {
+      final r = await cli.run(['diff', _id, '--from', '0'], reply: diff(diffOk(from: 0)));
+      expect(r.exitCode, 0, reason: '$r');
+      expect(r.lastCall.query, {'from': '0', 'representation': 'rendered'});
+      expect(r.stderr, contains('v0 → v5'));
+      final bad = await cli.run(['diff', _id, '--to', '0'], reply: diff(diffOk()));
+      expect(bad.exitCode, ExitCodes.usage);
     });
 
     test('a missing version keeps its code', () async {

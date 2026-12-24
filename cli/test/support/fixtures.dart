@@ -312,6 +312,7 @@ Map<String, dynamic> diffOk({
   int? removed = 1,
   bool identical = false,
   bool markupOnly = false,
+  bool? unshownMarkup,
   List<String> truncatedBy = const [],
 }) {
   Map<String, dynamic> side(int v, String profile, String title) => {
@@ -337,6 +338,7 @@ Map<String, dynamic> diffOk({
     'superseded_by': null,
     'identical': identical,
     'markup_only': markupOnly,
+    'unshown_markup': unshownMarkup ?? markupOnly,
     'unified': unified,
     'added': added,
     'removed': removed,
