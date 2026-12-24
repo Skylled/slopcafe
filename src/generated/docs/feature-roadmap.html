@@ -147,6 +147,48 @@ to the homepage or a reference document — the homepage id is configurable via
 posture (SOLO spec §3), and would want a third <code>unlisted</code> visibility tier so
 adding an index cannot retroactively publish anything.</li>
 </ul>
+<p>Gaps found while building and reviewing 4.0 (2026-12). Same standing: recorded,
+not committed to.</p>
+<ul>
+<li><strong>A saved response names the version that was open when the page loaded.</strong> If a
+newer version is written while the page is open, the note still points at the
+older one.</li>
+<li><strong>Notes have a count cap and no rate limit.</strong> Agents can add notes until a
+document has 500 and the operator until it has 600; nothing limits how fast
+they arrive. A restore from a
+backup checks neither the cap nor that a note saved from a document belongs to
+a scripted version.</li>
+<li><strong>Note bookkeeping.</strong> Deleting the same note twice writes two audit rows, and
+deleting an answer is recorded as "dismissed by the operator".</li>
+<li><strong>The response bar.</strong> A native colour picker can briefly cover it. The "Leaving
+Slopcafe" bar does not disarm while the document has focus the way Save does.
+Note text can imitate the "Data:" separator the bar draws.</li>
+<li><strong>MCP <code>search_documents</code> has no <code>open_notes</code> filter.</strong> <code>list_documents</code> has.</li>
+<li><strong>Keyword search covers the first 1.5 MB of a document's text.</strong> The rest is
+stored and read, but not found by a keyword.</li>
+<li><strong>Search text of documents that were already scripted is stale</strong> until each is
+written again: the way a scripted document converts to text changed in
+<code>awh-md-v4</code>.</li>
+<li><strong>The Markdown twin converts the whole document on every anonymous request</strong>
+(about a second of CPU near the 5 MB limit, uncached). Only the edge rule in
+the setup guide bounds it.</li>
+<li><strong><code>client_exists</code> is declared in the error enum and never emitted.</strong> Removing
+it is a contract change.</li>
+<li><strong>Math.</strong> <code>\ce</code>, <code>\href</code> and <code>\ref</code> are not supported, no math font is
+shipped, and a pair of dollar signs in prose (<code>$HOME/bin:$PATH</code>) is typeset.</li>
+<li><strong>The nesting pre-check refuses some valid HTML.</strong> It counts an element as open
+until its end tag, so 512 <code>&lt;li&gt;</code> or 171 table rows without end tags are refused,
+as are several hundred unclosed <code>&lt;b&gt;</code>. It also costs 0.2 to 0.6 s on a 5 MB
+document, three to four times what it did.</li>
+<li><strong>Sanitizing is not always idempotent.</strong> About 2% of random non-math tag soup
+changes again on a second pass. Nothing sanitizes twice today (a restore
+re-renders from the source).</li>
+<li><strong>Suspected, not confirmed:</strong> the advisory pass stops reading a script at the
+first <code>&lt;/script&gt;</code> it sees, so a report about a script that contains that text
+in a string may be wrong. Advisory only.</li>
+<li><strong>CI and Node.</strong> <code>package.json</code> requires Node 24 and CI pins Node 22, where
+<code>npm ci --dry-run</code> fails against the lockfile.</li>
+</ul>
 <hr>
 <h2>Recently shipped (for orientation)</h2>
 <p>Not upcoming — listed so the roadmap situates against what's already live. These

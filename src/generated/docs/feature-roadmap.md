@@ -169,6 +169,48 @@ Gaps found in the 2026-07 corpus review. No issue, no design note, no commitment
   posture (SOLO spec §3), and would want a third `unlisted` visibility tier so
   adding an index cannot retroactively publish anything.
 
+Gaps found while building and reviewing 4.0 (2026-12). Same standing: recorded,
+not committed to.
+
+- **A saved response names the version that was open when the page loaded.** If a
+  newer version is written while the page is open, the note still points at the
+  older one.
+- **Notes have a count cap and no rate limit.** Agents can add notes until a
+  document has 500 and the operator until it has 600; nothing limits how fast
+  they arrive. A restore from a
+  backup checks neither the cap nor that a note saved from a document belongs to
+  a scripted version.
+- **Note bookkeeping.** Deleting the same note twice writes two audit rows, and
+  deleting an answer is recorded as "dismissed by the operator".
+- **The response bar.** A native colour picker can briefly cover it. The "Leaving
+  Slopcafe" bar does not disarm while the document has focus the way Save does.
+  Note text can imitate the "Data:" separator the bar draws.
+- **MCP `search_documents` has no `open_notes` filter.** `list_documents` has.
+- **Keyword search covers the first 1.5 MB of a document's text.** The rest is
+  stored and read, but not found by a keyword.
+- **Search text of documents that were already scripted is stale** until each is
+  written again: the way a scripted document converts to text changed in
+  `awh-md-v4`.
+- **The Markdown twin converts the whole document on every anonymous request**
+  (about a second of CPU near the 5 MB limit, uncached). Only the edge rule in
+  the setup guide bounds it.
+- **`client_exists` is declared in the error enum and never emitted.** Removing
+  it is a contract change.
+- **Math.** `\ce`, `\href` and `\ref` are not supported, no math font is
+  shipped, and a pair of dollar signs in prose (`$HOME/bin:$PATH`) is typeset.
+- **The nesting pre-check refuses some valid HTML.** It counts an element as open
+  until its end tag, so 512 `<li>` or 171 table rows without end tags are refused,
+  as are several hundred unclosed `<b>`. It also costs 0.2 to 0.6 s on a 5 MB
+  document, three to four times what it did.
+- **Sanitizing is not always idempotent.** About 2% of random non-math tag soup
+  changes again on a second pass. Nothing sanitizes twice today (a restore
+  re-renders from the source).
+- **Suspected, not confirmed:** the advisory pass stops reading a script at the
+  first `</script>` it sees, so a report about a script that contains that text
+  in a string may be wrong. Advisory only.
+- **CI and Node.** `package.json` requires Node 24 and CI pins Node 22, where
+  `npm ci --dry-run` fails against the lockfile.
+
 ---
 
 ## Recently shipped (for orientation)
