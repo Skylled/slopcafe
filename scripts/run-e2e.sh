@@ -178,6 +178,7 @@ SCRIPTS=(
   test/e2e/scripted-agents.sh
   test/e2e/audit.sh
   test/e2e/notes.sh
+  test/e2e/refusals.sh
   test/e2e/oauth.sh
 )
 
@@ -251,13 +252,14 @@ done
 [ "$READY" -eq 1 ] || { echo "FATAL: timed out waiting for rung-3 wrangler dev"; exit 1; }
 echo
 echo "================================================================================"
-echo "== RUNNING: test/e2e/content-domain.sh + scripted-docs.sh + scripted-agents.sh + diff.sh (rung 3) =="
+echo "== RUNNING: test/e2e/content-domain.sh + scripted-docs.sh + scripted-agents.sh + diff.sh + refusals.sh (rung 3) =="
 echo "================================================================================"
 PORT="$PORT" bash test/e2e/content-domain.sh
 PORT="$PORT" bash test/e2e/scripted-docs.sh
 PORT="$PORT" bash test/e2e/scripted-agents.sh
 # Again with scripts on: the review page's scripted-version checks need rung 3.
 PORT="$PORT" bash test/e2e/diff.sh
+PORT="$PORT" bash test/e2e/refusals.sh
 
 echo
 echo "================================================================================"

@@ -15,6 +15,7 @@
  */
 
 import { escapeHtml } from "./html.js";
+import { HIDDEN_CHARS_SRC } from "./note-input.js";
 
 export type ReviewView = "markdown" | "html" | "source";
 
@@ -48,37 +49,20 @@ export function versionReviewLinks(
   return links.join("<br>");
 }
 
-// Characters that render as nothing, or that reorder their neighbours. Built
-// from hex ranges so no invisible character appears in this file. U+FE0F (emoji
-// presentation) is deliberately absent: it is everywhere and hides nothing.
-const INVISIBLE_RANGES: ReadonlyArray<readonly [number, number]> = [
-  [0x00, 0x08], // C0 controls; tab and newline are legitimate
-  [0x0b, 0x1f], // …and CR is shown, since CRLF vs LF is a real difference
-  [0x7f, 0x9f], // DEL + C1 controls
-  [0xad, 0xad], // soft hyphen
-  [0x34f, 0x34f], // combining grapheme joiner
-  [0x61c, 0x61c], // Arabic letter mark
-  [0x115f, 0x1160], // Hangul fillers
-  [0x17b4, 0x17b5],
-  [0x180b, 0x180e], // Mongolian selectors + vowel separator
-  [0x200b, 0x200f], // zero-width + directional marks
-  [0x2028, 0x202e], // line/paragraph separators + bidi embeddings/overrides
-  [0x2060, 0x206f], // word joiner, invisible operators, bidi isolates
-  [0x3164, 0x3164], // Hangul filler
-  [0xfe00, 0xfe0e], // variation selectors
-  [0xfeff, 0xfeff], // BOM / zero-width no-break space
-  [0xffa0, 0xffa0],
-  [0xfff9, 0xfffb], // interlinear annotation
-  [0xe0000, 0xe0fff], // tags + supplementary variation selectors
-];
-const hex = (n: number) => `\\u{${n.toString(16)}}`;
-const INVISIBLE_RE = new RegExp(`[${INVISIBLE_RANGES.map(([a, b]) => `${hex(a)}-${hex(b)}`).join("")}]`, "gu");
+// Characters that render as nothing or reorder their neighbours (the notes' set),
+// plus the control characters a note may not contain but a document may: all of
+// C0/C1 except tab and newline. CR is shown, since CRLF vs LF is a real difference.
+// Escapes only, so no invisible character appears in this file.
+const INVISIBLE_RE = new RegExp(String.raw`${HIDDEN_CHARS_SRC}|[\u0000-\u0008\u000B-\u001F\u007F-\u009F]`, "gu");
 
 /** Escape untrusted text for display, drawing invisible characters as markers. */
 export function reviewText(s: string): string {
-  return escapeHtml(s).replace(
-    INVISIBLE_RE,
-    (c) => `<span class="inv">U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}</span>`,
+  return markInvisible(s, (cp) => `<span class="inv">${cp}</span>`);
+}
+
+function markInvisible(s: string, mark: (codePoint: string) => string): string {
+  return escapeHtml(s).replace(INVISIBLE_RE, (c) =>
+    mark(`U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`),
   );
 }
 
@@ -118,9 +102,15 @@ export function renderUnifiedDiff(unified: string): string {
 
 /** Beyond this many lines the per-line numbering costs more than it helps. */
 const MAX_NUMBERED_LINES = 20_000;
+/** Beyond this many invisible characters a marker is bare text, `[U+200B]`. A
+ *  styled one is ~34x the byte it stands for, so a 5 MiB document made of them
+ *  would be a 160 MB page, more than an isolate holds, and couldn't be reviewed. */
+const MAX_STYLED_MARKERS = 50_000;
 
 /** One text, escaped, with line numbers while that stays affordable. */
 export function renderPlainText(text: string): string {
+  let markers = 0;
+  for (const _ of text.matchAll(INVISIBLE_RE)) if (++markers > MAX_STYLED_MARKERS) return markInvisible(text, (cp) => `[${cp}]`);
   const lines = text.split("\n");
   if (lines[lines.length - 1] === "") lines.pop();
   if (lines.length > MAX_NUMBERED_LINES) return reviewText(text);

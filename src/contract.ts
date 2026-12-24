@@ -2058,6 +2058,13 @@ export const BackupDocumentNoteRecordSchema = z
   .refine((n) => (n.via === "agent") === (n.author_kind === "agent"), {
     message: "via and author_kind disagree",
     path: ["via"],
+  })
+  // …and what every writer does: an agent's note names its agent, and only an
+  // agent's note names one. Without this a file could show the operator's words
+  // under an agent's name, or an agent's under nobody's.
+  .refine((n) => (n.author_kind === "agent" ? n.author_agent_id !== null : n.author_agent_id === null && n.author_client_id === null), {
+    message: "author_agent_id and author_client_id belong to an agent's note, and an agent's note names its agent",
+    path: ["author_agent_id"],
   });
 
 /** Exported for completeness/audit; restore RE-EXTRACTS links from the
