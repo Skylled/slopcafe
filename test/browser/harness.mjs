@@ -256,11 +256,13 @@ function launchOptions({ port, canaryPort, args = [], mapAll = true }) {
     // Playwright's default, and another thing that switches hints off.
     ignoreDefaultArgs: ["--disable-background-networking"],
     env: envWithoutProxy(),
-    args: ["--no-proxy-server", `--host-resolver-rules=${rules.join(",")}`, ...args],
+    args: ["--no-proxy-server", "--force-device-scale-factor=2", "--window-size=1180,850", `--host-resolver-rules=${rules.join(",")}`, ...args],
   };
 }
 
-export const CONTEXT_OPTIONS = { ignoreHTTPSErrors: true, deviceScaleFactor: 2, viewport: { width: 1180, height: 760 } };
+// The window's own size and a REAL 2x scale (launchOptions). Playwright's emulated
+// `deviceScaleFactor` paints only the top half of a cross-site iframe.
+export const CONTEXT_OPTIONS = { ignoreHTTPSErrors: true, viewport: null };
 
 export const launch = (browserType, opts) => browserType.launch(launchOptions(opts));
 

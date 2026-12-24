@@ -101,10 +101,15 @@ const ctx = { mode, checks, ids, api, canary, canaryPort, port, playwright, stat
 for (const suite of SUITES) {
   if (!suite.modes.includes(mode) || !checks.wants(suite.name)) continue;
   console.log(`\n-- ${suite.name} (${mode}) --`);
+  // Playwright's `evaluate` has no timeout of its own: a wedged page must fail, not hang.
+  let timer;
+  const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("suite timed out after 4 minutes")), 240_000); });
   try {
-    await suite.run(ctx);
+    await Promise.race([suite.run(ctx), limit]);
   } catch (e) {
     checks.ok(`${mode}: suite ${suite.name} ran to the end`, false, String(e?.stack ?? e));
+  } finally {
+    clearTimeout(timer);
   }
 }
 

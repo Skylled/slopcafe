@@ -88,6 +88,10 @@ export OPERATOR_TOKEN
 echo "== applying migrations to a throwaway database =="
 "${WRANGLER[@]}" d1 migrations apply META --local --persist-to "$STATE_DIR/db" > "$LOG" 2>&1
 
+# The scripted fixtures can only be written where scripts are on; the other modes
+# then read the same stored versions. So that mode always goes first.
+case "$MODES" in scripts*) ;; *) MODES="scripts $MODES" ;; esac
+
 LABEL_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(36).toString("base64url"))')"
 FAILED=""
 for MODE in $MODES; do
@@ -107,7 +111,8 @@ for MODE in $MODES; do
     sleep 1
   done
   [ "$READY" = "1" ] || { echo "FATAL: wrangler dev did not become ready ($MODE)"; exit 1; }
-  node test/browser/main.mjs "$MODE" || FAILED="$FAILED $MODE"
+  # -k: a wedged browser makes Node sit on SIGTERM.
+  timeout -k 10 900 node test/browser/main.mjs "$MODE" || FAILED="$FAILED $MODE"
   stop_worker
 done
 

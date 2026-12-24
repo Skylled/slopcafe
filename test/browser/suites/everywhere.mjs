@@ -3,6 +3,7 @@
 
 /** Every mode: static documents, the Markdown twin, the withheld bytes, a11y. */
 
+import { AGENT_NAME } from "../fixtures.mjs";
 import { APP, docFrame, sleep } from "../harness.mjs";
 
 export const name = "everywhere";
@@ -31,7 +32,7 @@ export async function run({ checks: c, mode, ids, api, openAs, context, canary, 
     const { page, marks, close } = await openAs("anonymous", `/d/${ids.staticMd}`);
     const frame = await docFrame(page);
     const look = await frame.evaluate(() => ({ compat: document.compatMode, width: getComputedStyle(document.body).maxWidth, table: document.querySelectorAll("table td").length }));
-    c.eq(t("static Markdown gets the reading theme"), look, { compat: "CSS1Compat", width: "748px", table: 2 });
+    c.eq(t("static Markdown gets the reading theme"), look, { compat: "CSS1Compat", width: "704px", table: 2 });
     c.eq(t("static Markdown: no script or handler ran"), marks.get("static-script-ran").length, 0);
     await close();
   }
@@ -44,6 +45,9 @@ export async function run({ checks: c, mode, ids, api, openAs, context, canary, 
     await page.locator("details.menu summary").click();
     const before = marks.get("ran").length;
     await Promise.all([page.waitForURL(twin), page.getByRole("menuitem", { name: "Markdown" }).click()]);
+    // Playwright can't evaluate in this sandboxed page right after a click took it
+    // there (single-domain mode); the page itself is fine, and a reload settles it.
+    await page.reload();
     const seen = await page.evaluate(() => ({ type: document.contentType, h1: document.querySelectorAll("h1").length, scripts: document.scripts.length, text: document.body.innerText }));
     c.ok(t("markdown: the menu item shows the document as text"), seen.text.includes("Espresso shot timer") && seen.text.includes("Tap once per shot"), seen);
     c.eq(t("markdown: the browser treats it as text, not HTML"), [seen.type === "text/html", seen.h1, seen.scripts], [false, 0, 0]);
@@ -69,6 +73,13 @@ export async function run({ checks: c, mode, ids, api, openAs, context, canary, 
     await ctl.page.setContent(opted.text);
     c.ok(t("withheld: (control) the opted-in bytes do run when rendered that way"), (await ctl.marks.wait("ran").catch(() => "never")) === null);
     await ctl.close();
+  }
+
+  // ── the byline ────────────────────────────────────────────────────────────
+  for (const [author, id, want] of [["operator", ids.bridge, "Operator"], ["agent", ids.toolPublic, AGENT_NAME]]) {
+    const { page, close } = await openAs(author === "operator" ? "operator" : "anonymous", `/d/${id}`);
+    c.ok(t(`byline: an ${author}-authored document says so`), (await page.locator(".topbar, header").first().innerText()).replace(/\s+/g, " ").includes(`Author ${want}`));
+    await close();
   }
 
   // ── the shell's accessibility ─────────────────────────────────────────────
