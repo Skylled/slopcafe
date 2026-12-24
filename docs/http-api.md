@@ -75,7 +75,7 @@ endpoint below.
 
 A long-lived secret string beginning `awh_`, minted by the operator
 ([`POST /admin/agents`](#post-adminagents) or
-[`POST /admin/agents/:id/keys`](#post-adminagentsidkeys)). Send it as:
+[`POST /admin/agents/:id/keys`](#post-adminagentsagent_idkeys)). Send it as:
 
 ```
 Authorization: Bearer awh_xxxxxxxxxxxxxxxxxxxxxxxx
@@ -139,7 +139,7 @@ operator calls are **CSRF-exempt** (so curl/scripts are unaffected).
 
 Used by hosted Claude / Cowork / ChatGPT connectors. A client can be obtained
 three ways: minted **bound** via
-[`POST /admin/agents/:id/oauth-clients`](#post-adminagentsidoauth-clients);
+[`POST /admin/agents/:id/oauth-clients`](#post-adminagentsagent_idoauth-clients);
 minted **unbound** via [`POST /admin/oauth-clients`](#post-adminoauth-clients); or
 **self-registered** via Dynamic Client Registration (RFC 7591) when a connector is
 given only the MCP URL with no client_id. Unbound and DCR-registered clients are
@@ -754,7 +754,7 @@ older Chromium ignore it, and no browser implements `webrtc 'block'`, so in
 those a hostile script can still send data out over WebRTC or a hostname. See
 [the security model](security-model.md#explicit-non-guarantees).
 
-So inline classic scripts run, with no network (`fetch`, XHR, WebSocket,
+So inline classic scripts run, with no requests (`fetch`, XHR, WebSocket,
 beacons, external images or fonts; WebRTC and connection hints only where the
 browser honours `Connection-Allowlist`), no workers, no `eval`/`new Function`, no
 WebAssembly, no modules, no forms, no popups and no top navigation. Because
@@ -3655,7 +3655,7 @@ the bump rules literally:
 **`3.0.0` SHIPPED on 2026-09-05** when branch `mcp-2026-07-28` merged to `main`,
 closing the breaking-change window that opened 2026-09-03. `3.0.0` now denotes a
 fixed contract, `^3.0.0` is safe, and strict per-change semver is back in force
-(the next break is `4.0.0`). The ledger above `OPENAPI_INFO_VERSION` in
+(the next break opened the `4.0` window, below). The ledger above `OPENAPI_INFO_VERSION` in
 `src/openapi.ts` records what the window carried: **no HTTP break at all** — the
 major was spent on the MCP surface (the 2026-07-28 protocol line, MCP Apps, and
 strict input objects on `update_document`/`edit_document`), and the HTTP wire
@@ -3695,10 +3695,12 @@ config-gated (`ALLOW_DOCUMENT_SCRIPTS` on top of `CONTENT_ORIGIN`) and off by
 default; see [Script profiles](#script-profiles).
 
 `4.0.0` (window open since 2026-12-24) is a **MAJOR**. Its ledger lives above
-`OPENAPI_INFO_VERSION` in `src/openapi.ts`. For every document it carries one
+`OPENAPI_INFO_VERSION` in `src/openapi.ts`. For every public document it carries one
 break: `GET /d/:public_id` and `GET /s/:slug` answer a request that names
 `text/markdown` in `Accept` with the
 [Markdown twin](#get-dpublic_idmd-and-get-sslugmd), where it used to get HTML.
+For Markdown writes it carries another: `$…$` and `$$…$$` that parse as TeX are
+stored as MathML, where the dollars used to be kept as text.
 For scripted documents it carries three more: a credentialed byte read of a scripted version returns a
 placeholder unless it opts in; requesting `scripted` where scripts are off is
 `409 scripts_disabled`, was `400 bad_request`; and an agent update that omits

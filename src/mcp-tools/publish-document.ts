@@ -63,7 +63,7 @@ export function registerPublishDocumentTool(
         "(no <link>, @import, url(http...), external fonts). For any visual use " +
         "INLINE SVG — <img> does not work in v1. " +
         "SCRIPTED DOCUMENTS: `script_profile:\"scripted\"` keeps inline <script> and " +
-        "controls, and they run in the viewer with no network access. Use it only when the " +
+        "controls, and they run in the viewer, where fetch and other requests are blocked. Use it only when the " +
         "page needs to be interactive. A scripted document is ALWAYS born private; only the " +
         "operator can make it public, after reviewing and promoting a version — tell the " +
         "user so. Read the guide's §Scripted documents first. " +
@@ -77,9 +77,7 @@ export function registerPublishDocumentTool(
         "slug_retired, too_large, too_deep, storage_cap_exceeded, scripts_disabled. " +
         "LARGE EXISTING FILES already on disk (and you have a shell): don't regenerate " +
         "here — mint a key with create_publish_credential and " +
-        "`curl --data-binary @file` to POST /d. " +
-        "On an MCP Apps host the result renders inline for the user; no " +
-        "view_document call needed.",
+        "`curl --data-binary @file` to POST /d.",
       inputSchema: {
         content: CONTENT_FIELD,
         format: WRITE_FORMAT_FIELD,

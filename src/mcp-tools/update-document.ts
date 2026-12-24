@@ -85,9 +85,7 @@ export function registerUpdateDocumentTool(
         "without `new_slug`). " +
         "LARGE EXISTING FILES: prefer the byte-exact HTTP path — " +
         "create_publish_credential, then `curl --data-binary @file` to PUT /d/:id " +
-        "with If-Match; see the publishing guide §update_document. " +
-        "On an MCP Apps host the result renders inline for the user; no " +
-        "view_document call needed.",
+        "with If-Match; see the publishing guide §update_document.",
       // Strict at runtime, not only in the advertised JSON Schema. This is a
       // safety boundary for the 3.0 field rename: Zod's default object parser
       // strips unknown keys, which could otherwise turn the stale 2.x payload

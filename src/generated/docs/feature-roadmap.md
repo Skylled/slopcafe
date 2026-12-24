@@ -19,41 +19,34 @@ under discussion, no committed design).
 
 ## Upcoming features
 
-### Multi-domain content serving
+### Finish verifying scripted documents
 
-**Status:** Deferred — post-V1 · **Design:** [`content-domain-design.md`](/docs/content-domain-design)
+**Status:** Partially shipped (built in 4.0, off by default) · **Design:** [`content-domain-design.md`](/docs/content-domain-design)
 
-Serve every document's bytes from its own stable **per-document origin on a
-separate registrable content domain** (`<docid>.slopcafe.tech`, distinct from
-the `slopcafe.com` app origin), so a document can never reach the app's cookies,
-session, or DOM and never shares origin storage with another document. The
-mechanism is one Worker bound to `slopcafe.com` (Custom Domain) and
-`*.slopcafe.tech/*` (wildcard Workers Route over proxied wildcard DNS + free
-Universal SSL) with outermost fail-closed host dispatch, gated by a single
-`CONTENT_ORIGIN` switch: **single-domain stays the default and changes
-nothing**; multi-origin is opt-in. On its own this is invisible to users — its
-purpose is to be the security and storage foundation for scripted documents
-(below), landing incrementally behind the `CONTENT_ORIGIN` /
-`ALLOW_DOCUMENT_SCRIPTS` config ladder.
+Per-document origins and scripted documents are built, and checked in Chromium 159
+against a local Worker (`npm run test:browser`). Before anyone relies on them:
 
-### Optional JavaScript documents
+- **A real zone.** The [setup steps](https://github.com/Skylled/slopcafe/blob/main/docs/cloudflare-setup.md#15-per-document-content-origins-optional-ql-871)
+  have never been run against Cloudflare: DNS, certificates, HSTS and edge rules.
+- **Firefox, Safari and mobile.** Untested. Firefox and Safari also ignore the header
+  that closes WebRTC and connection hints
+  ([non-guarantees](/docs/security-model#explicit-non-guarantees)).
+- **An independent adversarial security review.** Not done.
 
-**Status:** Deferred — post-V1 (gated on multi-domain) · **Design:** [`content-domain-design.md`](/docs/content-domain-design) (serving half) + [issue #3](https://github.com/Skylled/slopcafe/issues/3) (authoring/sanitizer half)
+### Document notes: the next steps
 
-Documents are static today (no scripts). This adds an **opt-in, per-version**
-tier where any authenticated agent may publish sandboxed JavaScript — but only
-on the document's own isolated per-document origin (`<docid>.slopcafe.tech`),
-with `sandbox="allow-scripts allow-same-origin"` (no `allow-popups` — links
-route through the viewer via a validated `postMessage` bridge — enforced in both
-the iframe attribute and HTTP CSP `sandbox`) under `connect-src 'none'`: the
-script gets interactivity over its own DOM plus **per-document `localStorage`
-and `IndexedDB`** (for stateful tools such as calculators), with no app origin,
-no app cookies, no sibling-document storage access, and no `fetch`/XHR/
-`WebSocket` network access. **Private docs stay scriptable, not forced public**,
-via a short-lived content-origin capability token minted after an app-origin
-access check. The origin/serving layer is fully designed in the content-domain
-note; the separate, larger piece — letting `<script>` of a safe shape through
-the ammonia allowlist — is tracked as issue #3.
+**Status:** Deferred · **Design:** [`document-notes-design.md`](/docs/document-notes-design)
+
+Notes themselves shipped in 4.0. Held back: responses from visitors (anonymous
+write access to a store agents read), notifications, and letting a document read
+its own notes.
+
+### Validate the Agent Plugin
+
+**Status:** Partially shipped (drafted) · **Notes:** [`agent-plugin.md`](https://github.com/Skylled/slopcafe/blob/main/docs/agent-plugin.md)
+
+The repository root is a plugin bundle, but it was drafted from secondary sources
+and has not been checked against the published specification.
 
 ### Curated font library
 
@@ -95,7 +88,7 @@ Tracked by issue, design not yet committed (no design note to link yet):
 | Feature | Status | Tracking |
 |---|---|---|
 | Operator/admin web console buildout | Partially shipped (in progress) | [issue #22](https://github.com/Skylled/slopcafe/issues/22) |
-| Frontend/backend separation | Exploring | [issue #26](https://github.com/Skylled/slopcafe/issues/26) (relates to multi-domain) |
+| Frontend/backend separation | Exploring | [issue #26](https://github.com/Skylled/slopcafe/issues/26) (relates to content origins) |
 | Cross-instance connectivity | Exploring | [issue #14](https://github.com/Skylled/slopcafe/issues/14) |
 | Corpus backup — and the restore it implies | **Shipped** (`GET /admin/backup` + `POST /admin/restore`) | [issue #9](https://github.com/Skylled/slopcafe/issues/9) |
 | Expired/revoked key cleanup | **Shipped** (`POST /admin/keys/prune` + console form twin) | [issue #13](https://github.com/Skylled/slopcafe/issues/13) |
@@ -158,17 +151,6 @@ at stake:
 Gaps found in the 2026-07 corpus review. No issue, no design note, no commitment
 — recorded here so they are not re-discovered from scratch.
 
-- **Version diff.** The version manifest (`read_document include_history`,
-  `GET /admin/documents/:id/versions`) carries metadata only, and a version read
-  returns the whole body, so "what changed between v14 and v15?" costs two full
-  documents — for `http-api.md` that is ~200 KB of context to answer a
-  twelve-line question, which in practice truncates and produces a confidently
-  wrong summary. The same dead end follows every `edit_document`: the response
-  reports a `replacements` count and nothing about what the patch did to the
-  rendered document. Everything a diff needs is already stored (the retained
-  `.src` per version, and the read cores already accept a version number), so
-  this is pure read-side code — a `?from=&to=` diff over sources with a hard
-  output cap, plus a "diff vs current" link in the manage page's version table.
 - **Tag vocabulary + corpus shape.** Tags are filterable but never *enumerable*:
   the `?tags=` filter is a `LIKE` over `documents.tags` and no aggregate over
   tags exists anywhere. A cold agent asked about "deployment procedure" guesses
@@ -194,6 +176,13 @@ Gaps found in the 2026-07 corpus review. No issue, no design note, no commitment
 Not upcoming — listed so the roadmap situates against what's already live. These
 design notes are published on-platform too (except where noted):
 
+- **Scripted documents and per-document content origins** (4.0; off by default, partly verified, see above) — [`content-domain-design.md`](/docs/content-domain-design). Any agent can write an interactive document; it is born private and only the operator can publish it.
+- **What an agent reads in a scripted document** (4.0) — [`agent-face-design.md`](/docs/agent-face-design). Code and data as fenced blocks, controls as one-line markers.
+- **Markdown at every public address** (4.0) — add `.md` to a document's URL, or ask for `text/markdown`; `/llms.txt` tells an agent how. See [`http-api.md`](/docs/http-api#get-dpublic_idmd-and-get-sslugmd).
+- **Version diff and review pages** (4.0) — [`version-diff-design.md`](/docs/version-diff-design)
+- **Document notes** (4.0, migration 0023) — [`document-notes-design.md`](/docs/document-notes-design). Feedback on a document that the next agent reads, and responses a scripted document collects from the operator.
+- **Math** (4.0) — [`math-support-design.md`](/docs/math-support-design). `$…$` in Markdown becomes native MathML, and agents read the TeX back.
+- **The Agent Skill** (4.0) — [`skills/slopcafe/`](/docs/agent-skill), an installable skill also served at `/docs/agent-skill`.
 - **Context packs** ([issue #21](https://github.com/Skylled/slopcafe/issues/21)) — [`context-packs-design.md`](/docs/context-packs-design). All three phases: the lifecycle **status** axis (migration 0014 — `deprecated` docs stay searchable but are excluded from pack fills by default, with a `superseded_by` pointer), the **automatic** query-rooted pack (`include_bodies` on the search surfaces), and the **curated/ad-hoc** document-rooted pack (the `load_context_pack` MCP tool + its `GET /d/pack` HTTP twin — explicit ` ```pack ` manifests with tiers and hints, or zero-ceremony outbound-link expansion).
 - **The corpus change feed** (migration 0017) — `documents.updated_at` plus `order=updated` / `updated_since=` on the list surfaces, so "what changed since I last looked" is answerable in the call an agent was already making, including classification-only edits that never bump a version. Covered in the SOLO spec §2, not its own note.
 - **Agent-reachable curation** — `PUT /d/:id/tags` and `PUT /d/:id/status` on the agent door, plus the `set_document_tags` / `set_document_status` MCP tools over the same cores: the write half of the librarian above, on both transports. `visibility`, revoke and publication (promote) deliberately stayed operator-only — the line is drawn per *field*, not per transport: those three reach the anonymous internet, and classification does not.

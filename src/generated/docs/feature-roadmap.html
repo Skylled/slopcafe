@@ -15,36 +15,27 @@ not started) · <strong>Partially shipped</strong> (groundwork built, headline f
 under discussion, no committed design).</p>
 <hr>
 <h2>Upcoming features</h2>
-<h3>Multi-domain content serving</h3>
-<p><strong>Status:</strong> Deferred — post-V1 · <strong>Design:</strong> <a href="/docs/content-domain-design" rel="noopener noreferrer" target="_blank"><code>content-domain-design.md</code></a></p>
-<p>Serve every document's bytes from its own stable <strong>per-document origin on a
-separate registrable content domain</strong> (<code>&lt;docid&gt;.slopcafe.tech</code>, distinct from
-the <code>slopcafe.com</code> app origin), so a document can never reach the app's cookies,
-session, or DOM and never shares origin storage with another document. The
-mechanism is one Worker bound to <code>slopcafe.com</code> (Custom Domain) and
-<code>*.slopcafe.tech/*</code> (wildcard Workers Route over proxied wildcard DNS + free
-Universal SSL) with outermost fail-closed host dispatch, gated by a single
-<code>CONTENT_ORIGIN</code> switch: <strong>single-domain stays the default and changes
-nothing</strong>; multi-origin is opt-in. On its own this is invisible to users — its
-purpose is to be the security and storage foundation for scripted documents
-(below), landing incrementally behind the <code>CONTENT_ORIGIN</code> /
-<code>ALLOW_DOCUMENT_SCRIPTS</code> config ladder.</p>
-<h3>Optional JavaScript documents</h3>
-<p><strong>Status:</strong> Deferred — post-V1 (gated on multi-domain) · <strong>Design:</strong> <a href="/docs/content-domain-design" rel="noopener noreferrer" target="_blank"><code>content-domain-design.md</code></a> (serving half) + <a href="https://github.com/Skylled/slopcafe/issues/3" rel="noopener noreferrer" target="_blank">issue #3</a> (authoring/sanitizer half)</p>
-<p>Documents are static today (no scripts). This adds an <strong>opt-in, per-version</strong>
-tier where any authenticated agent may publish sandboxed JavaScript — but only
-on the document's own isolated per-document origin (<code>&lt;docid&gt;.slopcafe.tech</code>),
-with <code>sandbox="allow-scripts allow-same-origin"</code> (no <code>allow-popups</code> — links
-route through the viewer via a validated <code>postMessage</code> bridge — enforced in both
-the iframe attribute and HTTP CSP <code>sandbox</code>) under <code>connect-src 'none'</code>: the
-script gets interactivity over its own DOM plus <strong>per-document <code>localStorage</code>
-and <code>IndexedDB</code></strong> (for stateful tools such as calculators), with no app origin,
-no app cookies, no sibling-document storage access, and no <code>fetch</code>/XHR/
-<code>WebSocket</code> network access. <strong>Private docs stay scriptable, not forced public</strong>,
-via a short-lived content-origin capability token minted after an app-origin
-access check. The origin/serving layer is fully designed in the content-domain
-note; the separate, larger piece — letting <code>&lt;script&gt;</code> of a safe shape through
-the ammonia allowlist — is tracked as issue #3.</p>
+<h3>Finish verifying scripted documents</h3>
+<p><strong>Status:</strong> Partially shipped (built in 4.0, off by default) · <strong>Design:</strong> <a href="/docs/content-domain-design" rel="noopener noreferrer" target="_blank"><code>content-domain-design.md</code></a></p>
+<p>Per-document origins and scripted documents are built, and checked in Chromium 159
+against a local Worker (<code>npm run test:browser</code>). Before anyone relies on them:</p>
+<ul>
+<li><strong>A real zone.</strong> The <a href="https://github.com/Skylled/slopcafe/blob/main/docs/cloudflare-setup.md#15-per-document-content-origins-optional-ql-871" rel="noopener noreferrer" target="_blank">setup steps</a>
+have never been run against Cloudflare: DNS, certificates, HSTS and edge rules.</li>
+<li><strong>Firefox, Safari and mobile.</strong> Untested. Firefox and Safari also ignore the header
+that closes WebRTC and connection hints
+(<a href="/docs/security-model#explicit-non-guarantees" rel="noopener noreferrer" target="_blank">non-guarantees</a>).</li>
+<li><strong>An independent adversarial security review.</strong> Not done.</li>
+</ul>
+<h3>Document notes: the next steps</h3>
+<p><strong>Status:</strong> Deferred · <strong>Design:</strong> <a href="/docs/document-notes-design" rel="noopener noreferrer" target="_blank"><code>document-notes-design.md</code></a></p>
+<p>Notes themselves shipped in 4.0. Held back: responses from visitors (anonymous
+write access to a store agents read), notifications, and letting a document read
+its own notes.</p>
+<h3>Validate the Agent Plugin</h3>
+<p><strong>Status:</strong> Partially shipped (drafted) · <strong>Notes:</strong> <a href="https://github.com/Skylled/slopcafe/blob/main/docs/agent-plugin.md" rel="noopener noreferrer" target="_blank"><code>agent-plugin.md</code></a></p>
+<p>The repository root is a plugin bundle, but it was drafted from secondary sources
+and has not been checked against the published specification.</p>
 <h3>Curated font library</h3>
 <p><strong>Status:</strong> Proposed · <strong>Design:</strong> <a href="/docs/font-support-design" rel="noopener noreferrer" target="_blank"><code>font-support-design.md</code></a></p>
 <p>Give agents a large, trusted font library for more expressive documents <strong>without
@@ -75,7 +66,7 @@ cautious first step.</p>
 <p>Tracked by issue, design not yet committed (no design note to link yet):</p>
 <table><thead><tr><th>Feature</th><th>Status</th><th>Tracking</th></tr></thead><tbody>
 <tr><td>Operator/admin web console buildout</td><td>Partially shipped (in progress)</td><td><a href="https://github.com/Skylled/slopcafe/issues/22" rel="noopener noreferrer" target="_blank">issue #22</a></td></tr>
-<tr><td>Frontend/backend separation</td><td>Exploring</td><td><a href="https://github.com/Skylled/slopcafe/issues/26" rel="noopener noreferrer" target="_blank">issue #26</a> (relates to multi-domain)</td></tr>
+<tr><td>Frontend/backend separation</td><td>Exploring</td><td><a href="https://github.com/Skylled/slopcafe/issues/26" rel="noopener noreferrer" target="_blank">issue #26</a> (relates to content origins)</td></tr>
 <tr><td>Cross-instance connectivity</td><td>Exploring</td><td><a href="https://github.com/Skylled/slopcafe/issues/14" rel="noopener noreferrer" target="_blank">issue #14</a></td></tr>
 <tr><td>Corpus backup — and the restore it implies</td><td><strong>Shipped</strong> (<code>GET /admin/backup</code> + <code>POST /admin/restore</code>)</td><td><a href="https://github.com/Skylled/slopcafe/issues/9" rel="noopener noreferrer" target="_blank">issue #9</a></td></tr>
 <tr><td>Expired/revoked key cleanup</td><td><strong>Shipped</strong> (<code>POST /admin/keys/prune</code> + console form twin)</td><td><a href="https://github.com/Skylled/slopcafe/issues/13" rel="noopener noreferrer" target="_blank">issue #13</a></td></tr>
@@ -138,17 +129,6 @@ tier is handled by key hygiene, not by this feature.</p>
 <p>Gaps found in the 2026-07 corpus review. No issue, no design note, no commitment
 — recorded here so they are not re-discovered from scratch.</p>
 <ul>
-<li><strong>Version diff.</strong> The version manifest (<code>read_document include_history</code>,
-<code>GET /admin/documents/:id/versions</code>) carries metadata only, and a version read
-returns the whole body, so "what changed between v14 and v15?" costs two full
-documents — for <code>http-api.md</code> that is ~200 KB of context to answer a
-twelve-line question, which in practice truncates and produces a confidently
-wrong summary. The same dead end follows every <code>edit_document</code>: the response
-reports a <code>replacements</code> count and nothing about what the patch did to the
-rendered document. Everything a diff needs is already stored (the retained
-<code>.src</code> per version, and the read cores already accept a version number), so
-this is pure read-side code — a <code>?from=&amp;to=</code> diff over sources with a hard
-output cap, plus a "diff vs current" link in the manage page's version table.</li>
 <li><strong>Tag vocabulary + corpus shape.</strong> Tags are filterable but never <em>enumerable</em>:
 the <code>?tags=</code> filter is a <code>LIKE</code> over <code>documents.tags</code> and no aggregate over
 tags exists anywhere. A cold agent asked about "deployment procedure" guesses
@@ -172,6 +152,13 @@ adding an index cannot retroactively publish anything.</li>
 <p>Not upcoming — listed so the roadmap situates against what's already live. These
 design notes are published on-platform too (except where noted):</p>
 <ul>
+<li><strong>Scripted documents and per-document content origins</strong> (4.0; off by default, partly verified, see above) — <a href="/docs/content-domain-design" rel="noopener noreferrer" target="_blank"><code>content-domain-design.md</code></a>. Any agent can write an interactive document; it is born private and only the operator can publish it.</li>
+<li><strong>What an agent reads in a scripted document</strong> (4.0) — <a href="/docs/agent-face-design" rel="noopener noreferrer" target="_blank"><code>agent-face-design.md</code></a>. Code and data as fenced blocks, controls as one-line markers.</li>
+<li><strong>Markdown at every public address</strong> (4.0) — add <code>.md</code> to a document's URL, or ask for <code>text/markdown</code>; <code>/llms.txt</code> tells an agent how. See <a href="/docs/http-api#get-dpublic_idmd-and-get-sslugmd" rel="noopener noreferrer" target="_blank"><code>http-api.md</code></a>.</li>
+<li><strong>Version diff and review pages</strong> (4.0) — <a href="/docs/version-diff-design" rel="noopener noreferrer" target="_blank"><code>version-diff-design.md</code></a></li>
+<li><strong>Document notes</strong> (4.0, migration 0023) — <a href="/docs/document-notes-design" rel="noopener noreferrer" target="_blank"><code>document-notes-design.md</code></a>. Feedback on a document that the next agent reads, and responses a scripted document collects from the operator.</li>
+<li><strong>Math</strong> (4.0) — <a href="/docs/math-support-design" rel="noopener noreferrer" target="_blank"><code>math-support-design.md</code></a>. <code>$…$</code> in Markdown becomes native MathML, and agents read the TeX back.</li>
+<li><strong>The Agent Skill</strong> (4.0) — <a href="/docs/agent-skill" rel="noopener noreferrer" target="_blank"><code>skills/slopcafe/</code></a>, an installable skill also served at <code>/docs/agent-skill</code>.</li>
 <li><strong>Context packs</strong> (<a href="https://github.com/Skylled/slopcafe/issues/21" rel="noopener noreferrer" target="_blank">issue #21</a>) — <a href="/docs/context-packs-design" rel="noopener noreferrer" target="_blank"><code>context-packs-design.md</code></a>. All three phases: the lifecycle <strong>status</strong> axis (migration 0014 — <code>deprecated</code> docs stay searchable but are excluded from pack fills by default, with a <code>superseded_by</code> pointer), the <strong>automatic</strong> query-rooted pack (<code>include_bodies</code> on the search surfaces), and the <strong>curated/ad-hoc</strong> document-rooted pack (the <code>load_context_pack</code> MCP tool + its <code>GET /d/pack</code> HTTP twin — explicit <code>```pack</code> manifests with tiers and hints, or zero-ceremony outbound-link expansion).</li>
 <li><strong>The corpus change feed</strong> (migration 0017) — <code>documents.updated_at</code> plus <code>order=updated</code> / <code>updated_since=</code> on the list surfaces, so "what changed since I last looked" is answerable in the call an agent was already making, including classification-only edits that never bump a version. Covered in the SOLO spec §2, not its own note.</li>
 <li><strong>Agent-reachable curation</strong> — <code>PUT /d/:id/tags</code> and <code>PUT /d/:id/status</code> on the agent door, plus the <code>set_document_tags</code> / <code>set_document_status</code> MCP tools over the same cores: the write half of the librarian above, on both transports. <code>visibility</code>, revoke and publication (promote) deliberately stayed operator-only — the line is drawn per <em>field</em>, not per transport: those three reach the anonymous internet, and classification does not.</li>

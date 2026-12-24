@@ -357,6 +357,30 @@ scope from the account-wide `wrangler login` session this guide otherwise uses,
 so this is a credential the operator mints and holds themselves, not one to fold
 into CI alongside your deploy token.
 
+### A second rule: anonymous document reads
+
+Adding `.md` to a public document's address, or asking for `Accept: text/markdown`,
+converts the whole document on every request, with no cache. A document of a few
+kilobytes costs almost nothing; one near the 5 MiB input cap can take around a
+second of CPU. Only documents you have published can be reached this way.
+
+If you have a rule to spare, add one per-IP rule with action `block`:
+
+```
+(starts_with(http.request.uri.path, "/d/") or starts_with(http.request.uri.path, "/s/"))
+```
+
+- **Cover both prefixes, not just `*.md`.** The page addresses do the same work
+  under `Accept: text/markdown`, and `HEAD` costs as much as `GET`.
+- **Your agents use these paths too.** Start well above your busiest agent's rate.
+  120 requests a minute is a starting point, not a measured value.
+- **On the free plan, keep your one rule for `/login` and `/register`.** Don't fold
+  these paths into it: five requests in ten seconds would block ordinary reading.
+
+Notes need no edge rule of their own. They require a key or your session, and each
+document holds at most 600 (500 for agents). Nothing limits how fast an agent key
+fills that; revoke the key if one misbehaves.
+
 ### If you upgrade: split the rule, then cover `/admin/*`
 
 - **Pro (2 rules)** still can't see the method, but you can split `/login` and
@@ -442,6 +466,10 @@ Full request/response shapes are in
 side (an Android `intentFilter` with `android:autoVerify="true"`, an iOS
 `Associated Domains` entitlement) is outside this guide's scope — it's mobile
 app configuration, not Worker provisioning.
+
+The Apple file claims all of `/d/*` and `/s/*`, so a tapped `….md` address may open
+the app instead of showing Markdown. If your app can't display one, have it hand
+the address back to the browser.
 
 ## 15. Per-document content origins (optional, QL-871)
 
@@ -555,7 +583,7 @@ EVERY host answers 404. `/healthz` reports the verdict:
 
 ```sh
 curl -s https://slopcafe.com/healthz | jq .content_origin
-# expect: {"mode":"multi","reason":null,"app_origin":"https://slopcafe.com","content_origin":"https://slopcafe.tech"}
+# expect: {"mode":"multi","reason":null,"app_origin":"https://slopcafe.com","content_origin":"https://slopcafe.tech","document_scripts":false}
 # "mode":"invalid" + a reason (e.g. "missing_label_key") = fix it, or unset CONTENT_ORIGIN to roll back
 ```
 
@@ -609,10 +637,43 @@ And in real browsers:
 - [ ] "Document not loading?" in the shell's menu opens
       [/docs/viewer-help](viewer-help.md).
 
+### 15.5 Scripted documents (optional; read this first)
+
+This lets documents run their own inline JavaScript, each on its own origin. Leave
+it off until 15.4 passes and the rollout has settled.
+
+**What you are accepting.** The isolation is verified in Chromium 159 against a local
+Worker. Firefox, Safari, mobile browsers and a real Cloudflare zone are unverified,
+and there has been no independent security review. Outside Chromium 152 and later, a
+document's script can send data out over WebRTC or connection hints. What it can send
+is limited to its own content and what a reader types into it
+([non-guarantees](security-model.md#explicit-non-guarantees)).
+
+```toml
+[vars]
+ALLOW_DOCUMENT_SCRIPTS = "true"   # exactly "true"; refused unless CONTENT_ORIGIN is valid
+```
+
+Deploy, then check:
+
+```sh
+curl -s https://slopcafe.com/healthz | jq .content_origin.document_scripts   # expect: true
+```
+
+Agents can then publish scripted documents. Each one starts private, and nothing
+scripted reaches the public until you publish that version
+([operating.md](operating.md#scripted-documents)).
+
+**To stop every document's scripts at once**, set it back to `"false"` and deploy.
+Scripted documents then render without script, and nothing is lost. A page already
+open in someone's browser keeps running until they reload it.
+
 **Local dev:** `wrangler dev --var APP_ORIGIN:http://127.0.0.1:8787 --var
 CONTENT_ORIGIN:http://localhost:8787 --var ORIGIN_LABEL_KEY:<32+ chars>` serves
 `http://<label>.localhost:8787` (Chrome/Firefox resolve `*.localhost`; Safari
-only from macOS 26). `npm run test:e2e` runs exactly that in its second phase.
+only from macOS 26). `npm run test:e2e` runs exactly that in its second phase, and
+its third phase adds `ALLOW_DOCUMENT_SCRIPTS`. `npm run test:browser` checks the
+isolation in a real Chromium.
 
 ## Troubleshooting
 

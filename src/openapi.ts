@@ -394,14 +394,14 @@ import {
  *      `Accept` are unchanged. Remedy: don't ask for Markdown if you want HTML.
  *
  *   2. A credentialed byte read of a SCRIPTED version returns a static
- *     placeholder by default (QL-871 fail-safe). `GET /d/{public_id}` and
- *     `GET /s/{slug}` with `Authorization`, `GET /d/{public_id}/raw` with
- *     `Authorization`, and `GET /d/{public_id}/v/{n}/raw` with `Authorization`
- *     used to return the stored HTML, `<script>` included. They now do so only
- *     when the request sends `X-Accept-Script-Profile: scripted`; otherwise the
- *     200 is a small script-free page naming the viewer URL, marked
- *     `X-Script-Withheld: 1`, under its own `ETag: "v<n>-withheld"`. Static
- *     versions, `/text`, `/source` and MCP reads are unchanged.
+ *      placeholder by default (QL-871 fail-safe). `GET /d/{public_id}`,
+ *      `GET /s/{slug}`, `GET /d/{public_id}/raw` and
+ *      `GET /d/{public_id}/v/{n}/raw`, sent with `Authorization`, used to return
+ *      the stored HTML, `<script>` included. They now do so only when the
+ *      request sends `X-Accept-Script-Profile: scripted`; otherwise the 200 is a
+ *      small script-free page naming the viewer URL, marked
+ *      `X-Script-Withheld: 1`, under its own `ETag: "v<n>-withheld"`. Static
+ *      versions, `/text`, `/source` and MCP reads are unchanged.
  *
  *   3. Asking for `"script_profile": "scripted"` on `POST /admin/documents` or
  *     `PUT /admin/documents/{public_id}` while the deployment has document
@@ -488,16 +488,20 @@ import {
  *     still restore. Every list of notes carries `notes_untrusted: true`
  *     (`ListNotesResponse`; MCP `read_document` under `include_notes`). A
  *     `replace` restore keeps a live document's existing notes when the page's
- *     notes for it are incomplete (`notes_kept` on the document outcome).
+ *     notes for it are incomplete (`notes_kept` on the document outcome). The
+ *     Manage page's form twin is `POST /d/{public_id}/manage/notes`. On MCP: the
+ *     tool `add_document_note` (in the default, `author` and `full` toolsets),
+ *     `read_document`'s optional `include_notes`, and `list_documents`' optional
+ *     `open_notes`.
  *   - Keyword search indexes the first 1.5 MB of a document's text. A larger
  *     document used to fail to publish (`500`); it now stores and reads whole.
- *   - Rendered HTML may contain MathML (`<math>` and the presentation subset in
- *     sanitizer/src/math.rs). Stamps: `sanitizer_v` `ammonia-v1.9` /
+ *   - Math output (the input half is ledger entry 5). Rendered HTML may contain
+ *     MathML (`<math>` and the presentation subset in sanitizer/src/math.rs);
+ *     every Markdown read returns a formula as its TeX, `$…$` or `$$…$$`; a
+ *     document without math converts byte-identically. `will_not_render[]`
+ *     reports formulas that could not be typeset, `stripped[]` a removed
+ *     `<math>` or `<annotation-xml>`. Stamps: `sanitizer_v` `ammonia-v1.9` /
  *     `ammonia-scripted-v1.1`, `converter_v` `awh-md-v4`.
- *   - `/text` (and every Markdown read) returns a formula as its TeX, `$…$` or
- *     `$$…$$`. A document without math converts byte-identically.
- *   - New advisory strings: `will_not_render[]` reports formulas that could not
- *     be typeset, `stripped[]` reports a removed `<math>` or `<annotation-xml>`.
  */
 export const OPENAPI_INFO_VERSION = "4.0.0";
 

@@ -227,7 +227,7 @@ const unique = (re) => [...new Set([...skillText.matchAll(re)].map((m) => m[1]))
 const wireSource = ["src/contract.ts", "src/mcp-error-result.ts"]
   .map((p) => readFileSync(resolve(repoRoot, p), "utf8"))
   .join("\n");
-const codes = unique(/`((?:slug|version|edit|source)_(?:locked|conflict|no_match|not_unique|unavailable))`/g);
+const codes = unique(/`((?:slug|version|edit|source|scripts)_(?:locked|conflict|no_match|not_unique|unavailable|disabled))`/g);
 const unknownCodes = codes.filter((c) => !wireSource.includes(`"${c}"`));
 check(`every error code it names exists (${quiet(unknownCodes)})`, codes.length > 0 && unknownCodes.length === 0);
 
@@ -235,6 +235,18 @@ const toolLike = unique(/`((?:publish|update|edit|read|view|list|search|set|load
   .filter((t) => !codes.includes(t));
 const unknownTools = toolLike.filter((t) => !MCP_TOOL_NAMES.includes(t));
 check(`every MCP tool it names exists (${quiet(unknownTools)})`, toolLike.length > 0 && unknownTools.length === 0);
+
+// Inputs, and the values it tells an agent to pass, must be ones the tools take.
+const toolSource = ["src/mcp-tool-fields.ts", "src/pagination.ts", "read-document", "list-documents", "add-document-note", "publish-document"]
+  .map((p) => readFileSync(resolve(repoRoot, p.endsWith(".ts") ? p : `src/mcp-tools/${p}.ts`), "utf8"))
+  .join("\n");
+const inputs = ["diff_from", "include_notes", "open_notes", "resolves", "script_profile"];
+const badInputs = inputs.filter((i) => !skillText.includes(i) || !new RegExp(`^\\s+${i}(?::|,)`, "m").test(toolSource));
+check(`the inputs it teaches exist (${quiet(badInputs)})`, badInputs.length === 0);
+const values = unique(/`(?:include_notes|open_notes|script_profile): "([a-z_]+)"`/g);
+const badValues = values.filter((v) => !toolSource.includes(`"${v}"`) && !wireSource.includes(`"${v}"`));
+check(`the values it teaches exist (${quiet(badValues)})`, values.length > 0 && badValues.length === 0);
+check("the count it points at is on the wire", skillText.includes("open_notes_for_agent") && wireSource.includes("open_notes_for_agent:"));
 
 const presets = unique(/\?toolset=([a-z]+)/g);
 const unknownPresets = presets.filter((p) => !Object.hasOwn(MCP_TOOLSETS, p));
@@ -244,6 +256,9 @@ const registry = JSON.parse(readFileSync(resolve(repoRoot, "scripts/platform-doc
 const routes = unique(/\/docs\/([a-z0-9-]+)/g);
 const unknownRoutes = routes.filter((r) => !registry.some((d) => d.name === r));
 check(`every /docs route it names is bundled (${quiet(unknownRoutes)})`, routes.length > 0 && unknownRoutes.length === 0);
+
+const twin = readFileSync(resolve(repoRoot, "src/index.ts"), "utf8");
+check("the .md address and /llms.txt it names are routes", twin.includes('"/llms.txt"') && /\.md\b/.test(twin));
 
 const slugs = unique(/slopcafe-docs-([a-z0-9-]+)/g);
 const unseeded = slugs.filter((s) => !registry.some((d) => d.name === s && d.seed === true));

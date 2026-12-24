@@ -63,7 +63,7 @@ saved. The page's script is untrusted, and it wants to act with the operator's
 authority. The page therefore never does the saving:</p>
 <ol>
 <li>The page posts a message to the viewer. Its own CSP is unchanged
-(<code>connect-src 'none'</code>), so it still has no network.</li>
+(<code>connect-src 'none'</code>), so it still can't call the service.</li>
 <li>The viewer checks source, origin, shape, size, recent user activation, one
 request at a time and a rate limit shared with the link bar.</li>
 <li>The viewer shows a bar, outside the frame, with exactly the text and data that

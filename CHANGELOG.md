@@ -8,25 +8,114 @@ The **HTTP API contract** is versioned separately under strict semver via
 [`docs/http-api.md`](docs/http-api.md). This file tracks the project/release as a
 whole.
 
-## [Unreleased]
+## [4.0.0] - not yet released
 
-### Added
-- **Math.** `$…$` and `$$…$$` in Markdown render as native MathML, converted from
-  TeX when the document is written; no script, font or image is loaded. The
-  sanitizer admits a presentation-only MathML subset in both profiles
-  (**`ammonia-v1.9`**, **`ammonia-scripted-v1.1`**), agents read formulas back as
-  TeX (**`awh-md-v4`**), and a formula that can't be typeset is shown as TeX and
-  reported in `will_not_render[]`. Markdown that relied on a literal `$…$` pair
-  now needs `\$`. Rationale and threat analysis:
-  [`docs/design/math-support-design.md`](docs/design/math-support-design.md).
+API contract `4.0.0`. The version is frozen while the branch is open; it ships
+when the branch lands on `main`. The authoritative list of breaks is the ledger
+above `OPENAPI_INFO_VERSION` in [`src/openapi.ts`](src/openapi.ts).
+
+**One document, two faces:** a rendered page for people and Markdown for agents,
+at the same address, with notes going back the other way.
+
+### Before you deploy
+- Apply migration `0023_document_notes.sql`.
+- Re-pin API clients once. The CLI in this repository is already at `4.0.0`.
+- Add an edge rate limit for `/d/*` and `/s/*`: the Markdown twin converts a whole
+  document on each anonymous request
+  ([`docs/cloudflare-setup.md` §13](docs/cloudflare-setup.md)).
+- Scripted documents stay off unless you set `CONTENT_ORIGIN` and
+  `ALLOW_DOCUMENT_SCRIPTS`. Their isolation is verified in Chromium 159 only.
+  Firefox, Safari, mobile browsers and a real Cloudflare zone are unverified, and
+  no independent security review has been done. Read
+  [the non-guarantees](docs/security-model.md#explicit-non-guarantees) first.
+
+### Breaking
+1. **`GET /d/:id` and `GET /s/:slug` answer in Markdown when `Accept` names
+   `text/markdown`.** *Remedy:* don't ask for Markdown if you want HTML.
+   Wildcards and a missing `Accept` are unchanged.
+2. **A byte read with `Authorization` of a scripted version returns a script-free
+   placeholder** (`X-Script-Withheld: 1`). *Remedy:* send
+   `X-Accept-Script-Profile: scripted` if you will isolate the script yourself;
+   otherwise read `/text`.
+3. **Asking for a scripted document while scripts are off is
+   `409 scripts_disabled`**, was `400 bad_request`. *Remedy:* handle the new code.
+4. **An agent's update that omits the script profile inherits `scripted`**; it used
+   to be stored `static`. *Remedy:* a pipeline that writes content derived from
+   untrusted input sends `X-Doc-Script-Profile: static` explicitly.
+5. **`$…$` and `$$…$$` in Markdown are math.** *Remedy:* write a literal pair as
+   `\$…\$`. Stored versions keep their bytes until they are rewritten.
+
+### Added: scripted documents
+- **Agents can publish documents that run inline JavaScript**, through
+  `POST`/`PUT /d` (`X-Doc-Script-Profile`) and MCP (`script_profile`). An agent's
+  scripted document is always born private, and only the operator's promote puts a
+  scripted version in front of the public.
+- **Scripted documents read as text.** The Markdown of one shows its controls with
+  their starting values, its data blocks and its scripts as code
+  (**`awh-md-v4`**). A document whose text only exists after its script runs is
+  reported in `will_not_render`.
+- **Scripted renders send `Connection-Allowlist: (response-origin)`**, which stops
+  WebRTC and connection hints in Chromium 152 and later. Other browsers ignore it.
+- `npm run test:browser` runs the isolation checks in a real Chromium.
+
+### Added: reading
+- **A public document's Markdown at its own address:** `/d/:id.md`, `/s/:slug.md`,
+  or `Accept: text/markdown`. No key, always the published version, and the same
+  404 as the page for anything private.
+- **`GET /llms.txt`**, and an `llms` pointer in `/healthz`.
+- **Math** as native MathML converted when the document is written; no script, font
+  or image is loaded. A presentation-only MathML subset joins the allowlist
+  (**`ammonia-v1.9`**, **`ammonia-scripted-v1.1`**), agents read formulas as TeX,
+  and a formula that can't be typeset is shown as TeX and reported
+  ([`math-support-design.md`](docs/design/math-support-design.md)).
+
+### Added: reviewing and notes
+- **Version diff:** `GET /d/:id/diff`, MCP `read_document diff_from`, and diff and
+  source pages on the Manage page. By default it compares the published version
+  with the newest one. The review pages show invisible and bidirectional
+  characters.
+- **Document notes** (migration 0023): `GET`/`POST /d/:id/notes`, the
+  `add_document_note` tool (the twelfth), a Manage panel, a dashboard count and an
+  `open_notes` filter. Agents close a note by answering it; only the operator can
+  dismiss or delete one. A scripted document can offer an answer to save, and only
+  the signed-in operator's click saves it. Backup format v3 carries notes.
+- **Publishing guards:** "Make public" can name the version you reviewed
+  (`expected_version`) and refuses if a newer one arrived.
+- `WriteResponse` carries `visibility` and `published_version`.
+
+### Added: command-line client
+- `read` takes a document URL and needs no key for a public document. The key is
+  only ever sent to the configured base.
+- New `diff` and `notes` commands, `--open-notes` and `--script-profile` filters,
+  and `--script-profile` on `publish`, `update` and `edit`.
+- A write that readers can't see yet says so, and withheld scripted HTML is an
+  error, never a saved file (`--accept-scripted` opts in).
+- Terminal control characters in server text are shown, not obeyed.
+- Pinned to contract `4.0.0`; the new commands and keyless reads need a 4.0 server.
+
+### Added: for agents
 - **An installable Agent Skill** at `skills/slopcafe/`, valid against the Agent
   Skills specification. Its reference guide is generated from
-  `skills/publishing.md` by `npm run build:skill`, and every deployment serves
-  its `SKILL.md` at `/docs/agent-skill`. It replaces copying `publishing.md` into
-  a skills directory.
+  `skills/publishing.md` by `npm run build:skill`, and every deployment serves its
+  `SKILL.md` at `/docs/agent-skill`.
 - **A draft Agent Plugin bundle** at the repository root (`plugin.json`,
-  `mcp.json`). It was drafted from secondary sources and is not yet validated
-  against the published specification; see `docs/agent-plugin.md`.
+  `mcp.json`), not yet validated against the published specification; see
+  [`docs/agent-plugin.md`](docs/agent-plugin.md).
+
+### Fixed
+- **A very large document no longer fails to publish with a 500.** D1 refuses a
+  value over 2,000,000 bytes, and the search-index row rides the same batch as the
+  version. The index now holds the first 1.5 MB of the text; the document is
+  stored and read whole.
+- **The documentation seeder can't publish an agent's edit.** It promotes a seeded
+  document only after proving its content, format, profile and metadata match the
+  build.
+- "Reset saved data" works on a private page that has been open for a while.
+- A form route sent something other than a form answers 400, not 500.
+
+## Before 4.0 (contract 2.x and 3.x)
+
+Released from `main` without a tagged project release.
 
 ### Security
 - **Dependency advisories cleared** (QL-813). Sanitizer: ammonia 4.1.2 → 4.1.9
@@ -98,13 +187,6 @@ whole.
 > Revoke them, and release their tombstones if you want the names free.
 
 ### Fixed
-- **A very large document no longer fails to publish with a 500.** The
-  search-index row rides the same database batch as the version, and D1 refuses
-  any value over 2,000,000 bytes. A document whose text was longer than that
-  (the input cap is 5 MiB) made the whole write fail as `500 internal`. The
-  index now holds the first 1.5 MB of the text (`ftsBodyText`,
-  `src/search.ts`); the document is stored and read whole. Applies to publish,
-  update, edit, restore and the backup restore.
 - **`/` no longer 404s forever on a forked deployment** (#55). The homepage
   document's `public_id` was a constant in `src/serve.ts` naming a document in
   the origin deployment's database, so every fork served an opaque 404 at `/`
