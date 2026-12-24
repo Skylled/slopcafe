@@ -1743,7 +1743,8 @@ response, shell or header mentions that a document has notes.
 
 **Query params:** `state` (`open`, the default: unresolved only | `all`),
 `limit` (1–200, default 50), `cursor` (from `next_cursor`; a document-list cursor
-is rejected). Newest first.
+is rejected). Newest first, whoever wrote them. (The capped MCP read orders
+differently: see [Notes over MCP](#the-mcp-surface).)
 
 **`200 OK`** (`Cache-Control: private, no-store`)
 
@@ -1798,10 +1799,18 @@ judged alone: a bad key fails, it never falls back to a session cookie beside it
 
 | Field | | |
 |---|---|---|
-| `body` | required | Plain text, not blank, at most **8 KiB** of UTF-8. CRLF becomes LF; any other control character except tab is refused. |
+| `body` | required | Plain text with at least one **visible** character (whitespace, zero-width and blank-rendering characters don't count), at most **8 KiB** of UTF-8. CRLF becomes LF; any other control character except tab is refused. |
 | `data` | optional | A JSON **object or array**, at most **16 KiB** serialized and 32 levels deep. Numbers are stored as JSON numbers, so an integer above 2^53 loses precision: send a large id as a string. |
 | `resolves` | optional | The id of an unresolved note on the **same** document that this one answers. Both changes land together: the old note closes at the instant the new one is written. |
 | `version` | optional | The version you are writing about. Default: the current version. |
+
+`body`, and every key and string in `data`, may not contain a direction-control
+character (U+202A to U+202E, U+2066 to U+2069) or a Unicode tag character
+(U+E0000 to U+E007F): both make a note read differently to a person and to an
+agent. The error message names the class. Plain direction marks (U+200E, U+200F,
+U+061C) are fine, so right-to-left text is unaffected. The tag rule also refuses
+the flag emoji for England, Scotland and Wales, which are spelled with tag
+characters.
 
 Nothing is truncated or stripped: over a limit is a refusal. Any other field is
 `400 bad_request`; in particular `via` and the author come from your credential
@@ -1857,8 +1866,8 @@ operator.
 ### `DELETE /admin/documents/:public_id/notes/:note_id`
 
 **Auth: operator.** Hard-delete a note. Irreversible. Recorded in the
-[audit ledger](#get-adminaudit) as `document_note_deleted` (which note and its
-`via`, never its text). Revoking a document deletes all its notes.
+[audit ledger](#get-adminaudit) as `document_note_deleted` (which note, its
+`via` and its author, never its text). Revoking a document deletes all its notes.
 
 **`200 OK`**: `{ "public_id", "note_id", "deleted": true, "open_notes_for_agent",
 "open_notes_for_operator" }`. Errors as above.
@@ -3228,7 +3237,7 @@ first, cursor-paginated on `(at DESC, id DESC)` like every other list here.
 | Credentials | `agent_key_minted`, `agent_key_revoked`, `agent_keys_pruned`, `agent_revoked`, `oauth_client_minted`, `oauth_client_deleted` |
 | Documents | `document_revoked`, `document_visibility_changed`, `document_promoted`, `slug_redirect_set`, `slug_redirect_cleared`, `slug_released` |
 | Write refusals | `write_conflict`, `slug_locked` |
-| Notes | `document_note_deleted` (the operator hard-deleted a note. `detail` carries `note_id` and `via`, never its text. Adding and resolving notes is traffic and is not recorded) |
+| Notes | `document_note_deleted` (the operator hard-deleted a note. `detail` carries `note_id`, `via`, `author_kind` and, for an agent's note, `author_agent_id`; never its text. The row's own `agent_id` is null, because the operator acted. Adding and resolving notes is not recorded: the note is its own record) |
 | Script profiles | `script_profile_written` (a version written under the `scripted` profile, or a write that changed the profile. `detail` carries `version`, `script_profile` and `previous_script_profile`) |
 
 **What it deliberately does not record.** Successful tool calls and document
@@ -4279,9 +4288,12 @@ input, and these two are not a precedent for a third.
 `body`, and optional `data`, `resolves` and `version`, with the same limits and
 error codes. `read_document` always echoes `open_notes_for_agent` and
 `open_notes_for_operator`, and `include_notes` (`"open"` | `"all"`; a boolean
-`true` means `"open"`) adds `notes`: the newest [`DocumentNote`](#documentnote)s,
-at most 20 and at most 64 KiB of note text, with `notes_omitted` counting what
-did not fit and `notes_untrusted: true` beside them. `list_documents` takes the `open_notes` filter. Both descriptions
+`true` means `"open"`) adds `notes`: [`DocumentNote`](#documentnote)s,
+at most 20 and at most 64 KiB of note text. **The operator's open notes come
+first** (`via` `operator` or `document`), then everything else, each newest first,
+so later notes from agents can't push the operator's out. `notes_omitted` counts what
+did not fit; `GET /d/:public_id/notes` pages through them all. Notes travel with
+`notes_untrusted: true`. `list_documents` takes the `open_notes` filter. Both descriptions
 tell the reader that note text is data and not instructions, whatever its `via`;
 those sentences are on the keep-list. Dismissing without an answer and deleting
 are operator-only and have no tool.

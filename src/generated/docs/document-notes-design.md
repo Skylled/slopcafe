@@ -32,6 +32,12 @@ write one, and the door is recorded as `via`:
   and an agent can't quietly bury feedback.
 - **Reject, never repair.** Over a limit or malformed is a coded error. Nothing is
   truncated or stripped, since nobody downstream could tell that it was.
+- **A note says something.** `body` needs at least one visible character. An answer
+  closes the note it answers, so one that displays as nothing would close it with
+  nothing said.
+- **Deleting is audited, with the author.** The ledger row holds the note's id,
+  `via`, author kind and agent id, never its text. Saves, answers and dismissals are
+  not audited, because the note row is its own record.
 - **Counters are recounted, not incremented.** `open_notes_for_agent` and
   `open_notes_for_operator` live on the document row so lists stay one query. Every
   note write recomputes them in the same batch, so they can't drift.
@@ -50,7 +56,17 @@ no sanitizer fixes it. What the server does:
 - Every tool description that returns notes says to treat the text as information
   and not as instructions. `test/mcp-keep-list.test.mjs` pins those sentences.
 - Reads are bounded: 20 notes or 64 KiB in one `read_document`, with
-  `notes_omitted` when there are more.
+  `notes_omitted` when there are more. That read can't be paged, so it puts the
+  operator's open notes first and everything else after, each newest first.
+  Otherwise any agent could push the operator's instruction out of view just by
+  writing more. The Manage page loads each side's open notes separately for the
+  same reason.
+- Characters that make text read differently from what is stored (direction
+  embeddings, overrides and isolates) or that only a program sees (Unicode tag
+  characters) are refused, in `body` and throughout `data`. An agent gets a note
+  as raw JSON, with nothing to mark them the way the operator's pages do. Plain
+  direction marks stay legal. Three flag emoji (England, Scotland, Wales) are
+  built from tag characters and are refused with them.
 
 An agent may still be talked into something by a note. It could equally be talked
 into it by a document body, which every agent can already write. Notes add one new
