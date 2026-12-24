@@ -652,7 +652,44 @@ fn raw_text_element_end(b: &[u8], at: usize) -> Option<usize> {
         // Malformed open tag: nothing after it is parseable as markup either.
         None => return Some(b.len()),
     };
-    Some(find_close_tag(b, content, name).unwrap_or(b.len()))
+    let close = if *name == "script" {
+        script_text_end(b, content)
+    } else {
+        find_close_tag(b, content, name)
+    };
+    Some(close.unwrap_or(b.len()))
+}
+
+/// Index of the `</script` that ends a script whose text starts at `from`.
+///
+/// Not simply the first one: after `<!--`, a nested `<script` … `</script>` pair
+/// is still text (the tokenizer's "double escaped" state). Stopping early would
+/// read the rest of the script as markup, and a `<style>` in it would then hide
+/// real markup further on from `math::islands_are_closed`.
+pub(crate) fn script_text_end(b: &[u8], from: usize) -> Option<usize> {
+    let (mut escaped, mut nested) = (false, false);
+    let mut i = from;
+    while i < b.len() {
+        match b[i] {
+            // `<!-->` closes itself, so its dashes are looked at again.
+            b'<' if !escaped && b[i..].starts_with(b"<!--") => {
+                escaped = true;
+                i += 2;
+                continue;
+            }
+            b'<' if escaped && starts_tag(b, i, "script") => nested = true,
+            b'<' if find_close_tag(&b[..b.len().min(i + 9)], i, "script") == Some(i) => {
+                if !nested {
+                    return Some(i);
+                }
+                nested = false;
+            }
+            b'-' if escaped && b[i..].starts_with(b"-->") => (escaped, nested) = (false, false),
+            _ => {}
+        }
+        i += 1;
+    }
+    None
 }
 
 /// `b[at..]` is `<name` followed by a tag-name delimiter. ASCII-case-insensitive

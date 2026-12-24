@@ -123,6 +123,9 @@ struct Emitter {
     code_bytes: usize,
     /// Set by the first control marker; always false for a static document.
     has_markers: bool,
+    /// Inside `<s>`/`<del>`. A second `~~` would make `~~~~`, which opens a
+    /// fenced block at the start of a line.
+    in_strike: bool,
 }
 
 /// Elements whose Markdown form a fenced block would break apart.
@@ -148,6 +151,7 @@ impl Emitter {
             held_scripts: Vec::new(),
             code_bytes: 0,
             has_markers: false,
+            in_strike: false,
         }
     }
 
@@ -270,7 +274,12 @@ impl Emitter {
                     // Inline emphasis.
                     "strong" | "b" => self.wrap_inline(node, "**", "**"),
                     "em" | "i" => self.wrap_inline(node, "*", "*"),
-                    "s" | "del" => self.wrap_inline(node, "~~", "~~"),
+                    "s" | "del" if self.in_strike => self.walk_children(node),
+                    "s" | "del" => {
+                        self.in_strike = true;
+                        self.wrap_inline(node, "~~", "~~");
+                        self.in_strike = false;
+                    }
 
                     // No Markdown analogue — emit text only.
                     "u" | "kbd" | "samp" | "var" | "cite" | "q" | "abbr"
@@ -526,7 +535,18 @@ impl Emitter {
             (self.pending_break, self.at_doc_start) = (undo.1, undo.2);
             return;
         }
-        let run = longest_backtick_run(&body);
+        self.push_code_span(&body);
+    }
+
+    /// Write `body`, already on one line, between delimiters that outgrow any
+    /// backtick run inside it.
+    fn push_code_span(&mut self, body: &str) {
+        // Touching spans would merge their delimiters into a longer run, and
+        // the pairing could then leave part of one span outside any code.
+        if self.out.ends_with('`') {
+            self.out.push(' ');
+        }
+        let run = longest_backtick_run(body);
         let delim = "`".repeat(run + 1);
         // CommonMark strips one space from each side; needed only when a
         // backtick would touch the delimiter, harmless for the rest.
@@ -849,6 +869,12 @@ impl Emitter {
                     self.out.push('\\');
                     self.out.push(c);
                 }
+                // A tag, or a backtick that would pair with a later code span.
+                '<' | '>' | '`' if !self.raw_text => {
+                    self.out.push('\\');
+                    self.out.push(c);
+                }
+                '|' if self.in_table_cell => self.out.push_str("\\|"),
                 _ => self.out.push(c),
             }
         }
@@ -893,9 +919,9 @@ impl Emitter {
     }
 
     /// Emit `$tex$` / `$$tex$$`. TeX goes out unescaped (backslashes and
-    /// underscores are its syntax), so anything that could end the span early —
-    /// a bare `$`, unbalanced braces, a blank line — is emitted as a code span
-    /// instead.
+    /// underscores are its syntax), so TeX that could end the span early, or
+    /// write a line or a marker that only this converter may write, is emitted
+    /// as a code span instead (`is_delimitable`, `lay_out`).
     fn emit_tex(&mut self, tex: &str, display: bool) {
         let tex = tex.trim();
         if tex.is_empty() {
@@ -909,13 +935,23 @@ impl Emitter {
             self.emit_text_code_span(tex);
             return;
         }
-        let tex = defuse_tags(tex);
-        if !display || self.in_table_cell {
+        // A heading, link, emphasis or table cell can't hold a paragraph, and a
+        // heading or cell can't hold a line break either.
+        let inline = self.hold_scripts > 0 || self.in_table_cell;
+        let Some(body) = lay_out(&defuse_tags(tex), inline) else {
+            self.emit_text_code_span(tex);
+            return;
+        };
+        if !display || inline {
             let fence = if display { "$$" } else { "$" };
             self.flush_pending();
             self.at_doc_start = false;
+            // `$a$$b$` and `5$$x$` don't read back as they were meant.
+            if self.out.ends_with('$') {
+                self.out.push(' ');
+            }
             self.out.push_str(fence);
-            self.emit_raw(&join_block_starts(&tex));
+            self.emit_raw(&body);
             self.out.push_str(fence);
             return;
         }
@@ -923,20 +959,24 @@ impl Emitter {
         self.start_block();
         self.flush_pending();
         self.at_doc_start = false;
-        let body = join_block_starts(&tex);
         let nl = if body.contains('\n') { "\n" } else { "" };
         self.emit_raw(&format!("$${nl}{body}{nl}$$"));
         self.end_block();
     }
 
     /// A code span around literal text (math that can't go between dollars),
-    /// on one line, whose fence is longer than any backtick run in `s`.
-    /// `emit_code_span` is its twin for a `<code>` element.
+    /// on one line. `emit_code_span` is its twin for a `<code>` element.
     fn emit_text_code_span(&mut self, s: &str) {
-        let fence = "`".repeat(if s.contains('`') { fence_len(s) } else { 1 });
-        let pad = if s.starts_with('`') || s.ends_with('`') { " " } else { "" };
-        let flat = s.split_whitespace().collect::<Vec<_>>().join(" ");
-        self.emit_raw(&format!("{fence}{pad}{flat}{pad}{fence}"));
+        let mut flat = s.split_whitespace().collect::<Vec<_>>().join(" ");
+        if flat.is_empty() {
+            return; // empty spans in a row would be a fence
+        }
+        if self.in_table_cell {
+            flat = flat.replace('|', "\\|");
+        }
+        self.flush_pending();
+        self.at_doc_start = false;
+        self.push_code_span(&flat);
     }
 }
 
@@ -988,8 +1028,30 @@ fn tex_annotation(math: &Handle) -> Option<String> {
     find(math, 2)
 }
 
-/// Can `tex` sit between dollars and be read back as the same span?
+/// How every marker and elision notice starts (`scripted`, `emit_svg`). An
+/// unescaped one outside code has to be real, inside math as much as in prose.
+const MARKER_KINDS: &[&str] = &[
+    "input", "select", "button", "textarea", "canvas", "dialog", "/dialog", "js block",
+    "json block", "text block", "Image:",
+];
+
+fn contains_marker(tex: &str) -> bool {
+    tex.match_indices('[').any(|(i, _)| {
+        let words = tex[i + 1..].split_whitespace().take(2).collect::<Vec<_>>().join(" ");
+        MARKER_KINDS
+            .iter()
+            .filter_map(|k| words.strip_prefix(k))
+            .any(|after| after.is_empty() || after.starts_with([' ', ']']))
+    })
+}
+
+/// Can `tex` sit between dollars and be read back as the same span, without
+/// looking like anything else? A backtick can't: it would pair with the next
+/// code span's delimiter, which Markdown reads before math.
 fn is_delimitable(tex: &str) -> bool {
+    if tex.contains('`') || contains_marker(tex) {
+        return false;
+    }
     let mut depth = 0i32;
     let mut escaped = false;
     for c in tex.chars() {
@@ -1030,15 +1092,29 @@ fn defuse_tags(tex: &str) -> String {
     out
 }
 
-/// Keep TeX's own line breaks unless a line would start a Markdown block and
-/// cut the span short. (With a `%` comment the break is significant: keep it.)
-fn join_block_starts(tex: &str) -> String {
-    let hazard = tex.lines().skip(1).any(|l| crate::math::starts_a_block(l.trim()));
-    if hazard && !tex.contains('%') {
-        tex.lines().map(str::trim).collect::<Vec<_>>().join(" ")
-    } else {
-        tex.to_string()
+/// The TeX as it goes between its dollars. Its own line breaks stay unless the
+/// place takes only one line, or a line would start a Markdown block and cut the
+/// span short; then the lines are joined. `None` when they can't be, because a
+/// `%` comment would swallow what follows it.
+fn lay_out(tex: &str, one_line: bool) -> Option<String> {
+    if !tex.contains('\n') {
+        return Some(tex.to_string());
     }
+    // The first line counts too: a multi-line display body starts on its own.
+    if !one_line && !tex.lines().any(starts_a_line_construct) {
+        return Some(tex.to_string());
+    }
+    if tex.lines().any(|l| crate::math::strip_tex_comment(l).len() < l.len()) {
+        return None;
+    }
+    Some(tex.lines().map(str::trim).collect::<Vec<_>>().join(" "))
+}
+
+/// `starts_a_block`, plus what doesn't interrupt a paragraph but still reads as
+/// a block to a line-based reader: a fence.
+fn starts_a_line_construct(line: &str) -> bool {
+    let l = line.trim();
+    crate::math::starts_a_block(l) || l.starts_with("~~~")
 }
 
 /// Linear reading of Presentation MathML: `(a+b)/(2a)`, `x^2`, `sqrt(x)`.
@@ -1144,14 +1220,19 @@ fn fence_len(content: &str) -> usize {
 }
 
 /// An `href` as the browser reads it: tabs and line breaks are dropped (the URL
-/// parser ignores them) and spaces are encoded. Verbatim, a line break in the
-/// attribute would let a link write whole lines into the text channel.
+/// parser ignores them), and spaces, angle brackets and backticks are encoded.
+/// Verbatim, a line break would let a link write whole lines into the text
+/// channel, `<b>` would be a tag there, and a backtick would pair with a later
+/// code span and turn that span's content loose.
 fn one_line_url(href: &str) -> String {
     let mut out = String::with_capacity(href.len());
     for c in href.trim().chars() {
         match c {
             '\t' | '\n' | '\r' => {}
             ' ' => out.push_str("%20"),
+            '`' => out.push_str("%60"),
+            '<' => out.push_str("%3C"),
+            '>' => out.push_str("%3E"),
             _ => out.push(c),
         }
     }
@@ -1181,6 +1262,8 @@ fn collect_text(node: &Handle) -> String {
         match &node.data {
             NodeData::Text { contents } => out.push_str(&contents.borrow()),
             NodeData::Element { name, .. } if name.local.as_ref() == "script" => {}
+            // Its text nodes are the tokens AND the TeX: read it once, as math.
+            NodeData::Element { name, .. } if name.local.as_ref() == "math" => linear_math(node, out),
             _ => {
                 for c in node.children.borrow().iter() {
                     walk(c, out);

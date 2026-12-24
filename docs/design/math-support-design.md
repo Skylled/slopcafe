@@ -94,9 +94,18 @@ so it does detect them. Firefox and Safari were not tested.
 **The agent face.** Hand-written MathML can show a human one formula and carry
 different TeX for an agent. This is hidden text, which HTML already allows in
 other ways, and agents must treat document text as untrusted regardless. What we
-do guarantee is that the annotation can't escape its delimiters: TeX containing a
-bare `$`, unbalanced braces or a blank line is emitted as a code span, and `<`
-before a letter gets a space after it so that it can't read as a tag.
+do guarantee is that the annotation can't escape its delimiters or imitate the
+text channel's own notation:
+
+- TeX with a bare `$`, unbalanced braces, a blank line, a backtick, or something
+  that reads as a control marker (`[input …]`) is emitted as a code span.
+- When a line of it would start a fence, heading, list or quote, or the formula
+  sits in a heading, link or table cell, its lines are joined. If a `%` comment
+  makes that impossible, it is emitted as a code span.
+- `<` before a letter gets a space after it so that it can't read as a tag.
+
+A dollar sign in prose is *not* escaped, so `$…$` in the text channel is a
+reading aid and no proof that the page shows a formula.
 
 ## Limits, and why they exist
 

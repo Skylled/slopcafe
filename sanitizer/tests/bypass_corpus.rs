@@ -101,6 +101,8 @@ const DANGEROUS_TAGS: &[&str] = &[
     "link", "form", "frame", "frameset", "foreignobject", "animate",
     "animatetransform", "animatemotion", "set", "noscript", "template",
     "noembed", "noframes", "xmp", "handler", "image",
+    // MathML that hosts HTML, hides a namespace switch, or is interactive.
+    "annotation-xml", "maction", "mglyph", "malignmark", "menclose",
 ];
 
 /// Attributes that resolve to a navigable/loadable URL — the positions where a
@@ -109,7 +111,34 @@ const DANGEROUS_TAGS: &[&str] = &[
 const URL_ATTRS: &[&str] = &[
     "href", "src", "srcset", "action", "formaction", "data", "poster",
     "background", "cite", "ping", "longdesc", "usemap", "to", "from", "values",
+    "altimg", "definitionurl", "actiontype",
 ];
+
+const MATHML_NS: &str = "http://www.w3.org/1998/Math/MathML";
+
+/// What must not appear in MathML whatever its value: any link at all (old
+/// engines navigate from any MathML element), and any element of another
+/// namespace, which is how a second parse gets to disagree with the first.
+fn scan_mathml(node: &Handle, inside: bool, hits: &mut Vec<String>) {
+    let mut inside = inside;
+    if let NodeData::Element { name, attrs, .. } = &node.data {
+        let is_mathml = name.ns.as_ref() == MATHML_NS;
+        if inside && !is_mathml {
+            hits.push(format!("<{}> inside <math>", name.local));
+        }
+        if is_mathml {
+            for a in attrs.borrow().iter() {
+                if matches!(a.name.local.as_ref(), "href" | "src" | "altimg" | "definitionURL" | "actiontype") {
+                    hits.push(format!("`{}` on MathML <{}>", a.name.local, name.local));
+                }
+            }
+        }
+        inside |= is_mathml;
+    }
+    for child in node.children.borrow().iter() {
+        scan_mathml(child, inside, hits);
+    }
+}
 
 /// URL schemes that must never reach a live navigation attribute.
 const DANGEROUS_SCHEMES: &[&str] = &["javascript:", "vbscript:", "data:"];
@@ -221,6 +250,7 @@ fn sinks(html: &str) -> Vec<String> {
     let dom = parse_document(RcDom::default(), ParseOpts::default()).one(html);
     let mut hits = Vec::new();
     scan(&dom.document, &mut hits);
+    scan_mathml(&dom.document, false, &mut hits);
     hits
 }
 
@@ -367,6 +397,15 @@ fn predicate_self_check() {
         // v1.4: a handler that ESCAPES a foreign-content <style> into a live
         // <img> must still trip (here the img is a real element with on*).
         "<img src=x onerror=alert(1)><style>x{}</style>",
+        // MathML: links of any scheme, and anything that isn't MathML inside.
+        "<math href=\"https://e.example\"><mi>x</mi></math>",
+        "<math><mrow xlink:href=\"#a\"><mi>x</mi></mrow></math>",
+        "<math definitionURL=\"https://e.example\"></math>",
+        "<math><mtext><b>x</b></mtext></math>",
+        "<math><mi><svg></svg></mi></math>",
+        "<math><annotation-xml encoding=\"text/html\"></annotation-xml></math>",
+        "<math><maction><mi>x</mi></maction></math>",
+        "<math><mi><mglyph></mglyph></mi></math>",
     ] {
         assert!(
             !sinks(bad).is_empty(),
@@ -387,6 +426,7 @@ fn predicate_self_check() {
         // happens to contain markup-looking strings (inert RAWTEXT).
         "<style>.fr-card{border-radius:16px}.fr-btn:hover{opacity:.9}</style>",
         "<style>/* <img onerror=x> looks scary but is inert CSS */ a{color:red}</style>",
+        "<a href=\"https://e.example\"><math display=\"block\"><semantics><mfrac><mi>a</mi><mn>2</mn></mfrac><annotation encoding=\"application/x-tex\">\\frac a2</annotation></semantics></math></a>",
     ] {
         assert!(
             sinks(ok).is_empty(),
@@ -448,6 +488,7 @@ fn scripted_sinks(html: &str) -> Vec<String> {
     let dom = parse_document(RcDom::default(), ParseOpts::default()).one(html);
     let mut hits = Vec::new();
     scan_scripted(&dom.document, &mut hits);
+    scan_mathml(&dom.document, false, &mut hits);
     hits
 }
 
@@ -534,13 +575,6 @@ fn scripted_text_channel_never_yields_markup() {
         ];
         for html in &wrapped {
             let md = sanitizer::html_to_markdown(&sanitize_scripted(html));
-            // KNOWN, older than the scripted profile and identical in static
-            // documents: SVG alt text escapes brackets but not `<`. Harmless
-            // where it ends up (a re-publish is sanitized like any input), and
-            // fixing it would move static text bytes, so it is left alone here.
-            if md.contains("[Image: ") {
-                continue;
-            }
             let hits = sinks(&markdown_to_html(&md));
             if !hits.is_empty() {
                 failures.push(format!("{html:?}\n  md: {md:?}\n  sinks: {hits:?}"));

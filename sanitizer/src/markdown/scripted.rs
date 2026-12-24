@@ -20,10 +20,13 @@
 //!
 //! Two properties make the notation unambiguous, and consumers rely on both:
 //!   - literal brackets in document text are always escaped (`\[`), so a bare
-//!     `[input …]` outside code and link URLs can only have come from here;
+//!     `[input …]` outside code and link URLs can only have come from here. TeX
+//!     goes out unescaped, so TeX that contains a marker is emitted as code
+//!     (`MARKER_KINDS` in the parent: add any new marker there);
 //!   - an ordinary `<pre>` emits a fence with NO info string, and no other text
 //!     can start a line with a bare fence (`emit_code_span`, `one_line_url` and
-//!     `emit_svg` in the parent keep their raw runs on one line), so a fence that
+//!     `emit_svg` in the parent keep their raw runs on one line, `lay_out` keeps
+//!     such lines out of math, and a second `~~` is never nested), so a fence that
 //!     has one is always a script or data block. `src/vector.ts` uses this to
 //!     keep code out of the embeddings.
 

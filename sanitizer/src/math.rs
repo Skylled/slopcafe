@@ -126,7 +126,12 @@ pub fn islands_are_closed(cleaned: &str) -> bool {
                 let close = format!("</{name}>");
                 // Unterminated raw text can't happen in serializer output;
                 // treat it as "can't vouch for the rest".
-                let Some(end) = rest.find(&close) else { return false };
+                let end = if name == "script" {
+                    crate::script_text_end(rest.as_bytes(), 0)
+                } else {
+                    rest.find(&close)
+                };
+                let Some(end) = end else { return false };
                 rest = &rest[end + close.len()..];
             }
             continue;
@@ -881,7 +886,7 @@ pub(crate) fn starts_a_block(trimmed: &str) -> bool {
 }
 
 /// `line` up to its first unescaped `%`.
-fn strip_tex_comment(line: &str) -> &str {
+pub(crate) fn strip_tex_comment(line: &str) -> &str {
     let b = line.as_bytes();
     let mut i = 0;
     while i < b.len() {

@@ -500,7 +500,7 @@ Returns GitHub-Flavored Markdown (`Content-Type: text/markdown`), typically 20�
 </svg>
 ```
 
-**Math handling:** a formula comes back as its TeX, `$…$` or `$$…$$`, ready to reuse. If the TeX itself couldn't sit safely between dollars it comes back as a code span.
+**Math handling:** a formula comes back as its TeX, `$…$` or `$$…$$`, ready to reuse. If the TeX itself couldn't sit safely between dollars it comes back as a code span. A dollar sign in ordinary text comes back as a plain `$`, so in a document about prices or shell scripts `$…$` isn't proof of a formula.
 
 The MCP equivalent is `read_document` with `format: "markdown"` (the default) — same content, JSON-wrapped with the resolved `public_id`, plus `version`, `sanitizer_v`, `converter_v`, and the stored `title` / `description` / `tags` / `slug`. Pass `format: "html"` for the raw sanitized bytes instead. Identify the document by **either `public_id` or `slug`** (exactly one): the `slug` form resolves and reads in one call, and the echoed `public_id` is what you feed to `update_document` / `edit_document` afterward — see [Find by slug](#find-by-slug-single-document). **Don't use the Markdown form as an edit round-trip for styled documents** — see [Don't round-trip styled docs through Markdown](#dont-round-trip-styled-docs-through-markdown).
 
@@ -754,7 +754,7 @@ A document is **static** unless you ask otherwise: scripts are stripped and noth
 
 ### What a scripted document can do
 
-The scripted allowlist is [the static one](#what-html-is-permitted) plus inline `<script>` and `button`, `input`, `select`, `textarea`, `canvas` and `dialog`. Write one HTML (or Markdown) file with inline classic `<script>` blocks. If the operator turns scripts off later, it renders as static markup, so keep it readable without script. Inside the frame:
+The scripted allowlist is [the static one](#what-html-is-permitted) plus inline `<script>` and `button`, `input`, `select` (with `option` and `optgroup`), `textarea`, `canvas` and `dialog`. Write one HTML (or Markdown) file with inline classic `<script>` blocks. If the operator turns scripts off later, it renders as static markup, so keep it readable without script. Inside the frame:
 
 - **No network, ever.** `fetch`, XHR, WebSocket, `sendBeacon`, external images, fonts and stylesheets are all blocked (`connect-src 'none'`, data:-only images/fonts). Embed data in the page, for example `<script type="application/json" id="data">…</script>`, and read it with `JSON.parse(document.getElementById("data").textContent)`.
 - **No `eval`, `new Function`, WebAssembly, workers, ES modules or import maps.** Plain inline classic scripts only.
@@ -874,7 +874,7 @@ const $ = (id) => document.getElementById(id), …
 
 - `name=` appears when a control has no `id` or when the two differ. Flags such as `disabled`, `readonly` and `multiple` are shown as bare words. Sizes, lengths and CSS classes are left out.
 - Labels, defaults and options are cut at 200 characters, with the full length noted.
-- Brackets in your own prose come out escaped (`\[like this\]`), so an unescaped `[input …]` is always a real control, unless it sits inside a code block, a code span or a link's URL, which are copied verbatim. Likewise, only a script or data block has a word after its opening fence. An ordinary `<pre>` never does.
+- Brackets in your own prose come out escaped (`\[like this\]`), so an unescaped `[input …]` is always a real control, unless it sits inside a code block, a code span or a link's URL, which are copied verbatim. A formula is copied verbatim too, but one whose TeX contains such a marker comes back as a code span, so the rule holds there as well. Likewise, only a script or data block has a word after its opening fence. An ordinary `<pre>` never does.
 - A script inside a heading, table, `<pre>` or inline element is shown right after it. Empty scripts are skipped.
 - Keyword search indexes all of this, so a function name or data value finds the document. Semantic search leaves the code and data blocks out, so describe what the tool does in prose.
 - The Markdown is for reading. Republishing it turns the script into a code sample, so edit from `representation: "source"`.
