@@ -21,7 +21,7 @@
 #
 # Reads OPERATOR_TOKEN from .dev.vars and mints a throwaway agent + key. It
 # writes to the LOCAL D1/R2 only, and never echoes a secret.
-B=http://localhost:8787
+B=http://localhost:${PORT:-8787}
 OP=$(grep -E '^OPERATOR_TOKEN=' "$(git rev-parse --show-toplevel)/.dev.vars" | cut -d= -f2- | tr -d '"'"'"'')
 [ -n "$OP" ] || { echo "FATAL: no OPERATOR_TOKEN in .dev.vars"; exit 1; }
 
@@ -34,12 +34,12 @@ ck() { # ck <label> <expected> <actual>
 # Stored-state claims read D1 directly — same discipline as published-version.sh:
 # a claim about what is stored should not be mediated by a route's projection.
 col() { # col <public_id> <column>
-  npx wrangler d1 execute META --local --json \
+  npx wrangler d1 execute META --local ${E2E_PERSIST_TO:+--persist-to "$E2E_PERSIST_TO"} --json \
     --command "select $2 as v from documents where public_id = '$1'" 2>/dev/null \
     | jq -r '.[0].results[0].v'
 }
 vercount() { # vercount <public_id> — rows actually appended to `versions`
-  npx wrangler d1 execute META --local --json \
+  npx wrangler d1 execute META --local ${E2E_PERSIST_TO:+--persist-to "$E2E_PERSIST_TO"} --json \
     --command "select count(*) as v from versions v join documents d on d.id = v.document_id where d.public_id = '$1'" 2>/dev/null \
     | jq -r '.[0].results[0].v'
 }

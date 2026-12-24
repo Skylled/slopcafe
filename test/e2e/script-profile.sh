@@ -38,7 +38,7 @@ ck() { # ck <label> <expected> <actual>
   else echo "FAIL $1"; echo "       want: $2"; echo "       got:  $3"; fail=$((fail+1)); fi
 }
 q() { # q <sql selecting one column aliased v>
-  npx wrangler d1 execute META --local --json --command "$1" 2>/dev/null | jq -r '.[0].results[0].v'
+  npx wrangler d1 execute META --local ${E2E_PERSIST_TO:+--persist-to "$E2E_PERSIST_TO"} --json --command "$1" 2>/dev/null | jq -r '.[0].results[0].v'
 }
 hdr() { # hdr <name> <file> — a response header's value, CR stripped, lowercased name match
   grep -i "^$1:" "$2" | head -n1 | cut -d: -f2- | tr -d '\r' | sed -E 's/^ +//'

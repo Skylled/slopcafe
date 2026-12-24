@@ -28,7 +28,7 @@
 #
 # Reads OPERATOR_TOKEN from .dev.vars, mints a throwaway agent + key, and writes
 # to LOCAL D1/R2 only. It never echoes a secret.
-B=http://localhost:8787
+B=http://localhost:${PORT:-8787}
 OP=$(grep -E '^OPERATOR_TOKEN=' "$(git rev-parse --show-toplevel)/.dev.vars" | cut -d= -f2- | tr -d '"'"'"'')
 [ -n "$OP" ] || { echo "FATAL: no OPERATOR_TOKEN in .dev.vars"; exit 1; }
 

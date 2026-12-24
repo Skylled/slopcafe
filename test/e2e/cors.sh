@@ -29,7 +29,7 @@
 #
 # Reads OPERATOR_TOKEN from .dev.vars and mints a throwaway agent + key. It
 # writes to the LOCAL D1/R2 only, and never echoes a secret.
-B=http://localhost:8787
+B=http://localhost:${PORT:-8787}
 ALLOWED=https://app.example
 # The prefix-match attack: admitted by startsWith/includes, rejected by the
 # exact match src/cors.ts implements.

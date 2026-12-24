@@ -20,7 +20,7 @@
 #
 # Reads OPERATOR_TOKEN from .dev.vars and mints a throwaway agent + key. It
 # writes to the LOCAL D1/R2 only, and never echoes a secret.
-B=http://localhost:8787
+B=http://localhost:${PORT:-8787}
 OP=$(grep -E '^OPERATOR_TOKEN=' "$(git rev-parse --show-toplevel)/.dev.vars" | cut -d= -f2- | tr -d '"'"'"'')
 [ -n "$OP" ] || { echo "FATAL: no OPERATOR_TOKEN in .dev.vars"; exit 1; }
 
@@ -31,7 +31,7 @@ ck() { # ck <label> <expected> <actual>
 }
 
 q() { # q <sql selecting one column aliased v> — D1 is the authority for stored-state claims
-  npx wrangler d1 execute META --local --json --command "$1" 2>/dev/null | jq -r '.[0].results[0].v'
+  npx wrangler d1 execute META --local ${E2E_PERSIST_TO:+--persist-to "$E2E_PERSIST_TO"} --json --command "$1" 2>/dev/null | jq -r '.[0].results[0].v'
 }
 r2key() { # r2key <public_id> <version_no>
   q "select v.r2_key as v from versions v join documents d on d.id = v.document_id where d.public_id = '$1' and v.version_no = $2"

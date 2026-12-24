@@ -17,9 +17,24 @@ cd "$REPO_ROOT"
 
 CLEANUP_DEV_VARS=0
 CLEANUP_WRANGLER_TOML=0
+CLEANUP_PERSIST=0
 WRANGLER_PID=""
 WRANGLER_LOG="/tmp/slopcafe-e2e-wrangler-$$.log"
 PORT="${PORT:-8787}"
+export PORT
+
+# Every run gets its OWN local D1/R2/KV state. The suites assert on absolute
+# corpus facts ("no scripted document exists yet"), so a second run against the
+# state a first run left behind fails for reasons that have nothing to do with
+# the code under test — and a run against the developer's everyday
+# `.wrangler/state` would fill it with test documents. E2E_PERSIST_TO is read
+# by the suites' own `wrangler d1 execute` helpers, so they look at the same
+# database the dev server writes. Set it yourself to keep the state afterwards.
+if [ -z "${E2E_PERSIST_TO:-}" ]; then
+  E2E_PERSIST_TO="$(mktemp -d "${TMPDIR:-/tmp}/slopcafe-e2e-state-XXXXXX")"
+  CLEANUP_PERSIST=1
+fi
+export E2E_PERSIST_TO
 
 # Launch the project's own wrangler binary directly when it is installed. A
 # wrapper in between (`npx`) is one more process that has to forward the stop
@@ -82,6 +97,9 @@ cleanup() {
     cat "$WRANGLER_LOG"
   fi
   rm -f "$WRANGLER_LOG"
+  if [ "$CLEANUP_PERSIST" = "1" ]; then
+    rm -rf "$E2E_PERSIST_TO"
+  fi
   exit "$exit_code"
 }
 trap cleanup EXIT INT TERM
@@ -112,11 +130,11 @@ fi
 
 # 3. Apply local D1 database migrations
 echo "== applying local D1 migrations =="
-"${WRANGLER[@]}" d1 migrations apply META --local
+"${WRANGLER[@]}" d1 migrations apply META --local --persist-to "$E2E_PERSIST_TO"
 
 # 4. Start wrangler dev in the background
 echo "== starting wrangler dev on port $PORT =="
-"${WRANGLER[@]}" dev --port "$PORT" --var CORS_ALLOWED_ORIGINS:https://app.example > "$WRANGLER_LOG" 2>&1 &
+"${WRANGLER[@]}" dev --port "$PORT" --persist-to "$E2E_PERSIST_TO" --var CORS_ALLOWED_ORIGINS:https://app.example > "$WRANGLER_LOG" 2>&1 &
 WRANGLER_PID=$!
 
 # 5. Wait for the server to be ready
@@ -173,7 +191,7 @@ echo "== restarting wrangler dev in multi-origin mode (QL-871) =="
 stop_wrangler
 E2E_ORIGIN_LABEL_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(36).toString("base64url"))')"
 export E2E_ORIGIN_LABEL_KEY
-"${WRANGLER[@]}" dev --port "$PORT" \
+"${WRANGLER[@]}" dev --port "$PORT" --persist-to "$E2E_PERSIST_TO" \
   --var "APP_ORIGIN:http://127.0.0.1:$PORT" \
   --var "CONTENT_ORIGIN:http://localhost:$PORT" \
   --var "ORIGIN_LABEL_KEY:$E2E_ORIGIN_LABEL_KEY" > "$WRANGLER_LOG" 2>&1 &
@@ -203,7 +221,7 @@ PORT="$PORT" bash test/e2e/scripted-docs.sh
 echo
 echo "== restarting wrangler dev at rung 3 (ALLOW_DOCUMENT_SCRIPTS=true) =="
 stop_wrangler
-"${WRANGLER[@]}" dev --port "$PORT" \
+"${WRANGLER[@]}" dev --port "$PORT" --persist-to "$E2E_PERSIST_TO" \
   --var "APP_ORIGIN:http://127.0.0.1:$PORT" \
   --var "CONTENT_ORIGIN:http://localhost:$PORT" \
   --var "ORIGIN_LABEL_KEY:$E2E_ORIGIN_LABEL_KEY" \
