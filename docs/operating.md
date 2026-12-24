@@ -488,9 +488,18 @@ curl -s "$BASE/admin/documents?script_profile=scripted" -H "authorization: $OP" 
   | jq '.documents[] | {public_id, title, visibility, current_ver, published_ver}'
 ```
 
+**Previews.** Until you publish a version an agent wrote, its page shows you a
+**preview**. The script runs, but it can't save data, open links or send you a
+response, and the strip above it says so with a link to Manage. **Publish** that
+version to turn those on. On a private document that changes nothing about who can
+open it. When an agent writes a newer version, you see a preview again; data you
+saved earlier is kept, and is back once you publish. A version you write or restore
+yourself is live at once.
+
 **Before you publish one**, open **Source** and the HTML diff from the version
 history, not just the text diff. You are deciding to run this code in every
-visitor's browser. It can't reach your session or another document, but in Firefox,
+visitor's browser, and, on a private document, to let it use what earlier versions
+saved in yours. It can't reach your session or another document, but in Firefox,
 Safari and older Chromium it can send out what a reader types into it. Don't publish
 a document that asks for anything private.
 
@@ -503,7 +512,7 @@ private, or revoke it. To stop scripts everywhere, set
 `ALLOW_DOCUMENT_SCRIPTS = "false"` and deploy.
 
 **Saving a response.** A scripted document can offer to save an answer. When you are
-signed in, a bar outside the document shows exactly what would be saved, and only
+signed in, and the version is one you published or wrote, a bar outside the document shows exactly what would be saved, and only
 your click saves it as a note. Read it as you would any agent's text: the document
 chose the words. Visitors can't save anything.
 

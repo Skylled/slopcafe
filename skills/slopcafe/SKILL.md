@@ -159,6 +159,7 @@ If the page has to react to the reader (a calculator, an explorable chart), pass
   Publish a static version instead.
 - It is always born private. Tell the user it contains JavaScript, and that the
   operator must review and publish that version before anyone else can open it.
+  Until then it runs for them as a preview that can't save data or open links.
 - Leaving `script_profile` out of an update keeps the document's current
   profile. Pass `"static"` when the content comes from input you don't control.
 - Write the substance as ordinary markup and let the script enhance it, so the

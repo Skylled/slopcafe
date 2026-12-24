@@ -5,7 +5,11 @@ Isolation is verified in Chromium 159 against a local Worker
 browsers and the live Cloudflare zone are unverified, and an independent
 adversarial security review has not been done. The <em>As built</em> notes in the
 <a href="#proposed-implementation-plan-pr-sized-slices" rel="noopener noreferrer">implementation plan</a> record where
-the code differs; elsewhere this note keeps the wording it was planned in. To
+the code differs; elsewhere this note keeps the wording it was planned in. <strong>One Round 8 decision
+has since been reversed:</strong> a scripted version gets <code>allow-same-origin</code> only once the
+operator has published it or if they wrote it
+(<a href="#105-reviewed-versions-only-supersedes-round-8s-option-a" rel="noopener noreferrer">§10.5</a>), so wherever
+this note says "every live scripted version" under Option A, read §10.5 instead. To
 turn it on, follow <a href="https://github.com/Skylled/slopcafe/blob/main/docs/cloudflare-setup.md#15-per-document-content-origins-optional-ql-871" rel="noopener noreferrer" target="_blank"><code>cloudflare-setup.md</code> §15</a>.</p>
 <p>The motivating
 feature is <strong>scripted (JS) documents</strong>, and <strong>per-document origins on a separate
@@ -1921,7 +1925,7 @@ framed defense in depth):</strong>
 Alongside <code>COMMON_HEADERS</code> (<code>Cache-Control: no-store</code>, <code>Referrer-Policy: no-referrer</code>, <code>X-Content-Type-Options: nosniff</code>, <code>X-Robots-Tag: noindex</code>),
 every content-origin <code>/raw</code> response emits:
 <ul>
-<li><code>Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), display-capture=(), publickey-credentials-get=(), browsing-topics=()</code>
+<li><code>Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), display-capture=(), publickey-credentials-get=(), browsing-topics=(), picture-in-picture=(), fullscreen=(), autoplay=()</code>
 (deny-all — prevents a framed scripted doc from prompting for camera,
 microphone, geolocation, or hardware APIs);</li>
 <li><code>Origin-Agent-Cluster: ?1</code> (hints process/agent-cluster isolation per
@@ -2896,6 +2900,40 @@ export/import control (works locally under <code>connect-src 'none'</code> with 
 network calls, protecting against Safari's ephemeral framed storage and user
 cache clears).</li>
 </ul>
+<h3>10.5 Reviewed versions only (supersedes Round 8's Option A)</h3>
+<p><em>As built (4.0, pre-merge hardening).</em> Round 8 gave <code>allow-same-origin</code> to every
+live scripted version, an agent's unpublished one included. That is reversed. A
+scripted version renders <strong>live</strong> only if it is the document's <code>published_ver</code> or
+its <code>author_kind</code> is <code>operator</code>. Every other one renders as a <strong>preview</strong>, exactly
+as <code>/d/:id/v/:n</code> does: <code>sandbox="allow-scripts"</code>, no saved data, no bridge.</p>
+<p><strong>Why.</strong> A private document serves <code>current_ver</code>, so the operator's own browser is
+where an agent's newest script runs first, before anyone has looked at it. Under
+Option A that script shared an origin with everything earlier versions had saved
+there, and could raise the viewer's bars. The history page already treated the same
+version as an unreviewed draft; the document's own page now agrees.</p>
+<p><strong>What it costs</strong> is what Round 8 weighed: a new private tool from an agent can't
+save data or open links until the operator publishes it once, and again after each
+agent rewrite. The strip says so and links to Manage. Saved data isn't lost in
+between.</p>
+<p><strong>How.</strong></p>
+<ul>
+<li><code>isReviewedVersion</code> (<code>src/script-review.ts</code>) is the one rule. The shell asks it to
+choose the iframe's sandbox and whether to emit <code>data-doc-origin</code>, the respond URL
+and "Reset saved data". The content origin asks it, from its own read of the row,
+to choose the CSP <code>sandbox</code>. A live-scope token doesn't carry the answer.</li>
+<li>If a publish or a write lands between the two reads, the effective sandbox is the
+intersection, so the frame is a preview until the next load.</li>
+<li>It needs no migration and no new route. Publishing on a private document already
+existed, and doesn't change visibility.</li>
+<li>A <strong>restored</strong> version is operator-written, so it is live: restoring is an explicit
+operator act on a version they chose.</li>
+<li>An anonymous reader is unaffected: a public document serves <code>published_ver</code>.</li>
+<li>It also narrows §11.1: an opaque frame can't set cookies, so cookie bombing now
+takes a version the operator published or wrote.</li>
+</ul>
+<p>Added with it: outside multi-origin mode, a scripted version's app-origin bytes carry
+the viewer iframe's flags as a CSP <code>sandbox</code> (<code>appRawCsp</code>), and <code>Permissions-Policy</code>
+denies <code>picture-in-picture</code>, <code>fullscreen</code> and <code>autoplay</code>.</p>
 <h2>11. Boundaries &amp; surface interactions (cookies, PSL, REST/CORS, MCP, MCP Apps)</h2>
 <h3>11.1 Cookies (<code>Domain=slopcafe.tech</code>), cookie bombing &amp; why PSL is NOT a fix</h3>
 <p><strong>App-to-content boundary (hard cross-site isolation):</strong> <code>.tech</code> and <code>.com</code> are
@@ -2954,7 +2992,7 @@ non-PSL mitigations honestly instead:</p>
 <tr><td><strong>2. JS prelude freezing <code>Document.prototype.cookie</code> &amp; <code>window.cookieStore</code> (defense in depth only)</strong></td><td>Worker prepends a tiny inline <code>&lt;script&gt;</code> defining non-configurable no-op accessors on <code>Document.prototype.cookie</code> and freezing/removing <code>window.cookieStore</code> before document HTML runs. Stops <em>accidental</em> cookie writes (e.g., an LLM reaching for <code>document.cookie</code> instead of <code>localStorage</code>).</td><td><strong>Defense in depth only — NOT adversarial containment.</strong> Even under <code>frame-src 'none'</code>, a hostile script can call <code>document.createElement("iframe")</code> and append it: the synchronous initial <code>about:blank</code> document inherits <code>&lt;docA&gt;.slopcafe.tech</code>'s origin with a <strong>brand-new, untouched</strong> <code>contentWindow.Document.prototype.cookie</code> and <code>cookieStore</code>. Monkey-patching every DOM element-creation path is bypassable.</td></tr>
 <tr><td><strong>3. Opportunistic <code>Clear-Site-Data: "cookies"</code> + manual recovery path (decided)</strong></td><td>Whenever a request reaching <code>contentHandler</code> carries a non-empty <code>Cookie</code> header (under 128 KB), return <code>Clear-Site-Data: "cookies"</code>. Per W3C Clear-Site-Data, <code>"cookies"</code> clears cookies across the <strong>entire registrable domain <code>slopcafe.tech</code></strong> without touching <code>localStorage</code>/<code>IndexedDB</code> — automatically self-healing stray/sub-128 KB cookies on the very next load.</td><td><strong>Cannot fire once a cookie bomb exceeds 128 KB</strong> (the edge rejects the request before the Worker runs). <em>(Staging check: verify whether Cloudflare Custom Error Rules + Response Header Transform Rules can attach <code>Clear-Site-Data: "cookies"</code> to edge 400/413/431 responses — likely bypassed on early parser errors, so do not rely on it.)</em> <strong>Guaranteed manual fallback:</strong> user clears cookies for <code>slopcafe.tech</code> in browser site settings (<code>slopcafe.com</code> login stays intact because the domains are separate).</td></tr>
 <tr><td><strong>4. Operator-only scripted opt-in <em>(dropped in Round 6)</em></strong></td><td>Previously limited scripted execution to operator-approved versions only.</td><td><strong>Dropped by Round 6 decision:</strong> any authenticated agent may publish scripted versions (<em>"build the best sandbox we can achieve and just let agents rip"</em>). Note who the primary victim now is: because private documents render <code>current_ver</code>, the <strong>operator's own browser</strong> executes every agent's unreviewed script with <code>allow-same-origin</code>. <strong>Nothing replaces this at Cloudflare's edge</strong>; cookie-jar nuisance from any scripted document is explicitly accepted as a residual risk (§9.1, §14).</td></tr>
-<tr><td><strong>5. <code>allow-same-origin</code> only on promoted versions <em>(declined in Round 8 — Option A chosen)</em></strong></td><td>Because promotion (<code>published_ver</code>) already works on private documents (<code>promoteVersionCore</code>), granting <code>allow-same-origin</code> only when <code>served_ver === published_ver</code> lets every agent still write and run scripts, while unpromoted versions run opaque (<code>sandbox="allow-scripts"</code>, matching <code>/d/:id/v/:n</code>) until the operator promotes them once.</td><td><strong>Declined in Round 8 (Kyle chose Option A):</strong> although it would close cookie bombing from unreviewed agent scripts with zero schema change, it comes <strong>at the cost of losing <code>localStorage</code>/<code>IndexedDB</code> persistence AND disabling the <code>postMessage</code> link bridge</strong> (which fails closed on opaque <code>"null"</code> origins, §9.2) on newly published private agent tools until promoted. Under <strong>Option A</strong>, <code>allow-same-origin</code> applies to every live scripted version (including private <code>current_ver</code> and promoted public <code>published_ver</code>) so unpromoted agent scripts get storage and the link bridge immediately.</td></tr>
+<tr><td><strong>5. <code>allow-same-origin</code> only on promoted versions <em>(declined in Round 8; since adopted, plus operator-written versions, <a href="#105-reviewed-versions-only-supersedes-round-8s-option-a" rel="noopener noreferrer">§10.5</a>)</em></strong></td><td>Because promotion (<code>published_ver</code>) already works on private documents (<code>promoteVersionCore</code>), granting <code>allow-same-origin</code> only when <code>served_ver === published_ver</code> lets every agent still write and run scripts, while unpromoted versions run opaque (<code>sandbox="allow-scripts"</code>, matching <code>/d/:id/v/:n</code>) until the operator promotes them once.</td><td><strong>Declined in Round 8 (Kyle chose Option A):</strong> although it would close cookie bombing from unreviewed agent scripts with zero schema change, it comes <strong>at the cost of losing <code>localStorage</code>/<code>IndexedDB</code> persistence AND disabling the <code>postMessage</code> link bridge</strong> (which fails closed on opaque <code>"null"</code> origins, §9.2) on newly published private agent tools until promoted. Under <strong>Option A</strong>, <code>allow-same-origin</code> applies to every live scripted version (including private <code>current_ver</code> and promoted public <code>published_ver</code>) so unpromoted agent scripts get storage and the link bridge immediately.</td></tr>
 </tbody></table>
 <p><strong>Additional non-DoS cookie residuals without PSL:</strong> (a) two cooperating
 scripted docs on <code>&lt;docA&gt;.slopcafe.tech</code> and <code>&lt;docB&gt;.slopcafe.tech</code> within the
@@ -3792,6 +3830,10 @@ in Chromium 152+, including from an <code>about:blank</code> child frame.</li>
 expired, and added two entries to the Back button.</li>
 <li>The document frame had no accessible name, the link bar dropped keyboard focus
 when it closed, and the toolbar credited operator documents to a deleted agent.</li>
+<li>An agent's unpublished version on a private document ran with the document's saved
+data. It now runs as a preview (§10.5).</li>
+<li>A live frame could use Picture-in-Picture, which floats above the viewer.
+<code>Permissions-Policy</code> now denies it.</li>
 </ul>
 <p><strong>Still unverified:</strong></p>
 <ul>
@@ -3806,7 +3848,8 @@ recovery from a cookie bomb over 128 KB.</li>
 <h2>15. Single-domain degradation (the default)</h2>
 <p>With <code>CONTENT_ORIGIN</code> unset every branch above collapses: <code>withContentOrigin</code> is
 a pass-through, <code>rawSrc</code> returns the same-origin path, both CSP framing
-directives stay <code>'self'</code>, <code>SANDBOX</code> and <code>RAW_CSP</code> stay byte-identical to today,
+directives stay <code>'self'</code>, <code>SANDBOX</code> and a static version's CSP stay byte-identical
+to today (a scripted version's bytes add a CSP <code>sandbox</code>, §10.5),
 no token is ever minted or checked, and <code>ALLOW_DOCUMENT_SCRIPTS</code> is refused. A
 deployer who never wants JS never touches wildcard DNS or any of this — that is
 the §3 constraint #1 guarantee.</p>

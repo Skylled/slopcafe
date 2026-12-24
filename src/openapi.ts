@@ -512,6 +512,13 @@ import {
  *     reports formulas that could not be typeset, `stripped[]` a removed
  *     `<math>` or `<annotation-xml>`. Stamps: `sanitizer_v` `ammonia-v1.9` /
  *     `ammonia-scripted-v1.1`, `converter_v` `awh-md-v4`.
+ *   - Which scripted versions render live (page behaviour; no schema, status or
+ *     code moved). A scripted version an agent wrote and the operator has not
+ *     published renders as a preview: opaque sandbox, no saved data, no viewer
+ *     bridge (src/script-review.ts). Outside multi-origin mode the byte reads of
+ *     a SCRIPTED version add the viewer's flags as a CSP `sandbox`; a static
+ *     version's headers are unchanged. Content-origin responses also deny
+ *     `picture-in-picture`, `fullscreen` and `autoplay`.
  */
 export const OPENAPI_INFO_VERSION = "4.0.0";
 

@@ -20,6 +20,7 @@ import path from "node:path";
 import { Api, APP, Canary, Checks, CONTEXT_OPTIONS, launch, launchProfile, loadPlaywright, Marks } from "./harness.mjs";
 import { createFixtures } from "./fixtures.mjs";
 import * as scripted from "./suites/scripted.mjs";
+import * as reviewPreview from "./suites/review-preview.mjs";
 import * as confinement from "./suites/confinement.mjs";
 import * as dns from "./suites/dns.mjs";
 import * as bridge from "./suites/bridge.mjs";
@@ -29,7 +30,7 @@ import * as notes from "./suites/notes.mjs";
 import * as operatorPages from "./suites/operator-pages.mjs";
 import * as math from "./suites/math.mjs";
 
-const SUITES = [scripted, confinement, dns, bridge, killSwitch, everywhere, notes, operatorPages, math];
+const SUITES = [scripted, reviewPreview, confinement, dns, bridge, killSwitch, everywhere, notes, operatorPages, math];
 
 const mode = process.argv[2];
 const { PORT, CANARY_PORT, OPERATOR_TOKEN, STATE_DIR, SHOTS_DIR, ONLY } = process.env;

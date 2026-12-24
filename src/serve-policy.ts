@@ -96,6 +96,21 @@ export const RAW_CSP = [
   "form-action 'none'",
 ].join("; ");
 
+/**
+ * The CSP for bytes served by the app origin itself (`/d/:id/raw`,
+ * `/d/:id/v/:n/raw`, and the credentialed bytes branch of `/d/:id` + `/s/:slug`).
+ *
+ * In single-domain (or invalid) mode a static version gets `RAW_CSP` unchanged.
+ * A SCRIPTED version's bytes hold real `<script>`, and the URL can be opened
+ * outside the viewer's iframe, so they also carry the iframe's own `SANDBOX`
+ * flags as a directive: no script and an opaque origin, by two independent
+ * rules. Same flags, so a link that opens a new tab works as it does framed.
+ */
+export function appRawCsp(multi: boolean, profile: string): string {
+  if (multi) return BEARER_RAW_CSP;
+  return profile === "scripted" ? `${RAW_CSP}; sandbox ${SANDBOX}` : RAW_CSP;
+}
+
 /* ------------------------------------------------------------------------- *
  * Per-document content origins (QL-871, docs/design/content-domain-design.md
  * §8). Every builder below is used ONLY at rung 2 (`CONTENT_ORIGIN` set and
@@ -180,10 +195,14 @@ export const BEARER_RAW_CSP = `${RAW_CSP}; sandbox`;
  * deny-all Permissions-Policy, a per-origin agent cluster hint, CORP so the
  * bytes can't be pulled in as another site's subresource, and DNS-prefetch off
  * (belt-and-suspenders against `<link rel=dns-prefetch>` leaks).
+ *
+ * `picture-in-picture` matters most: a cross-origin frame has it by DEFAULT, and
+ * its window floats above the page, over the viewer's strip and bars, without
+ * taking focus from them.
  */
 export const CONTENT_HARDENING_HEADERS: Record<string, string> = {
   "permissions-policy":
-    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), display-capture=(), publickey-credentials-get=(), browsing-topics=()",
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), display-capture=(), publickey-credentials-get=(), browsing-topics=(), picture-in-picture=(), fullscreen=(), autoplay=()",
   "origin-agent-cluster": "?1",
   "cross-origin-resource-policy": "same-origin",
   "x-dns-prefetch-control": "off",
@@ -246,7 +265,8 @@ export const SANDBOX = "allow-popups allow-popups-to-escape-sandbox";
  * ------------------------------------------------------------------------- */
 
 /**
- * Iframe sandbox for a LIVE scripted version (`/d/:id`, `/s/:slug`, `/`).
+ * Iframe sandbox for a LIVE scripted version (`/d/:id`, `/s/:slug`, `/`): one the
+ * operator published or wrote (`isReviewedVersion`, src/script-review.ts).
  *
  * `allow-scripts allow-same-origin` together is safe HERE AND ONLY HERE: the
  * frame is cross-site from the viewer (`<label>.slopcafe.tech` vs
@@ -264,7 +284,8 @@ export const SANDBOX = "allow-popups allow-popups-to-escape-sandbox";
 export const SCRIPTED_SANDBOX = "allow-scripts allow-same-origin";
 
 /**
- * Iframe sandbox for a scripted HISTORY/draft preview (`/d/:id/v/:n`): scripts
+ * Iframe sandbox for a scripted PREVIEW: `/d/:id/v/:n`, and an agent's version
+ * the operator has not published, wherever it is shown. Scripts
  * run, but on an OPAQUE origin — a buggy draft can't read or corrupt the live
  * version's saved data, and the viewer's link bridge never initializes (it
  * refuses origin "null").

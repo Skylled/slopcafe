@@ -69,14 +69,13 @@ import { PUBLIC_ID_RE } from "./ids.js";
 import { documentLinksCore } from "./links-core.js";
 import { validateSlugInput } from "./metadata.js";
 import {
-  BEARER_RAW_CSP,
+  appRawCsp,
   COMMON_HEADERS,
   coopHeaders,
   idShapeHint,
   notFound,
   notFoundBrowser,
   notFoundJson,
-  RAW_CSP,
   requireReader,
 } from "./serve-policy.js";
 import {
@@ -230,7 +229,8 @@ export async function serveDocument(
  * — `resolveBearerPrincipal`), and the 200 carries `BEARER_RAW_CSP` (RAW_CSP +
  * a bare `sandbox`) in case an API client ever renders the bytes anyway. The
  * credentialed bytes branch of `/d/:id` and `/s/:slug` lands here too, so it
- * gets the same CSP. Single-domain mode is unchanged, byte for byte.
+ * gets the same CSP. In single-domain mode a static version is unchanged, byte
+ * for byte, and a scripted one adds a CSP `sandbox` (`appRawCsp`).
  */
 export async function serveRaw(publicId: string, req: Request, env: Env): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
@@ -345,7 +345,7 @@ export async function serveRaw(publicId: string, req: Request, env: Env): Promis
 
   const headers = {
     "content-type": "text/html; charset=utf-8",
-    "content-security-policy": multi ? BEARER_RAW_CSP : RAW_CSP,
+    "content-security-policy": appRawCsp(multi, row.script_profile),
     etag: rep.etag,
     ...profileHeaders,
     ...writerHeaders,
@@ -441,7 +441,7 @@ export async function serveVersionRaw(
 
   const headers = {
     "content-type": "text/html; charset=utf-8",
-    "content-security-policy": multi ? BEARER_RAW_CSP : RAW_CSP,
+    "content-security-policy": appRawCsp(multi, row.script_profile),
     etag: rep.etag,
     // THIS historical version's profile (QL-871 PR 3).
     "x-script-profile": row.script_profile,

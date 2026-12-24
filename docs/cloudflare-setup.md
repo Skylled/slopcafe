@@ -661,7 +661,8 @@ curl -s https://slopcafe.com/healthz | jq .content_origin.document_scripts   # e
 ```
 
 Agents can then publish scripted documents. Each one starts private, and nothing
-scripted reaches the public until you publish that version
+scripted reaches the public until you publish that version. Until then you see it
+as a preview, with no saved data
 ([operating.md](operating.md#scripted-documents)).
 
 **To stop every document's scripts at once**, set it back to `"false"` and deploy.

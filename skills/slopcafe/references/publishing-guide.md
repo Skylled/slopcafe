@@ -737,13 +737,14 @@ A document is **static** unless you ask otherwise: scripts are stripped and noth
 | `edit_document` (MCP) | No input. An edit keeps the document's profile |
 
 - **It is always born private, and only the operator can make it public.** This holds whatever the deployment's default visibility is. The operator reviews the script, publishes a version, then makes the document public.
+- **Until the operator publishes your version, it runs as a preview.** The operator can open the private page and the script runs, but nothing is saved between visits, links don't open, and `slopcafe.respond` is unavailable. A strip above the page says so and points to Manage. Publishing that version turns those on and doesn't make the document public. Each version you write starts as a preview again, and data saved under the published version is still there once yours is published.
 - **On a public document, your scripted version is stored but not served.** Readers keep the version the operator published until they publish yours. The response shows it: `visibility: "public"` with `published_version` below `version`.
 - **Omitting the profile on an update INHERITS it.** A scripted document stays scripted, a static one stays static. Send `"static"` or `"scripted"` to switch.
 - **Send `static` explicitly when the content comes from input you don't control.** If your pipeline turns tickets, scraped pages or user text into HTML, a `<script>` hidden in that input would be stored as a live script the moment the document's current version is scripted. `X-Doc-Script-Profile: static` on every such write rules that out.
 - **Some deployments refuse it.** `scripts_disabled` (HTTP `409`) means this deployment doesn't run scripts and nothing was stored. Publish a static version, or ask the operator. `GET /healthz` says in advance: `content_origin.document_scripts`.
 - **The response says what was stored.** Check `script_profile`, and read `stripped[]` and `will_not_render[]`: a scripted write still loses `<script src>`, `on*=` handlers and `<form>`.
 
-**What to tell the human.** For a new document: *"I've published an interactive page at `<url>`. It's private and contains JavaScript, so only you, signed in as the operator, can open it. To share it, review it, then use Publish and Make public on its Manage page, `<url>/manage`."* For an update to a public one: *"The new version is stored, but readers still see v3 until you publish v4 from the Manage page."*
+**What to tell the human.** For a new document: *"I've published an interactive page at `<url>`. It's private and contains JavaScript, so only you, signed in as the operator, can open it. It runs as a preview for now: it can't save data or open links until you review it and click Publish on its Manage page, `<url>/manage`. That doesn't share it; Make public does."* For an update to a public one: *"The new version is stored, but readers still see v3 until you publish v4 from the Manage page."*
 
 ### Reading a scripted document
 
@@ -759,7 +760,7 @@ The scripted allowlist is [the static one](#what-html-is-permitted) plus inline 
 - **No network requests.** `fetch`, XHR, WebSocket, `sendBeacon`, external images, fonts and stylesheets are all blocked (`connect-src 'none'`, data:-only images/fonts). Embed data in the page, for example `<script type="application/json" id="data">…</script>`, and read it with `JSON.parse(document.getElementById("data").textContent)`. Never ask a reader for a password or other secret: some browsers leave a script other ways to send data out.
 - **No `eval`, `new Function`, WebAssembly, workers, ES modules or import maps.** Plain inline classic scripts only.
 - **No forms, popups or top-level navigation.** Handle buttons and inputs with `addEventListener` (inline `onclick=` is stripped), and leave the page via `window.slopcafe.openLink(url)` (below).
-- **Storage is per document.** Each document has its own origin, so `localStorage` and `IndexedDB` persist for that document only. Readers can wipe it from the viewer menu (**Reset saved data**). Wrap **every** storage call in `try { … } catch (e) { … }`: Safari's private mode, a browser that blocks third-party storage, or a quota error all throw, and Safari may also discard storage it considers unused. For anything worth keeping, offer an **Export** button that shows the state as JSON in a `<textarea>` and an **Import** that reads it back, since there are no downloads or uploads.
+- **Storage is per document.** Each document has its own origin, so `localStorage` and `IndexedDB` persist for that document only. Readers can wipe it from the viewer menu (**Reset saved data**). Wrap **every** storage call in `try { … } catch (e) { … }`, and keep working in memory when it throws. In a preview (any version the operator hasn't published) even *reading* `window.localStorage` throws, and one uncaught throw stops the rest of that script block. Safari's private mode, a browser that blocks third-party storage, or a quota error all throw too, and Safari may also discard storage it considers unused. For anything worth keeping, offer an **Export** button that shows the state as JSON in a `<textarea>` and an **Import** that reads it back, since there are no downloads or uploads.
 - **Cookies are off.** `document.cookie` reads `""` and ignores writes.
 
 The server inserts `<!doctype html>` and a small runtime **before** your bytes, so your page renders in standards mode, and it provides a frozen `window.slopcafe`:
@@ -770,7 +771,7 @@ The server inserts `<!doctype html>` and a small runtime **before** your bytes, 
 | `slopcafe.respond({ body, data })` | Asks the reader to save a response as a note on this document. Resolves `{ ok, reason? }`. See [Collecting a response](#collecting-a-response). |
 | `slopcafe.setFragment("#name")` | Mirrors an in-page anchor into the viewer's address bar (`/^#[A-Za-z0-9._-]{1,127}$/`), so the URL can be shared and restores that position. |
 | `slopcafe.onFragmentChange(fn)` | Calls `fn("#name")` when the viewer's fragment changes (initial load included). |
-| `slopcafe.ready()` | Resolves the viewer's `capabilities` (`{ openLink, fragmentSync, respond }`), within about 3 s even if no viewer answered. |
+| `slopcafe.ready()` | Resolves the viewer's `capabilities` (`{ openLink, fragmentSync, respond }`), within about 3 s even if no viewer answered. All are `false` in a preview, so check before offering a button that needs one. |
 
 Plain `<a href="https://…">` clicks are forwarded to `openLink` for you, and `#anchor` links scroll in place as usual. The page renders inside a sandboxed frame below a **"Scripted document"** strip naming the version's author, and it can't draw over or hide that strip. A scripted version only goes public through an explicit operator **Publish** of that version.
 
@@ -794,7 +795,7 @@ document.getElementById("send").addEventListener("click", function () {
 
 - **The reader confirms the exact text.** The viewer shows `body` and `data` in its own bar and saves only when the reader clicks **Save** there. Write `body` as the sentence the reader would say. A long response has to be scrolled to its end first, so keep it short.
 - **Limits.** `body` is required, at most 2 KiB. `data` is optional, a JSON object or array of at most 4 KiB, nested at most 32 deep. Over the size you get `too_large`; nothing is cut. The [character rules for notes](#add_document_note) apply.
-- **Only the signed-in operator can save**, and only on the document's own page. Anyone else sees a bar saying so. Offer a fallback, such as the response in a `<textarea>` to copy.
+- **Only the signed-in operator can save**, and only on the document's own page, from a version they have published. Anyone else sees a bar saying so. Offer a fallback, such as the response in a `<textarea>` to copy.
 - **`ok: false` reasons.** Before the bar: `invalid_request`, `too_large`, `no_user_activation` (call it from a click handler), `busy`, `rate_limited`. After it, always `unavailable`, whether the reader declined, couldn't save or the save failed. The page isn't told which.
 - **The page can't read notes back.** Read them with `read_document` and `include_notes`; these carry `via: "document"` and the `version` that was on screen. If the page should show an earlier answer, publish a new version that includes it.
 

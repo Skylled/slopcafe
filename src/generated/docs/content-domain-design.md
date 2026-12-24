@@ -6,7 +6,11 @@ Isolation is verified in Chromium 159 against a local Worker
 browsers and the live Cloudflare zone are unverified, and an independent
 adversarial security review has not been done. The *As built* notes in the
 [implementation plan](#proposed-implementation-plan-pr-sized-slices) record where
-the code differs; elsewhere this note keeps the wording it was planned in. To
+the code differs; elsewhere this note keeps the wording it was planned in. **One Round 8 decision
+has since been reversed:** a scripted version gets `allow-same-origin` only once the
+operator has published it or if they wrote it
+([§10.5](#105-reviewed-versions-only-supersedes-round-8s-option-a)), so wherever
+this note says "every live scripted version" under Option A, read §10.5 instead. To
 turn it on, follow [`cloudflare-setup.md` §15](https://github.com/Skylled/slopcafe/blob/main/docs/cloudflare-setup.md#15-per-document-content-origins-optional-ql-871).
 
 The motivating
@@ -1974,7 +1978,7 @@ byte-identical to today's static strings when `CONTENT_ORIGIN` is unset):
   Alongside `COMMON_HEADERS` (`Cache-Control: no-store`, `Referrer-Policy:
   no-referrer`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex`),
   every content-origin `/raw` response emits:
-  - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), display-capture=(), publickey-credentials-get=(), browsing-topics=()`
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), display-capture=(), publickey-credentials-get=(), browsing-topics=(), picture-in-picture=(), fullscreen=(), autoplay=()`
     (deny-all — prevents a framed scripted doc from prompting for camera,
     microphone, geolocation, or hardware APIs);
   - `Origin-Agent-Cluster: ?1` (hints process/agent-cluster isolation per
@@ -2919,6 +2923,45 @@ stricter policy to third-party iframe storage beyond standard partitioning:
   network calls, protecting against Safari's ephemeral framed storage and user
   cache clears).
 
+### 10.5 Reviewed versions only (supersedes Round 8's Option A)
+
+*As built (4.0, pre-merge hardening).* Round 8 gave `allow-same-origin` to every
+live scripted version, an agent's unpublished one included. That is reversed. A
+scripted version renders **live** only if it is the document's `published_ver` or
+its `author_kind` is `operator`. Every other one renders as a **preview**, exactly
+as `/d/:id/v/:n` does: `sandbox="allow-scripts"`, no saved data, no bridge.
+
+**Why.** A private document serves `current_ver`, so the operator's own browser is
+where an agent's newest script runs first, before anyone has looked at it. Under
+Option A that script shared an origin with everything earlier versions had saved
+there, and could raise the viewer's bars. The history page already treated the same
+version as an unreviewed draft; the document's own page now agrees.
+
+**What it costs** is what Round 8 weighed: a new private tool from an agent can't
+save data or open links until the operator publishes it once, and again after each
+agent rewrite. The strip says so and links to Manage. Saved data isn't lost in
+between.
+
+**How.**
+
+- `isReviewedVersion` (`src/script-review.ts`) is the one rule. The shell asks it to
+  choose the iframe's sandbox and whether to emit `data-doc-origin`, the respond URL
+  and "Reset saved data". The content origin asks it, from its own read of the row,
+  to choose the CSP `sandbox`. A live-scope token doesn't carry the answer.
+- If a publish or a write lands between the two reads, the effective sandbox is the
+  intersection, so the frame is a preview until the next load.
+- It needs no migration and no new route. Publishing on a private document already
+  existed, and doesn't change visibility.
+- A **restored** version is operator-written, so it is live: restoring is an explicit
+  operator act on a version they chose.
+- An anonymous reader is unaffected: a public document serves `published_ver`.
+- It also narrows §11.1: an opaque frame can't set cookies, so cookie bombing now
+  takes a version the operator published or wrote.
+
+Added with it: outside multi-origin mode, a scripted version's app-origin bytes carry
+the viewer iframe's flags as a CSP `sandbox` (`appRawCsp`), and `Permissions-Policy`
+denies `picture-in-picture`, `fullscreen` and `autoplay`.
+
 ## 11. Boundaries & surface interactions (cookies, PSL, REST/CORS, MCP, MCP Apps)
 
 ### 11.1 Cookies (`Domain=slopcafe.tech`), cookie bombing & why PSL is NOT a fix
@@ -2986,7 +3029,7 @@ non-PSL mitigations honestly instead:
 | **2. JS prelude freezing `Document.prototype.cookie` & `window.cookieStore` (defense in depth only)** | Worker prepends a tiny inline `<script>` defining non-configurable no-op accessors on `Document.prototype.cookie` and freezing/removing `window.cookieStore` before document HTML runs. Stops *accidental* cookie writes (e.g., an LLM reaching for `document.cookie` instead of `localStorage`). | **Defense in depth only — NOT adversarial containment.** Even under `frame-src 'none'`, a hostile script can call `document.createElement("iframe")` and append it: the synchronous initial `about:blank` document inherits `<docA>.slopcafe.tech`'s origin with a **brand-new, untouched** `contentWindow.Document.prototype.cookie` and `cookieStore`. Monkey-patching every DOM element-creation path is bypassable. |
 | **3. Opportunistic `Clear-Site-Data: "cookies"` + manual recovery path (decided)** | Whenever a request reaching `contentHandler` carries a non-empty `Cookie` header (under 128 KB), return `Clear-Site-Data: "cookies"`. Per W3C Clear-Site-Data, `"cookies"` clears cookies across the **entire registrable domain `slopcafe.tech`** without touching `localStorage`/`IndexedDB` — automatically self-healing stray/sub-128 KB cookies on the very next load. | **Cannot fire once a cookie bomb exceeds 128 KB** (the edge rejects the request before the Worker runs). *(Staging check: verify whether Cloudflare Custom Error Rules + Response Header Transform Rules can attach `Clear-Site-Data: "cookies"` to edge 400/413/431 responses — likely bypassed on early parser errors, so do not rely on it.)* **Guaranteed manual fallback:** user clears cookies for `slopcafe.tech` in browser site settings (`slopcafe.com` login stays intact because the domains are separate). |
 | **4. Operator-only scripted opt-in *(dropped in Round 6)*** | Previously limited scripted execution to operator-approved versions only. | **Dropped by Round 6 decision:** any authenticated agent may publish scripted versions (*"build the best sandbox we can achieve and just let agents rip"*). Note who the primary victim now is: because private documents render `current_ver`, the **operator's own browser** executes every agent's unreviewed script with `allow-same-origin`. **Nothing replaces this at Cloudflare's edge**; cookie-jar nuisance from any scripted document is explicitly accepted as a residual risk (§9.1, §14). |
-| **5. `allow-same-origin` only on promoted versions *(declined in Round 8 — Option A chosen)*** | Because promotion (`published_ver`) already works on private documents (`promoteVersionCore`), granting `allow-same-origin` only when `served_ver === published_ver` lets every agent still write and run scripts, while unpromoted versions run opaque (`sandbox="allow-scripts"`, matching `/d/:id/v/:n`) until the operator promotes them once. | **Declined in Round 8 (Kyle chose Option A):** although it would close cookie bombing from unreviewed agent scripts with zero schema change, it comes **at the cost of losing `localStorage`/`IndexedDB` persistence AND disabling the `postMessage` link bridge** (which fails closed on opaque `"null"` origins, §9.2) on newly published private agent tools until promoted. Under **Option A**, `allow-same-origin` applies to every live scripted version (including private `current_ver` and promoted public `published_ver`) so unpromoted agent scripts get storage and the link bridge immediately. |
+| **5. `allow-same-origin` only on promoted versions *(declined in Round 8; since adopted, plus operator-written versions, [§10.5](#105-reviewed-versions-only-supersedes-round-8s-option-a))*** | Because promotion (`published_ver`) already works on private documents (`promoteVersionCore`), granting `allow-same-origin` only when `served_ver === published_ver` lets every agent still write and run scripts, while unpromoted versions run opaque (`sandbox="allow-scripts"`, matching `/d/:id/v/:n`) until the operator promotes them once. | **Declined in Round 8 (Kyle chose Option A):** although it would close cookie bombing from unreviewed agent scripts with zero schema change, it comes **at the cost of losing `localStorage`/`IndexedDB` persistence AND disabling the `postMessage` link bridge** (which fails closed on opaque `"null"` origins, §9.2) on newly published private agent tools until promoted. Under **Option A**, `allow-same-origin` applies to every live scripted version (including private `current_ver` and promoted public `published_ver`) so unpromoted agent scripts get storage and the link bridge immediately. |
 
 **Additional non-DoS cookie residuals without PSL:** (a) two cooperating
 scripted docs on `<docA>.slopcafe.tech` and `<docB>.slopcafe.tech` within the
@@ -3834,6 +3877,10 @@ same stored version is inert with scripts off and in single-domain mode.
   expired, and added two entries to the Back button.
 - The document frame had no accessible name, the link bar dropped keyboard focus
   when it closed, and the toolbar credited operator documents to a deleted agent.
+- An agent's unpublished version on a private document ran with the document's saved
+  data. It now runs as a preview (§10.5).
+- A live frame could use Picture-in-Picture, which floats above the viewer.
+  `Permissions-Policy` now denies it.
 
 **Still unverified:**
 
@@ -3849,7 +3896,8 @@ same stored version is inert with scripts off and in single-domain mode.
 
 With `CONTENT_ORIGIN` unset every branch above collapses: `withContentOrigin` is
 a pass-through, `rawSrc` returns the same-origin path, both CSP framing
-directives stay `'self'`, `SANDBOX` and `RAW_CSP` stay byte-identical to today,
+directives stay `'self'`, `SANDBOX` and a static version's CSP stay byte-identical
+to today (a scripted version's bytes add a CSP `sandbox`, §10.5),
 no token is ever minted or checked, and `ALLOW_DOCUMENT_SCRIPTS` is refused. A
 deployer who never wants JS never touches wildcard DNS or any of this — that is
 the §3 constraint #1 guarantee.

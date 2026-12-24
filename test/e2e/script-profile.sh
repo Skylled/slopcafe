@@ -215,6 +215,16 @@ ck "served vs current: x-script-profile names the PUBLISHED v3" "scripted" "$(hd
 ck "served vs current: x-doc-current-script-profile names current v4" "static" "$(hdr x-doc-current-script-profile "$WORK/h_pub")"
 curl -sS -D "$WORK/h_anon" -o /dev/null "$B/d/$D/raw"
 ck "anonymous: /raw (the single-domain iframe's load) is never withheld" "" "$(hdr x-script-withheld "$WORK/h_anon")"
+# Nothing but headers governs these bytes when they are opened top-level on the app's own
+# origin, so a scripted version also carries the iframe's own sandbox, as a CSP directive.
+SBX="; sandbox allow-popups allow-popups-to-escape-sandbox"
+curl -sS -D "$WORK/h_v1b" -o /dev/null "$B/d/$D/v/1/raw" -H "authorization: Bearer $OP"
+STATIC_CSP=$(hdr content-security-policy "$WORK/h_v1b")
+ck "sandbox: a static version's CSP has none" "false" "$(echo "$STATIC_CSP" | grep -q sandbox && echo true || echo false)"
+ck "sandbox: anonymous /raw of a scripted version adds it" "$STATIC_CSP$SBX" "$(hdr content-security-policy "$WORK/h_anon")"
+ck "sandbox: … Bearer /raw and the placeholder too" "$STATIC_CSP$SBX/$STATIC_CSP$SBX" "$CSP/$(hdr content-security-policy "$WORK/h_wh")"
+curl -sS -D "$WORK/h_v3b" -o /dev/null "$B/d/$D/v/3/raw" -H "authorization: Bearer $OP" -H "$OPT"
+ck "sandbox: … and /v/3/raw" "$STATIC_CSP$SBX" "$(hdr content-security-policy "$WORK/h_v3b")"
 ck "anonymous: /raw serves the published version's profile" "scripted" "$(hdr x-script-profile "$WORK/h_anon")"
 ck "anonymous: no x-doc-current-script-profile (staged work isn't disclosed)" "" "$(hdr x-doc-current-script-profile "$WORK/h_anon")"
 ck "anonymous: no x-doc-current-version either" "" "$(hdr x-doc-current-version "$WORK/h_anon")"

@@ -116,7 +116,9 @@ return one gets a script-free placeholder instead, unless it says
 never heard of scripted documents, not an access control: the caller may read
 the document either way. One read is outside it. A tool that fetches a *public*
 scripted document's `/raw` with **no** credential in single-domain mode makes
-the same request as the viewer's own frame, and gets the stored bytes. In
+the same request as the viewer's own frame, and gets the stored bytes. A browser
+that opens that address directly runs nothing: the response carries `RAW_CSP`
+plus the iframe's `SANDBOX` flags as a CSP directive (`appRawCsp`). In
 multi-origin mode, the only mode that runs scripts, that request is a `404`.
 
 The platform's **own documentation** (`GET /docs/<name>` + `/docs/<name>/raw`,
@@ -150,7 +152,19 @@ under `RAW_CSP` + the sandbox below — nothing here reaches them.
 One shell adds one directive. When a deployment runs document scripts, the live
 page of a **scripted** document, viewed by the **signed-in operator**, also
 carries `connect-src <app origin>/d/<id>/respond`: that exact URL, never `'self'`.
-Every other shell still may fetch nothing.
+Every other shell still may fetch nothing, a preview's included.
+
+**Unreviewed script runs as a preview.** A private document shows its newest
+version, and any agent key can write one, so the person who runs it first is the
+operator. A scripted version therefore gets the document's own origin only if the
+operator **published it or wrote it**
+([`../src/script-review.ts`](../src/script-review.ts)). Otherwise it runs in an
+opaque sandbox (`allow-scripts` alone), as version previews do. It can't reach data
+saved by an earlier version, set a cookie, or ask the viewer to open a link or save
+a response, and the strip above it says it is a preview. The shell and the content
+origin each apply the rule, from their own read of the database: a capability token
+grants reading a version, not the live sandbox. A preview still runs code, so what
+[a script can send out](#explicit-non-guarantees) applies to it.
 
 **The rendered-document CSP** (`RAW_CSP`), verbatim:
 
@@ -724,9 +738,11 @@ Read this section if you are **relying on** Slopcafe, or copying its design.
   been done. It ships off.
 - **In single-domain mode, a keyless fetch of a public scripted document's `/raw`
   returns its stored bytes, `<script>` included.** The browser render stays inert
-  under the CSP; a tool that saves the file does not have that CSP.
+  under the CSP and its `sandbox`; a tool that saves the file has neither.
 - **Operator review is not enforced.** Publishing a scripted version runs its code for
-  every visitor. The review pages make that visible; they can't make anyone read.
+  every visitor of a public document, and gives it the document's saved data on a
+  private one. The review pages make that visible; they can't make anyone read.
+  Restoring a version counts as the operator writing it.
 - **Notes are untrusted text with no rate limit.** Any agent key can write them, up to
   500 per document. They carry provenance, not trust.
 - **CSS is not deep-parsed.** Ammonia allowlists the `style` attribute **and the
@@ -885,6 +901,7 @@ The transferable lessons, ordered by how much they matter:
 | The allowlist (allow/deny a tag/attr/scheme) | `sanitizer/src/lib.rs` (`make_builder()`) → bump `sanitizer_version()` | `skills/publishing.md` (+ its published Slopcafe copy), the `contract_*` tests in `lib.rs`, the advisories in `src/advisories.ts`, **and** run the bypass corpus |
 | Where a link opens (the `target="_blank"` post-pass) | `sanitizer/src/lib.rs` (`add_new_tab_targets`, `is_on_platform_path`) → bump `sanitizer_version()` | `skills/publishing.md`, the advisory message in `src/advisories.ts` (it tells authors what the server did), and the `SANDBOX` rationale in `src/serve-policy.ts` |
 | The Markdown output shape | `sanitizer/src/markdown.rs` + `sanitizer/src/markdown/scripted.rs` → bump `converter_version()` **in the same commit** | `skills/publishing.md` (agents are told to diff the stamp), the converter corpus tests |
+| Which scripted versions render live | `src/script-review.ts` (`isReviewedVersion`), asked by `scriptedFrameFor` in `src/serve-shell.ts` and by `src/serve-content.ts` | Both callers must keep asking it; `test/script-review.test.mjs`, `test/serve-content.test.mjs`, `test/browser/suites/review-preview.mjs`; the strip's wording and `skills/publishing.md` |
 | What a scripted document can ask the viewer to do | `src/viewer-bridge.ts` + `shellCspFor` in `src/serve-policy.ts` | `test/viewer-bridge.test.mjs`, `test/serve-content.test.mjs`; try it in a real browser |
 | The input bounds | `src/document-write.ts` (`MAX_INPUT_BYTES`, `MAX_DOM_DEPTH`) + `src/depth.ts` | `DEPTH_SCAN_CAP` must stay **strictly greater** than `MAX_DOM_DEPTH` (equal means every bomb passes); `test/depth.test.mjs`; the `too_deep` rows in `docs/http-api.md` |
 | The bypass corpus | `sanitizer/tests/corpus/*.txt` (paste vectors verbatim under a `>>> source:` header) | `sanitizer/tests/corpus/SOURCES.md` (the re-sync loop); if you edit the predicate, keep `predicate_self_check` passing |
