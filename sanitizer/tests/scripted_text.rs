@@ -228,6 +228,14 @@ fn controls_work_inline_in_lists_and_in_table_cells() {
 }
 
 #[test]
+fn scripted_elements_after_an_opening_block_are_not_glued_to_it() {
+    check("<table><tr><td>1</td></tr></table><input id=\"q\">", "| 1 |\n| --- |\n\n[input text #q]\n");
+    check("<hr><script>a()</script>", "---\n\n```js\na()\n```\n");
+    check("<h1><input id=\"q\"></h1>", "# [input text #q]\n");
+    check("<blockquote><script>a()</script></blockquote>", "> ```js\n> a()\n> ```\n");
+}
+
+#[test]
 fn identifiers_stay_searchable_and_specials_are_inert() {
     check("<input id=\"loan_amount\">", "[input text #loan_amount]\n");
     check(

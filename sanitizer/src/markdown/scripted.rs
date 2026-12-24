@@ -269,11 +269,7 @@ impl Emitter {
         };
         let id = attr_text(attrs, "id");
 
-        // A table that opens the document leaves `at_doc_start` set, which
-        // would glue the fence to its last row.
-        if !self.out.is_empty() {
-            self.at_doc_start = false;
-        }
+        self.leave_opening_table();
         self.start_block();
         self.flush_pending();
         self.at_doc_start = false;
@@ -379,6 +375,17 @@ impl Emitter {
         }
     }
 
+    /// A table or `<hr>` that opens the document leaves `at_doc_start` set, so
+    /// its closing paragraph break was never scheduled and whatever follows
+    /// would be glued to its last line. (Prose after one still is: a static
+    /// quirk, left alone because static bytes must not move.)
+    fn leave_opening_table(&mut self) {
+        if self.at_doc_start && self.out.ends_with(['|', '-']) {
+            self.at_doc_start = false;
+            self.pending_break = true;
+        }
+    }
+
     fn marker(&self, kind: &str) -> Marker {
         Marker::new(kind, self.raw_text)
     }
@@ -391,6 +398,7 @@ impl Emitter {
         if self.raw_text && self.in_table_cell {
             m.s = m.s.replace('|', "\\|");
         }
+        self.leave_opening_table();
         self.flush_pending();
         self.at_doc_start = false;
         if self
