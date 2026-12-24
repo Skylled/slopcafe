@@ -89,6 +89,7 @@ import { sanitizeTagsInput, validateDescriptionInput, validateTitleInput } from 
 import { parseStoredNoteData, validateNoteInput, type ValidNote } from "./note-input.js";
 import { OPENAPI_INFO_VERSION } from "./openapi.js";
 import { converterVersion, htmlToMarkdown, sanitizerVersion } from "./sanitizer.js";
+import { ftsBodyText } from "./search.js";
 import { SERVICE_DESC_LINK } from "./serve-policy.js";
 import { requireOperator } from "./session.js";
 import { deleteDocumentVector, syncDocumentVector, type WaitUntil } from "./vector-io.js";
@@ -1150,7 +1151,7 @@ export async function restoreBackupCore(
       body,
       statements: [
         env.META.prepare("delete from documents_fts where document_id = ?").bind(docId),
-        env.META.prepare("insert into documents_fts (document_id, title, description, body) values (?, ?, ?, ?)").bind(docId, title, description, body),
+        env.META.prepare("insert into documents_fts (document_id, title, description, body) values (?, ?, ?, ?)").bind(docId, title, description, ftsBodyText(body)),
         ...linkSyncStatements(env, docId, extractDocumentLinks(html, origin, { publicId, slug })),
       ],
     };

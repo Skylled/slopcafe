@@ -62,6 +62,7 @@ import {
   maxDomDepth,
   sanitizerVersionForProfile,
 } from "./sanitizer.js";
+import { ftsBodyText } from "./search.js";
 import { syncDocumentVector, type WaitUntil } from "./vector-io.js";
 import type {
   EditOk,
@@ -595,7 +596,7 @@ export async function publishDocumentCore(
       env.META.prepare(
         `insert into documents_fts (document_id, title, description, body)
          values (?, ?, ?, ?)`,
-      ).bind(docId, meta.title, meta.description, ftsBody),
+      ).bind(docId, meta.title, meta.description, ftsBodyText(ftsBody)),
       // Link-graph rows (migration 0016) — same batch, same rationale as FTS:
       // the graph tracks exactly the bytes this version stored.
       ...documentLinkStatements(env, docId, prep.cleanedHtml, origin, {
@@ -1040,7 +1041,7 @@ export async function updateDocumentCore(
       env.META.prepare(
         `insert into documents_fts (document_id, title, description, body)
          values (?, ?, ?, ?)`,
-      ).bind(row.id, meta.title, meta.description, ftsBody),
+      ).bind(row.id, meta.title, meta.description, ftsBodyText(ftsBody)),
       // Link-graph rows (migration 0016) — DELETE-then-INSERT in the same batch,
       // exactly like the FTS row above. Self-exclusion uses the slug as it will
       // be AFTER this batch (resolvedSlug), since that's the name the new

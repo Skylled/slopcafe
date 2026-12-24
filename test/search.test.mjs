@@ -12,7 +12,7 @@
 // "covid-19") is a MATCH syntax error that would 500 the whole search. See
 // the module comment in src/search.ts.
 
-import { buildFtsMatchQuery } from "../src/search.ts";
+import { buildFtsMatchQuery, FTS_BODY_MAX_BYTES, ftsBodyText } from "../src/search.ts";
 
 let fails = 0;
 
@@ -173,6 +173,32 @@ check(
   `"v1" "release"`,
   // `.` separates v1 from 2; the `2` token is one char so it drops out.
 );
+
+// ----- the indexed body is bounded (D1 refuses a value over 2,000,000 bytes) --
+
+const utf8 = (t) => new TextEncoder().encode(t).length;
+check("the bound sits under D1's 2 MB value limit with room for the row", FTS_BODY_MAX_BYTES < 2_000_000 - 100_000, true);
+check("a small body is returned as is", ftsBodyText("hello wörld"), "hello wörld");
+const exact = "a".repeat(FTS_BODY_MAX_BYTES);
+check("a body exactly at the bound is untouched", ftsBodyText(exact) === exact, true);
+const big = "a".repeat(FTS_BODY_MAX_BYTES + 5000);
+check("an oversize ASCII body is cut to the bound", utf8(ftsBodyText(big)), FTS_BODY_MAX_BYTES);
+check("...and is a prefix of the original", big.startsWith(ftsBodyText(big)), true);
+// 3-byte characters, offset so the bound falls in the middle of one.
+const cjk = "a" + "語".repeat(FTS_BODY_MAX_BYTES / 3 + 10);
+const cutCjk = ftsBodyText(cjk);
+check("a multi-byte body stays within the bound", utf8(cutCjk) <= FTS_BODY_MAX_BYTES, true);
+check("...loses less than one character to the boundary", FTS_BODY_MAX_BYTES - utf8(cutCjk) < 3, true);
+check("...never ends in half a character", cutCjk.includes("\uFFFD"), false);
+check("...and is a prefix of the original", cjk.startsWith(cutCjk), true);
+// 4-byte characters (surrogate pairs in UTF-16).
+const emoji = "ab" + "😀".repeat(FTS_BODY_MAX_BYTES / 4 + 10);
+const cutEmoji = ftsBodyText(emoji);
+check("a surrogate-pair body is cut on a whole code point", cutEmoji.includes("\uFFFD") || !emoji.startsWith(cutEmoji), false);
+check("...within the bound", utf8(cutEmoji) <= FTS_BODY_MAX_BYTES, true);
+// Many short units whose UTF-8 form is within the bound must not be cut.
+const twoByte = "é".repeat(FTS_BODY_MAX_BYTES / 2);
+check("a body whose UTF-8 size equals the bound is untouched", ftsBodyText(twoByte) === twoByte, true);
 
 // ----------------------------------------------------------------------------
 

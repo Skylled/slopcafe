@@ -1828,6 +1828,10 @@ so an exact term and a paraphrase both surface the right doc. Tags are <strong>n
 full-text-indexed, but the <code>tag</code> filter still narrows results (it applies to
 both legs). <strong>Auth: operator.</strong> (Agent-reachable twin:
 <a href="#get-dsearch" rel="noopener noreferrer"><code>GET /d/search</code></a>.) <strong>Not cursor-paginated.</strong></p>
+<p>The keyword index holds the first 1.5 MB of a document's text. A document whose
+text is longer is stored and read whole, but a term that appears only past that
+point is not found by keyword search. The semantic leg has its own bound: the
+chunk limit.</p>
 <p><strong>Query params:</strong> <code>q</code> (<strong>required</strong>), <code>mode</code> (<code>hybrid</code> (default) | <code>keyword</code> |
 <code>semantic</code>), <code>limit</code> (1–200, default 50), <code>tag</code>, <code>slug</code>, <code>status</code>, <code>visibility</code>,
 <code>publication</code>, <code>updated_since</code> (same as list; compose with <code>q</code> and apply to both

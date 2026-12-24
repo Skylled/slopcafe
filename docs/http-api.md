@@ -2113,6 +2113,11 @@ full-text-indexed, but the `tag` filter still narrows results (it applies to
 both legs). **Auth: operator.** (Agent-reachable twin:
 [`GET /d/search`](#get-dsearch).) **Not cursor-paginated.**
 
+The keyword index holds the first 1.5 MB of a document's text. A document whose
+text is longer is stored and read whole, but a term that appears only past that
+point is not found by keyword search. The semantic leg has its own bound: the
+chunk limit.
+
 **Query params:** `q` (**required**), `mode` (`hybrid` (default) | `keyword` |
 `semantic`), `limit` (1–200, default 50), `tag`, `slug`, `status`, `visibility`,
 `publication`, `updated_since` (same as list; compose with `q` and apply to both

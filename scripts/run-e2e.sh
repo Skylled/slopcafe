@@ -168,6 +168,7 @@ SCRIPTS=(
   test/e2e/markdown-twin.sh
   test/e2e/anonymous-surface.sh
   test/e2e/no-op-collapse.sh
+  test/e2e/large-document.sh
   test/e2e/math.sh
   test/e2e/mcp-apps.sh
   test/e2e/mcp-toolset.sh

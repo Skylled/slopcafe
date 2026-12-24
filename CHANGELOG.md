@@ -98,6 +98,13 @@ whole.
 > Revoke them, and release their tombstones if you want the names free.
 
 ### Fixed
+- **A very large document no longer fails to publish with a 500.** The
+  search-index row rides the same database batch as the version, and D1 refuses
+  any value over 2,000,000 bytes. A document whose text was longer than that
+  (the input cap is 5 MiB) made the whole write fail as `500 internal`. The
+  index now holds the first 1.5 MB of the text (`ftsBodyText`,
+  `src/search.ts`); the document is stored and read whole. Applies to publish,
+  update, edit, restore and the backup restore.
 - **`/` no longer 404s forever on a forked deployment** (#55). The homepage
   document's `public_id` was a constant in `src/serve.ts` naming a document in
   the origin deployment's database, so every fork served an opaque 404 at `/`
