@@ -26,7 +26,10 @@ A published document passes through **two walls, in this order**:
    served into an `<iframe sandbox>` (no `allow-scripts`, no `allow-same-origin`)
    under `Content-Security-Policy: default-src 'none'`. This is what stands
    between a hostile document and code execution. Defeating it needs a browser
-   0-day.
+   0-day. A **scripted** document, off by default, is the deliberate exception: it
+   runs code, on its own origin on a separate domain, so a different set of walls
+   holds it ([content-domain-design](design/content-domain-design.md); what those
+   walls don't do is in [Explicit non-guarantees](#explicit-non-guarantees)).
 2. **Ammonia allowlist sanitization at write — cheap insurance behind the wall.**
    A parse-and-reserialize sanitizer strips everything outside a tight allowlist
    (`<script>`, event handlers, dangerous URL schemes, `<meta refresh>`,
@@ -497,8 +500,8 @@ context**, so the rules are about provenance:
 
 ### Responses from a scripted document
 
-A scripted document can ask for a response to be saved. It has no network and no
-credential, so it asks the viewer, which shows the exact text and data in a bar
+A scripted document can ask for a response to be saved. It holds no credential, and
+its policy lets it call no API, so it asks the viewer, which shows the exact text and data in a bar
 outside the frame and saves only on a real click there. `POST /d/:id/respond`
 accepts a browser session with its CSRF nonce and nothing else, so no API key can
 claim that a human confirmed something. The page is told only whether it was
@@ -715,6 +718,17 @@ Read this section if you are **relying on** Slopcafe, or copying its design.
   reader types into it, never the app origin, a cookie or another document.
   Review a scripted version before publishing it, and don't invite readers to
   enter anything sensitive into one.
+- **Scripted-document isolation has narrow evidence behind it.** It was checked in
+  Chromium 159 against a local Worker. Firefox, Safari, mobile browsers and a real
+  Cloudflare zone are unverified, and no independent adversarial security review has
+  been done. It ships off.
+- **In single-domain mode, a keyless fetch of a public scripted document's `/raw`
+  returns its stored bytes, `<script>` included.** The browser render stays inert
+  under the CSP; a tool that saves the file does not have that CSP.
+- **Operator review is not enforced.** Publishing a scripted version runs its code for
+  every visitor. The review pages make that visible; they can't make anyone read.
+- **Notes are untrusted text with no rate limit.** Any agent key can write them, up to
+  500 per document. They carry provenance, not trust.
 - **CSS is not deep-parsed.** Ammonia allowlists the `style` attribute **and the
   `<style>` element** but does **not** parse CSS, so a `url(javascript:…)` inside
   an inline style, or an `@import` / `url()` / overlay rule inside a `<style>`
