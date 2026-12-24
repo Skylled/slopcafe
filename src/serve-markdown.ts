@@ -26,6 +26,7 @@
 
 import { canRead, resolvePrincipal, type Visibility } from "./access.js";
 import type { RedirectTarget, ScriptProfile } from "./contract.js";
+import { ConvertedCache } from "./converted-cache.js";
 import { resolvePublicIdBySlug } from "./document-query.js";
 import { findSlugTombstoneCore, resolveRedirectTarget } from "./document-slug.js";
 import type { Env } from "./env.js";
@@ -46,6 +47,13 @@ import { SERVED_VER_SQL } from "./served-version.js";
  */
 export const MARKDOWN_CSP =
   "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox";
+
+/**
+ * Converted bodies, for a public link that many readers open at once. Keyed by
+ * the version's own blob key and the converter; holds only the body, so the
+ * header block (origin, page path) is always this request's.
+ */
+const converted = new ConvertedCache(8 * 1024 * 1024);
 
 /** What selects a representation at `/d/:id` and `/s/:slug`. */
 const NEGOTIATED_VARY = "Accept, Authorization, Cookie";
@@ -174,8 +182,16 @@ async function renderTwin(publicId: string, pagePath: string, req: Request, env:
     return new Response(null, { status: 304, headers });
   }
 
-  const obj = await env.DOCS.get(row.r2_key);
-  if (!obj) return notFoundJson(); // a revoke landing between the two reads
+  // Also after the gate: `row` is what says that this caller may have this
+  // version now. A revoke or a flip to private never reaches this line.
+  const cacheKey = `${row.r2_key} ${converterV}`;
+  let body = converted.get(cacheKey);
+  if (body === undefined) {
+    const obj = await env.DOCS.get(row.r2_key);
+    if (!obj) return notFoundJson(); // a revoke landing between the two reads
+    body = htmlToMarkdown(await obj.text());
+    converted.set(cacheKey, body);
+  }
 
   const block = markdownHeaderBlock({
     title: row.title,
@@ -184,5 +200,5 @@ async function renderTwin(publicId: string, pagePath: string, req: Request, env:
     version: row.version_no,
     createdAt: row.created_at,
   });
-  return new Response(block + htmlToMarkdown(await obj.text()), { status: 200, headers });
+  return new Response(block + body, { status: 200, headers });
 }

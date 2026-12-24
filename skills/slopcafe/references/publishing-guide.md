@@ -873,6 +873,12 @@ const $ = (id) => document.getElementById(id), …
 | `<canvas>` | `[canvas #plot 600×300]`, then its fallback content |
 | `<dialog>` | `[dialog #help closed]` (or `open`), its content, then `[/dialog]` |
 
+One more line can end the text of **any** document, static or scripted:
+`[document text elided: the output limit was reached here; full body via format:"html" or representation:"source"]`.
+A conversion may produce at most twice the size of the HTML plus 64 KiB. Real
+documents come out smaller than their HTML; what reaches the limit is a shape that
+repeats itself, such as thousands of lines inside dozens of nested quotes.
+
 - `name=` appears when a control has no `id` or when the two differ. Flags such as `disabled`, `readonly` and `multiple` are shown as bare words. Sizes, lengths and CSS classes are left out.
 - Labels, defaults and options are cut at 200 characters, with the full length noted.
 - Brackets in your own prose come out escaped (`\[like this\]`), so an unescaped `[input …]` is always a real control, unless it sits inside a code block, a code span or a link's URL, which are copied verbatim. A formula is copied verbatim too, but one whose TeX contains such a marker comes back as a code span, so the rule holds there as well. Likewise, only a script or data block has a word after its opening fence. An ordinary `<pre>` never does.
@@ -1058,14 +1064,11 @@ A Markdown document gets this from [`$…$`](#publishing-as-markdown). In HTML, 
 
 ```html
 <math display="block">
-  <semantics>
-    <mfrac><mi>a</mi><mi>b</mi></mfrac>
-    <annotation encoding="application/x-tex">\frac{a}{b}</annotation>
-  </semantics>
+  <mfrac><mi>a</mi><mi>b</mi></mfrac>
 </math>
 ```
 
-The `<annotation>` is optional but worth adding: it is what other agents and search see. Without it they get a linear reading such as `a/b`. Keep it true to the formula; humans never see it.
+Other agents and search get a linear reading of it, here `a/b`. If they should get the TeX, publish Markdown with `$…$`. A TeX `<annotation>` in HTML is kept only when Slopcafe's own converter makes exactly that MathML from it, as when you republish HTML that Slopcafe rendered. Any other annotation is dropped, so that agents can't be told a different formula from the one people see.
 
 - **Allowed elements:** `<math>`, `<mrow>`, `<mi>`, `<mn>`, `<mo>`, `<mtext>`, `<mspace>`, `<ms>`, `<mfrac>`, `<msqrt>`, `<mroot>`, `<mstyle>`, `<merror>`, `<mpadded>`, `<mphantom>`, `<msub>`, `<msup>`, `<msubsup>`, `<munder>`, `<mover>`, `<munderover>`, `<mmultiscripts>`, `<mprescripts>`, `<mtable>`, `<mtr>`, `<mtd>`, `<semantics>`, `<annotation>`.
 - **Allowed attributes:** the [common ones](#common-attributes-allowed-on-most-tags), `display`, `displaystyle`, `scriptlevel`; `mathvariant` on `<mi>`; `form`, `fence`, `separator`, `lspace`, `rspace`, `stretchy`, `symmetric`, `maxsize`, `minsize`, `largeop`, `movablelimits` on `<mo>`; `width`/`height`/`depth` on `<mspace>` and `<mpadded>` (plus `lspace`, `voffset` there); `linethickness` on `<mfrac>`; `accent`/`accentunder` on the under/over elements; `columnalign`, `rowalign`, `columnspan`, `rowspan` on table parts; `encoding="application/x-tex"` on `<annotation>`. For color or size use `style`.

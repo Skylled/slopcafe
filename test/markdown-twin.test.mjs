@@ -153,6 +153,7 @@ check("joins through SERVED_VER_SQL", src.includes("v.version_no = ${SERVED_VER_
 check("never touches current_ver / updated_at / the source blob", /current_ver|updated_at|source_r2_key/.test(src), false);
 check("gates with canRead", src.includes("!canRead(principal"), true);
 check("the gate precedes the 304", src.indexOf("!canRead(principal") < src.indexOf("status: 304"), true);
+check("the 304 precedes the cache and the blob", [src.indexOf("status: 304") < src.indexOf("converted.get("), src.indexOf("converted.get(") < src.indexOf("DOCS.get(")], [true, true]);
 
 if (fails > 0) {
   console.log(`\n${fails} markdown-twin test(s) FAILED`);

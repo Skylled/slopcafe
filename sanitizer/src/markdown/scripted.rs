@@ -18,6 +18,9 @@
 //!   - a control                          → `[kind #id "label" key=value flag]`.
 //!   - a dialog                           → `[dialog #id closed]` … `[/dialog]`.
 //!
+//! One more marker can end the text of either profile: `[document text elided: …]`
+//! (`CUT_NOTICE` in the parent), when a conversion runs into its output budget.
+//!
 //! Two properties make the notation unambiguous, and consumers rely on both:
 //!   - literal brackets in document text are always escaped (`\[`), so a bare
 //!     `[input …]` outside code and link URLs can only have come from here. TeX
@@ -31,6 +34,7 @@
 //!     keep code out of the embeddings.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use html5ever::interface::Attribute;
 use markup5ever_rcdom::{Handle, NodeData};
@@ -188,19 +192,20 @@ impl Marker {
 }
 
 struct Choice {
-    group: Option<String>,
+    /// Shared, because every option of a group carries its label.
+    group: Option<Rc<str>>,
     label: String,
     value: Option<String>,
     selected: bool,
     disabled: bool,
 }
 
-fn collect_choices(node: &Handle, group: Option<&str>, group_off: bool, out: &mut Vec<Choice>) {
+fn collect_choices(node: &Handle, group: Option<&Rc<str>>, group_off: bool, out: &mut Vec<Choice>) {
     for child in node.children.borrow().iter() {
         let NodeData::Element { name, attrs, .. } = &child.data else { continue };
         match name.local.as_ref() {
             "optgroup" => {
-                let label = attr_text(attrs, "label").unwrap_or_default();
+                let label: Rc<str> = attr_text(attrs, "label").unwrap_or_default().into();
                 let off = group_off || attr(attrs, "disabled").is_some();
                 collect_choices(child, Some(&label), off, out);
             }
@@ -210,7 +215,7 @@ fn collect_choices(node: &Handle, group: Option<&str>, group_off: bool, out: &mu
                 );
                 let value = attr(attrs, "value").filter(|v| collapse(v) != label);
                 out.push(Choice {
-                    group: group.map(str::to_string),
+                    group: group.cloned(),
                     label,
                     value,
                     selected: attr(attrs, "selected").is_some(),
@@ -274,8 +279,7 @@ impl Emitter {
         };
         let id = attr_text(attrs, "id");
 
-        self.leave_opening_table();
-        self.start_block();
+        self.start_line_block();
         self.flush_pending();
         self.at_doc_start = false;
 
@@ -292,30 +296,21 @@ impl Emitter {
                 " elided: {} bytes; full body via format:\"html\" or representation:\"source\"]",
                 body.len()
             ));
-            self.out.push_str(&m.s);
+            self.put(&m.s);
         } else {
             self.code_bytes += cost;
             let fence = "`".repeat(fence_len(body));
-            self.out.push_str(&fence);
-            self.out.push_str(lang);
+            let mut info = String::from(lang);
             if let Some(id) = &id {
                 // The info string is raw text ending at the newline, and may
                 // not contain a backtick.
                 let mut m = Marker { s: String::from(" #"), raw: true };
                 m.value(id, false);
-                self.out.push_str(&m.s);
+                info.push_str(&m.s);
             }
-            self.out.push('\n');
-            self.write_indent();
-            for c in body.chars() {
-                self.out.push(c);
-                if c == '\n' {
-                    self.write_indent();
-                }
-            }
-            self.out.push('\n');
-            self.write_indent();
-            self.out.push_str(&fence);
+            let br = format!("\n{}", self.line_prefix);
+            let block = format!("{fence}{info}{br}{}{br}{fence}", body.replace('\n', &br));
+            self.put(&block);
         }
         self.end_block();
     }
@@ -380,17 +375,6 @@ impl Emitter {
         }
     }
 
-    /// A table or `<hr>` that opens the document leaves `at_doc_start` set, so
-    /// its closing paragraph break was never scheduled and whatever follows
-    /// would be glued to its last line. (Prose after one still is: a static
-    /// quirk, left alone because static bytes must not move.)
-    fn leave_opening_table(&mut self) {
-        if self.at_doc_start && self.out.ends_with(['|', '-']) {
-            self.at_doc_start = false;
-            self.pending_break = true;
-        }
-    }
-
     fn marker(&self, kind: &str) -> Marker {
         Marker::new(kind, self.raw_text)
     }
@@ -403,16 +387,15 @@ impl Emitter {
         if self.raw_text && self.in_table_cell {
             m.s = m.s.replace('|', "\\|");
         }
-        self.leave_opening_table();
         self.flush_pending();
         self.at_doc_start = false;
         if self
             .out
             .ends_with(|c: char| c.is_alphanumeric() || ".,:;!?)]\"'".contains(c))
         {
-            self.out.push(' ');
+            m.s.insert(0, ' ');
         }
-        self.out.push_str(&m.s);
+        self.put(&m.s);
         self.has_markers = true;
     }
 

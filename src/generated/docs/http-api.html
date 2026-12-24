@@ -801,6 +801,12 @@ that header a scripted version's <code>/raw</code> is a placeholder; and on a pu
 absent. The publishing guide's "What the text channel shows" lists every form.
 Everything shown comes from the sanitized bytes, so nothing the sanitizer removed
 can appear.</p>
+<p><strong>The text has a size limit</strong>, for static and scripted documents alike: twice the
+size of the stored HTML plus 64 KiB. Ordinary documents come out smaller than
+their HTML. One that reaches the limit (deeply nested quotes around many lines,
+for example) ends with the line <code>[document text elided: the output limit was reached here; full body via format:"html" or representation:"source"]</code>. Like the
+other markers, it can't be written by document text. The status is still <code>200</code>;
+over HTTP, fetch <code>/raw</code> or <code>/source</code> for the whole document.</p>
 <p>A scripted write whose body looks built entirely by script (it runs a script, has
 no static control, and has fewer than 80 characters of static text) gets a
 <code>will_not_render</code> advisory starting <code>body built by script</code>.</p>
@@ -1296,8 +1302,10 @@ data and control forms and left ordinary static documents' text unchanged.</li>
 <li><code>Vary: Accept</code> (both branches — see below).</li>
 </ul>
 <p><strong>Math</strong> comes back as the TeX it was written in: <code>$…$</code> inline, <code>$$…$$</code> on its
-own line for display. Hand-written MathML without a TeX annotation comes back as
-a linear reading such as <code>(a + b)/2</code>.</p>
+own line for display. MathML from anywhere else comes back as a linear reading of
+what it shows, such as <code>(a + b)/2</code>: a TeX annotation is stored only on MathML that
+Slopcafe's own converter makes from that TeX, and otherwise dropped with a
+<code>stripped[]</code> line.</p>
 <p><strong>Content-negotiated on <code>Accept</code>.</strong> Send <strong><code>Accept: application/json</code></strong> and the
 same read comes back as the <a href="#readtextresponse" rel="noopener noreferrer"><code>ReadTextResponse</code></a> envelope —
 the body <strong>plus</strong> <code>title</code> / <code>description</code> / <code>tags</code> / <code>slug</code> / <code>status</code> /

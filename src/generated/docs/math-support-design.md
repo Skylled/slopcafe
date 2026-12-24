@@ -71,8 +71,9 @@ inside `<mtext>`, so `islands_are_closed` reads ammonia's *output* and requires
 every `<math>` to hold only `MATHML_TAGS`, with text only in token elements, no
 nested `<math>`, and every tag closed. On failure the original input is cleaned
 again with MathML off. That costs the document all its math, which is severe but
-simple to reason about: there is no partially trusted state, and no code edits
-sanitized HTML. The scan is exact because html5ever escapes `<` and `>` in text
+simple to reason about: there is no partially trusted state. The only edits to
+sanitized HTML are the `target` splice and the removal of whole `<annotation>`
+elements (below), which hold text alone. The scan is exact because html5ever escapes `<` and `>` in text
 and attribute values, and it skips raw-text elements by their closing tag.
 
 **Attributes.** Only layout keywords and lengths. No `href`, `xlink:href`,
@@ -91,11 +92,19 @@ non-MathML element inside `<math>`, or a `<math>` that changed between parses.
 The same harness flagged thousands of failures when the sanitizer was bypassed,
 so it does detect them. Firefox and Safari were not tested.
 
-**The agent face.** Hand-written MathML can show a human one formula and carry
-different TeX for an agent. This is hidden text, which HTML already allows in
-other ways, and agents must treat document text as untrusted regardless. What we
-do guarantee is that the annotation can't escape its delimiters or imitate the
-text channel's own notation:
+**The agent face.** Agents, search and titles read a formula's TeX annotation;
+people see the MathML and never the annotation. Hand-written MathML could
+therefore show a human one formula and tell an agent another. Whether two
+notations mean the same can't be judged, but this can: `sanitize()` runs our own
+converter on the annotation and keeps it only if that yields the same island,
+byte for byte. Everything written as `$…$` passes, also when the stored HTML is
+published again. An annotation by hand or from another tool is dropped (with a
+`stripped[]` line), and readers get the linear form of what is shown. After a
+`math-core` upgrade that changes its output, *republished* HTML from before it
+loses its annotations; Markdown sources don't.
+
+The text channel doesn't rely on that. Whatever the annotation says, it can't
+escape its delimiters or imitate the channel's own notation:
 
 - TeX with a bare `$`, unbalanced braces, a blank line, a backtick, or something
   that reads as a control marker (`[input …]`) is emitted as a code span.
@@ -124,19 +133,27 @@ before it runs.
 | Output per formula / document | 128 KB / 2 MB | `$x$` is 3 bytes in, about 110 out |
 | Element nesting of the result | 100 | One formula using up the document's 512 |
 | `\newcommand`, `\def`, `\let`, … | refused | Macro expansion multiplying all of the above |
+| `\mathchoice` | refused | It drops three of its four arguments, so the count below would be of the wrong text |
 
 **The exponential case.** When `math-core` finds an opening delimiter with no
 partner it parses everything after it twice, so `\lfloor` repeated 20 times takes
 a second and each further one doubles that. `prescan` counts how many
 delimiters are open at once. A closing delimiter only counts when it can't be
 some command's argument (`\hat)`), so its errors are overestimates, which at
-worst show a formula as TeX.
+worst show a formula as TeX. A closer also has to be in the same group, and the
+same table cell, as its opener: `math-core` parses each cell on its own, so in
+`(\begin{matrix})\end{matrix}` neither parenthesis has a partner. What a group or
+cell leaves open stays counted for the rest of the formula. Commands that bring
+their own pair (`\bra`, `\ket`, `\braket`, `\pod`, `\pmod`, `\set`) count as an
+opener, matched only when their argument is self-contained.
 
 The prescan's command lists were read from version 0.9.1. **Upgrading the crate
 means re-deriving them** and repeating the stack and timing fuzz (every command,
 in several nesting patterns, against the release WASM), as well as bumping both
-sanitizer stamps. The last run was about 279,000 formulas
-with no trap, the slowest taking 21 ms. A 5 MB document built to be
+sanitizer stamps. The last full run was about 279,000 formulas
+with no trap, the slowest taking 21 ms. Later ones repeated several million random
+short units, looking only for growth; the shapes they turned up are in the tests of
+`math.rs`, and `conformance.rs` keeps a small version of the run. A 5 MB document built to be
 slow converts in under 2 seconds.
 
 ## Known gaps

@@ -368,8 +368,10 @@ it is served from the app origin, so it goes out as <code>text/markdown</code> w
 not only for people. A hostile document's prompt-injection text therefore reaches
 more assistants than before, and the sanitizer does not and cannot judge prose.
 Which text that is remains the publication boundary's decision. The twin
-also converts on each anonymous request, which costs more CPU than <code>/raw</code>; only
-promoted public documents can trigger that, and a deployment that sees abuse can
+also converts the document, which costs more CPU than <code>/raw</code>. That cost is linear
+in the document's size, its output is limited to twice the HTML plus 64 KiB, and
+each isolate keeps a few megabytes of recent results, looked up only after the
+access check. Only promoted public documents can trigger it, and a deployment that sees abuse can
 rate-limit it at the edge. The rule must cover <code>/d/*</code> and <code>/s/*</code>, not only
 <code>*.md</code>: the page addresses run the same conversion under <code>Accept: text/markdown</code>,
 and a <code>HEAD</code> costs as much as a <code>GET</code>.</p>
@@ -679,11 +681,12 @@ possible via inline <code>style</code> today, made easier (not newly possible) b
 <code>&lt;style&gt;</code>; it is a <strong>tracked, accepted residual</strong> (see the design note
 <a href="/docs/style-support-design" rel="noopener noreferrer" target="_blank"><code>style-support-design.md</code></a> and the frozen
 PLATFORM v2 spec §6.7), to revisit pre-public.</li>
-<li><strong>A formula's TeX annotation is not checked against the formula.</strong> Hand-written
-MathML can display one thing to a human and carry different TeX for an agent.
-Hidden text is already possible in other ways (<code>display:none</code>, an SVG
-<code>&lt;title&gt;</code>), and all of it is untrusted content to the reading agent. The TeX
-is emitted so that it can't leave its <code>$…$</code>.</li>
+<li><strong>An agent can still read text that a person doesn't see.</strong> <code>display:none</code>, an
+SVG <code>&lt;title&gt;</code> and similar markup allow it, and all of it is untrusted content to
+the reading agent. A formula's TeX is not one of those ways: a TeX annotation is
+stored only on MathML that our own converter makes from that TeX, byte for byte.
+Any other annotation is dropped at write time and the agent reads the visible
+formula.</li>
 <li><strong>Capability URLs are the access control for public documents.</strong> An unguessable
 <code>public_id</code> / <code>slug</code> <em>is</em> the read capability; anyone with the URL can read a
 public doc. We harden the URL against leakage (<code>no-referrer</code>, <code>noopener</code>,

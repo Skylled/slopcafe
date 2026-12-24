@@ -159,14 +159,43 @@ check("twin: a hit reads one row and one blob", spent(ok), [200, 1, 1]);
 const etag = ok.res.headers.get("etag");
 const text = await ok.res.text();
 check("twin: serves the promoted version only", [text.includes("first"), text.includes("STAGED")], [true, false]);
-// The ETag carries the public id, which is random and can spell any of these.
-check("twin: no header mentions the newer version", [...ok.res.headers].filter(([k, v]) => /current|v2|note/i.test(`${k}: ${v}`.replaceAll(PUB, ""))), []);
+// (The random id is taken out first: one in a hundred contains "v2" itself.)
+check("twin: no header mentions the newer version", [...ok.res.headers].filter(([k, v]) => /current|v2|note/i.test(`${k}: ${v}`.replaceAll(PUB, "<id>"))), []);
 check("twin: a 304 reads one row, no blob", spent(await twin(PUB, { "if-none-match": etag })), [304, 1, 0]);
 check("twin: a private document reads one row, no blob", spent(await twin(PRIV)), [404, 1, 0]);
 check("twin: a private document is not a 304 either", spent(await twin(PRIV, { "if-none-match": "*" })), [404, 1, 0]);
 check("twin: a revoked document whose bytes are still in R2", spent(await twin(DEAD)), [404, 1, 0]);
 check("twin: a malformed id reads nothing", spent(await twin("nope")), [404, 0, 0]);
-check("twin by slug: a hit reads two rows and one blob", spent(await slugTwin("guard-pub")), [200, 2, 1]);
+// The body is cached per isolate; the row that decides access never is.
+check("twin: a repeat hit reads its row again, and no blob", spent(await twin(PUB)), [200, 1, 0]);
+const bySlug = await slugTwin("guard-pub");
+check("twin by slug: a hit reads two rows and shares the cached body", spent(bySlug), [200, 2, 0]);
+const slugText = await bySlug.res.text();
+check(
+  "twin by slug: the header block is this request's own",
+  [slugText.includes(`${ORIGIN}/s/guard-pub`), text.includes(`${ORIGIN}/s/guard-pub`), slugText.includes("first")],
+  [true, false, true],
+);
+{
+  const id = await publish("<h1>Cached</h1><p>CACHEDBYTES</p>", "public");
+  const row = (col, value) => META.db.prepare(`update documents set ${col} = ? where public_id = ?`).run(value, id);
+  check("cache: filled by the first hit", [spent(await twin(id)), spent(await twin(id))], [[200, 1, 1], [200, 1, 0]]);
+  row("visibility", "private");
+  const flipped = await twin(id);
+  const ghost = await twin(GHOST);
+  check("cache: made private, the text is gone at once", spent(flipped), [404, 1, 0]);
+  check("cache: …with the same refusal as a missing document", await flipped.res.text(), await ghost.res.text());
+  row("visibility", "public");
+  row("revoked_at", "2026-01-01T00:00:00.000Z");
+  check("cache: revoked, likewise", spent(await twin(id)), [404, 1, 0]);
+  row("revoked_at", null);
+  // A corpus restore can put other bytes under the same version number.
+  blobs.set("restored/v1-key", new TextEncoder().encode("<p>RESTORED</p>"));
+  META.db.prepare("update versions set r2_key = 'restored/v1-key' where document_id = (select id from documents where public_id = ?)").run(id);
+  const again = await twin(id);
+  const now = await again.res.text();
+  check("cache: other bytes under the same version number are read", [spent(again), now.includes("RESTORED"), now.includes("CACHEDBYTES")], [[200, 1, 1], true, false]);
+}
 check("twin by slug: a private document costs no blob", spent(await slugTwin("guard-priv")), [404, 2, 0]);
 check("twin by slug: an unknown slug costs no blob", spent(await slugTwin("guard-none")), [404, 2, 0]);
 check("twin by slug: an invalid slug reads nothing", spent(await slugTwin("Not A Slug")), [404, 0, 0]);

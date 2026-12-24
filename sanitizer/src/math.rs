@@ -17,6 +17,7 @@
 //!     BEFORE the (recursive) converter sees it.
 
 use std::borrow::Cow;
+use std::ops::Range;
 
 use math_core::{LatexToMathML, MathCoreConfig, MathDisplay, TaggingStrategy};
 use pulldown_cmark::{Event, Options, Parser};
@@ -98,14 +99,28 @@ const TEXT_ONLY_TAGS: &[&str] = &["mi", "mn", "mo", "ms", "mtext", "annotation"]
 /// The scan is exact, not heuristic: html5ever 0.39 escapes `<` and `>` in text
 /// and in attribute values, so outside raw-text elements every `<` opens a tag
 /// and the next `>` ends it.
+///
+/// Inside `<svg>` a `<style>` or `<script>` is markup, so nothing is skipped
+/// there. SVG's `<desc>` can hold an HTML one, whose text might say `</svg>`:
+/// once either kind has been seen in an SVG, the rest is read without skipping.
+/// That can only find more to object to.
 pub fn islands_are_closed(cleaned: &str) -> bool {
+    closed_islands(cleaned).is_some()
+}
+
+/// The byte range of every `<math>…</math>`, or `None` if any isn't closed.
+fn closed_islands(cleaned: &str) -> Option<Vec<Range<usize>>> {
     // Elements the serializer writes UNescaped (html namespace).
     const RAW: &[&str] = &["style", "script", "xmp", "iframe", "noembed", "noframes", "plaintext"];
     let mut rest = cleaned;
     let mut stack: Vec<&str> = Vec::new();
+    let mut islands = Vec::new();
+    let mut start = 0;
+    let (mut svg_depth, mut raw_in_svg) = (0usize, false);
     while let Some(lt) = rest.find('<') {
+        let at = cleaned.len() - rest.len() + lt;
         rest = &rest[lt + 1..];
-        let Some(gt) = rest.find('>') else { return false };
+        let Some(gt) = rest.find('>') else { return None };
         let tag = &rest[..gt];
         rest = &rest[gt + 1..];
         let (closing, body) = match tag.strip_prefix('/') {
@@ -117,11 +132,17 @@ pub fn islands_are_closed(cleaned: &str) -> bool {
             .next()
             .unwrap_or("");
         if stack.is_empty() {
+            if name == "svg" {
+                svg_depth = if closing { svg_depth.saturating_sub(1) } else { svg_depth + 1 };
+            }
             if closing {
                 continue;
             }
             if name == "math" {
                 stack.push(name);
+                start = at;
+            } else if RAW.contains(&name) && (raw_in_svg || svg_depth > 0) {
+                raw_in_svg = true;
             } else if RAW.contains(&name) {
                 let close = format!("</{name}>");
                 // Unterminated raw text can't happen in serializer output;
@@ -131,25 +152,111 @@ pub fn islands_are_closed(cleaned: &str) -> bool {
                 } else {
                     rest.find(&close)
                 };
-                let Some(end) = end else { return false };
+                let Some(end) = end else { return None };
                 rest = &rest[end + close.len()..];
             }
             continue;
         }
         if closing {
             if stack.pop() != Some(name) {
-                return false;
+                return None;
+            }
+            if stack.is_empty() {
+                islands.push(start..cleaned.len() - rest.len());
             }
             continue;
         }
         let parent_is_text_only = stack.last().is_some_and(|p| TEXT_ONLY_TAGS.contains(p));
         if parent_is_text_only || name == "math" || !MATHML_TAGS.contains(&name) {
-            return false;
+            return None;
         }
         stack.push(name);
     }
-    stack.is_empty()
+    stack.is_empty().then_some(islands)
 }
+
+/// Drop every TeX annotation that doesn't say what its formula shows.
+///
+/// The text channel, search and derived titles read the annotation; people see
+/// the MathML beside it and never the annotation. Whether two notations mean the
+/// same can't be judged, but this can: an annotation stays only if OUR converter
+/// makes exactly this island out of it. So the output of `markdown_to_html`
+/// keeps its TeX, also when it is published again as HTML, and an annotation by
+/// hand or by another tool goes, after which readers get the visible content.
+///
+/// `cleaned` has passed `islands_are_closed`; `clean` is the pass that made it.
+/// The renderer brings the per-document budgets, and a formula past them counts
+/// as not matching.
+pub fn drop_unproven_annotations(cleaned: String, clean: impl Fn(&str) -> String) -> String {
+    if !cleaned.contains("<annotation") {
+        return cleaned;
+    }
+    let Some(islands) = closed_islands(&cleaned) else { return cleaned };
+    let mut tex = TexRenderer::new();
+    let mut rendered = String::new();
+    // Per island with a TeX annotation: where, and what the first one renders to.
+    let mut claims = Vec::new();
+    for island in islands {
+        let found = tex_annotations(&cleaned, island.clone());
+        let Some((_, source)) = found.first() else { continue };
+        let block = cleaned[island.clone()].split('>').next().is_some_and(|tag| tag.contains(" display=\"block\""));
+        let html = tex.render(&unescape(source), block);
+        let is_math = html.starts_with("<math");
+        if is_math {
+            rendered.push_str(&html);
+        }
+        claims.push((island, found, is_math));
+    }
+    if claims.is_empty() {
+        return cleaned;
+    }
+    let rendered = clean(&rendered);
+    let expected = closed_islands(&rendered).unwrap_or_default();
+    // One range per formula, in order; if not, nothing can be vouched for.
+    let aligned = expected.len() == claims.iter().filter(|c| c.2).count();
+    let mut expected = expected.into_iter().map(|range| &rendered[range]);
+    let mut out = String::with_capacity(cleaned.len());
+    let mut copied = 0;
+    for (island, found, is_math) in claims {
+        let want = if is_math { expected.next() } else { None };
+        if aligned && want == Some(&cleaned[island]) {
+            continue;
+        }
+        for (range, _) in found {
+            out.push_str(&cleaned[copied..range.start]);
+            copied = range.end;
+        }
+    }
+    out.push_str(&cleaned[copied..]);
+    out
+}
+
+/// Every non-blank TeX `<annotation>` in a closed island: its element's range,
+/// and its text still escaped.
+fn tex_annotations(cleaned: &str, island: Range<usize>) -> Vec<(Range<usize>, &str)> {
+    const END: &str = "</annotation>";
+    let mut found = Vec::new();
+    let mut at = island.start;
+    while let Some(i) = cleaned[at..island.end].find("<annotation") {
+        let start = at + i;
+        let element = &cleaned[start..island.end];
+        let (Some(gt), Some(close)) = (element.find('>'), element.find(END)) else { break };
+        at = start + close + END.len();
+        let text = &element[gt + 1..close];
+        // Ammonia compares the value without regard to case, so do the same.
+        let is_tex = element[..gt].to_ascii_lowercase().contains(&format!(" encoding=\"{TEX_ENCODING}\""));
+        if is_tex && !text.trim().is_empty() {
+            found.push((start..at, text));
+        }
+    }
+    found
+}
+
+/// Undo the serializer's escaping of text.
+fn unescape(text: &str) -> String {
+    text.replace("&nbsp;", "\u{a0}").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+}
+
 
 // ---------------------------------------------------------------------------
 // TeX → MathML (not a trust boundary)
@@ -173,8 +280,8 @@ const MAX_STRUCTURAL_COMMANDS: usize = 250;
 /// `math-core` re-parses everything after an opening delimiter when it finds no
 /// partner for it, so each unmatched `(` DOUBLES the time: `\lfloor` repeated 20
 /// times takes a second, 40 times would take a week. Ordinary math nests two or
-/// three deep and costs a few hundred units, so a document can hold thousands. A formula at the limit takes some
-/// tens of milliseconds.
+/// three deep and costs a few hundred units, so a document can hold thousands. A
+/// formula at the limit takes some tens of milliseconds.
 const MAX_FORMULA_WORK: usize = 1 << 18;
 const MAX_DOCUMENT_WORK: usize = 1 << 22;
 const MIN_WORK_SHIFT: usize = 3;
@@ -219,8 +326,8 @@ const ARITY_0: &[&str] = &[
 const ARITY_1: &[&str] = &[
     "sqrt", "hat", "bar", "vec", "dot", "ddot", "tilde", "widehat", "widetilde", "overline",
     "underline", "overbrace", "underbrace", "text", "mathrm", "mathbf", "mathbb", "mathcal",
-    "mathfrak", "mathsf", "mathit", "boldsymbol", "bm", "operatorname", "boxed", "cancel", "begin",
-    "end", "textbf", "textit",
+    "mathfrak", "mathsf", "mathit", "boldsymbol", "bm", "operatorname", "boxed", "cancel", "textbf",
+    "textit",
 ];
 const ARITY_2: &[&str] = &["frac", "dfrac", "tfrac", "binom", "overset", "underset", "stackrel"];
 /// More arguments than any command takes: assumed for one not listed above.
@@ -238,11 +345,18 @@ const CLOSING_COMMANDS: &[&str] = &[
     "rVert", "rangle", "rbrace", "rbrack", "rceil", "rfloor", "rparen", "rvert",
 ];
 
-/// Commands that define commands. A definition's body can be expanded many
+/// Commands that `math-core` expands to their argument between two delimiters.
+/// The expansion adds no group: `\pmod{\hat}` is `(\hat)`, whose hat takes the
+/// closing parenthesis.
+const BRACKETING_COMMANDS: &[&str] = &["pod", "pmod", "bra", "ket", "braket", "set"];
+
+/// Commands refused outright. Most define commands: a definition's body can be expanded many
 /// times, which would let a short formula nest far past the count above, so
-/// they are refused rather than supported per formula.
-const DEFINING_COMMANDS: &[&str] = &[
-    "newcommand", "renewcommand", "providecommand", "def", "gdef", "let", "global",
+/// they are refused rather than supported per formula. `\mathchoice` keeps one
+/// of its four arguments and drops the rest unread, `\end` or `)` included, so
+/// `prescan` couldn't tell what the converter will see.
+const REFUSED_COMMANDS: &[&str] = &[
+    "newcommand", "renewcommand", "providecommand", "def", "gdef", "let", "global", "mathchoice",
 ];
 
 /// Common commands `math-core` lacks, defined in terms of ones it has.
@@ -349,6 +463,10 @@ impl TexRenderer {
 /// of the same group, i.e. not something a command or a script could be taking
 /// as its argument (`\hat)`, `x^)`, `\text{)}`). So every mistake here is an
 /// overestimate, and overestimating merely shows the TeX instead.
+///
+/// Every cell of an environment is such a group too: `math-core` pairs up the
+/// delimiters of each cell on its own, so a closer in a cell leaves an opener
+/// outside it (or in the cell before) as unmatched as it was.
 fn prescan(tex: &str) -> Result<usize, String> {
     if tex.len() > MAX_TEX_BYTES {
         return Err(format!("longer than {MAX_TEX_BYTES} bytes"));
@@ -356,13 +474,20 @@ fn prescan(tex: &str) -> Result<usize, String> {
     let mut scan = Scan { groups: Vec::new(), top: Group::default(), open: 0, peak: 0 };
     let mut structural = 0usize;
     let mut rest = tex;
-    while let Some(c) = rest.chars().next() {
+    // Is the next token the unbraced argument of a `BRACKETING_COMMANDS` command?
+    let mut bracketed = false;
+    loop {
+        rest = skip_blank(rest);
+        let Some(c) = rest.chars().next() else { break };
         rest = &rest[c.len_utf8()..];
+        // `\bra\middle(` is `\langle\middle|(`: the delimiter such a command
+        // takes is the one the expansion adds, not the one after it in the source.
+        let was_bracketed = std::mem::take(&mut bracketed);
+        let skip_delimiter = |rest| if was_bracketed { rest } else { skip_delimiter(rest) };
         match c {
-            _ if c.is_whitespace() => {}
-            '%' => rest = rest.split_once('\n').map_or("", |(_, r)| r),
             '^' | '_' => scan.top.owed += 1,
             '{' => scan.enter('{'),
+            '}' if scan.top.kind == 'm' => scan.leave_bracketed(),
             '}' => scan.leave('}', '{'),
             // Perhaps `\sqrt[3]{x}`, perhaps an ordinary bracket: count it, and
             // keep the argument owed.
@@ -382,12 +507,13 @@ fn prescan(tex: &str) -> Result<usize, String> {
                     match symbol {
                         Some('{') => scan.atom(Role::Open),
                         Some('}') => scan.atom(Role::Close),
-                        _ => {} // `\,` `\\`: maybe an argument, so don't say it was
+                        Some('\\') => scan.next_cell(),
+                        _ => {} // `\,`: maybe an argument, so don't say it was
                     }
                     continue;
                 }
                 rest = &rest[end..];
-                if DEFINING_COMMANDS.contains(&name) {
+                if REFUSED_COMMANDS.contains(&name) {
                     return Err(format!("\\{name} is not supported (write the expansion out)"));
                 }
                 if LEAF_COMMANDS.contains(&name) {
@@ -408,14 +534,44 @@ fn prescan(tex: &str) -> Result<usize, String> {
                         rest = skip_delimiter(rest);
                         scan.leave('r', 'l');
                     }
-                    "middle" | "big" | "Big" | "bigg" | "Bigg" => rest = skip_delimiter(rest),
+                    "begin" => {
+                        rest = skip_environment_name(rest);
+                        scan.enter('e');
+                    }
+                    "end" => {
+                        rest = skip_environment_name(rest);
+                        scan.leave('e', 'e');
+                    }
+                    "newline" => scan.next_cell(),
+                    "middle" | "big" | "Big" | "bigg" | "Bigg" => {
+                        rest = skip_delimiter(rest);
+                        scan.owe_delimiter(rest);
+                    }
                     "bigl" | "Bigl" | "biggl" | "Biggl" => {
                         rest = skip_delimiter(rest);
                         scan.atom(Role::Open);
+                        scan.owe_delimiter(rest);
                     }
                     "bigr" | "Bigr" | "biggr" | "Biggr" => {
                         rest = skip_delimiter(rest);
                         scan.atom(Role::Close);
+                        scan.owe_delimiter(rest);
+                    }
+                    // The opener counts at once; only a braced argument that
+                    // turns out to be self-contained brings the closer.
+                    _ if BRACKETING_COMMANDS.contains(&name) => {
+                        let was_argument = scan.top.owed > 0;
+                        scan.atom(Role::Open);
+                        match skip_blank(rest).strip_prefix('{') {
+                            Some(arg) if !was_argument => {
+                                rest = arg;
+                                scan.enter('m');
+                            }
+                            _ => {
+                                scan.top.owed += 1;
+                                bracketed = true;
+                            }
+                        }
                     }
                     _ if OPENING_COMMANDS.contains(&name) => scan.atom(Role::Open),
                     _ if CLOSING_COMMANDS.contains(&name) => scan.atom(Role::Close),
@@ -426,7 +582,8 @@ fn prescan(tex: &str) -> Result<usize, String> {
                 }
             }
             // Modifiers and separators, never somebody's whole argument.
-            '*' | '\'' | '~' | '&' => {}
+            '&' => scan.next_cell(),
+            '*' | '\'' | '~' => {}
             _ if OPENING_CHARS.contains(c) => scan.atom(Role::Open),
             _ => scan.atom(Role::Plain),
         }
@@ -448,14 +605,18 @@ enum Role {
     Plain,
 }
 
-/// One `{…}`, `[…]` or `\left…\right`.
+/// One `{…}`, `[…]`, `\left…\right`, environment, or `BRACKETING_COMMANDS`
+/// argument.
 #[derive(Default)]
 struct Group {
     kind: char,
-    /// `Scan::open` on entry: a closer in here can't close an opener out there.
+    /// `Scan::open` on entry, and again at each cell: a closer in here can't
+    /// close an opener out there.
     floor: usize,
     /// Arguments still owed to the commands and scripts seen so far.
     owed: usize,
+    /// Has a cell ended in here?
+    split: bool,
 }
 
 struct Scan {
@@ -473,7 +634,7 @@ impl Scan {
     }
 
     fn enter(&mut self, kind: char) {
-        let inner = Group { kind, floor: self.open, owed: 0 };
+        let inner = Group { kind, floor: self.open, owed: 0, split: false };
         self.groups.push(std::mem::replace(&mut self.top, inner));
     }
 
@@ -491,6 +652,39 @@ impl Scan {
         }
     }
 
+    /// `&` or `\\`: what is still open stays open for the rest of the formula.
+    /// Applied in every group, because `\substack{…}` holds rows too; outside
+    /// all of them `math-core` ignores a line break.
+    fn next_cell(&mut self) {
+        if !self.groups.is_empty() {
+            self.top.floor = self.open;
+            self.top.split = true;
+        }
+    }
+
+    /// End the argument of a `BRACKETING_COMMANDS` command. Its closer pairs up
+    /// unless something in the argument takes it, or it is in another cell; that
+    /// cell boundary is then one of the surrounding group as well.
+    fn leave_bracketed(&mut self) {
+        let (owed, split) = (self.top.owed, self.top.split);
+        self.leave('}', 'm');
+        // The closer is the first of the arguments wanted; the rest come from
+        // what follows the group.
+        self.top.owed += owed.saturating_sub(1);
+        if split {
+            self.next_cell();
+        } else if owed == 0 && self.open > self.top.floor {
+            self.open -= 1;
+        }
+    }
+
+    /// In `\bra{\middle}` the delimiter wanted is the closer the command adds.
+    fn owe_delimiter(&mut self, rest: &str) {
+        if self.top.kind == 'm' && skip_blank(rest).starts_with('}') {
+            self.top.owed += 1;
+        }
+    }
+
     fn atom(&mut self, role: Role) {
         if role == Role::Open {
             self.opener();
@@ -503,22 +697,40 @@ impl Scan {
     }
 }
 
+/// `rest` after any white space and `%` comments.
+fn skip_blank(mut rest: &str) -> &str {
+    loop {
+        rest = rest.trim_start();
+        let Some(comment) = rest.strip_prefix('%') else { return rest };
+        rest = comment.split_once('\n').map_or("", |(_, r)| r);
+    }
+}
+
 /// `rest` after the delimiter that follows `\left`, `\bigl`, ….
 fn skip_delimiter(rest: &str) -> &str {
-    let rest = rest.trim_start();
+    let rest = skip_blank(rest);
     let Some(name) = rest.strip_prefix('\\') else {
         return rest.chars().next().map_or("", |c| match c {
             // Not a delimiter: leave it to be counted.
-            '{' | '}' | '%' | '^' | '_' => rest,
+            '{' | '}' | '^' | '_' => rest,
             _ => &rest[c.len_utf8()..],
         });
     };
     let end = name.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(name.len());
+    if BRACKETING_COMMANDS.contains(&&name[..end]) {
+        return rest; // only the first delimiter it expands to is taken
+    }
     if end > 0 {
         &name[end..]
     } else {
         &name[name.chars().next().map_or(0, char::len_utf8)..]
     }
+}
+
+/// `rest` after the `{name}` that follows `\begin` or `\end`.
+fn skip_environment_name(rest: &str) -> &str {
+    let after = skip_blank(rest).strip_prefix('{').and_then(|r| r.split_once('}'));
+    after.map_or(rest, |(_, r)| r)
 }
 
 /// Map the AMS environments `math-core` doesn't know onto ones it does.
@@ -923,6 +1135,27 @@ mod tests {
         std::thread::Builder::new().stack_size(64 << 20).spawn(f).unwrap().join().unwrap();
     }
 
+    /// In SVG a `<style>` holds markup, not raw text, so formulas in it count.
+    #[test]
+    fn a_formula_inside_an_svg_style_is_checked() {
+        let html = "<svg><style><desc><math><mtext><b>x</b></mtext></math></desc></style></svg>";
+        for out in [crate::sanitize(html), crate::sanitize_scripted(html)] {
+            assert!(!out.contains("<math"), "{out}");
+        }
+        assert!(!islands_are_closed(html));
+        // An HTML `<style>` in `<desc>` is raw text again. What it says about
+        // `</svg>` doesn't end the SVG.
+        assert!(!islands_are_closed(&html.replace("<svg>", "<svg><desc><style></svg></style></desc>")));
+        // Outside SVG raw text stays skipped, and a formula beside it is fine.
+        for ok in [
+            "<style>/* <math> */</style><math><mi>x</mi></math>",
+            "<svg></svg><style>/* <math> */</style>",
+            "<svg><style>a{}</style></svg><math><mi>x</mi></math><style>b{}</style>",
+        ] {
+            assert!(islands_are_closed(ok), "{ok}");
+        }
+    }
+
     #[test]
     fn macros_are_accepted() {
         assert!(TexRenderer::new().converter.is_some());
@@ -1084,6 +1317,14 @@ mod tests {
             // A closer that is really an argument closes nothing.
             r"(\hat)", "(x^)", r"(\text{)}", r"(\frac{a})", r"(\sqrt[3])", r"(\operatorname*)",
             r"(\middle)", r"(\big)", "(%)\n", r"(\unknown{a}{b})",
+            // Nor is one in another cell.
+            r"(\begin{matrix})\end{matrix}", r"(\begin{matrix}a&)\end{matrix}",
+            r"(\begin{matrix}a\\)\end{matrix}", r"(\begin{array}{c})\end{array}",
+            r"\begin{matrix}(&)\end{matrix}", r"\begin{matrix}(\\)\end{matrix}", r"\substack{(\\)}",
+            // Commands that bring delimiters of their own.
+            r"\pmod\hat", r"\bra\middle ", r"\bra\middle(", r"\pod\bigl(", r"\middle\ket x", r"\bra{\middle}", r"\pmod{\big }", r"\pmod{\frac}\rangle x", "\\bra%\n\\middle(", "\\Bigl%\n]\\middle[",
+            r"\bra{\hat}", r"\hat\ket{x}", r"\begin{matrix}\braket{&}\end{matrix}", r"\set{(}",
+            r"\mathchoice\mathchoice\mathchoice\begin{aligned}[t]\end{matrix}",
         ] {
             let h = TexRenderer::new().render(&unit.repeat(40), true);
             assert!(h.starts_with("<code"), "{unit}: {}", &h[..80]);
@@ -1092,11 +1333,45 @@ mod tests {
         for tex in [
             "f(x) + ".repeat(200) + "1",
             r"\bigl( \sqrt{x} \bigr) \cdot \lfloor \frac{a}{b} \rfloor + ".repeat(20) + "1",
+            r"\braket{\psi_{1}|\hat{H}|\phi} + \bra{x} \ket{y} + \set{x | f(x)} \pmod{n+1} + ".repeat(20) + "1",
             r"(\mathbf{x}^{2} + \hat{y}_{i}) + \{ z \mid [0,1] \} + ".repeat(20) + "1",
         ] {
             assert!(prescan(&tex).is_ok(), "{tex}");
             assert!(TexRenderer::new().render(&tex, true).starts_with("<math"));
         }
+    }
+
+    /// The refusals above, timed on formulas short enough to finish either way:
+    /// what the scan lets through has to be quick to convert.
+    #[test]
+    fn accepted_formulas_convert_quickly() {
+        for unit in [r"(\begin{matrix})\end{matrix}", r"(\begin{matrix}a&)\end{matrix}", r"(\substack{)}"] {
+            for n in [8, 12, 16, 20, 22] {
+                let start = std::time::Instant::now();
+                TexRenderer::new().render(&unit.repeat(n), true);
+                let took = start.elapsed();
+                assert!(took.as_secs() < 2, "{unit} x{n} took {took:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn matrices_of_bracketed_entries_still_convert() {
+        with_stack(bracketed_matrices);
+    }
+
+    fn bracketed_matrices() {
+        for entry in ["(a+b)", r"\left(\frac{a}{b}\right)", "f(x) [0,1]", r"\hat{x}(t)", r"\lfloor x \rfloor"] {
+            for env in ["matrix", "pmatrix", "bmatrix", "aligned"] {
+                let rows = vec![vec![entry; 6].join(" & "); 6].join(r" \\ ");
+                let tex = format!(r"(A) = 2 \cdot (\begin{{{env}}} {rows} \end{{{env}}}) + (B)");
+                let h = TexRenderer::new().render(&tex, true);
+                assert!(h.starts_with("<math"), "{tex}: {h}");
+            }
+        }
+        // A bracket left open in a cell or two is ordinary (`cases`, `aligned`).
+        let tex = r"\begin{aligned} y &= \bigl( a + b \\ &\quad + c \bigr) \end{aligned}";
+        assert!(TexRenderer::new().render(tex, true).starts_with("<math"));
     }
 
     #[test]

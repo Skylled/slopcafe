@@ -275,7 +275,7 @@ fn script_text_cannot_hide_a_math_element_from_the_island_check() {
 fn imitations(md: &str) -> Vec<String> {
     const MARKERS: &[&str] = &[
         "[input", "[select", "[button", "[textarea", "[canvas", "[dialog", "[/dialog", "[js block",
-        "[json block", "[text block",
+        "[json block", "[text block", "[document text",
     ];
     let mut bad = Vec::new();
     let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
@@ -356,6 +356,7 @@ fn generated_text_cannot_imitate_the_converters_notation() {
     const PIECES: &[&str] = &[
         "```js #id", "```json", "```", "````text", "~~~js", "[input text #x]", "[select #s options: a]",
         "[button \"Go\"]", "[canvas #c 1×1]", "[dialog #d open]", "[/dialog]", "[js block #x elided: 9 bytes; x]",
+        "[document text elided: x]",
         "# H", "## H", "- item", "1. item", "> quote", "---", "===", "<b>", "<script>x</script>", "</p>",
         "<img src=x>", "`", "``", "%", "% note", "\\%", "\\", "\\\\", "{", "}", "{x}", "\\frac{a}{b}", "|", "$",
         "$$", "x", "a<b", "]", "](https://e.example)", "\n", "\n", "\n", "\n", "\n\n", " ", " ",
@@ -365,7 +366,10 @@ fn generated_text_cannot_imitate_the_converters_notation() {
     for _ in 0..rounds(400) {
         let t: String = (0..1 + rng.below(7)).map(|_| rng.pick(PIECES)).collect();
         for html in carriers(&text_escape(&t)) {
-            for (profile, clean) in PROFILES {
+            // Also as it stands: `sanitize` drops these annotations, but what the
+            // converter guarantees doesn't rest on that.
+            let as_is: Profile = ("unsanitized", str::to_string);
+            for (profile, clean) in PROFILES.into_iter().chain([as_is]) {
                 let md = html_to_markdown(&clean(&html));
                 let bad = imitations(&md);
                 if !bad.is_empty() {
@@ -387,13 +391,15 @@ fn the_imitation_check_detects_imitations() {
     assert!(imitations("\\[input\\] `[input x]` [t](https://e.example/[input)\n\n```\n[input\n```\n").is_empty());
 }
 
+/// `<mi>x</mi>` claiming to be `annotation`. `sanitize` would drop the claim, so
+/// the tests that use this convert it directly.
 fn tex(annotation: &str, attrs: &str) -> String {
     format!("<math{attrs}><semantics><mi>x</mi><annotation encoding=\"application/x-tex\">{annotation}</annotation></semantics></math>")
 }
 
 #[track_caller]
 fn reads(html: &str, want: &str) {
-    assert_eq!(html_to_markdown(&sanitize(html)), want);
+    assert_eq!(html_to_markdown(html), want);
 }
 
 #[test]
@@ -432,7 +438,7 @@ fn touching_spans_stay_apart() {
 
 #[test]
 fn math_in_a_scripted_document() {
-    let face = |h: &str| html_to_markdown(&sanitize_scripted(h));
+    let face = html_to_markdown;
     // A label reads the formula once, not as tokens followed by its TeX.
     let half = tex("\\frac{a}{b}", "").replace("<mi>x</mi>", "<mfrac><mi>a</mi><mi>b</mi></mfrac>");
     assert_eq!(face(&format!("<button>Go {half}</button>")), "[button \"Go a/b\"]\n");
@@ -450,6 +456,46 @@ fn math_in_a_scripted_document() {
 }
 
 // ----- TeX ------------------------------------------------------------------------
+
+const TEX_ANNOTATION: &str = "<annotation encoding=\"application/x-tex\">";
+
+/// Many formulas in one document, next to MathML from elsewhere: each is judged
+/// against its own TeX.
+#[test]
+fn an_annotation_stays_only_on_the_formula_it_describes() {
+    let ours = |md: &str| markdown_to_html(md).trim().replace("<p>", "").replace("</p>", "");
+    let (half, euler) = (ours("$\\frac{a}{b}$"), ours("$$e^{i\\pi} + 1 < 0 \\text{~a \\& b}$$"));
+    for (profile, clean) in PROFILES {
+        let count = |html: &str| clean(html).matches(TEX_ANNOTATION).count();
+        assert_eq!(count(&format!("{half}{euler}<p>{half}</p>")), 3, "{profile}");
+        // Someone else's TeX, one digit off, or a copy of ours that was edited.
+        let swapped = half.replace("\\frac{a}{b}", "\\frac{b}{a}");
+        let shown = euler.replace("<mn>1</mn>", "<mn>2</mn>");
+        assert_ne!((&swapped, &shown), (&half, &euler));
+        for lie in [&swapped, &shown, &tex("y", ""), &tex("\\unknown", ""), &tex("x", "")] {
+            let out = clean(&format!("{half}{lie}{euler}"));
+            assert_eq!(out.matches(TEX_ANNOTATION).count(), 2, "{profile}: {out}");
+            assert_eq!(out.matches("<math").count(), 3, "{profile}: only the annotation goes");
+            assert_eq!(clean(&out), out);
+        }
+        // A second annotation.
+        let twice = half.replace("</semantics>", &format!("{TEX_ANNOTATION}z</annotation></semantics>"));
+        assert_eq!(count(&twice), 0, "{profile}");
+        // The value is compared without regard to case, as the allowlist does.
+        let shouted = tex("y", "").replace("application/x-tex", "Application/X-TeX");
+        assert!(!clean(&shouted).contains("<annotation"), "{profile}");
+        // Readers get what the page shows.
+        assert_eq!(html_to_markdown(&clean(&format!("<p>{swapped}</p>"))), "a/b\n");
+    }
+    // Raw text that looks like a formula is not one.
+    let script = format!("<script>s = '{}'</script>", tex("y", ""));
+    assert!(sanitize_scripted(&script).contains(TEX_ANNOTATION));
+    // TeX that people wrote, as the shipped documents carry it.
+    for doc in [GUIDE, include_str!("../../docs/design/math-support-design.md")] {
+        let raw = markdown_to_html(doc);
+        assert_eq!(sanitize(&raw).matches(TEX_ANNOTATION).count(), raw.matches(TEX_ANNOTATION).count());
+    }
+}
 
 /// Random TeX through the whole Markdown ingress. Runs on a roomy stack because
 /// unoptimized converter frames are many times larger than the shipped ones;
@@ -478,6 +524,14 @@ fn generated_tex_never_panics_and_yields_only_allowed_math() {
             typeset += 1;
             assert!(out.contains("<math"), "our own math was refused: {body:?}\n{raw}");
             assert!(island_breach(&out).is_none(), "{body:?}");
+            // Our own TeX is always recognised as such, in both profiles, and
+            // still is when the result is published again.
+            let kept = raw.matches(TEX_ANNOTATION).count();
+            for clean in [sanitize, sanitize_scripted] {
+                let once = clean(&raw);
+                assert_eq!(once.matches(TEX_ANNOTATION).count(), kept, "{body:?}\n{once}");
+                assert_eq!(clean(&once), once, "{body:?}");
+            }
             for sink in ["href", "src=", "class=\"a", "id=\"", "<a ", "<img", "<b>", "javascript:pwn()\""] {
                 let shown = out.split("<annotation").next().unwrap();
                 assert!(!shown.contains(sink) || body.contains("&"), "{sink} from {body:?}: {out}");
@@ -499,4 +553,45 @@ fn the_text_channel_accepts_any_corpus_vector() {
             html_to_markdown(&out);
         }
     }
+}
+
+/// A short unit repeated is the shape that made formulas take exponential time:
+/// each unmatched opener doubles it. Whatever `prescan` lets through is quick.
+/// (Own thread: unoptimized `math-core` frames need more than a test's 2 MiB.
+/// The shipped build's stack is checked in `test/sanitizer-conformance.test.mjs`.)
+#[test]
+fn repeated_formula_pieces_are_typeset_quickly_or_not_at_all() {
+    std::thread::Builder::new().stack_size(64 << 20).spawn(repeated_formula_pieces).unwrap().join().unwrap();
+}
+
+fn repeated_formula_pieces() {
+    const ATOMS: &[&str] = &[
+        "(", ")", "[", "\\{", "\\lfloor", "\\rfloor", "|", "\\hat", "\\sqrt", "\\frac", "x", "{", "}", "^", "_", "&", "\\\\",
+        "\\left(", "\\right)", "\\middle", "\\bigl", "\\begin{matrix}", "\\end{matrix}", "\\begin{cases}", "\\end{cases}",
+        "\\begin{aligned}", "\\end{aligned}", "\\substack{", "\\pmod{", "\\pod", "\\bra", "\\ket{", "\\braket", "\\set{", "\\text{",
+        "\\mathchoice", "\\operatorname{", "\\color{red}", "\\displaystyle",
+    ];
+    // Openers and closers in balanced containers, so that most units parse.
+    const WRAPS: &[(&str, &str)] =
+        &[("", ""), ("", ""), ("{", "}"), ("\\begin{matrix}", "\\end{matrix}"), ("\\begin{aligned}", "\\end{aligned}"), ("\\left(", "\\right)")];
+    let mut rng = Rng(23);
+    let mut typeset = 0;
+    for _ in 0..rounds(20_000) {
+        let mut unit = String::new();
+        for _ in 0..1 + rng.below(3) {
+            let (open, close) = WRAPS[rng.below(WRAPS.len())];
+            unit.push_str(open);
+            for _ in 0..rng.below(3) {
+                unit.push_str(rng.pick(ATOMS));
+                unit.push(' ');
+            }
+            unit.push_str(close);
+        }
+        let start = std::time::Instant::now();
+        let html = markdown_to_html(&format!("$${}$$", unit.repeat(24)));
+        let took = start.elapsed();
+        assert!(took.as_secs() < 3, "{unit:?} took {took:?}");
+        typeset += html.contains("<math") as u32;
+    }
+    assert!(typeset > 1_000, "only {typeset} units were typeset");
 }

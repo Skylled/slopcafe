@@ -57,7 +57,19 @@ static allowlist drops. `sanitizer/tests/golden/static_v3.md` holds the bytes th
 previous converter produced and fails if they change. The only exceptions are the
 shapes that could imitate the notation above: a line break or backtick inside an
 inline `<code>`, a line break in SVG alt text, whitespace in an `href`, an empty
-`<code>`, and text after an empty `<pre>` that opens the document.
+`<code>`, and text after an empty `<pre>` that opens the document. Three later
+changes moved a few more: a table row shorter than the widest one is no longer
+padded, a fence, table, heading or rule starts its own line even when only markup
+comes before it at the start of the document (`<hr><pre>` used to give
+`` ---``` ``), and the output has a limit.
+
+**The output has a limit: twice the HTML plus 64 KiB.** Prefixes repeat on every
+line and a padded table grows with rows times columns, so 100 KB of HTML could ask
+for tens of megabytes, on an anonymous route. The converter now stops at the limit
+and ends with `[document text elided: …]`, on a line of its own: whatever fence,
+code span or link was open is closed or removed first. The bundled documents all
+come out below 1x. Within the limit, the converter's own passes are linear in the
+input.
 
 **The text is still a pure function of the sanitized bytes.** Handlers, external
 script URLs and comments are gone before the converter runs, so they can't

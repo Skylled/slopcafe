@@ -420,8 +420,10 @@ What does change is **reach**: a public document is now easy for software to rea
 not only for people. A hostile document's prompt-injection text therefore reaches
 more assistants than before, and the sanitizer does not and cannot judge prose.
 Which text that is remains the publication boundary's decision. The twin
-also converts on each anonymous request, which costs more CPU than `/raw`; only
-promoted public documents can trigger that, and a deployment that sees abuse can
+also converts the document, which costs more CPU than `/raw`. That cost is linear
+in the document's size, its output is limited to twice the HTML plus 64 KiB, and
+each isolate keeps a few megabytes of recent results, looked up only after the
+access check. Only promoted public documents can trigger it, and a deployment that sees abuse can
 rate-limit it at the edge. The rule must cover `/d/*` and `/s/*`, not only
 `*.md`: the page addresses run the same conversion under `Accept: text/markdown`,
 and a `HEAD` costs as much as a `GET`.
@@ -765,11 +767,12 @@ Read this section if you are **relying on** Slopcafe, or copying its design.
   `<style>`; it is a **tracked, accepted residual** (see the design note
   [`style-support-design.md`](design/style-support-design.md) and the frozen
   PLATFORM v2 spec §6.7), to revisit pre-public.
-- **A formula's TeX annotation is not checked against the formula.** Hand-written
-  MathML can display one thing to a human and carry different TeX for an agent.
-  Hidden text is already possible in other ways (`display:none`, an SVG
-  `<title>`), and all of it is untrusted content to the reading agent. The TeX
-  is emitted so that it can't leave its `$…$`.
+- **An agent can still read text that a person doesn't see.** `display:none`, an
+  SVG `<title>` and similar markup allow it, and all of it is untrusted content to
+  the reading agent. A formula's TeX is not one of those ways: a TeX annotation is
+  stored only on MathML that our own converter makes from that TeX, byte for byte.
+  Any other annotation is dropped at write time and the agent reads the visible
+  formula.
 - **Capability URLs are the access control for public documents.** An unguessable
   `public_id` / `slug` *is* the read capability; anyone with the URL can read a
   public doc. We harden the URL against leakage (`no-referrer`, `noopener`,
