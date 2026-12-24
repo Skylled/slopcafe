@@ -10753,10 +10753,10 @@
           },
           "updated_at": {
             "type": "string",
-            "description": "When this document last changed — content, classification, or revoke."
+            "description": "When this document last changed — content, classification, a note, or revoke."
           },
           "current_version_at": {
-            "description": "When the current version's bytes were written (null when revoked). An updated_at well ahead of this means the last change was classification, not content.",
+            "description": "When the current version's bytes were written (null when revoked). An updated_at well ahead of this means the last change was classification or a note, not content.",
             "type": [
               "string",
               "null"
@@ -12516,10 +12516,10 @@
           },
           "updated_at": {
             "type": "string",
-            "description": "When this document last changed — content, classification, or revoke."
+            "description": "When this document last changed — content, classification, a note, or revoke."
           },
           "current_version_at": {
-            "description": "When the current version's bytes were written (null when revoked). An updated_at well ahead of this means the last change was classification, not content.",
+            "description": "When the current version's bytes were written (null when revoked). An updated_at well ahead of this means the last change was classification or a note, not content.",
             "type": [
               "string",
               "null"
@@ -13716,10 +13716,10 @@
           },
           "updated_at": {
             "type": "string",
-            "description": "When this document last changed — content, classification, or revoke."
+            "description": "When this document last changed — content, classification, a note, or revoke."
           },
           "current_version_at": {
-            "description": "When the current version's bytes were written (null when revoked). An updated_at well ahead of this means the last change was classification, not content.",
+            "description": "When the current version's bytes were written (null when revoked). An updated_at well ahead of this means the last change was classification or a note, not content.",
             "type": [
               "string",
               "null"

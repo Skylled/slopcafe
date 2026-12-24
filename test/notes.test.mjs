@@ -226,6 +226,23 @@ await revokeDocumentCore(env, fresh.publicId);
 check("revoke purges the notes", META.db.prepare("select count(*) c from document_notes where document_id = ?").get(fresh.id).c, 0);
 check("and zeroes the counters", [row(fresh.id).a, row(fresh.id).o, row(fresh.id).l], [0, 0, null]);
 check("a revoked document takes no notes", await refuse({ body: "x" }, op, fresh.publicId), "not_found");
+// Every reader above checks for a revoke first, so only an INSERT that checks again
+// stops a note landing between the two: a revoke that commits just before the batch.
+// `version` is named because a revoke nulls `current_ver`, which would refuse it anyway.
+const raced = makeDoc();
+const racingEnv = {
+  ...env,
+  META: {
+    ...META,
+    batch: async (stmts) => {
+      await revokeDocumentCore(env, raced.publicId);
+      return META.batch(stmts);
+    },
+  },
+};
+const lost = await addDocumentNoteCore(racingEnv, raced.publicId, { body: "x", version: 2 }, op);
+check("a revoke that wins the race refuses the note", lost.code, "not_found");
+check("and leaves no note behind it", META.db.prepare("select count(*) c from document_notes where document_id = ?").get(raced.id).c, 0);
 check("and lists none", (await listDocumentNotesCore(env, fresh.publicId, { state: "all", limit: 5 })).code, "not_found");
 
 // ----- 3. the HTTP doors -----------------------------------------------------

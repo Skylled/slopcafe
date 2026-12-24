@@ -233,14 +233,14 @@ export const DocumentListingSchema = z.object({
   // making anyway. They answer DIFFERENT questions and both are needed:
   //
   //   updated_at         — when the DOCUMENT last changed in any way: a new
-  //                        version, a retag/rename/visibility/status change
-  //                        (none of which bump a version), or a revoke. Never
-  //                        null; the sort key behind `order=updated` and the
-  //                        `updated_since=` window.
+  //                        version, a retag/rename/visibility/status change or
+  //                        a note added/resolved/deleted (none of which bump a
+  //                        version), or a revoke. Never null; the sort key
+  //                        behind `order=updated` and the `updated_since=` window.
   //   current_version_at — when the CURRENT VERSION's bytes were written. Null
   //                        when revoked (the version join misses). A large gap
   //                        below `updated_at` means the last touch was
-  //                        classification, not content.
+  //                        classification or a note, not content.
   //
   // Compare them for MEANING, not for an exact inequality: the two are stamped
   // by different statements of the same D1 batch, each resolving its own `now`,
@@ -249,13 +249,13 @@ export const DocumentListingSchema = z.object({
   // document sat between writes, which is the signal worth reading.
   updated_at: z
     .string()
-    .describe("When this document last changed — content, classification, or revoke."),
+    .describe("When this document last changed — content, classification, a note, or revoke."),
   current_version_at: z
     .string()
     .nullable()
     .describe(
       "When the current version's bytes were written (null when revoked). An updated_at " +
-        "well ahead of this means the last change was classification, not content.",
+        "well ahead of this means the last change was classification or a note, not content.",
     ),
   created_by_id: z.string().nullable(),
   created_by_name: z.string().nullable(),
