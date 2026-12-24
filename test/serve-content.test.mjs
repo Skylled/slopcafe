@@ -36,7 +36,7 @@ import {
   SHELL_CSP,
   shellCspFor,
 } from "../src/serve-policy.ts";
-import { READER_THEME_STYLE, serveHomepage, serveShell, serveShellScript, serveVersionShell, VIEWER_HELP_PATH } from "../src/serve-shell.ts";
+import { creatorName, READER_THEME_STYLE, serveHomepage, serveShell, serveShellScript, serveVersionShell, VIEWER_HELP_PATH } from "../src/serve-shell.ts";
 import { scriptedPrelude, VIEWER_BRIDGE_SCRIPT } from "../src/viewer-bridge.ts";
 import { mintSessionCookieValue } from "../src/session.ts";
 
@@ -772,6 +772,7 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   const body = await res.text();
   check("rung 3: scripted 200", res.status, 200);
   check("rung 3: scripted CSP (live = same-origin sandbox)", res.headers.get("content-security-policy"), contentScriptedRawCsp(APP, SCRIPTED_SANDBOX));
+  check("rung 3: connection-allowlist (WebRTC + connection hints, which no CSP directive stops)", res.headers.get("connection-allowlist"), "(response-origin)");
   check("rung 3: x-script-profile scripted", res.headers.get("x-script-profile"), "scripted");
   check("rung 3: prelude first, then the stored bytes", body, scriptedPrelude(APP) + `<p>bytes of ${r2key(SCR, 1)}</p>`);
   check("rung 3: still no x-doc-current-version", res.headers.get("x-doc-current-version"), null);
@@ -795,11 +796,13 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   const vt = await versionCap(SCR, 1);
   const vr = await hit(env, `https://${scrHost}/d/${SCR}/v/1/raw?t=${vt}`, { headers: iframe });
   check("rung 3 version: opaque preview sandbox", vr.headers.get("content-security-policy"), contentScriptedRawCsp(APP, SCRIPTED_PREVIEW_SANDBOX));
+  check("rung 3 version: connection-allowlist too", vr.headers.get("connection-allowlist"), "(response-origin)");
   check("rung 3 version: prelude present", (await vr.text()).startsWith(scriptedPrelude(APP)), true);
   // /v/2 of the same doc is static → static CSP, no prelude.
   const vt2 = await versionCap(SCR, 2);
   const vs = await hit(env, `https://${scrHost}/d/${SCR}/v/2/raw?t=${vt2}`, { headers: iframe });
   check("rung 3 static version: static CSP", vs.headers.get("content-security-policy"), contentRawCsp(APP));
+  check("rung 3 static version: no connection-allowlist", vs.headers.get("connection-allowlist"), null);
   check("rung 3 static version: x-script-profile static", vs.headers.get("x-script-profile"), "static");
   check("rung 3 static version: no prelude", (await vs.text()).includes("<script>"), false);
 
@@ -867,6 +870,8 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   const res = await serveShell(SCR, browserReq(`${APP}/d/${SCR}`), env, APP);
   const html = await res.text();
   check("scripted shell: 200", res.status, 200);
+  check("scripted shell: the frame has an accessible name", / title="Document"/.test(html), true);
+  check("byline: an operator's document is not a deleted agent's", [creatorName("operator", null), creatorName("agent", null), creatorName("agent", "Bot")].join(), "Operator,,Bot");
   check("scripted shell: scripted sandbox", html.includes(`<iframe sandbox="${SCRIPTED_SANDBOX}"`), true);
   check("scripted shell: data-doc-origin", html.includes(`data-doc-origin="${scrOrigin}"`), true);
   check("scripted shell: data-content-host", html.includes(`data-content-host="slopcafe.tech"`), true);

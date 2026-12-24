@@ -701,16 +701,20 @@ can't exercise a browser's CSP engine.
 
 Read this section if you are **relying on** Slopcafe, or copying its design.
 
-- **A scripted document's frame is not a perfect network seal.** `connect-src
-  'none'` stops `fetch`, WebSocket, beacons and every subresource load, but no
-  CSP directive that browsers agree on covers WebRTC. We send `webrtc 'block'`;
-  Chromium ignores it, so a script there can still send small STUN messages to a
-  server of its choosing. What it can put in them is limited to what the frame
-  can see: the document itself, its own saved data and what the reader types into
-  it, never the app, the session or another document. Review a script before
-  publishing it, and don't invite readers to enter anything sensitive.
 - **Not a defense against browser 0-days.** Wall 1 assumes the browser honors
   the sandbox and CSP. A sandbox-escape bug in the browser is out of scope.
+- **A hostile scripted document can send data out in some browsers.** CSP stops
+  every load, but not WebRTC, not connection hints (`preconnect`,
+  `dns-prefetch`), and not the connection a browser opens before CSP refuses a
+  navigation. The last two carry only a hostname, which the script chooses; WebRTC
+  is a full two-way channel. `Connection-Allowlist: (response-origin)` on every
+  scripted render closes all three in Chromium 152 and later, verified in a real
+  browser (`npm run test:browser`). **Firefox, Safari and older Chromium ignore
+  it**, and no browser implements CSP's `webrtc 'block'`. In those, the bound on
+  what a script can leak is what it can read: its own document and whatever a
+  reader types into it, never the app origin, a cookie or another document.
+  Review a scripted version before publishing it, and don't invite readers to
+  enter anything sensitive into one.
 - **CSS is not deep-parsed.** Ammonia allowlists the `style` attribute **and the
   `<style>` element** but does **not** parse CSS, so a `url(javascript:…)` inside
   an inline style, or an `@import` / `url()` / overlay rule inside a `<style>`

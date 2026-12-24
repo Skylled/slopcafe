@@ -431,6 +431,9 @@ import {
  *     `Vary: Accept, Authorization, Cookie`; the shells (and `GET /`, when a
  *     homepage document is configured) send `Link: <….md>; rel="alternate";
  *     type="text/markdown"`.
+ *   - Scripted renders on a document's own origin send
+ *     `Connection-Allowlist: (response-origin)` (not an app-origin response, and
+ *     nothing in the generated document changes).
  *   - `GET /llms.txt`: static plain-text orientation for agents; and a REQUIRED
  *     `llms` pointer to it in `HealthzResponse`.
  *   - Request header `X-Accept-Script-Profile` and response header

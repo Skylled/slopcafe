@@ -598,7 +598,7 @@ export async function serveShell(
   // version the visitor can't see. LEFT so a revoked doc (current_ver = null)
   // still returns a row and falls through to the 404 below.
   const row = await env.META.prepare(
-    `select d.revoked_at, d.created_at, d.current_ver, d.published_ver, d.visibility, a.name as agent_name,
+    `select d.revoked_at, d.created_at, d.current_ver, d.published_ver, d.visibility, a.name as agent_name, d.created_by_kind,
        v.title as doc_title, v.description as doc_description
      from documents d
      left join agents a on a.id = d.created_by
@@ -613,6 +613,7 @@ export async function serveShell(
       published_ver: number | null;
       visibility: Visibility;
       agent_name: string | null;
+      created_by_kind: string;
       doc_title: string | null;
       doc_description: string | null;
     }>();
@@ -647,7 +648,7 @@ export async function serveShell(
       // The version the iframe will render — `/d/:id/raw` resolves the same
       // SERVED_VER_SQL rule, so the toolbar and the bytes always agree.
       version: served,
-      agentName: row.agent_name,
+      agentName: creatorName(row.created_by_kind, row.agent_name),
       title: row.doc_title,
       description: row.doc_description,
       visibility: row.visibility,
@@ -878,7 +879,7 @@ iframe{border:0;display:block;width:100%;height:100vh;background:#f4f2ee}
 ${renderMarkdownLink(markdownUrl)}
 ${
   scripted === null
-    ? `<iframe sandbox="${SANDBOX}" src="${frame.src}" referrerpolicy="no-referrer"></iframe>`
+    ? `<iframe sandbox="${SANDBOX}" src="${frame.src}" title="Document" referrerpolicy="no-referrer"></iframe>`
     : `<div class="app">${renderScriptedBar(scripted.authorLabel, false)}\n${renderLiveIframe(frame.src, scripted)}\n</div>\n<script src="/shell.js" defer></script>`
 }
 </body>
@@ -1035,7 +1036,7 @@ iframe{background:#201f1c}
 <a href="/d/${v.publicId}">View current</a>
 <a href="/d/${v.publicId}/manage">Manage…</a>${helpLink}
 </div>${scripted === null ? "" : renderScriptedBar(scripted.authorLabel, true)}
-<iframe sandbox="${scripted === null ? SANDBOX : SCRIPTED_PREVIEW_SANDBOX}" src="${iframeSrc}" referrerpolicy="no-referrer"></iframe>
+<iframe sandbox="${scripted === null ? SANDBOX : SCRIPTED_PREVIEW_SANDBOX}" src="${iframeSrc}" title="Document" referrerpolicy="no-referrer"></iframe>
 </div>
 </body>
 </html>
@@ -1075,6 +1076,11 @@ export type ScriptedFrame = {
   /** `<docOrigin>/d/:id/reset` — the "Reset saved data" target. */
   resetSrc: string;
 };
+
+/** The toolbar's byline: an operator-created document has no agent to name (0013), not a deleted one. */
+export function creatorName(kind: string, agentName: string | null): string | null {
+  return kind === "operator" ? "Operator" : agentName;
+}
 
 /**
  * Who wrote a version, for the scripted badge: ALWAYS the version's own
@@ -1191,10 +1197,10 @@ function renderLiveIframe(
   scripted: ScriptedFrame | null,
   respond: { path: string; version: number } | null = null,
 ): string {
-  if (scripted === null) return `<iframe sandbox="${SANDBOX}" src="${src}" referrerpolicy="no-referrer"></iframe>`;
+  if (scripted === null) return `<iframe sandbox="${SANDBOX}" src="${src}" title="Document" referrerpolicy="no-referrer"></iframe>`;
   // `docOrigin` is `docOrigin()` output (validated origin + [a-z2-7] label);
   // `contentHost` is a parsed hostname — escaped anyway, belt and suspenders.
-  return `<iframe sandbox="${SCRIPTED_SANDBOX}" src="${src}" referrerpolicy="no-referrer" name="docframe" data-doc-origin="${escapeHtml(scripted.docOrigin)}" data-content-host="${escapeHtml(scripted.contentHost)}"${respond === null ? "" : ` data-respond="${respond.path}" data-version="${respond.version}"`}></iframe>`;
+  return `<iframe sandbox="${SCRIPTED_SANDBOX}" src="${src}" title="Document" referrerpolicy="no-referrer" name="docframe" data-doc-origin="${escapeHtml(scripted.docOrigin)}" data-content-host="${escapeHtml(scripted.contentHost)}"${respond === null ? "" : ` data-respond="${respond.path}" data-version="${respond.version}"`}></iframe>`;
 }
 
 /** Adds the rung-3 COOP header (if any) to a shell response. */

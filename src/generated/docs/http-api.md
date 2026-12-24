@@ -744,11 +744,18 @@ content-security-policy: default-src 'none'; script-src 'unsafe-inline';
   frame-src 'none'; object-src 'none'; manifest-src 'none';
   frame-ancestors <APP_ORIGIN>; base-uri 'none'; form-action 'none';
   webrtc 'block'; sandbox allow-scripts allow-same-origin
+connection-allowlist: (response-origin)
 ```
 
+`Connection-Allowlist` (Chromium 152+) closes what CSP can't: WebRTC, and
+connection hints such as `preconnect` that leak a hostname. Firefox, Safari and
+older Chromium ignore it, and no browser implements `webrtc 'block'`, so in
+those a hostile script can still send data out over WebRTC or a hostname. See
+[the security model](/docs/security-model#explicit-non-guarantees).
+
 So inline classic scripts run, with no network (`fetch`, XHR, WebSocket,
-beacons, external images or fonts; WebRTC only where the browser honours
-`webrtc 'block'`, which Chromium does not), no workers, no `eval`/`new Function`, no
+beacons, external images or fonts; WebRTC and connection hints only where the
+browser honours `Connection-Allowlist`), no workers, no `eval`/`new Function`, no
 WebAssembly, no modules, no forms, no popups and no top navigation. Because
 each document has its own origin, `localStorage`/`IndexedDB` persist **per
 document** and no document can read another's. A `/d/:id/v/:n` preview of a

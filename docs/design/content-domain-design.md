@@ -992,7 +992,8 @@ shared Worker request budget.)*
    filter is HTTP-only (`GET /d`, `GET /admin/documents`, console), not MCP
    `list_documents` or search. The viewer's validator, confirm bar and prelude
    are executed against a fake DOM in `test/viewer-bridge.test.mjs`. What only
-   a real browser can show is in the staging checklist above.
+   a real browser can show is in the staging checklist above, and what Chromium
+   has since shown is in [§14.1](#141-observed-in-a-real-browser-2026-12).
    *As built (the Bearer byte fail-safe, landed between 4a and 4b):* the
    Flutter audit (`docs/audits/ql-871-flutter-audit.md`) found the hard gate
    below unmet in shipped apps and proposed fixing it on the server ("Path A"),
@@ -3728,14 +3729,13 @@ and Universal SSL documentation:
      prefetching or dynamic DOM `<link rel="preconnect">` TCP/TLS connection
      hints across all engines; mitigated belt-and-suspenders by
      `X-DNS-Prefetch-Control: off` on content `/raw` (and sanitizer stripping of
-     static `<link>`), still listed as a residual channel and verified in the
-     PR 4a staging test matrix across Chrome, Firefox, and Safari.
+     static `<link>`), still listed as a residual channel. **Observed in
+     Chromium: the header stops neither.** `Connection-Allowlist` does (§14.1);
+     Firefox and Safari are untested.
   2. *WebRTC (STUN/DNS):* `connect-src 'none'` does not govern WebRTC;
-     `webrtc 'block'` closes it in supporting engines, leaving residual
-     STUN/DNS exposure on browsers that do not enforce `webrtc 'block'`.
-     *Measured 2026-12:* Chromium 159 reports the directive as unrecognized, and
-     a scripted frame's `RTCPeerConnection` does send STUN packets out. So this
-     channel is open for most readers today, not a corner case.
+     no browser implements `webrtc 'block'`. **Observed in Chromium: datagrams
+     left the frame.** `Connection-Allowlist` closes it there (§14.1); elsewhere
+     it is an open two-way channel.
   3. *In-frame popups / `window.open`:* closed by omitting `allow-popups` and
      `allow-popups-to-escape-sandbox` on scripted frames (`sandbox="allow-scripts
      allow-same-origin"` only). Links open solely through the viewer
@@ -3781,6 +3781,47 @@ and Universal SSL documentation:
   remain out of scope (same non-guarantee as [`../security-model.md`](../security-model.md)).
   Per-document origins on a separate registrable domain are defense-in-depth on
   top of the sandbox, not a replacement.
+
+### 14.1 Observed in a real browser (2026-12)
+
+`npm run test:browser` (`scripts/run-browser-checks.sh`, `test/browser/`) runs
+the viewer in Chromium 159 against a local Worker in all three modes, on
+`https://slopcafe.example` and `https://<label>.slopcafe-docs.example`, so
+cookies are `Secure` and documents are same-site with each other but not with
+the app. Every other hostname goes to a local canary. Each escape vector is also
+run uncontained, so a silent canary means the wall held, not that the vector was
+broken. It needs Playwright, and prints `SKIP` without it.
+
+**Held:** inline script runs, for the operator on a private document and an
+anonymous reader on a promoted one; each document has its own origin and its own
+`localStorage` and IndexedDB, which survive a reload and which **Reset saved
+data** clears for that document only; `eval`, `new Function`, WebAssembly,
+workers, every subresource, `fetch`, forms, popups, top navigation and
+self-navigation all fail; the frame can't read the viewer, its cookies or its
+storage, or change a pixel of the strip; the bridge refuses calls with no
+gesture and ignores malformed, oversized, flooded and wrong-source messages; the
+same stored version is inert with scripts off and in single-domain mode.
+
+**Did not hold, now fixed:**
+
+- *WebRTC, connection hints and refused navigations reached the network.* CSP
+  covers none of them, and Chromium reports `webrtc 'block'` as unrecognized.
+  `Connection-Allowlist: (response-origin)` on scripted renders closes all three
+  in Chromium 152+, including from an `about:blank` child frame.
+- *Reset saved data* left a private document on "Not Found" once its token had
+  expired, and added two entries to the Back button.
+- The document frame had no accessible name, the link bar dropped keyboard focus
+  when it closed, and the toolbar credited operator documents to a deleted agent.
+
+**Still unverified:**
+
+- **Firefox and Safari, entirely.** Both ignore `Connection-Allowlist`, so expect
+  WebRTC and hostname leaks to be open there. `REQUIRE_USER_ACTIVATION` depends on
+  a cross-origin frame's activation reaching the parent, which only Chromium has
+  shown. Safari's ephemeral framed storage is likewise untested.
+- Profiles that block third-party cookies, and touch or mobile browsers.
+- Anything that needs the real zone: DNS, certificates, HSTS, edge rules, and
+  recovery from a cookie bomb over 128 KB.
 
 ## 15. Single-domain degradation (the default)
 

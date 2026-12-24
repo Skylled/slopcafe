@@ -170,21 +170,26 @@ function el(tag) {
     addEventListener(t, fn) { (listeners[t] ??= []).push(fn); },
     removeEventListener(t, fn) { listeners[t] = (listeners[t] ?? []).filter((x) => x !== fn); },
     dispatch(t, ev = {}) { for (const fn of listeners[t] ?? []) fn({ preventDefault() { ev.prevented = true; }, ...ev }); return ev; },
-    focus() { e.focused = true; },
+    focus() { e.focused = true; el.active = e; },
+    contains(x) { return x === e || e.children.some((c) => c.contains(x)); },
     attrs,
     listeners,
   };
   return e;
 }
 
-function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, respond = null, cookie = "", status = 201, overflow = false } = {}) {
+function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, respond = null, cookie = "", status = 201, overflow = false, query = "" } = {}) {
   const sent = [];
-  const contentWindow = { postMessage(m, target) { sent.push({ m: structuredClone(m), target }); } };
+  const navigations = [];
+  const contentWindow = {
+    postMessage(m, target) { sent.push({ m: structuredClone(m), target }); },
+    location: { replace(url) { navigations.push(url); } },
+  };
   const frame = el("iframe");
   frame.contentWindow = contentWindow;
   if (docOrigin !== null) frame.setAttribute("data-doc-origin", docOrigin);
   frame.setAttribute("data-content-host", "slopcafe.tech");
-  frame.setAttribute("src", `${docOrigin}/d/${ID}/raw`);
+  frame.setAttribute("src", `${docOrigin}/d/${ID}/raw${query}`);
   if (respond) {
     frame.setAttribute("data-respond", respond.path);
     frame.setAttribute("data-version", respond.version);
@@ -195,12 +200,16 @@ function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, resp
     return status === null ? Promise.reject(new Error("offline")) : Promise.resolve({ status });
   };
   const sized = (tag) => Object.assign(el(tag), { scrollTop: 0, clientHeight: 200, scrollHeight: overflow ? 1000 : 200 });
+  const reset = el("a");
+  reset.setAttribute("href", `${docOrigin}/d/${ID}/reset`);
   const body = el("body");
   const docListeners = {};
   const document = {
     body,
+    get activeElement() { return el.active; },
     querySelector(sel) {
       if (sel === "iframe[data-doc-origin]") return withFrame && docOrigin !== null ? frame : null;
+      if (sel === "a[data-reset]") return reset;
       return null;
     },
     cookie,
@@ -209,7 +218,7 @@ function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, resp
     removeEventListener(t, fn) { docListeners[t] = (docListeners[t] ?? []).filter((x) => x !== fn); },
   };
   const winListeners = {};
-  const loc = { origin: APP, hostname: "slopcafe.com", hash: "", pathname: `/d/${ID}`, search: "" };
+  const loc = { origin: APP, hostname: "slopcafe.com", hash: "", pathname: `/d/${ID}`, search: "", reload() { navigations.push("(viewer reload)"); } };
   const window = {
     location: loc,
     addEventListener(t, fn) { (winListeners[t] ??= []).push(fn); },
@@ -233,7 +242,7 @@ function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, resp
     for (const t of timers.splice(0)) if (t.ms <= ms) t.fn(); else timers.push(t);
   };
   const key = (k) => { for (const fn of docListeners.keydown ?? []) fn({ key: k }); };
-  return { key, fetches, sent, post, body, frame, winListeners, ua, history, loc, runTimers, timers };
+  return { key, fetches, sent, post, body, frame, winListeners, ua, history, loc, runTimers, timers, reset, navigations };
 }
 const msg = (type, extra = {}) => ({ ns: "slopcafe.viewer", v: 1, type, ...extra });
 const results = (v) => v.sent.filter((s) => s.m.type === "viewer:open-link-result").map((s) => s.m);
@@ -299,11 +308,24 @@ const textOf = (n) => [n.textContent, ...n.children.map(textOf)].join(" ");
   v.post(msg("doc:open-link", { url: "https://example.org/", reqId: "r4" }));
   check("1 s cooldown → rate_limited", results(v).at(-1).reason, "rate_limited");
 }
+for (const [what, query, back] of [
+  ["public", "", `${DOC}/d/${ID}/raw`],
+  ["private (the frame's token may have expired)", "?t=token", "(viewer reload)"],
+]) {
+  // "Reset saved data": the reset page, then the document again, exactly once.
+  const v = makeViewer({ query });
+  check(`reset, ${what}: the click is ours`, v.reset.dispatch("click", {}).prevented === true, true);
+  v.frame.dispatch("load");
+  v.frame.dispatch("load");
+  check(`reset, ${what}: goes and comes back without the src attribute`, [v.navigations, v.frame.getAttribute("src")], [[`${DOC}/d/${ID}/reset`, back], `${DOC}/d/${ID}/raw${query}`]);
+}
 {
   // Auto-dismiss + Cancel.
   const v = makeViewer();
   v.post(msg("doc:open-link", { url: "https://example.com/", reqId: "t1" }));
+  el.active = v.body; // the reader clicked elsewhere meanwhile
   v.runTimers(30000);
+  check("auto-dismiss leaves the keyboard where the reader put it", v.frame.focused, undefined);
   check("30 s auto-dismiss", [noBar(v), results(v).at(-1).reason], [true, "timeout"]);
 }
 {
@@ -311,6 +333,7 @@ const textOf = (n) => [n.textContent, ...n.children.map(textOf)].join(" ");
   v.post(msg("doc:open-link", { url: "https://example.com/", reqId: "c1" }));
   const cancel = bar(v).children.find((c) => c.className === "sc-acts").children[1];
   cancel.dispatch("click");
+  check("Cancel gives the keyboard back to the document", v.frame.focused, true);
   check("Cancel closes and reports cancelled", [noBar(v), results(v).at(-1).reason], [true, "cancelled"]);
 }
 {

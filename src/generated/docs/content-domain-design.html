@@ -981,7 +981,8 @@ to static). <code>/healthz</code> gains <code>content_origin.document_scripts</c
 filter is HTTP-only (<code>GET /d</code>, <code>GET /admin/documents</code>, console), not MCP
 <code>list_documents</code> or search. The viewer's validator, confirm bar and prelude
 are executed against a fake DOM in <code>test/viewer-bridge.test.mjs</code>. What only
-a real browser can show is in the staging checklist above.
+a real browser can show is in the staging checklist above, and what Chromium
+has since shown is in <a href="#141-observed-in-a-real-browser-2026-12" rel="noopener noreferrer">§14.1</a>.
 <em>As built (the Bearer byte fail-safe, landed between 4a and 4b):</em> the
 Flutter audit (<code>docs/audits/ql-871-flutter-audit.md</code>) found the hard gate
 below unmet in shipped apps and proposed fixing it on the server ("Path A"),
@@ -3690,14 +3691,13 @@ no self-navigation (closed by framed-only delivery + <code>SHELL_CSP</code>'s ex
 prefetching or dynamic DOM <code>&lt;link rel="preconnect"&gt;</code> TCP/TLS connection
 hints across all engines; mitigated belt-and-suspenders by
 <code>X-DNS-Prefetch-Control: off</code> on content <code>/raw</code> (and sanitizer stripping of
-static <code>&lt;link&gt;</code>), still listed as a residual channel and verified in the
-PR 4a staging test matrix across Chrome, Firefox, and Safari.</li>
+static <code>&lt;link&gt;</code>), still listed as a residual channel. <strong>Observed in
+Chromium: the header stops neither.</strong> <code>Connection-Allowlist</code> does (§14.1);
+Firefox and Safari are untested.</li>
 <li><em>WebRTC (STUN/DNS):</em> <code>connect-src 'none'</code> does not govern WebRTC;
-<code>webrtc 'block'</code> closes it in supporting engines, leaving residual
-STUN/DNS exposure on browsers that do not enforce <code>webrtc 'block'</code>.
-<em>Measured 2026-12:</em> Chromium 159 reports the directive as unrecognized, and
-a scripted frame's <code>RTCPeerConnection</code> does send STUN packets out. So this
-channel is open for most readers today, not a corner case.</li>
+no browser implements <code>webrtc 'block'</code>. <strong>Observed in Chromium: datagrams
+left the frame.</strong> <code>Connection-Allowlist</code> closes it there (§14.1); elsewhere
+it is an open two-way channel.</li>
 <li><em>In-frame popups / <code>window.open</code>:</em> closed by omitting <code>allow-popups</code> and
 <code>allow-popups-to-escape-sandbox</code> on scripted frames (<code>sandbox="allow-scripts allow-same-origin"</code> only). Links open solely through the viewer
 <code>postMessage</code> bridge (<code>noopener,noreferrer</code>, no <code>WindowProxy</code> returned to
@@ -3744,6 +3744,44 @@ prelude.</li>
 remain out of scope (same non-guarantee as <a href="/docs/security-model" rel="noopener noreferrer" target="_blank"><code>../security-model.md</code></a>).
 Per-document origins on a separate registrable domain are defense-in-depth on
 top of the sandbox, not a replacement.</li>
+</ul>
+<h3>14.1 Observed in a real browser (2026-12)</h3>
+<p><code>npm run test:browser</code> (<code>scripts/run-browser-checks.sh</code>, <code>test/browser/</code>) runs
+the viewer in Chromium 159 against a local Worker in all three modes, on
+<code>https://slopcafe.example</code> and <code>https://&lt;label&gt;.slopcafe-docs.example</code>, so
+cookies are <code>Secure</code> and documents are same-site with each other but not with
+the app. Every other hostname goes to a local canary. Each escape vector is also
+run uncontained, so a silent canary means the wall held, not that the vector was
+broken. It needs Playwright, and prints <code>SKIP</code> without it.</p>
+<p><strong>Held:</strong> inline script runs, for the operator on a private document and an
+anonymous reader on a promoted one; each document has its own origin and its own
+<code>localStorage</code> and IndexedDB, which survive a reload and which <strong>Reset saved
+data</strong> clears for that document only; <code>eval</code>, <code>new Function</code>, WebAssembly,
+workers, every subresource, <code>fetch</code>, forms, popups, top navigation and
+self-navigation all fail; the frame can't read the viewer, its cookies or its
+storage, or change a pixel of the strip; the bridge refuses calls with no
+gesture and ignores malformed, oversized, flooded and wrong-source messages; the
+same stored version is inert with scripts off and in single-domain mode.</p>
+<p><strong>Did not hold, now fixed:</strong></p>
+<ul>
+<li><em>WebRTC, connection hints and refused navigations reached the network.</em> CSP
+covers none of them, and Chromium reports <code>webrtc 'block'</code> as unrecognized.
+<code>Connection-Allowlist: (response-origin)</code> on scripted renders closes all three
+in Chromium 152+, including from an <code>about:blank</code> child frame.</li>
+<li><em>Reset saved data</em> left a private document on "Not Found" once its token had
+expired, and added two entries to the Back button.</li>
+<li>The document frame had no accessible name, the link bar dropped keyboard focus
+when it closed, and the toolbar credited operator documents to a deleted agent.</li>
+</ul>
+<p><strong>Still unverified:</strong></p>
+<ul>
+<li><strong>Firefox and Safari, entirely.</strong> Both ignore <code>Connection-Allowlist</code>, so expect
+WebRTC and hostname leaks to be open there. <code>REQUIRE_USER_ACTIVATION</code> depends on
+a cross-origin frame's activation reaching the parent, which only Chromium has
+shown. Safari's ephemeral framed storage is likewise untested.</li>
+<li>Profiles that block third-party cookies, and touch or mobile browsers.</li>
+<li>Anything that needs the real zone: DNS, certificates, HSTS, edge rules, and
+recovery from a cookie bomb over 128 KB.</li>
 </ul>
 <h2>15. Single-domain degradation (the default)</h2>
 <p>With <code>CONTENT_ORIGIN</code> unset every branch above collapses: <code>withContentOrigin</code> is

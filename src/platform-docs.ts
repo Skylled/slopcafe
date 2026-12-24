@@ -321,7 +321,7 @@ export function servePlatformDoc(name: string, req: Request): Response {
 <span>Source <b>${escapeHtml(doc.path)}</b></span>
 </div>
 </div>
-<iframe sandbox="${DOCS_SANDBOX}" src="${PLATFORM_DOCS_PREFIX}/${doc.name}/raw" referrerpolicy="no-referrer"></iframe>
+<iframe sandbox="${DOCS_SANDBOX}" src="${PLATFORM_DOCS_PREFIX}/${doc.name}/raw" title="Document" referrerpolicy="no-referrer"></iframe>
 </div>
 </body>
 </html>

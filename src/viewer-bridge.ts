@@ -396,7 +396,10 @@ export const VIEWER_BRIDGE_SCRIPT =
       clearTimeout(armT);
       clearTimeout(killT);
       document.removeEventListener("keydown", onKey, true);
+      // Give the keyboard back, unless the reader has already moved on.
+      var held = b.contains(document.activeElement);
       if (b.parentNode) b.parentNode.removeChild(b);
+      if (held) f.focus();
       bar = null;
       reply(reqId, ok, reason);
     }
@@ -467,10 +470,16 @@ export const VIEWER_BRIDGE_SCRIPT =
       e.preventDefault();
       var menu = document.querySelector("details.menu");
       if (menu) menu.removeAttribute("open");
-      var live = f.getAttribute("src");
-      var back = function () { f.removeEventListener("load", back); f.setAttribute("src", live); };
-      f.addEventListener("load", back);
-      f.setAttribute("src", reset.getAttribute("href"));
+      var live = f.getAttribute("src") || "";
+      // replace(), not the src attribute: each src change is a stop on the Back button.
+      var go = function (url) { f.contentWindow.location.replace(url); };
+      f.addEventListener("load", function back() {
+        f.removeEventListener("load", back);
+        // A private frame's address carries a token that expires in minutes, so
+        // only a fresh viewer page can bring that document back.
+        if (live.indexOf("?t=") !== -1) window.location.reload(); else go(live);
+      });
+      go(reset.getAttribute("href"));
     });
   }
 })();
