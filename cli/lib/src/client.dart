@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 
 import '../api/api.dart';
+import 'config.dart';
 import 'doc_ref.dart';
 import 'errors.dart';
 import 'format.dart';
@@ -125,8 +126,13 @@ class ProbeResult {
 /// Every method throws a [CliException] on a non-2xx response (built from the
 /// typed [ApiError] envelope when the body is JSON, else from the status code).
 class SlopcafeClient {
-  SlopcafeClient({required this.baseUrl, this.key, Dio? dio, Duration? timeout})
-    : _dio =
+  SlopcafeClient({
+    required this.baseUrl,
+    this.key,
+    this.withheldKey,
+    Dio? dio,
+    Duration? timeout,
+  }) : _dio =
           dio ??
           Dio(
             BaseOptions(
@@ -221,6 +227,9 @@ class SlopcafeClient {
   static const defaultSendTimeout = Duration(seconds: 300);
 
   final String baseUrl;
+
+  /// Why [key] is null although one is configured (see [mergeConfig]).
+  final WithheldKey? withheldKey;
   final String? key;
   final Dio _dio;
 
@@ -302,7 +311,9 @@ class SlopcafeClient {
   ) async {
     final res = await _dio.request<void>(
       '/d/$publicId/raw',
-      options: Options(method: 'HEAD', headers: _authHeaders(require: false)),
+      // Required although `/raw` can answer without one: this only ever precedes
+      // a write, which needs the key, so without it there is nothing to ask.
+      options: Options(method: 'HEAD', headers: _authHeaders(require: true)),
     );
     if (res.statusCode == 404) {
       throw CliException(
@@ -375,7 +386,8 @@ class SlopcafeClient {
       throw CliException(
         'no public document at $baseUrl/${publicId != null ? 'd/$publicId' : 's/$slug'}'
         ' — it may not exist, or it may be private: this read sent no key, and '
-        'private documents always need one (--key or SLOPCAFE_KEY)',
+        'private documents always need one '
+        '(${withheldKey?.reason ?? '--key or SLOPCAFE_KEY'})',
         exitCode: e.exitCode,
         errorCode: ErrorCode.notFound.wire,
         status: 404,
@@ -432,17 +444,18 @@ class SlopcafeClient {
       // even for a PUBLIC document, which used to be readable without one.
       if (key != null || e.status != 404 || publicId == null) rethrow;
       throw CliException(
-        'no such document: $publicId — or it needs a key and none is '
-        'configured: private documents always do, and on a server that '
+        'no such document: $publicId — or it needs a key and none was '
+        'sent: private documents always do, and on a server that '
         'renders documents from their own origins so does the HTML of public '
-        'ones. Set --key or SLOPCAFE_KEY',
+        'ones. ${withheldKey == null ? 'Set --key or SLOPCAFE_KEY' : 'Here, ${withheldKey!.reason}'}',
         exitCode: e.exitCode,
         errorCode: e.errorCode,
         status: e.status,
         fields: {
           ...e.fields,
           'public_id': publicId,
-          'hint': 'no key was sent — set --key or SLOPCAFE_KEY',
+          'hint':
+              'no key was sent — ${withheldKey?.reason ?? 'set --key or SLOPCAFE_KEY'}',
         },
       );
     }
@@ -972,11 +985,25 @@ class SlopcafeClient {
     return data['ok'] is bool ? service : null;
   }
 
-  CliException _noKey() => CliException(
-    'no key configured — set --key, SLOPCAFE_KEY, or run `slopcafe config set key`',
-    exitCode: ExitCodes.noPermission,
-    errorCode: CliErrorCodes.noKey,
-  );
+  /// A withheld key is an argv/configuration mismatch, not a missing
+  /// credential, so it is a usage error rather than exit 77.
+  CliException _noKey() {
+    final withheld = withheldKey;
+    if (withheld != null) {
+      return CliException.usage(
+        'this command needs a key, and ${withheld.reason}. A key is only sent '
+        'to the origin it was configured for. Use the configured base, or, if '
+        'you were issued a separate key for ${withheld.baseUrl}, give that one '
+        'with --key',
+        fields: withheld.fields,
+      );
+    }
+    return CliException(
+      'no key configured — set --key, SLOPCAFE_KEY, or run `slopcafe config set key`',
+      exitCode: ExitCodes.noPermission,
+      errorCode: CliErrorCodes.noKey,
+    );
+  }
 
   // --- internals -----------------------------------------------------------
 

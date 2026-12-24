@@ -49,12 +49,17 @@ class _ConfigList extends SlopcafeCommand {
         'base': c.baseUrl,
         'profile': c.profile,
         'key': c.key == null ? null : redactKey(c.key),
+        if (c.withheldKey != null)
+          'key_withheld': {
+            'source': c.withheldKey!.source,
+            'configured_for': c.withheldKey!.configuredFor,
+          },
         'config_path': configPathFor(env),
       },
       () => [
         'base:    ${c.baseUrl}',
         'profile: ${c.profile}',
-        'key:     ${redactKey(c.key)}',
+        'key:     ${c.withheldKey == null ? redactKey(c.key) : '(not sent: ${c.withheldKey!.reason})'}',
         'config:  ${configPathFor(env)}',
       ].join('\n'),
     );
@@ -93,6 +98,7 @@ class _ConfigGet extends SlopcafeCommand {
         value = c.key == null
             ? null
             : (argResults!['reveal'] as bool ? c.key : redactKey(c.key));
+        if (c.withheldKey != null) out.warn(c.withheldKey!.reason);
       default:
         throw CliException.usage("unknown field '$field' (base | key | profile)",
             fields: {'field': field});

@@ -46,6 +46,10 @@ abstract class HasCommandIo {
 
   /// Where notes/warnings/errors go (`null` = the process `stderr`).
   IOSink? get stderrSink;
+
+  /// Whether [stdoutSink] stands for a terminal (`null` = ask the process
+  /// `stdout`, or "no" when a sink was supplied).
+  bool? get stdoutIsTerminal;
 }
 
 /// Shared base for every CLI command: exposes the parsed global options, an
@@ -60,6 +64,7 @@ abstract class SlopcafeCommand extends Command<int> {
         globals,
         stdoutSink: _io?.stdoutSink,
         stderrSink: _io?.stderrSink,
+        stdoutIsTerminal: _io?.stdoutIsTerminal,
       );
 
   /// The runner's IO seam, or null when the command is driven by something that
@@ -110,10 +115,12 @@ abstract class SlopcafeCommand extends Command<int> {
     }
     final c = resolveConfig();
     assertUsableBaseUrl(c.baseUrl);
-    out.detail('base: ${c.baseUrl}  profile: ${c.profile}  key: ${redactKey(c.key)}');
+    out.detail('base: ${c.baseUrl}  profile: ${c.profile}  '
+        'key: ${c.withheldKey == null ? redactKey(c.key) : 'not sent (${c.withheldKey!.reason})'}');
     return SlopcafeClient(
       baseUrl: c.baseUrl,
       key: c.key,
+      withheldKey: c.withheldKey,
       timeout: globals.timeout,
       // Null in production → the client opens its own transport.
       dio: _io?.dio,
@@ -143,11 +150,20 @@ abstract class SlopcafeCommand extends Command<int> {
     return File(guardInputPath(path, root: pathRoot)).readAsBytesSync();
   }
 
+  /// Warn that a read is going ahead keyless because the configured key belongs
+  /// to another origin. Without this, the caller would get the published version
+  /// where it expected the current one and not know why.
+  void warnIfKeyWithheld(SlopcafeClient client) {
+    final withheld = client.withheldKey;
+    if (withheld != null) out.warn('reading without a key: ${withheld.reason}');
+  }
+
   /// Write a read result to `-o <file>` if given, else to stdout. File paths
-  /// are confined to [pathRoot], like [readInput].
+  /// are confined to [pathRoot], like [readInput]. A file or a pipe gets the
+  /// exact bytes; a terminal gets them defused (see [Output.body]).
   void emitBody(List<int> body, String? outPath) {
     if (outPath == null) {
-      out.bytes(body);
+      out.body(body);
     } else {
       File(guardOutputPath(outPath, root: pathRoot)).writeAsBytesSync(body);
       out.note('wrote ${body.length} bytes to $outPath');
@@ -188,6 +204,9 @@ abstract class SlopcafeCommand extends Command<int> {
   /// [versionKind] says which version a markdown read is of: `published` for the
   /// public page, `current` for the credentialed working copy. HTML reads leave
   /// it out, because the response doesn't say.
+  ///
+  /// [origin] is set when the document came from a host other than the
+  /// configured base; it labels the envelope.
   void emitRendered(
     ReadResult r, {
     required String format,
@@ -196,6 +215,7 @@ abstract class SlopcafeCommand extends Command<int> {
     required bool followed,
     bool keyless = false,
     String? versionKind,
+    String? origin,
     required String? outPath,
   }) {
     final front = versionKind == VersionKinds.published
@@ -207,6 +227,7 @@ abstract class SlopcafeCommand extends Command<int> {
         renderedReadEnvelope(
           content: r.text,
           format: format,
+          origin: origin,
           publicId: id,
           slug: followed ? null : slug,
           version: r.version,

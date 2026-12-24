@@ -61,6 +61,10 @@ class VersionKinds {
 /// document's `slug` would be a lie, and the redirect target's id is not on the
 /// wire.
 ///
+/// [origin] is set only when the document was read from a host other than the
+/// configured base. Every other value then is that host's claim, and `origin`
+/// comes first so that a reader meets it before any of them.
+///
 /// [versionKind] is one of [VersionKinds]. [frontMatter] is the block a public
 /// Markdown read opens with; its fields are lifted out so they read like the
 /// rest of the envelope, and there a missing title or description really does
@@ -69,6 +73,7 @@ class VersionKinds {
 Map<String, dynamic> renderedReadEnvelope({
   required String content,
   required String format,
+  String? origin,
   String? publicId,
   String? slug,
   int? version,
@@ -86,6 +91,7 @@ Map<String, dynamic> renderedReadEnvelope({
   // arrive, which we don't claim to know: omit it.
   final converterKnownAbsent = format == 'html';
   return <String, dynamic>{
+    'origin': ?origin,
     if (publicId != null) 'public_id': publicId,
     if (slug != null) 'slug': slug,
     'representation': 'rendered',

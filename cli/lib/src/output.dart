@@ -72,13 +72,25 @@ class GlobalOptions {
 /// **stderr** — so `slopcafe read … > out.md` captures only the content and a
 /// pipeline can read clean data on stdout while a human still sees progress.
 class Output {
-  Output(this.opts, {IOSink? stdoutSink, IOSink? stderrSink})
-    : _out = stdoutSink ?? stdout,
-      _err = stderrSink ?? stderr;
+  /// [stdoutIsTerminal] defaults to asking the process `stdout`, and to `false`
+  /// for a supplied [stdoutSink]. It asks `stdioType`, not `hasTerminal`, which
+  /// is false for a terminal that reports no window size (as many
+  /// pseudo-terminals in CI and agent harnesses do).
+  Output(
+    this.opts, {
+    IOSink? stdoutSink,
+    IOSink? stderrSink,
+    bool? stdoutIsTerminal,
+  }) : _out = stdoutSink ?? stdout,
+       _err = stderrSink ?? stderr,
+       _toTerminal =
+           stdoutIsTerminal ??
+           (stdoutSink == null && stdioType(stdout) == StdioType.terminal);
 
   final GlobalOptions opts;
   final IOSink _out;
   final IOSink _err;
+  final bool _toTerminal;
 
   bool get _useColor => opts.color && stdout.hasTerminal;
 
@@ -86,8 +98,22 @@ class Output {
   /// — results (here), the error envelope ([fatal]), and the `-o <file>` copies
   /// written through `SlopcafeCommand.emitJson`. Single definition so a caller
   /// that reads stdout and a caller that reads the file get identical bytes.
-  static String encodeJson(Object? json) =>
-      const JsonEncoder.withIndent('  ').convert(json);
+  ///
+  /// `dart:convert` escapes only the C0 controls. The rest of what a terminal
+  /// acts on (DEL, the C1 controls, every bidirectional control) is escaped
+  /// here, so JSON is safe to look at and still decodes to the exact text. Such
+  /// characters can only occur inside strings, so replacing them in the encoded
+  /// form is sound.
+  static String encodeJson(Object? json) => const JsonEncoder.withIndent('  ')
+      .convert(json)
+      .replaceAllMapped(
+        _jsonUnsafe,
+        (m) => '\\u${m[0]!.codeUnitAt(0).toRadixString(16).padLeft(4, '0')}',
+      );
+
+  static final _jsonUnsafe = RegExp(
+    r'[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]',
+  );
 
   /// Print a result. In `--json` mode the [json] object is encoded to stdout;
   /// otherwise [human] is called to build the prose form. [human] is a closure
@@ -106,12 +132,24 @@ class Output {
     }
   }
 
-  /// Write raw content (a document body) verbatim to stdout — no trailing
-  /// newline added, no JSON wrapping (content is not a result envelope).
-  void content(String body) => _out.write(body);
+  /// Write text that is **already** [terminalSafe] and may carry this CLI's own
+  /// colors (the rendered diff). Anything else goes through [body].
+  void content(String text) => _out.write(text);
 
-  /// Write raw bytes to stdout (e.g. rendered HTML fetched as bytes).
-  void bytes(List<int> data) => _out.add(data);
+  /// Write a document body (or an encoded JSON object) to stdout: the exact
+  /// bytes to a pipe or a file, [terminalSafe] text to a terminal, where the
+  /// bytes would be acted on rather than stored.
+  void body(List<int> data) {
+    if (!_toTerminal) {
+      _out.add(data);
+      return;
+    }
+    // A CRLF line ending is not worth a marker on every line.
+    final text = utf8
+        .decode(data, allowMalformed: true)
+        .replaceAll('\r\n', '\n');
+    _out.add(utf8.encode(terminalSafe(text)));
+  }
 
   /// Color [s] when the primary output may be colored (a terminal, no
   /// `--no-color`); otherwise return it unchanged.

@@ -44,6 +44,7 @@ class GetCommand extends SlopcafeCommand {
     final outPath = argResults!['output'] as String?;
     final client = buildClient();
     try {
+      warnIfKeyWithheld(client);
       final r = await client.readRaw(
         slug: slug,
         followRedirects: followed,

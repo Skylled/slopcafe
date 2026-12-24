@@ -107,6 +107,10 @@ class CliErrorCodes {
   /// The configured base URL answers, but is not a Slopcafe instance.
   static const notSlopcafe = 'cli_not_slopcafe';
 
+  /// A keyless read of a link on another host failed. Deliberately one code for
+  /// every cause: what that host said is not passed on, except the `status`.
+  static const foreignHost = 'cli_foreign_host';
+
   /// An unexpected internal error (the catch-all).
   static const internal = 'cli_internal';
 }
