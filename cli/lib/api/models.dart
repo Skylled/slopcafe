@@ -11,6 +11,41 @@ part 'models.freezed.dart';
 part 'models.g.dart';
 
 @freezed
+abstract class AddNoteResponse with _$AddNoteResponse {
+  const factory AddNoteResponse({
+    @JsonKey(name: 'public_id') required String publicId,
+    @JsonKey(name: 'open_notes_for_agent') required int openNotesForAgent,
+    @JsonKey(name: 'open_notes_for_operator') required int openNotesForOperator,
+    @JsonKey(name: 'note') required DocumentNote note,
+  }) = _AddNoteResponse;
+
+  factory AddNoteResponse.fromJson(Map<String, dynamic> json) =>
+      _$AddNoteResponseFromJson(json);
+}
+
+@freezed
+abstract class DocumentNote with _$DocumentNote {
+  const factory DocumentNote({
+    @JsonKey(name: 'id') required String id,
+    @JsonKey(name: 'created_at') required DateTime createdAt,
+    @JsonKey(name: 'via') required String via,
+    @JsonKey(name: 'author_kind') required String authorKind,
+    @JsonKey(name: 'version') required int version,
+    @JsonKey(name: 'body') required String body,
+    @JsonKey(name: 'author_id') String? authorId,
+    @JsonKey(name: 'author_name') String? authorName,
+    @JsonKey(name: 'author_client_id') String? authorClientId,
+    @JsonKey(name: 'data') dynamic data,
+    @JsonKey(name: 'resolves') String? resolves,
+    @JsonKey(name: 'resolved_at') DateTime? resolvedAt,
+    @JsonKey(name: 'resolved_by') String? resolvedBy,
+  }) = _DocumentNote;
+
+  factory DocumentNote.fromJson(Map<String, dynamic> json) =>
+      _$DocumentNoteFromJson(json);
+}
+
+@freezed
 abstract class AppleAppSiteAssociationResponse
     with _$AppleAppSiteAssociationResponse {
   const factory AppleAppSiteAssociationResponse({
@@ -128,6 +163,64 @@ abstract class CreateUnboundOAuthClientResponse
 }
 
 @freezed
+abstract class DeleteNoteResponse with _$DeleteNoteResponse {
+  const factory DeleteNoteResponse({
+    @JsonKey(name: 'public_id') required String publicId,
+    @JsonKey(name: 'open_notes_for_agent') required int openNotesForAgent,
+    @JsonKey(name: 'open_notes_for_operator') required int openNotesForOperator,
+    @JsonKey(name: 'note_id') required String noteId,
+    @JsonKey(name: 'deleted') required bool deleted,
+  }) = _DeleteNoteResponse;
+
+  factory DeleteNoteResponse.fromJson(Map<String, dynamic> json) =>
+      _$DeleteNoteResponseFromJson(json);
+}
+
+@freezed
+abstract class DiffSide with _$DiffSide {
+  const factory DiffSide({
+    @JsonKey(name: 'version') required int version,
+    @JsonKey(name: 'source_format') required String sourceFormat,
+    @JsonKey(name: 'script_profile') required String scriptProfile,
+    @JsonKey(name: 'sanitizer_v') required String sanitizerV,
+    @JsonKey(name: 'title') String? title,
+    @JsonKey(name: 'description') String? description,
+  }) = _DiffSide;
+
+  factory DiffSide.fromJson(Map<String, dynamic> json) =>
+      _$DiffSideFromJson(json);
+}
+
+@freezed
+abstract class DocumentDiffResponse with _$DocumentDiffResponse {
+  const factory DocumentDiffResponse({
+    @JsonKey(name: 'public_id') required String publicId,
+    @JsonKey(name: 'representation') required String representation,
+    @JsonKey(name: 'format') required String format,
+    @JsonKey(name: 'from') required DiffSide from,
+    @JsonKey(name: 'to') required DiffSide to,
+    @JsonKey(name: 'current_version') required int currentVersion,
+    @JsonKey(name: 'tags') required List<String> tags,
+    @JsonKey(name: 'status') required String status,
+    @JsonKey(name: 'identical') required bool identicalValue,
+    @JsonKey(name: 'markup_only') required bool markupOnly,
+    @JsonKey(name: 'unified') required String unified,
+    @JsonKey(name: 'truncated') required bool truncated,
+    @JsonKey(name: 'truncated_by') required List<String> truncatedBy,
+    @JsonKey(name: 'published_version') int? publishedVersion,
+    @JsonKey(name: 'converter_v') String? converterV,
+    @JsonKey(name: 'slug') String? slug,
+    @JsonKey(name: 'superseded_by') String? supersededBy,
+    @JsonKey(name: 'added') int? added,
+    @JsonKey(name: 'removed') int? removed,
+    @JsonKey(name: 'unsanitized') bool? unsanitized,
+  }) = _DocumentDiffResponse;
+
+  factory DocumentDiffResponse.fromJson(Map<String, dynamic> json) =>
+      _$DocumentDiffResponseFromJson(json);
+}
+
+@freezed
 abstract class DocumentLinksResponse with _$DocumentLinksResponse {
   const factory DocumentLinksResponse({
     @JsonKey(name: 'public_id') required String publicId,
@@ -147,6 +240,8 @@ abstract class DocumentListing with _$DocumentListing {
     @JsonKey(name: 'created_at') required DateTime createdAt,
     @JsonKey(name: 'updated_at') required DateTime updatedAt,
     @JsonKey(name: 'created_by_kind') required String createdByKind,
+    @JsonKey(name: 'open_notes_for_agent') required int openNotesForAgent,
+    @JsonKey(name: 'open_notes_for_operator') required int openNotesForOperator,
     @JsonKey(name: 'tags') required List<String> tags,
     @JsonKey(name: 'status') required String status,
     @JsonKey(name: 'visibility') required String visibility,
@@ -164,6 +259,7 @@ abstract class DocumentListing with _$DocumentListing {
     @JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,
     @JsonKey(name: 'current_script_profile') String? currentScriptProfile,
     @JsonKey(name: 'published_script_profile') String? publishedScriptProfile,
+    @JsonKey(name: 'last_note_at') DateTime? lastNoteAt,
     @JsonKey(name: 'revoked_at') DateTime? revokedAt,
     @JsonKey(name: 'title') String? title,
     @JsonKey(name: 'description') String? description,
@@ -201,6 +297,7 @@ abstract class HealthzResponse with _$HealthzResponse {
     @JsonKey(name: 'openapi') required String openapi,
     @JsonKey(name: 'docs') required String docs,
     @JsonKey(name: 'mcp') required String mcp,
+    @JsonKey(name: 'llms') required String llms,
     @JsonKey(name: 'cors') required HealthzResponseCors cors,
     @JsonKey(name: 'content_origin')
     required HealthzResponseContentOrigin contentOrigin,
@@ -356,6 +453,21 @@ abstract class ListDocumentsResponse with _$ListDocumentsResponse {
 }
 
 @freezed
+abstract class ListNotesResponse with _$ListNotesResponse {
+  const factory ListNotesResponse({
+    @JsonKey(name: 'public_id') required String publicId,
+    @JsonKey(name: 'state') required String state,
+    @JsonKey(name: 'open_notes_for_agent') required int openNotesForAgent,
+    @JsonKey(name: 'open_notes_for_operator') required int openNotesForOperator,
+    @JsonKey(name: 'notes') required List<DocumentNote> notes,
+    @JsonKey(name: 'next_cursor') String? nextCursor,
+  }) = _ListNotesResponse;
+
+  factory ListNotesResponse.fromJson(Map<String, dynamic> json) =>
+      _$ListNotesResponseFromJson(json);
+}
+
+@freezed
 abstract class ListOAuthClientsResponse with _$ListOAuthClientsResponse {
   const factory ListOAuthClientsResponse({
     @JsonKey(name: 'clients') required List<OAuthClientSummary> clients,
@@ -471,6 +583,8 @@ abstract class PackDocument with _$PackDocument {
     @JsonKey(name: 'created_at') required DateTime createdAt,
     @JsonKey(name: 'updated_at') required DateTime updatedAt,
     @JsonKey(name: 'created_by_kind') required String createdByKind,
+    @JsonKey(name: 'open_notes_for_agent') required int openNotesForAgent,
+    @JsonKey(name: 'open_notes_for_operator') required int openNotesForOperator,
     @JsonKey(name: 'tags') required List<String> tags,
     @JsonKey(name: 'status') required String status,
     @JsonKey(name: 'visibility') required String visibility,
@@ -492,6 +606,7 @@ abstract class PackDocument with _$PackDocument {
     @JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,
     @JsonKey(name: 'current_script_profile') String? currentScriptProfile,
     @JsonKey(name: 'published_script_profile') String? publishedScriptProfile,
+    @JsonKey(name: 'last_note_at') DateTime? lastNoteAt,
     @JsonKey(name: 'revoked_at') DateTime? revokedAt,
     @JsonKey(name: 'title') String? title,
     @JsonKey(name: 'description') String? description,
@@ -673,6 +788,20 @@ abstract class ReleaseSlugTombstoneResponse
 }
 
 @freezed
+abstract class ResolveNoteResponse with _$ResolveNoteResponse {
+  const factory ResolveNoteResponse({
+    @JsonKey(name: 'public_id') required String publicId,
+    @JsonKey(name: 'open_notes_for_agent') required int openNotesForAgent,
+    @JsonKey(name: 'open_notes_for_operator') required int openNotesForOperator,
+    @JsonKey(name: 'note_id') required String noteId,
+    @JsonKey(name: 'resolved_at') required DateTime resolvedAt,
+  }) = _ResolveNoteResponse;
+
+  factory ResolveNoteResponse.fromJson(Map<String, dynamic> json) =>
+      _$ResolveNoteResponseFromJson(json);
+}
+
+@freezed
 abstract class RestoreReport with _$RestoreReport {
   const factory RestoreReport({
     @JsonKey(name: 'mode') required String mode,
@@ -735,9 +864,11 @@ abstract class RestoreResponse with _$RestoreResponse {
     @JsonKey(name: 'stripped') required List<String> stripped,
     @JsonKey(name: 'will_not_render') required List<String> willNotRender,
     @JsonKey(name: 'script_profile') required String scriptProfile,
+    @JsonKey(name: 'visibility') required String visibility,
     @JsonKey(name: 'tags') required List<String> tags,
     @JsonKey(name: 'restored_from') required int restoredFrom,
     @JsonKey(name: 'source_sha256') String? sourceSha256,
+    @JsonKey(name: 'published_version') int? publishedVersion,
     @JsonKey(name: 'title') String? title,
     @JsonKey(name: 'description') String? description,
     @JsonKey(name: 'slug') String? slug,
@@ -803,6 +934,8 @@ abstract class SearchHit with _$SearchHit {
     @JsonKey(name: 'created_at') required DateTime createdAt,
     @JsonKey(name: 'updated_at') required DateTime updatedAt,
     @JsonKey(name: 'created_by_kind') required String createdByKind,
+    @JsonKey(name: 'open_notes_for_agent') required int openNotesForAgent,
+    @JsonKey(name: 'open_notes_for_operator') required int openNotesForOperator,
     @JsonKey(name: 'tags') required List<String> tags,
     @JsonKey(name: 'status') required String status,
     @JsonKey(name: 'visibility') required String visibility,
@@ -823,6 +956,7 @@ abstract class SearchHit with _$SearchHit {
     @JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,
     @JsonKey(name: 'current_script_profile') String? currentScriptProfile,
     @JsonKey(name: 'published_script_profile') String? publishedScriptProfile,
+    @JsonKey(name: 'last_note_at') DateTime? lastNoteAt,
     @JsonKey(name: 'revoked_at') DateTime? revokedAt,
     @JsonKey(name: 'title') String? title,
     @JsonKey(name: 'description') String? description,
@@ -850,6 +984,9 @@ abstract class SearchHit with _$SearchHit {
     publishedSourceSha256: publishedSourceSha256,
     currentScriptProfile: currentScriptProfile,
     publishedScriptProfile: publishedScriptProfile,
+    openNotesForAgent: openNotesForAgent,
+    openNotesForOperator: openNotesForOperator,
+    lastNoteAt: lastNoteAt,
     revokedAt: revokedAt,
     title: title,
     description: description,
@@ -885,6 +1022,9 @@ abstract class SearchHit with _$SearchHit {
     publishedSourceSha256: doc.publishedSourceSha256,
     currentScriptProfile: doc.currentScriptProfile,
     publishedScriptProfile: doc.publishedScriptProfile,
+    openNotesForAgent: doc.openNotesForAgent,
+    openNotesForOperator: doc.openNotesForOperator,
+    lastNoteAt: doc.lastNoteAt,
     revokedAt: doc.revokedAt,
     title: doc.title,
     description: doc.description,
@@ -1002,8 +1142,10 @@ abstract class WriteResponse with _$WriteResponse {
     @JsonKey(name: 'stripped') required List<String> stripped,
     @JsonKey(name: 'will_not_render') required List<String> willNotRender,
     @JsonKey(name: 'script_profile') required String scriptProfile,
+    @JsonKey(name: 'visibility') required String visibility,
     @JsonKey(name: 'tags') required List<String> tags,
     @JsonKey(name: 'source_sha256') String? sourceSha256,
+    @JsonKey(name: 'published_version') int? publishedVersion,
     @JsonKey(name: 'title') String? title,
     @JsonKey(name: 'description') String? description,
     @JsonKey(name: 'slug') String? slug,

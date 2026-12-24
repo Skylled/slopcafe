@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:args/args.dart';
 
 import 'errors.dart';
+import 'terminal.dart';
 
 /// The global options, parsed once from the top-level results and threaded to
 /// every command. Mostly presentation; [timeout] is the one transport knob that
@@ -90,7 +91,9 @@ class Output {
 
   /// Print a result. In `--json` mode the [json] object is encoded to stdout;
   /// otherwise [human] is called to build the prose form. [human] is a closure
-  /// so the (often multi-line) human string isn't built in JSON mode.
+  /// so the (often multi-line) human string isn't built in JSON mode; it is
+  /// made [terminalSafe], since titles, snippets and notes are other people's
+  /// text.
   ///
   /// Commands with an `-o <file>` flag must NOT use this for their JSON branch
   /// — `-o` has to keep working in `--json` mode — see
@@ -99,7 +102,7 @@ class Output {
     if (opts.json) {
       _out.writeln(encodeJson(json));
     } else {
-      _out.writeln(human());
+      _out.writeln(terminalSafe(human()));
     }
   }
 
@@ -110,9 +113,13 @@ class Output {
   /// Write raw bytes to stdout (e.g. rendered HTML fetched as bytes).
   void bytes(List<int> data) => _out.add(data);
 
+  /// Color [s] when the primary output may be colored (a terminal, no
+  /// `--no-color`); otherwise return it unchanged.
+  String paint(String s, String code) => _paint(s, code);
+
   /// A progress/status note on stderr (suppressed by `--quiet`).
   void note(String message) {
-    if (!opts.quiet) _err.writeln(_dim('• $message'));
+    if (!opts.quiet) _err.writeln(_dim('• ${terminalSafe(message)}'));
   }
 
   /// A verbose diagnostic on stderr (only with `--verbose`).
@@ -122,11 +129,11 @@ class Output {
 
   /// A warning on stderr (always shown unless `--quiet`).
   void warn(String message) {
-    if (!opts.quiet) _err.writeln(_paint('⚠ $message', '33'));
+    if (!opts.quiet) _err.writeln(_paint('⚠ ${terminalSafe(message)}', '33'));
   }
 
   /// An error on stderr (always shown).
-  void error(String message) => _err.writeln(_paint('✗ $message', '31'));
+  void error(String message) => _err.writeln(_paint('✗ ${terminalSafe(message)}', '31'));
 
   /// Report a **fatal** error — the one place a [CliException] is rendered.
   ///

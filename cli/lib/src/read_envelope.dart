@@ -30,6 +30,17 @@ library;
 
 import '../api/api.dart';
 
+/// Which version a markdown read returned.
+class VersionKinds {
+  VersionKinds._();
+
+  /// What readers get: the public page's version (the keyless Markdown twin).
+  static const published = 'published';
+
+  /// The fleet's working copy, unpublished edits included (`/text`).
+  static const current = 'current';
+}
+
 /// Envelope for a **rendered** read (`--as text` → markdown, `--as html` /
 /// `get` → the sanitized HTML bytes).
 ///
@@ -49,6 +60,12 @@ import '../api/api.dart';
 /// neither: the slug we asked for is the *retired* one, so echoing it as the
 /// document's `slug` would be a lie, and the redirect target's id is not on the
 /// wire.
+///
+/// [versionKind] is one of [VersionKinds]. [frontMatter] is the block a public
+/// Markdown read opens with; its fields are lifted out so they read like the
+/// rest of the envelope, and there a missing title or description really does
+/// mean the document has none. `content` keeps the block, so it is byte for byte
+/// what the command prints without `--json`.
 Map<String, dynamic> renderedReadEnvelope({
   required String content,
   required String format,
@@ -60,6 +77,8 @@ Map<String, dynamic> renderedReadEnvelope({
   String? contentType,
   String? scriptProfile,
   String? currentScriptProfile,
+  String? versionKind,
+  Map<String, Object?>? frontMatter,
 }) {
   // On the HTML path no converter runs at all, so `null` is the *answer*, not a
   // gap — emit the key (same as src/mcp.ts) to keep the shape stable across
@@ -73,6 +92,13 @@ Map<String, dynamic> renderedReadEnvelope({
     'content': content,
     'format': format,
     if (version != null) 'version': version,
+    'version_kind': ?versionKind,
+    if (frontMatter != null) ...{
+      'title': frontMatter['title'],
+      'description': frontMatter['description'],
+      'url': ?frontMatter['url'],
+      'created_at': ?frontMatter['created'],
+    },
     if (sanitizerV != null) 'sanitizer_v': sanitizerV,
     if (converterV != null || converterKnownAbsent) 'converter_v': converterV,
     if (scriptProfile != null) 'script_profile': scriptProfile,

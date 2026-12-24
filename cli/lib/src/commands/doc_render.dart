@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Skylled / Kyle Bradshaw
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:args/args.dart';
+
 import '../../api/api.dart';
 import '../script_profile.dart';
 
@@ -19,6 +21,9 @@ import '../script_profile.dart';
 /// read it, so `published_ver` has no effect there and flagging it would be
 /// noise on the common case.
 ///
+/// Open notes are flagged per side. "for agents" is the one this CLI's holder
+/// can act on: somebody asked for something and nobody has answered.
+///
 /// `scripted` marks a document whose CURRENT version carries live script;
 /// `static` is the default and stays silent. When readers are served an older
 /// version under a DIFFERENT profile, that profile is named beside it —
@@ -32,6 +37,8 @@ String statusFlags({
   int? currentVer,
   String? currentProfile,
   String? publishedProfile,
+  int notesForAgent = 0,
+  int notesForOperator = 0,
 }) {
   final flags = <String>[];
   if (revoked) flags.add('revoked');
@@ -51,7 +58,15 @@ String statusFlags({
   if (status != 'active') {
     flags.add(supersededBy != null ? '$status→$supersededBy' : status);
   }
+  if (notesForAgent > 0) flags.add('notes: $notesForAgent open for agents');
+  if (notesForOperator > 0) flags.add('notes: $notesForOperator open for the operator');
   return flags.isEmpty ? '' : '  [${flags.join(', ')}]';
+}
+
+/// The wire value of `--open-notes agent|operator` (shared by `list`/`search`).
+String? openNotesParam(ArgResults args) {
+  final side = args['open-notes'] as String?;
+  return side == null ? null : 'for_$side';
 }
 
 /// One human-readable line for a [DocumentListing] row: id, version, title,
@@ -68,6 +83,8 @@ String listingLine(DocumentListing d) {
     currentVer: d.currentVer,
     currentProfile: d.currentScriptProfile,
     publishedProfile: d.publishedScriptProfile,
+    notesForAgent: d.openNotesForAgent,
+    notesForOperator: d.openNotesForOperator,
   );
   return '${d.publicId}  $ver  ${d.title ?? '(untitled)'}$slug$flags';
 }
@@ -158,6 +175,8 @@ String hitBlock(SearchHit h) {
     currentVer: h.currentVer,
     currentProfile: h.currentScriptProfile,
     publishedProfile: h.publishedScriptProfile,
+    notesForAgent: h.openNotesForAgent,
+    notesForOperator: h.openNotesForOperator,
   );
   final score = h.score.toStringAsFixed(4);
   final b = StringBuffer()

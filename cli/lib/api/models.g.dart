@@ -6,6 +6,58 @@ part of 'models.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
+_AddNoteResponse _$AddNoteResponseFromJson(Map<String, dynamic> json) =>
+    _AddNoteResponse(
+      publicId: json['public_id'] as String,
+      openNotesForAgent: (json['open_notes_for_agent'] as num).toInt(),
+      openNotesForOperator: (json['open_notes_for_operator'] as num).toInt(),
+      note: DocumentNote.fromJson(json['note'] as Map<String, dynamic>),
+    );
+
+Map<String, dynamic> _$AddNoteResponseToJson(_AddNoteResponse instance) =>
+    <String, dynamic>{
+      'public_id': instance.publicId,
+      'open_notes_for_agent': instance.openNotesForAgent,
+      'open_notes_for_operator': instance.openNotesForOperator,
+      'note': instance.note,
+    };
+
+_DocumentNote _$DocumentNoteFromJson(Map<String, dynamic> json) =>
+    _DocumentNote(
+      id: json['id'] as String,
+      createdAt: DateTime.parse(json['created_at'] as String),
+      via: json['via'] as String,
+      authorKind: json['author_kind'] as String,
+      version: (json['version'] as num).toInt(),
+      body: json['body'] as String,
+      authorId: json['author_id'] as String?,
+      authorName: json['author_name'] as String?,
+      authorClientId: json['author_client_id'] as String?,
+      data: json['data'],
+      resolves: json['resolves'] as String?,
+      resolvedAt: json['resolved_at'] == null
+          ? null
+          : DateTime.parse(json['resolved_at'] as String),
+      resolvedBy: json['resolved_by'] as String?,
+    );
+
+Map<String, dynamic> _$DocumentNoteToJson(_DocumentNote instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'created_at': instance.createdAt.toIso8601String(),
+      'via': instance.via,
+      'author_kind': instance.authorKind,
+      'version': instance.version,
+      'body': instance.body,
+      'author_id': instance.authorId,
+      'author_name': instance.authorName,
+      'author_client_id': instance.authorClientId,
+      'data': instance.data,
+      'resolves': instance.resolves,
+      'resolved_at': instance.resolvedAt?.toIso8601String(),
+      'resolved_by': instance.resolvedBy,
+    };
+
 _AppleAppSiteAssociationResponse _$AppleAppSiteAssociationResponseFromJson(
   Map<String, dynamic> json,
 ) => _AppleAppSiteAssociationResponse(
@@ -161,6 +213,94 @@ Map<String, dynamic> _$CreateUnboundOAuthClientResponseToJson(
   'note': instance.note,
 };
 
+_DeleteNoteResponse _$DeleteNoteResponseFromJson(Map<String, dynamic> json) =>
+    _DeleteNoteResponse(
+      publicId: json['public_id'] as String,
+      openNotesForAgent: (json['open_notes_for_agent'] as num).toInt(),
+      openNotesForOperator: (json['open_notes_for_operator'] as num).toInt(),
+      noteId: json['note_id'] as String,
+      deleted: json['deleted'] as bool,
+    );
+
+Map<String, dynamic> _$DeleteNoteResponseToJson(_DeleteNoteResponse instance) =>
+    <String, dynamic>{
+      'public_id': instance.publicId,
+      'open_notes_for_agent': instance.openNotesForAgent,
+      'open_notes_for_operator': instance.openNotesForOperator,
+      'note_id': instance.noteId,
+      'deleted': instance.deleted,
+    };
+
+_DiffSide _$DiffSideFromJson(Map<String, dynamic> json) => _DiffSide(
+  version: (json['version'] as num).toInt(),
+  sourceFormat: json['source_format'] as String,
+  scriptProfile: json['script_profile'] as String,
+  sanitizerV: json['sanitizer_v'] as String,
+  title: json['title'] as String?,
+  description: json['description'] as String?,
+);
+
+Map<String, dynamic> _$DiffSideToJson(_DiffSide instance) => <String, dynamic>{
+  'version': instance.version,
+  'source_format': instance.sourceFormat,
+  'script_profile': instance.scriptProfile,
+  'sanitizer_v': instance.sanitizerV,
+  'title': instance.title,
+  'description': instance.description,
+};
+
+_DocumentDiffResponse _$DocumentDiffResponseFromJson(
+  Map<String, dynamic> json,
+) => _DocumentDiffResponse(
+  publicId: json['public_id'] as String,
+  representation: json['representation'] as String,
+  format: json['format'] as String,
+  from: DiffSide.fromJson(json['from'] as Map<String, dynamic>),
+  to: DiffSide.fromJson(json['to'] as Map<String, dynamic>),
+  currentVersion: (json['current_version'] as num).toInt(),
+  tags: (json['tags'] as List<dynamic>).map((e) => e as String).toList(),
+  status: json['status'] as String,
+  identicalValue: json['identical'] as bool,
+  markupOnly: json['markup_only'] as bool,
+  unified: json['unified'] as String,
+  truncated: json['truncated'] as bool,
+  truncatedBy: (json['truncated_by'] as List<dynamic>)
+      .map((e) => e as String)
+      .toList(),
+  publishedVersion: (json['published_version'] as num?)?.toInt(),
+  converterV: json['converter_v'] as String?,
+  slug: json['slug'] as String?,
+  supersededBy: json['superseded_by'] as String?,
+  added: (json['added'] as num?)?.toInt(),
+  removed: (json['removed'] as num?)?.toInt(),
+  unsanitized: json['unsanitized'] as bool?,
+);
+
+Map<String, dynamic> _$DocumentDiffResponseToJson(
+  _DocumentDiffResponse instance,
+) => <String, dynamic>{
+  'public_id': instance.publicId,
+  'representation': instance.representation,
+  'format': instance.format,
+  'from': instance.from,
+  'to': instance.to,
+  'current_version': instance.currentVersion,
+  'tags': instance.tags,
+  'status': instance.status,
+  'identical': instance.identicalValue,
+  'markup_only': instance.markupOnly,
+  'unified': instance.unified,
+  'truncated': instance.truncated,
+  'truncated_by': instance.truncatedBy,
+  'published_version': instance.publishedVersion,
+  'converter_v': instance.converterV,
+  'slug': instance.slug,
+  'superseded_by': instance.supersededBy,
+  'added': instance.added,
+  'removed': instance.removed,
+  'unsanitized': instance.unsanitized,
+};
+
 _DocumentLinksResponse _$DocumentLinksResponseFromJson(
   Map<String, dynamic> json,
 ) => _DocumentLinksResponse(
@@ -187,6 +327,8 @@ _DocumentListing _$DocumentListingFromJson(Map<String, dynamic> json) =>
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),
       createdByKind: json['created_by_kind'] as String,
+      openNotesForAgent: (json['open_notes_for_agent'] as num).toInt(),
+      openNotesForOperator: (json['open_notes_for_operator'] as num).toInt(),
       tags: (json['tags'] as List<dynamic>).map((e) => e as String).toList(),
       status: json['status'] as String,
       visibility: json['visibility'] as String,
@@ -206,6 +348,9 @@ _DocumentListing _$DocumentListingFromJson(Map<String, dynamic> json) =>
       publishedSourceSha256: json['published_source_sha256'] as String?,
       currentScriptProfile: json['current_script_profile'] as String?,
       publishedScriptProfile: json['published_script_profile'] as String?,
+      lastNoteAt: json['last_note_at'] == null
+          ? null
+          : DateTime.parse(json['last_note_at'] as String),
       revokedAt: json['revoked_at'] == null
           ? null
           : DateTime.parse(json['revoked_at'] as String),
@@ -221,6 +366,8 @@ Map<String, dynamic> _$DocumentListingToJson(_DocumentListing instance) =>
       'created_at': instance.createdAt.toIso8601String(),
       'updated_at': instance.updatedAt.toIso8601String(),
       'created_by_kind': instance.createdByKind,
+      'open_notes_for_agent': instance.openNotesForAgent,
+      'open_notes_for_operator': instance.openNotesForOperator,
       'tags': instance.tags,
       'status': instance.status,
       'visibility': instance.visibility,
@@ -238,6 +385,7 @@ Map<String, dynamic> _$DocumentListingToJson(_DocumentListing instance) =>
       'published_source_sha256': instance.publishedSourceSha256,
       'current_script_profile': instance.currentScriptProfile,
       'published_script_profile': instance.publishedScriptProfile,
+      'last_note_at': instance.lastNoteAt?.toIso8601String(),
       'revoked_at': instance.revokedAt?.toIso8601String(),
       'title': instance.title,
       'description': instance.description,
@@ -272,6 +420,7 @@ _HealthzResponse _$HealthzResponseFromJson(Map<String, dynamic> json) =>
       openapi: json['openapi'] as String,
       docs: json['docs'] as String,
       mcp: json['mcp'] as String,
+      llms: json['llms'] as String,
       cors: HealthzResponseCors.fromJson(json['cors'] as Map<String, dynamic>),
       contentOrigin: HealthzResponseContentOrigin.fromJson(
         json['content_origin'] as Map<String, dynamic>,
@@ -289,6 +438,7 @@ Map<String, dynamic> _$HealthzResponseToJson(_HealthzResponse instance) =>
       'openapi': instance.openapi,
       'docs': instance.docs,
       'mcp': instance.mcp,
+      'llms': instance.llms,
       'cors': instance.cors,
       'content_origin': instance.contentOrigin,
       'd1': instance.d1,
@@ -480,6 +630,28 @@ Map<String, dynamic> _$ListDocumentsResponseToJson(
   'next_cursor': instance.nextCursor,
 };
 
+_ListNotesResponse _$ListNotesResponseFromJson(Map<String, dynamic> json) =>
+    _ListNotesResponse(
+      publicId: json['public_id'] as String,
+      state: json['state'] as String,
+      openNotesForAgent: (json['open_notes_for_agent'] as num).toInt(),
+      openNotesForOperator: (json['open_notes_for_operator'] as num).toInt(),
+      notes: (json['notes'] as List<dynamic>)
+          .map((e) => DocumentNote.fromJson(e as Map<String, dynamic>))
+          .toList(),
+      nextCursor: json['next_cursor'] as String?,
+    );
+
+Map<String, dynamic> _$ListNotesResponseToJson(_ListNotesResponse instance) =>
+    <String, dynamic>{
+      'public_id': instance.publicId,
+      'state': instance.state,
+      'open_notes_for_agent': instance.openNotesForAgent,
+      'open_notes_for_operator': instance.openNotesForOperator,
+      'notes': instance.notes,
+      'next_cursor': instance.nextCursor,
+    };
+
 _ListOAuthClientsResponse _$ListOAuthClientsResponseFromJson(
   Map<String, dynamic> json,
 ) => _ListOAuthClientsResponse(
@@ -650,6 +822,8 @@ _PackDocument _$PackDocumentFromJson(Map<String, dynamic> json) =>
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),
       createdByKind: json['created_by_kind'] as String,
+      openNotesForAgent: (json['open_notes_for_agent'] as num).toInt(),
+      openNotesForOperator: (json['open_notes_for_operator'] as num).toInt(),
       tags: (json['tags'] as List<dynamic>).map((e) => e as String).toList(),
       status: json['status'] as String,
       visibility: json['visibility'] as String,
@@ -673,6 +847,9 @@ _PackDocument _$PackDocumentFromJson(Map<String, dynamic> json) =>
       publishedSourceSha256: json['published_source_sha256'] as String?,
       currentScriptProfile: json['current_script_profile'] as String?,
       publishedScriptProfile: json['published_script_profile'] as String?,
+      lastNoteAt: json['last_note_at'] == null
+          ? null
+          : DateTime.parse(json['last_note_at'] as String),
       revokedAt: json['revoked_at'] == null
           ? null
           : DateTime.parse(json['revoked_at'] as String),
@@ -693,6 +870,8 @@ Map<String, dynamic> _$PackDocumentToJson(_PackDocument instance) =>
       'created_at': instance.createdAt.toIso8601String(),
       'updated_at': instance.updatedAt.toIso8601String(),
       'created_by_kind': instance.createdByKind,
+      'open_notes_for_agent': instance.openNotesForAgent,
+      'open_notes_for_operator': instance.openNotesForOperator,
       'tags': instance.tags,
       'status': instance.status,
       'visibility': instance.visibility,
@@ -714,6 +893,7 @@ Map<String, dynamic> _$PackDocumentToJson(_PackDocument instance) =>
       'published_source_sha256': instance.publishedSourceSha256,
       'current_script_profile': instance.currentScriptProfile,
       'published_script_profile': instance.publishedScriptProfile,
+      'last_note_at': instance.lastNoteAt?.toIso8601String(),
       'revoked_at': instance.revokedAt?.toIso8601String(),
       'title': instance.title,
       'description': instance.description,
@@ -948,6 +1128,25 @@ Map<String, dynamic> _$ReleaseSlugTombstoneResponseToJson(
   _ReleaseSlugTombstoneResponse instance,
 ) => <String, dynamic>{'released': instance.released, 'slug': instance.slug};
 
+_ResolveNoteResponse _$ResolveNoteResponseFromJson(Map<String, dynamic> json) =>
+    _ResolveNoteResponse(
+      publicId: json['public_id'] as String,
+      openNotesForAgent: (json['open_notes_for_agent'] as num).toInt(),
+      openNotesForOperator: (json['open_notes_for_operator'] as num).toInt(),
+      noteId: json['note_id'] as String,
+      resolvedAt: DateTime.parse(json['resolved_at'] as String),
+    );
+
+Map<String, dynamic> _$ResolveNoteResponseToJson(
+  _ResolveNoteResponse instance,
+) => <String, dynamic>{
+  'public_id': instance.publicId,
+  'open_notes_for_agent': instance.openNotesForAgent,
+  'open_notes_for_operator': instance.openNotesForOperator,
+  'note_id': instance.noteId,
+  'resolved_at': instance.resolvedAt.toIso8601String(),
+};
+
 _RestoreReport _$RestoreReportFromJson(Map<String, dynamic> json) =>
     _RestoreReport(
       mode: json['mode'] as String,
@@ -1042,9 +1241,11 @@ _RestoreResponse _$RestoreResponseFromJson(Map<String, dynamic> json) =>
           .map((e) => e as String)
           .toList(),
       scriptProfile: json['script_profile'] as String,
+      visibility: json['visibility'] as String,
       tags: (json['tags'] as List<dynamic>).map((e) => e as String).toList(),
       restoredFrom: (json['restored_from'] as num).toInt(),
       sourceSha256: json['source_sha256'] as String?,
+      publishedVersion: (json['published_version'] as num?)?.toInt(),
       title: json['title'] as String?,
       description: json['description'] as String?,
       slug: json['slug'] as String?,
@@ -1062,9 +1263,11 @@ Map<String, dynamic> _$RestoreResponseToJson(_RestoreResponse instance) =>
       'stripped': instance.stripped,
       'will_not_render': instance.willNotRender,
       'script_profile': instance.scriptProfile,
+      'visibility': instance.visibility,
       'tags': instance.tags,
       'restored_from': instance.restoredFrom,
       'source_sha256': instance.sourceSha256,
+      'published_version': instance.publishedVersion,
       'title': instance.title,
       'description': instance.description,
       'slug': instance.slug,
@@ -1134,6 +1337,8 @@ _SearchHit _$SearchHitFromJson(Map<String, dynamic> json) => _SearchHit(
   createdAt: DateTime.parse(json['created_at'] as String),
   updatedAt: DateTime.parse(json['updated_at'] as String),
   createdByKind: json['created_by_kind'] as String,
+  openNotesForAgent: (json['open_notes_for_agent'] as num).toInt(),
+  openNotesForOperator: (json['open_notes_for_operator'] as num).toInt(),
   tags: (json['tags'] as List<dynamic>).map((e) => e as String).toList(),
   status: json['status'] as String,
   visibility: json['visibility'] as String,
@@ -1156,6 +1361,9 @@ _SearchHit _$SearchHitFromJson(Map<String, dynamic> json) => _SearchHit(
   publishedSourceSha256: json['published_source_sha256'] as String?,
   currentScriptProfile: json['current_script_profile'] as String?,
   publishedScriptProfile: json['published_script_profile'] as String?,
+  lastNoteAt: json['last_note_at'] == null
+      ? null
+      : DateTime.parse(json['last_note_at'] as String),
   revokedAt: json['revoked_at'] == null
       ? null
       : DateTime.parse(json['revoked_at'] as String),
@@ -1171,6 +1379,8 @@ Map<String, dynamic> _$SearchHitToJson(_SearchHit instance) =>
       'created_at': instance.createdAt.toIso8601String(),
       'updated_at': instance.updatedAt.toIso8601String(),
       'created_by_kind': instance.createdByKind,
+      'open_notes_for_agent': instance.openNotesForAgent,
+      'open_notes_for_operator': instance.openNotesForOperator,
       'tags': instance.tags,
       'status': instance.status,
       'visibility': instance.visibility,
@@ -1191,6 +1401,7 @@ Map<String, dynamic> _$SearchHitToJson(_SearchHit instance) =>
       'published_source_sha256': instance.publishedSourceSha256,
       'current_script_profile': instance.currentScriptProfile,
       'published_script_profile': instance.publishedScriptProfile,
+      'last_note_at': instance.lastNoteAt?.toIso8601String(),
       'revoked_at': instance.revokedAt?.toIso8601String(),
       'title': instance.title,
       'description': instance.description,
@@ -1325,8 +1536,10 @@ _WriteResponse _$WriteResponseFromJson(Map<String, dynamic> json) =>
           .map((e) => e as String)
           .toList(),
       scriptProfile: json['script_profile'] as String,
+      visibility: json['visibility'] as String,
       tags: (json['tags'] as List<dynamic>).map((e) => e as String).toList(),
       sourceSha256: json['source_sha256'] as String?,
+      publishedVersion: (json['published_version'] as num?)?.toInt(),
       title: json['title'] as String?,
       description: json['description'] as String?,
       slug: json['slug'] as String?,
@@ -1344,8 +1557,10 @@ Map<String, dynamic> _$WriteResponseToJson(_WriteResponse instance) =>
       'stripped': instance.stripped,
       'will_not_render': instance.willNotRender,
       'script_profile': instance.scriptProfile,
+      'visibility': instance.visibility,
       'tags': instance.tags,
       'source_sha256': instance.sourceSha256,
+      'published_version': instance.publishedVersion,
       'title': instance.title,
       'description': instance.description,
       'slug': instance.slug,

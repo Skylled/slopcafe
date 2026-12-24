@@ -83,6 +83,8 @@ const _inlineNames = {
 const _dynamicProps = {
   // A free-form scalar map whose keys depend on the event kind.
   'AuditEvent.detail',
+  // A note's payload: any JSON object OR array, chosen by whoever wrote it.
+  'DocumentNote.data',
 };
 
 void main() {
@@ -211,7 +213,7 @@ class ApiGenerator {
       final dartType = (nullable && type != 'dynamic' && !type.endsWith('?'))
           ? '$type?'
           : type;
-      fields.add(_Field(_camel(jsonKey), jsonKey, dartType, isRequired));
+      fields.add(_Field(_fieldName(jsonKey), jsonKey, dartType, isRequired));
     });
     _classes[className] = fields;
   }
@@ -478,6 +480,19 @@ class ApiGenerator {
   // -------------------------------------------------------------------------
   // Name helpers
   // -------------------------------------------------------------------------
+
+  /// Member names the generated code itself relies on. freezed calls
+  /// `identical(...)` inside each class, so a field of that name shadows it and
+  /// the models stop compiling — which `dart analyze` doesn't report, because
+  /// the generated files are excluded.
+  static const _shadowing = {'identical', 'hashCode', 'runtimeType', 'toString'};
+
+  /// The Dart name of a property. Only the Dart side changes: `@JsonKey` still
+  /// carries the wire name.
+  static String _fieldName(String jsonKey) {
+    final name = _camel(jsonKey);
+    return _shadowing.contains(name) ? '${name}Value' : name;
+  }
 
   static String _camel(String snake) {
     final parts = snake.split(RegExp(r'[_\s]+'));
