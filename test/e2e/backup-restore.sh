@@ -226,6 +226,15 @@ ck "notes: an oversized note is rejected by name" "rejected" "$(restore verify r
 jq -c 'select(.kind=="document_note")' "$WORK/b.ndjson" > "$WORK/b_notes.ndjson"
 ck "notes: never without their document" "missing_dependency" "$(restore apply replace "$WORK/b_notes.ndjson" | jq -r '[.outcomes[].action] | unique | join(",")')"
 ck "notes: the full file puts them back" "$B_NOTES_BEFORE" "$(restore apply replace "$WORK/b.ndjson" >/dev/null; notes_of)"
+# An incomplete set never replaces a complete one: a file cut short, or one with
+# a refused note, leaves the notes that are already here alone.
+jq -c --arg n "$N3" 'select(.kind!="document_note" or .id!=$n)' "$WORK/b.ndjson" > "$WORK/b_cut.ndjson"
+CUT=$(restore apply replace "$WORK/b_cut.ndjson")
+ck "notes: a file cut short keeps the notes already here" "$B_NOTES_BEFORE" "$(notes_of)"
+ck "  ...the document says its notes were kept" "note_count_mismatch:2/3,notes_kept" "$(echo "$CUT" | jq -r --arg b "$BPUB" '[.outcomes[] | select(.kind=="document" and .key==$b) | .notes[] | select(startswith("note"))] | join(",")')"
+ck "  ...and the file's note lines are rejected, not half-applied" "rejected:2/false" "$(echo "$CUT" | jq -r '([.outcomes[] | select(.kind=="document_note") | .action] | unique | join(",")) + ":" + ([.outcomes[] | select(.kind=="document_note")] | length | tostring) + "/" + (.ok | tostring)')"
+ck "notes: a file with one refused note keeps them too" "$B_NOTES_BEFORE" "$(restore apply replace "$WORK/b_big.ndjson" >/dev/null; notes_of)"
+ck "  ...counters untouched" "1/1" "$(q "select open_notes_for_agent || '/' || open_notes_for_operator as v from documents where public_id = '$BPUB'")"
 B_KEY_AFTER=$(r2key "$BPUB" 1)
 
 # =============================================================================

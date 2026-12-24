@@ -8039,7 +8039,7 @@ as String?,
 /// @nodoc
 mixin _$ListNotesResponse {
 
-@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'state') String get state;@JsonKey(name: 'open_notes_for_agent') int get openNotesForAgent;@JsonKey(name: 'open_notes_for_operator') int get openNotesForOperator;@JsonKey(name: 'notes') List<DocumentNote> get notes;@JsonKey(name: 'next_cursor') String? get nextCursor;
+@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'state') String get state;@JsonKey(name: 'open_notes_for_agent') int get openNotesForAgent;@JsonKey(name: 'open_notes_for_operator') int get openNotesForOperator;@JsonKey(name: 'notes_untrusted') bool get notesUntrusted;@JsonKey(name: 'notes') List<DocumentNote> get notes;@JsonKey(name: 'next_cursor') String? get nextCursor;
 /// Create a copy of ListNotesResponse
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -8052,16 +8052,16 @@ $ListNotesResponseCopyWith<ListNotesResponse> get copyWith => _$ListNotesRespons
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ListNotesResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.state, state) || other.state == state)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&const DeepCollectionEquality().equals(other.notes, notes)&&(identical(other.nextCursor, nextCursor) || other.nextCursor == nextCursor));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ListNotesResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.state, state) || other.state == state)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&(identical(other.notesUntrusted, notesUntrusted) || other.notesUntrusted == notesUntrusted)&&const DeepCollectionEquality().equals(other.notes, notes)&&(identical(other.nextCursor, nextCursor) || other.nextCursor == nextCursor));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,publicId,state,openNotesForAgent,openNotesForOperator,const DeepCollectionEquality().hash(notes),nextCursor);
+int get hashCode => Object.hash(runtimeType,publicId,state,openNotesForAgent,openNotesForOperator,notesUntrusted,const DeepCollectionEquality().hash(notes),nextCursor);
 
 @override
 String toString() {
-  return 'ListNotesResponse(publicId: $publicId, state: $state, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, notes: $notes, nextCursor: $nextCursor)';
+  return 'ListNotesResponse(publicId: $publicId, state: $state, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, notesUntrusted: $notesUntrusted, notes: $notes, nextCursor: $nextCursor)';
 }
 
 
@@ -8072,7 +8072,7 @@ abstract mixin class $ListNotesResponseCopyWith<$Res>  {
   factory $ListNotesResponseCopyWith(ListNotesResponse value, $Res Function(ListNotesResponse) _then) = _$ListNotesResponseCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'state') String state,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'notes') List<DocumentNote> notes,@JsonKey(name: 'next_cursor') String? nextCursor
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'state') String state,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'notes_untrusted') bool notesUntrusted,@JsonKey(name: 'notes') List<DocumentNote> notes,@JsonKey(name: 'next_cursor') String? nextCursor
 });
 
 
@@ -8089,13 +8089,14 @@ class _$ListNotesResponseCopyWithImpl<$Res>
 
 /// Create a copy of ListNotesResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? state = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? notes = null,Object? nextCursor = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? state = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? notesUntrusted = null,Object? notes = null,Object? nextCursor = freezed,}) {
   return _then(_self.copyWith(
 publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
 as String,state: null == state ? _self.state : state // ignore: cast_nullable_to_non_nullable
 as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
 as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
-as int,notes: null == notes ? _self.notes : notes // ignore: cast_nullable_to_non_nullable
+as int,notesUntrusted: null == notesUntrusted ? _self.notesUntrusted : notesUntrusted // ignore: cast_nullable_to_non_nullable
+as bool,notes: null == notes ? _self.notes : notes // ignore: cast_nullable_to_non_nullable
 as List<DocumentNote>,nextCursor: freezed == nextCursor ? _self.nextCursor : nextCursor // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
@@ -8182,10 +8183,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'state')  String state, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'notes')  List<DocumentNote> notes, @JsonKey(name: 'next_cursor')  String? nextCursor)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'state')  String state, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'notes_untrusted')  bool notesUntrusted, @JsonKey(name: 'notes')  List<DocumentNote> notes, @JsonKey(name: 'next_cursor')  String? nextCursor)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ListNotesResponse() when $default != null:
-return $default(_that.publicId,_that.state,_that.openNotesForAgent,_that.openNotesForOperator,_that.notes,_that.nextCursor);case _:
+return $default(_that.publicId,_that.state,_that.openNotesForAgent,_that.openNotesForOperator,_that.notesUntrusted,_that.notes,_that.nextCursor);case _:
   return orElse();
 
 }
@@ -8203,10 +8204,10 @@ return $default(_that.publicId,_that.state,_that.openNotesForAgent,_that.openNot
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'state')  String state, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'notes')  List<DocumentNote> notes, @JsonKey(name: 'next_cursor')  String? nextCursor)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'state')  String state, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'notes_untrusted')  bool notesUntrusted, @JsonKey(name: 'notes')  List<DocumentNote> notes, @JsonKey(name: 'next_cursor')  String? nextCursor)  $default,) {final _that = this;
 switch (_that) {
 case _ListNotesResponse():
-return $default(_that.publicId,_that.state,_that.openNotesForAgent,_that.openNotesForOperator,_that.notes,_that.nextCursor);case _:
+return $default(_that.publicId,_that.state,_that.openNotesForAgent,_that.openNotesForOperator,_that.notesUntrusted,_that.notes,_that.nextCursor);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -8223,10 +8224,10 @@ return $default(_that.publicId,_that.state,_that.openNotesForAgent,_that.openNot
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'state')  String state, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'notes')  List<DocumentNote> notes, @JsonKey(name: 'next_cursor')  String? nextCursor)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'state')  String state, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'notes_untrusted')  bool notesUntrusted, @JsonKey(name: 'notes')  List<DocumentNote> notes, @JsonKey(name: 'next_cursor')  String? nextCursor)?  $default,) {final _that = this;
 switch (_that) {
 case _ListNotesResponse() when $default != null:
-return $default(_that.publicId,_that.state,_that.openNotesForAgent,_that.openNotesForOperator,_that.notes,_that.nextCursor);case _:
+return $default(_that.publicId,_that.state,_that.openNotesForAgent,_that.openNotesForOperator,_that.notesUntrusted,_that.notes,_that.nextCursor);case _:
   return null;
 
 }
@@ -8238,13 +8239,14 @@ return $default(_that.publicId,_that.state,_that.openNotesForAgent,_that.openNot
 @JsonSerializable()
 
 class _ListNotesResponse implements ListNotesResponse {
-  const _ListNotesResponse({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'state') required this.state, @JsonKey(name: 'open_notes_for_agent') required this.openNotesForAgent, @JsonKey(name: 'open_notes_for_operator') required this.openNotesForOperator, @JsonKey(name: 'notes') required final  List<DocumentNote> notes, @JsonKey(name: 'next_cursor') this.nextCursor}): _notes = notes;
+  const _ListNotesResponse({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'state') required this.state, @JsonKey(name: 'open_notes_for_agent') required this.openNotesForAgent, @JsonKey(name: 'open_notes_for_operator') required this.openNotesForOperator, @JsonKey(name: 'notes_untrusted') required this.notesUntrusted, @JsonKey(name: 'notes') required final  List<DocumentNote> notes, @JsonKey(name: 'next_cursor') this.nextCursor}): _notes = notes;
   factory _ListNotesResponse.fromJson(Map<String, dynamic> json) => _$ListNotesResponseFromJson(json);
 
 @override@JsonKey(name: 'public_id') final  String publicId;
 @override@JsonKey(name: 'state') final  String state;
 @override@JsonKey(name: 'open_notes_for_agent') final  int openNotesForAgent;
 @override@JsonKey(name: 'open_notes_for_operator') final  int openNotesForOperator;
+@override@JsonKey(name: 'notes_untrusted') final  bool notesUntrusted;
  final  List<DocumentNote> _notes;
 @override@JsonKey(name: 'notes') List<DocumentNote> get notes {
   if (_notes is EqualUnmodifiableListView) return _notes;
@@ -8267,16 +8269,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ListNotesResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.state, state) || other.state == state)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&const DeepCollectionEquality().equals(other._notes, _notes)&&(identical(other.nextCursor, nextCursor) || other.nextCursor == nextCursor));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ListNotesResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.state, state) || other.state == state)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&(identical(other.notesUntrusted, notesUntrusted) || other.notesUntrusted == notesUntrusted)&&const DeepCollectionEquality().equals(other._notes, _notes)&&(identical(other.nextCursor, nextCursor) || other.nextCursor == nextCursor));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,publicId,state,openNotesForAgent,openNotesForOperator,const DeepCollectionEquality().hash(_notes),nextCursor);
+int get hashCode => Object.hash(runtimeType,publicId,state,openNotesForAgent,openNotesForOperator,notesUntrusted,const DeepCollectionEquality().hash(_notes),nextCursor);
 
 @override
 String toString() {
-  return 'ListNotesResponse(publicId: $publicId, state: $state, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, notes: $notes, nextCursor: $nextCursor)';
+  return 'ListNotesResponse(publicId: $publicId, state: $state, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, notesUntrusted: $notesUntrusted, notes: $notes, nextCursor: $nextCursor)';
 }
 
 
@@ -8287,7 +8289,7 @@ abstract mixin class _$ListNotesResponseCopyWith<$Res> implements $ListNotesResp
   factory _$ListNotesResponseCopyWith(_ListNotesResponse value, $Res Function(_ListNotesResponse) _then) = __$ListNotesResponseCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'state') String state,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'notes') List<DocumentNote> notes,@JsonKey(name: 'next_cursor') String? nextCursor
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'state') String state,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'notes_untrusted') bool notesUntrusted,@JsonKey(name: 'notes') List<DocumentNote> notes,@JsonKey(name: 'next_cursor') String? nextCursor
 });
 
 
@@ -8304,13 +8306,14 @@ class __$ListNotesResponseCopyWithImpl<$Res>
 
 /// Create a copy of ListNotesResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? state = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? notes = null,Object? nextCursor = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? state = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? notesUntrusted = null,Object? notes = null,Object? nextCursor = freezed,}) {
   return _then(_ListNotesResponse(
 publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
 as String,state: null == state ? _self.state : state // ignore: cast_nullable_to_non_nullable
 as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
 as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
-as int,notes: null == notes ? _self._notes : notes // ignore: cast_nullable_to_non_nullable
+as int,notesUntrusted: null == notesUntrusted ? _self.notesUntrusted : notesUntrusted // ignore: cast_nullable_to_non_nullable
+as bool,notes: null == notes ? _self._notes : notes // ignore: cast_nullable_to_non_nullable
 as List<DocumentNote>,nextCursor: freezed == nextCursor ? _self.nextCursor : nextCursor // ignore: cast_nullable_to_non_nullable
 as String?,
   ));

@@ -485,7 +485,12 @@ import {
  *     adds cases. No anonymous response mentions notes. Backup format v3
  *     (`document_note` records, `BackupDocumentRecord.note_count`, footer
  *     `document_notes`, `RestoreOutcome.kind` `document_note`); v1 and v2 files
- *     still restore.
+ *     still restore. Every list of notes carries `notes_untrusted: true`
+ *     (`ListNotesResponse`; MCP `read_document` under `include_notes`). A
+ *     `replace` restore keeps a live document's existing notes when the page's
+ *     notes for it are incomplete (`notes_kept` on the document outcome).
+ *   - Keyword search indexes the first 1.5 MB of a document's text. A larger
+ *     document used to fail to publish (`500`); it now stores and reads whole.
  *   - Rendered HTML may contain MathML (`<math>` and the presentation subset in
  *     sanitizer/src/math.rs). Stamps: `sanitizer_v` `ammonia-v1.9` /
  *     `ammonia-scripted-v1.1`, `converter_v` `awh-md-v4`.

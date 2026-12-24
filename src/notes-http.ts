@@ -48,7 +48,7 @@ export async function listNotes(publicId: string, req: Request, env: Env): Promi
   const r = await listDocumentNotesCore(env, publicId, params);
   if (!r.ok) return documentNotFound(publicId);
   const { ok: _ok, ...rest } = r;
-  return Response.json({ public_id: publicId, state: params.state, ...rest } satisfies ListNotesResponse, {
+  return Response.json({ public_id: publicId, state: params.state, notes_untrusted: true, ...rest } satisfies ListNotesResponse, {
     headers: { "cache-control": "private, no-store" },
   });
 }

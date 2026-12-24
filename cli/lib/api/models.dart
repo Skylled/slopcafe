@@ -459,6 +459,7 @@ abstract class ListNotesResponse with _$ListNotesResponse {
     @JsonKey(name: 'state') required String state,
     @JsonKey(name: 'open_notes_for_agent') required int openNotesForAgent,
     @JsonKey(name: 'open_notes_for_operator') required int openNotesForOperator,
+    @JsonKey(name: 'notes_untrusted') required bool notesUntrusted,
     @JsonKey(name: 'notes') required List<DocumentNote> notes,
     @JsonKey(name: 'next_cursor') String? nextCursor,
   }) = _ListNotesResponse;

@@ -554,6 +554,11 @@ type DocPlan = {
   /** D1 version rows NOT in the page — dropped under `replace` (their blobs purged). */
   extraVersions: ExistingVersion[];
   notes: NotePlan[];
+  /**
+   * The page's notes for this document are incomplete and the document already
+   * exists here: its current notes stay, and none of the page's are written.
+   */
+  keepNotes: boolean;
 };
 
 const CLEAN: ReadonlySet<RestoreAction> = new Set(["create", "replace", "skip"]);
@@ -590,7 +595,7 @@ function noteInserts(env: Env, plans: NotePlan[]): D1PreparedStatement[] {
       ? []
       : [[r.id, r.document_id, r.created_at, r.via, r.author_kind, r.author_agent_id, r.author_client_id, r.version_no, note.body, note.data, note.resolves, r.resolved_at]],
   );
-  const PER = 8; // 12 columns each;
+  const PER = 8; // 12 columns each: 8 rows is 96 binds, under D1's 100.
   const out: D1PreparedStatement[] = [];
   for (let i = 0; i < rows.length; i += PER) {
     const chunk = rows.slice(i, i + PER);
@@ -901,8 +906,23 @@ export async function restoreBackupCore(
       np.note = checked.note;
       np.outcome = outcome(n.line, "document_note", n.r.id, owner === undefined ? "create" : "replace");
     }
-    if (written && plan.r.note_count !== undefined && plan.r.note_count !== list.length) {
+    const mismatch = plan.r.note_count !== undefined && plan.r.note_count !== list.length;
+    if (written && mismatch) {
       plan.outcome.notes = [...(plan.outcome.notes ?? []), `note_count_mismatch:${list.length}/${plan.r.note_count}`];
+    }
+    // An incomplete set never replaces a complete one. A file cut short, or one
+    // whose notes are partly refused, would otherwise delete notes that exist
+    // here and put back fewer: the one loss a restore must not cause quietly.
+    // A document that is new here has nothing to lose, so it takes what is valid.
+    const refused = plan.notes.some((np) => np.outcome.action === "rejected");
+    if (written && live && plan.existing !== null && plan.existing.revoked_at === null && (mismatch || refused)) {
+      plan.keepNotes = true;
+      plan.outcome.notes = [...(plan.outcome.notes ?? []), "notes_kept"];
+      for (const np of plan.notes) {
+        if (!writes(np.outcome)) continue;
+        np.note = null;
+        np.outcome = outcome(np.line, "document_note", np.r.id, "rejected", "notes_incomplete: the page's notes for this document are incomplete, so the notes it already has were kept");
+      }
     }
   };
   const claimedNotes = new Set<string>();
@@ -911,7 +931,7 @@ export async function restoreBackupCore(
     const rec = d.r;
     const byId = existingDocsById.get(rec.id);
     const byPub = existingDocsByPublicId.get(rec.public_id);
-    const plan: DocPlan = { line: d.line, r: rec, outcome: outcome(d.line, "document", rec.public_id, "skip"), existing: byId ?? null, slug: rec.slug, tags: sanitizeTagsInput(rec.tags), versions: [], extraVersions: [], notes: [] };
+    const plan: DocPlan = { line: d.line, r: rec, outcome: outcome(d.line, "document", rec.public_id, "skip"), existing: byId ?? null, slug: rec.slug, tags: sanitizeTagsInput(rec.tags), versions: [], extraVersions: [], notes: [], keepNotes: false };
     pageDocs.set(rec.id, plan);
     const pageVersions = versionsByDoc.get(rec.id) ?? [];
     versionsByDoc.delete(rec.id);
@@ -1209,7 +1229,7 @@ export async function restoreBackupCore(
       }
       // A revoked document holds no notes whatever the file says; otherwise only a
       // file that knows about notes (v3) may replace the ones here.
-      if (!docLive || rec.note_count !== undefined || plan.notes.length > 0) {
+      if (!docLive || (!plan.keepNotes && (rec.note_count !== undefined || plan.notes.length > 0))) {
         statements.push(env.META.prepare("delete from document_notes where document_id = ?").bind(rec.id));
         statements.push(...noteInserts(env, plan.notes), recountNotesStatement(env, rec.id));
       }

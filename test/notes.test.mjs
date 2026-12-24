@@ -283,6 +283,7 @@ check("via can't be claimed", await status(await addNote(http.publicId, post(url
 check("not JSON", await status(await addNote(http.publicId, new Request(url, { method: "POST", headers: bearer, body: "{" }), env)), "400 bad_json");
 const list = await (await listNotes(http.publicId, new Request(url, { headers: bearer }), env)).json();
 check("list response matches the contract", ListNotesResponseSchema.safeParse(list).success);
+check("a list of notes says in-band that its text is untrusted", list.notes_untrusted, true);
 check("bad state", await status(await listNotes(http.publicId, new Request(`${url}?state=closed`, { headers: bearer }), env)), "400 bad_request");
 
 const respond = `https://slopcafe.test/d/${http.publicId}/respond`;

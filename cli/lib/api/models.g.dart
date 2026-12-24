@@ -636,6 +636,7 @@ _ListNotesResponse _$ListNotesResponseFromJson(Map<String, dynamic> json) =>
       state: json['state'] as String,
       openNotesForAgent: (json['open_notes_for_agent'] as num).toInt(),
       openNotesForOperator: (json['open_notes_for_operator'] as num).toInt(),
+      notesUntrusted: json['notes_untrusted'] as bool,
       notes: (json['notes'] as List<dynamic>)
           .map((e) => DocumentNote.fromJson(e as Map<String, dynamic>))
           .toList(),
@@ -648,6 +649,7 @@ Map<String, dynamic> _$ListNotesResponseToJson(_ListNotesResponse instance) =>
       'state': instance.state,
       'open_notes_for_agent': instance.openNotesForAgent,
       'open_notes_for_operator': instance.openNotesForOperator,
+      'notes_untrusted': instance.notesUntrusted,
       'notes': instance.notes,
       'next_cursor': instance.nextCursor,
     };

@@ -268,7 +268,11 @@ export function readEnvelope(input: {
   if (input.history !== undefined) envelope.history = input.history;
   if (input.backlinks !== undefined) envelope.backlinks = input.backlinks;
   if (input.outbound_links !== undefined) envelope.outbound_links = input.outbound_links;
-  if (input.notes !== undefined) envelope.notes = input.notes;
+  // The marker rides with the notes, never without them (contract.ts NOTES_UNTRUSTED).
+  if (input.notes !== undefined) {
+    envelope.notes_untrusted = true;
+    envelope.notes = input.notes;
+  }
   if (input.notes_omitted !== undefined) envelope.notes_omitted = input.notes_omitted;
   return envelope;
 }

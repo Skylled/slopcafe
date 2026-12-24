@@ -284,6 +284,7 @@ Map<String, dynamic> notesOk(
       'state': state,
       'open_notes_for_agent': 1,
       'open_notes_for_operator': 0,
+      'notes_untrusted': true,
       'notes': notes,
       'next_cursor': nextCursor,
     };

@@ -147,6 +147,8 @@ R=$(mcp read_document "{\"public_id\":\"$D\"}")
 ck "8. a plain read reports what waits, and carries no note" "1 0 null" "$(echo "$R" | jq -r '.structuredContent | "\(.open_notes_for_agent) \(.open_notes_for_operator) \(.notes)"')"
 R=$(mcp read_document "{\"public_id\":\"$D\",\"include_notes\":\"open\"}")
 ck "8. include_notes:open carries it, with provenance" "from the browser operator 1 0" "$(echo "$R" | jq -r '.structuredContent | "\(.notes[0].body) \(.notes[0].via) \(.notes[0].version) \(.notes_omitted)"')"
+ck "8. ...and says in-band that note text is untrusted" "true" "$(echo "$R" | jq -r '.structuredContent.notes_untrusted')"
+ck "8. a read without notes carries no such marker" "null" "$(mcp read_document "{\"public_id\":\"$D\"}" | jq -r '.structuredContent.notes_untrusted')"
 ck "8. a boolean true is taken as open" 1 "$(mcp read_document "{\"public_id\":\"$D\",\"include_notes\":true}" | jq -r '.structuredContent.notes | length')"
 R=$(mcp add_document_note "{\"public_id\":\"$D\",\"body\":\"Handled.\",\"resolves\":\"$N3\",\"data\":{\"version\":1}}")
 ck "8. add_document_note answers it" "agent $AGID $N3 0 1 public" "$(echo "$R" | jq -r '.structuredContent | "\(.note.via) \(.note.author_id) \(.note.resolves) \(.open_notes_for_agent) \(.open_notes_for_operator) \(.visibility)"')"
