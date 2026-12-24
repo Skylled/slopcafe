@@ -10,6 +10,16 @@ whole.
 
 ## [Unreleased]
 
+### Added
+- **An installable Agent Skill** at `skills/slopcafe/`, valid against the Agent
+  Skills specification. Its reference guide is generated from
+  `skills/publishing.md` by `npm run build:skill`, and every deployment serves
+  its `SKILL.md` at `/docs/agent-skill`. It replaces copying `publishing.md` into
+  a skills directory.
+- **A draft Agent Plugin bundle** at the repository root (`plugin.json`,
+  `mcp.json`). It was drafted from secondary sources and is not yet validated
+  against the published specification; see `docs/agent-plugin.md`.
+
 ### Security
 - **Dependency advisories cleared** (QL-813). Sanitizer: ammonia 4.1.2 → 4.1.9
   (stays on the 4.1 line) and pulldown-cmark 0.13.4 → 0.13.6, clearing
