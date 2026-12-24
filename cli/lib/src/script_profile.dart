@@ -78,7 +78,7 @@ String? liveScriptWarning(String? servedProfile, {String? outPath}) {
     return (
       warning: requested == ScriptProfiles.scripted
           ? 'asked for --script-profile scripted, but v$version is stored as '
-                '$stored — its scripts are stripped. This server ignores the '
+                '$stored — any scripts in it are stripped. This server ignores the '
                 'flag or does not take scripted writes from an agent key'
           : 'asked for --script-profile $requested, but v$version is stored as '
                 '$stored and may contain live <script> — this server ignored '

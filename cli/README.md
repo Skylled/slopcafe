@@ -91,12 +91,12 @@ live document claims the slug.
 | `search <query…> [--mode\|--tag\|--limit\|--include-bodies]` | `GET /d/search` | Hybrid keyword + semantic search; `--include-bodies` returns a **context pack** of the top hits. |
 | `pack <slug-or-id> [--budget\|--max-docs]` | `GET /d/pack` | Load a context pack: the root doc's prose + the full bodies of the docs it references, in one call. |
 | `find <slug>` | `GET /d?slug=` | Print a slug's `public_id` (`--json` prints the row). |
-| `read <id-or-slug> [--as text\|html\|source]` | `GET /d/:id/text\|raw\|source` | Read a body. `--slug` forces slug; `source` resolves a slug to its id. |
+| `read <id-or-slug> [--as text\|html\|source] [--accept-scripted]` | `GET /d/:id/text\|raw\|source` | Read a body. `--slug` forces slug; `source` resolves a slug to its id. |
 | `update <id-or-slug> <file\|->` | `PUT /d/:id` | Append a new version (replaces the body). |
 | `edit <id-or-slug> --find OLD --replace NEW` | `GET /…/source` + `PUT /d/:id` | Client-side find/replace over the source, then republish. Takes the same metadata flags as `update`. |
 | `tags <id-or-slug> <a,b,c>\|--clear` | `PUT /d/:id/tags` | Replace a document's tags. **No new version.** |
 | `status <id-or-slug> <active\|deprecated> [--superseded-by <public_id>]` | `PUT /d/:id/status` | Set lifecycle status. **No new version.** |
-| `get <slug>` | `GET /s/:slug` | Fetch the rendered HTML by slug (alias for `read --slug … --as html`). |
+| `get <slug> [--accept-scripted]` | `GET /s/:slug` | Fetch the rendered HTML by slug (alias for `read --slug … --as html`). |
 | `links <id-or-slug>` | `GET /d/:id/links` | Show backlinks + outbound link health. |
 | `whoami` | `GET /healthz` + auth probe | Verify the base URL is a Slopcafe instance **and** the key is accepted there. |
 | `health` | `GET /healthz` | Service health. |
@@ -125,6 +125,47 @@ To change tags without writing a version, use `slopcafe tags` rather than
 `update --tags`: tags are classification, the server defines the change as
 version-less, and going through `update` would re-upload the whole body and
 append a version for nothing. Same for `slopcafe status`.
+
+### Scripted documents (`--script-profile`)
+
+Every version has a **script profile**. `static` (the default) means no script
+survived sanitization. `scripted` means its HTML keeps inline `<script>`, which
+the server runs only inside the document's own isolated origin.
+
+`publish`, `update` and `edit` take `--script-profile static|scripted`:
+
+| | Omitted | Given |
+|---|---|---|
+| `publish` | `static` | that profile |
+| `update`, `edit` | **inherits** the current version's profile | that profile |
+
+> **Pass `--script-profile static` explicitly in any pipeline whose content
+> derives from untrusted input** — scraped pages, log or package analysis, text
+> from another model. Omitting the flag is not the same as asking for `static`:
+> if anyone ever makes the target document scripted, the next unflagged
+> `update` inherits that, and a `<script>` in the untrusted input is stored live
+> instead of stripped.
+
+Whether an agent key *may* write `scripted` is up to the server. A server can
+refuse the write, or (one that predates agent scripted writes) ignore the flag
+and store `static`. So the CLI reports what the response says was **stored**,
+in the `profile …` part of the result line and as `script_profile` under
+`--json`, and warns on stderr when:
+
+- the stored profile isn't the one you asked for;
+- you didn't ask, and a scripted document was stored `static` (its scripts are
+  gone; the old version stays in history).
+
+If an unflagged write kept a document scripted, that is a note rather than a
+warning. A profile change can only be noticed when the CLI saw the old profile,
+which `--force` and an explicit `--if-match` on `update` skip.
+
+`slopcafe health` shows whether scripted documents run on this deployment
+(`document origins: multi · scripts on`), and `list`/`search` flag them:
+
+```
+ABCDEFGHIJKLMNOPQRSTUV  v8  Loan calculator  /s/loan  [scripted, readers see v4 (static)]
+```
 
 ### Publishing is two steps for a public document
 
@@ -284,6 +325,47 @@ slopcafe read q3-report --json | jq -r .version     # …and what version it is
 }
 ```
 
+An HTML read (`--as html`, `get`) also carries `script_profile`, the profile of
+the version served, and `current_script_profile`, that of the newest version
+(sent only when a key is). `--as source` carries `script_profile`. Branch on it
+before rendering `content` anywhere: `scripted` HTML contains live `<script>`.
+
+#### HTML of a scripted document
+
+The server isolates a scripted document with response headers, and headers don't
+follow bytes into a file. So `read --as html` and `get`:
+
+- **warn on stderr** whenever the HTML they emit is scripted. stdout or the `-o`
+  file still holds exactly the bytes, and `--quiet` silences the warning;
+- send `X-Accept-Script-Profile: scripted` **only** with `--accept-scripted`. A
+  server that withholds scripted HTML answers an un-opted request with a
+  placeholder page. The CLI reports that as an error (`cli_script_withheld`,
+  exit `1`) and writes nothing, rather than saving a placeholder under your
+  document's name.
+
+```sh
+slopcafe read loan --as html -o loan.html                    # may be withheld
+slopcafe read loan --as html --accept-scripted -o loan.html  # live <script> included
+slopcafe read loan                                           # markdown: never carries script
+```
+
+A server that doesn't withhold returns the bytes either way, with the warning.
+
+#### Reading HTML without a key
+
+`--as text` and `--as source` always need a key. HTML reads can go without one,
+with two limits worth knowing:
+
+- **By id** (`read <id> --as html`): works for a public document only when the
+  server renders everything from one origin. When it renders each document from
+  its own origin (`document origins: multi` in `slopcafe health`), `/raw`
+  requires a key even for public documents, and a keyless read is a `404` (exit
+  `66`). The 404 is deliberately the same for a missing, private or
+  key-requiring document, so the CLI can only tell you that it sent no key.
+- **By slug** (`get`, `read --slug`): the server treats a keyless request as a
+  browser and returns the *viewer page*, not the document's HTML. The CLI warns
+  when that happens.
+
 `version` describes the bytes you were actually handed: `--as text|source` read
 the document's current version, but `--as html` (and `get`) read what the URL
 *serves* — and a **public** document serves its published version, which can be
@@ -425,6 +507,10 @@ from the server's error body (`slug`, `expected`/`actual` on
 documents it. A `cli_`-prefixed `error` (`cli_timeout`, `cli_not_found`,
 `cli_usage`, `cli_bad_base_url`, …) means the CLI stopped before or around the
 request — no backend code uses that prefix, so the two can never be confused.
+`cli_bad_response` with `"stored": true` deserves special handling: the write
+**succeeded**, but the server is on an older contract than this CLI and its
+answer couldn't be decoded. Don't retry it — a repeated `publish` creates a
+second document.
 Usage errors get the envelope too, with the usage block under `usage`.
 
 ```sh
@@ -473,7 +559,7 @@ generator). Regenerate after re-pinning the spec:
 
 ```sh
 cp ../openapi.json tool/openapi.json          # 1. re-pin the spec
-printf '3.0.0\n' > tool/CONTRACT_VERSION      # 2. and its version marker
+printf '4.0.0\n' > tool/CONTRACT_VERSION      # 2. and its version marker
 #    3. AND `contractVersion` in lib/src/runner.dart — test/version_test.dart
 #       asserts the two match, so changing only one fails `dart test` below.
 dart run tool/generate_api.dart
@@ -493,6 +579,13 @@ field (2.0.0 added `updated_at` to `DocumentListing`, `SearchHit` and
 `test/support/fixtures.dart` rather than making the field optional. Build listing
 JSON through `listingRow()` there rather than hand-rolling a map in a test, so
 the next bump touches one place.
+
+If the generator **aborts** with "cannot map these schema shapes", the spec
+gained a construct it doesn't know. Teach `_resolveType` the shape and add a case
+to `test/generate_api_test.dart`; reach for the `_dynamicProps` allowlist only
+when a field truly has no static type. The abort is deliberate: a silent
+`dynamic` compiles, which is how a re-spelling of nullable fields once passed for
+a clean re-pin.
 
 See [`../docs/design/cli-design.md`](../docs/design/cli-design.md) for the
 design rationale.

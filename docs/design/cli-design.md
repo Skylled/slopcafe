@@ -1,6 +1,6 @@
 # CLI design note
 
-**Status: BUILT — v3.0.0 (the CLI adopted the contract's major at the 3.0 landing; 0.4.1 was the last independent number).** A Dart command-line client for the agent-key-reachable
+**Status: BUILT — v4.0.0 (the CLI takes the contract's major since the 3.0 landing; 0.4.1 was the last independent number).** A Dart command-line client for the agent-key-reachable
 HTTP surface, living in [`cli/`](../../cli/). The headless counterpart to the MCP
 connector — for `claude` in headless mode, scripts, CI, and devices where a
 single binary beats wiring an MCP server. Also makes **byte-exact publishing**
@@ -17,7 +17,9 @@ deadline, and in a different shape per command is not one. **0.4.1** kept the
 `--if-match auto` preflight pointed at the right number when the backend split
 *what a document is* from *what it publishes*: the `ETag` the preflight had been
 reading became the **served** version, so an update to a public document with a
-staged write began failing its own precondition.
+staged write began failing its own precondition. **4.0.0** makes the CLI aware
+of scripted documents, and closes the generator hole that made re-pinning past
+contract 3.0.1 unsafe.
 
 ## Scope
 
@@ -105,8 +107,18 @@ iteration; `dart pub global activate` puts `slopcafe` on the PATH.
 The Flutter app (`slopcafe_ui`) already has a bespoke, **pure-Dart** generator
 (`tool/generate_api.dart`) that reads the backend's OpenAPI 3.1 spec and emits
 freezed/json_serializable models with **correct 3.1 nullability** (the
-`anyOf:[T,null]` case that crashes naive generators on revoked docs), plus the
+case that crashes naive generators on revoked docs), plus the
 `ErrorCode` enum from the `ErrorBody` `oneOf`. None of it touches Flutter.
+
+**Nullability has two spellings, and the generator must know both.** Up to
+contract 3.0.1 every nullable was `anyOf: [T, {type: "null"}]`. A dependency bump
+in 3.0.2 re-spelled most of them `type: ["string", "null"]` and left the rest
+(enums, `$ref`s, inline objects) as `anyOf`. The generator as vendored read
+`type` as a string, so about 40 fields fell through to `required dynamic`. That
+compiles, so nothing failed. Both spellings now resolve through one path, and a
+shape the generator can't map **aborts the run** (allowlist: `_dynamicProps`), so
+the next re-spelling is loud. The Flutter app's original generator needs the same
+change before its own re-pin.
 
 Rather than extract a shared package (which would mean refactoring the working
 app and coordinating a third repo), the CLI **vendors the generator** and
@@ -120,8 +132,12 @@ does today.
 is not automatically bumped when this repo's `openapi.json` moves: a contract
 version becomes stable when it lands on `main`, and until then the CLI keeps
 building against the last one that did. (`cli/tool/CONTRACT_VERSION` therefore
-lags on purpose whenever a contract change is in flight on a branch.) Re-pin with
-`cp openapi.json cli/tool/openapi.json`, update `cli/tool/CONTRACT_VERSION`, then
+lags on purpose whenever a contract change is in flight on a branch. The 4.0
+window is the exception: the CLI was re-pinned mid-window, on the integration
+branch, to prove the fixed generator, and is re-pinned again when the contract
+is final.) Re-pin with
+`cp openapi.json cli/tool/openapi.json`, update `cli/tool/CONTRACT_VERSION` and
+`contractVersion` in `cli/lib/src/runner.dart`, then
 `dart run tool/generate_api.dart && dart run build_runner build`. The pin is also
 what makes forward-compat a *decision* rather than a bug: a wire error code newer
 than the pinned contract passes through the error envelope verbatim instead of
@@ -150,13 +166,15 @@ cli/
     errors.dart        # CliException (errorCode/status/fields/retryable), the CliErrorCodes
                        #   vocabulary for client-side failures, exit codes, JSON error envelope
     read_envelope.dart # the one-call read envelope: body + version/title/tags/status metadata
+    script_profile.dart # script-profile header names, values, and every message about them (pure)
     command_base.dart  # shared base: globals, config, client, input reading, intOption;
                        #   HasCommandIo, the runner-scoped stdout/stderr seam
     entrypoint.dart    # the single error funnel: every throw → one CliException → one render
     runner.dart        # CommandRunner + global flags; stashes GlobalOptions so a throw can see --json
     commands/*.dart    # publish, update, edit, read, get, list, search, pack, find, links, health, whoami, spec, config
                        #   doc_render.dart      — shared listing/hit row formatters AND the pack renderers
-                       #   metadata_args.dart   — the shared --title/--description/--tags/--slug flag set
+                       #   metadata_args.dart   — the shared --title/--description/--tags/--slug/--script-profile
+                       #                          flag set + the post-write profile report
   bin/slopcafe.dart    # thin main(): delegates to entrypoint.dart
 ```
 
@@ -244,6 +262,37 @@ Design choices worth recording:
   command closes in a `finally`, so a shared long-lived client would work in
   production and fail on the second test in a file. Neither is a "simplify me"
   target.
+- **Script profiles: report what happened, not what should happen.** The server
+  isolates a scripted document with response headers (CSP, `sandbox`), and the
+  CLI's job is to take bytes away from those headers, so it has to say what the
+  bytes are. Four choices:
+  - *A write reports the response's `script_profile`,* never a prediction from
+    the flag. Whether an agent key may write `scripted`, and whether an omitted
+    profile inherits, are server policy that has already changed between
+    releases; an older server ignores `X-Doc-Script-Profile` outright. Comparing
+    requested, previous and stored covers every one of those servers with no
+    version check.
+  - *`--accept-scripted` is a separate flag, off by default.* Sending
+    `X-Accept-Script-Profile` on every HTML read would defeat the fail-safe it
+    belongs to. It is rejected without `--as html`, where it could mean nothing.
+  - *A withheld placeholder is a failure, not a body.* It arrives as a `200` with
+    valid HTML, so passing it through would write a "view this elsewhere" page
+    under the document's name and exit 0. It is raised in `client.readRaw`, so no
+    caller can forget the check. Detection is the presence of
+    `X-Script-Withheld`, so a server without the feature behaves exactly as it
+    did.
+  - *The live-script warning survives `--accept-scripted`.* The flag speaks for
+    whoever ran the command, not for whoever opens the file later.
+- **A 2xx that doesn't decode is explained, and a write says it happened.** The
+  generated models treat every required field as present, so a server older than
+  the pin used to surface as `type 'Null' is not a subtype of type 'String'`.
+  On a write that error is dangerous as well as opaque, because the document is
+  already stored and a retried `publish` makes a second one: the envelope is
+  `cli_bad_response` with `stored: true`, the `public_id` and the version.
+- **A keyless 404 on `/raw` mentions the key.** In multi-origin mode the server
+  requires a key on app-origin `/raw` even for public documents, and refuses with
+  the same opaque 404 as a missing one. The CLI adds the one fact it holds, that
+  it sent no key; it can't and doesn't claim which case applies.
 - **File arguments are path-confined** (`paths.dart`, since 0.3.0). Every
   user-supplied file path (`publish`/`update <file>`, `-o <file>`) must resolve
   — **after symlink resolution** — under a single allowed root: the CWD, or
@@ -367,6 +416,12 @@ older backend is the one being written — and for the reported read version.)
   reverted rather than merely passing by construction.
 - **Read envelope** (`test/read_envelope_test.dart`) and **pack rendering**
   (`test/pack_render_test.dart`): the two pure shapes the discovery verbs emit.
+- **Generator** (`test/generate_api_test.dart`): schema shape → Dart type over
+  miniature specs (both nullable spellings, arrays, inline objects, `$ref`s, the
+  abort on an unmappable shape), plus `DocumentListing` from the real pinned spec.
+- **Script profiles** (`test/script_profile_test.dart`): every read/write message
+  against both kinds of server (returns scripted HTML / withholds it; honours the
+  profile header / ignores it), including that stdout is never touched.
 - **Version drift** (`test/version_test.dart`): pins `runner.dart`'s `cliVersion`
   to `pubspec.yaml`'s `version:` — they once read 0.3.0 and 0.1.0, so neither
   `--version` nor `dart pub global list` could tell an operator which build was
