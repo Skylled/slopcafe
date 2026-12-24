@@ -360,8 +360,10 @@ into CI alongside your deploy token.
 ### A second rule: anonymous document reads
 
 Adding `.md` to a public document's address, or asking for `Accept: text/markdown`,
-converts the whole document on every request, with no cache. A document of a few
-kilobytes costs almost nothing; one near the 5 MiB input cap can take around a
+converts the whole document. Each Worker instance keeps a few megabytes of recent
+results in memory, so repeat reads of one document are usually cheap, but don't
+count on it: many different documents, or many instances, convert each time. A
+document of a few kilobytes costs almost nothing; one near the 5 MiB input cap can take around a
 second of CPU. Only documents you have published can be reached this way.
 
 If you have a rule to spare, add one per-IP rule with action `block`:

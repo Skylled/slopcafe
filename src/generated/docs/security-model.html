@@ -355,8 +355,10 @@ it is served from the app origin, so it goes out as <code>text/markdown</code> w
 not only for people. A hostile document's prompt-injection text therefore reaches
 more assistants than before, and the sanitizer does not and cannot judge prose.
 Which text that is remains the publication boundary's decision. The twin
-also converts on each anonymous request, which costs more CPU than <code>/raw</code>; only
-promoted public documents can trigger that, and a deployment that sees abuse can
+also converts the document, which costs more CPU than <code>/raw</code>. That cost is linear
+in the document's size, its output is limited to twice the HTML plus 64 KiB, and
+each isolate keeps a few megabytes of recent results, looked up only after the
+access check. Only promoted public documents can trigger it, and a deployment that sees abuse can
 rate-limit it at the edge. The rule must cover <code>/d/*</code> and <code>/s/*</code>, not only
 <code>*.md</code>: the page addresses run the same conversion under <code>Accept: text/markdown</code>,
 and a <code>HEAD</code> costs as much as a <code>GET</code>.</p>

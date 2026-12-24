@@ -406,8 +406,10 @@ What does change is **reach**: a public document is now easy for software to rea
 not only for people. A hostile document's prompt-injection text therefore reaches
 more assistants than before, and the sanitizer does not and cannot judge prose.
 Which text that is remains the publication boundary's decision. The twin
-also converts on each anonymous request, which costs more CPU than `/raw`; only
-promoted public documents can trigger that, and a deployment that sees abuse can
+also converts the document, which costs more CPU than `/raw`. That cost is linear
+in the document's size, its output is limited to twice the HTML plus 64 KiB, and
+each isolate keeps a few megabytes of recent results, looked up only after the
+access check. Only promoted public documents can trigger it, and a deployment that sees abuse can
 rate-limit it at the edge. The rule must cover `/d/*` and `/s/*`, not only
 `*.md`: the page addresses run the same conversion under `Accept: text/markdown`,
 and a `HEAD` costs as much as a `GET`.
