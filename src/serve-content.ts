@@ -439,11 +439,16 @@ function withVary(res: Response): Response {
   return res;
 }
 
-/** Adds `Clear-Site-Data: "cookies"` when the request carried any cookie. */
+/**
+ * Adds `Clear-Site-Data: "cookies"` when the request carried any cookie. Added
+ * to a value already there: a scripted document may set cookies on its own
+ * origin, and replacing the reset route's `"storage"` would make "Reset saved
+ * data" clear the cookies and silently keep the data.
+ */
 function withCookieHealing(req: Request, res: Response): Response {
   const cookie = req.headers.get("cookie");
   if (cookie === null || cookie.trim() === "") return res;
   const out = new Response(res.body, res);
-  out.headers.set("clear-site-data", '"cookies"');
+  out.headers.append("clear-site-data", '"cookies"');
   return out;
 }
