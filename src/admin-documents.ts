@@ -349,7 +349,8 @@ export async function setDocumentVisibility(
         { version: result.version },
       );
     }
-    // invalid_visibility is already ruled out above; the remaining case is not_found.
+    // invalid_visibility is ruled out above and version_conflict needs a
+    // `reviewedVersion`, which this route doesn't take; what remains is not_found.
     return documentNotFound(publicId);
   }
   return Response.json({ public_id: result.public_id, visibility: result.visibility });

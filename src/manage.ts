@@ -481,16 +481,26 @@ export async function handleVisibilityForm(
   if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
 
   const target = String(form.get("visibility") ?? "");
-  const result = await setDocumentVisibilityCore(env, publicId, target, waitUntil);
+  // Sent by the "Make public" button when nothing is published yet: the version
+  // this page showed. Absent on a hand-rolled POST, which keeps the plain flip.
+  const reviewed = Number(form.get("reviewed_version") ?? NaN);
+  const result = await setDocumentVisibilityCore(
+    env,
+    publicId,
+    target,
+    waitUntil,
+    Number.isInteger(reviewed) ? reviewed : undefined,
+  );
   if (!result.ok) {
     const msg =
       result.code === "invalid_visibility"
         ? "Invalid visibility value."
         : result.code === "scripted_version_requires_promote"
           ? `Not made public: nothing is published and the current version v${result.version} is scripted. Review it, then publish a version from the version history below first.`
-          : "Document not found.";
-    const status =
-      result.code === "not_found" ? 404 : result.code === "scripted_version_requires_promote" ? 409 : 400;
+          : result.code === "version_conflict"
+            ? `Not made public: the document changed after you opened this page. The current version is now v${result.version}. Review it, then try again.`
+            : "Document not found.";
+    const status = result.code === "not_found" ? 404 : result.code === "invalid_visibility" ? 400 : 409;
     return finishManage(publicId, env, authz, { kind: "err", message: msg }, status);
   }
   const msg =
@@ -1104,11 +1114,17 @@ function renderManagePage(state: ManageState, csrfToken: string, notice?: Manage
     : stagedScripted
       ? `\n<p class="notice warn">Making this public will serve <b>v${state.publishedVer} (scripted)</b> — its sandboxed JavaScript runs for every anonymous visitor.</p>`
       : "";
+  // Going public with nothing published publishes the current version, so the
+  // form names the one shown here and the core refuses if it has moved.
+  const reviewedField =
+    isPrivate && state.publishedVer === null && state.currentVer !== null
+      ? `\n<input type="hidden" name="reviewed_version" value="${state.currentVer}">`
+      : "";
   const visForm = unstagedScripted
     ? ""
     : `<form method="POST" action="/d/${state.publicId}/visibility">
 <input type="hidden" name="csrf_token" value="${csrf}">
-<input type="hidden" name="visibility" value="${visTarget}">
+<input type="hidden" name="visibility" value="${visTarget}">${reviewedField}
 <button type="submit">${stagedScripted ? `Make public (scripted v${state.publishedVer})` : visButton}</button>
 </form>`;
 

@@ -174,6 +174,25 @@ ck "an unknown publication value is rejected" "400" \
 ck "  ...as bad_request" "bad_request" \
   "$(curl -sS "$B/d?visibility=world" -H "authorization: Bearer $KEY" | jq -r '.error')"
 
+# --- 11b. "Make public" publishes the version that was on the page, or nothing --
+# The manage page is opened at v1, an agent writes v2, then the operator clicks.
+RID=$(curl -sS -X POST "$B/d" -H "authorization: Bearer $KEY" -H 'content-type: text/html' \
+  --data-binary '<p>REVIEWED BODY</p>' | jq -r '.public_id')
+JAR=$(mktemp)
+curl -sS -o /dev/null -c "$JAR" --data-urlencode "operator_token=$OP" --data-urlencode 'next=/' "$B/login"
+field() { curl -sS -b "$JAR" "$B/d/$RID/manage" | grep -o "name=\"$1\" value=\"[^\"]*\"" | head -1 | sed 's/.*value="//;s/"$//'; }
+CSRF=$(field csrf_token); SEEN=$(field reviewed_version)
+ck "the manage page names the version it shows" "1" "$SEEN"
+curl -sS -o /dev/null -X PUT "$B/d/$RID" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'if-match: *' \
+  --data-binary '<p>UNREVIEWED BODY</p>'
+flip() { curl -sS -o /dev/null -w '%{http_code}' -b "$JAR" -X POST "$B/d/$RID/visibility" \
+  --data-urlencode "csrf_token=$CSRF" -d visibility=public -d "reviewed_version=$1"; }
+ck "a write after the page was opened refuses the flip" "409 private null" \
+  "$(flip "$SEEN") $(col "$RID" visibility) $(col "$RID" published_ver)"
+ck "reviewing again publishes exactly that version" "200 public 2" \
+  "$(flip "$(field reviewed_version)") $(col "$RID" visibility) $(col "$RID" published_ver)"
+rm -f "$JAR"
+
 # --- 12. revoke nulls the pointer --------------------------------------------
 curl -sS -X DELETE "$B/d/$ID" -H "authorization: Bearer $OP" >/dev/null
 ck "revoke nulls published_ver" "null" "$(col "$ID" published_ver)"
