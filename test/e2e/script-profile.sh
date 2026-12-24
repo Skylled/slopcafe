@@ -12,7 +12,7 @@
 #   - every read surface reports the profile (listing, history, /text JSON,
 #     /source, x-script-profile / x-doc-current-script-profile headers);
 #   - a scripted re-render really uses the scripted allowlist (inline <script>
-#     + <button> kept, on*= still stripped, the text channel drops script);
+#     + <button> kept, on*= still stripped, the text channel shows both);
 #   - an omitted profile on update INHERITS (an identical agent re-push of a
 #     scripted version collapses to `unchanged: true`);
 #   - the profile is part of the no-op collapse key (restoring a static version
@@ -131,7 +131,10 @@ ck "render wall unchanged: /raw CSP grants no script" "false" "$(echo "$CSP" | g
 ck "render wall unchanged: /raw CSP is still default-src 'none'" "true" "$(echo "$CSP" | grep -q "default-src 'none'" && echo true || echo false)"
 TXT=$(curl -sS "$B/d/$D/text" -H "authorization: Bearer $KEY" -H 'accept: application/json')
 ck "scripted: /text JSON reports the profile" "scripted" "$(echo "$TXT" | jq -r '.script_profile')"
-ck "scripted: the text channel drops script content" "false" "$(echo "$TXT" | jq -r '.text' | grep -q 'zzScriptedMarker' && echo true || echo false)"
+ck "scripted: the text channel fences the script" "1" "$(echo "$TXT" | jq -r '.text' | grep -A1 '^```js$' | grep -c '^window.zzScriptedMarker = 1;$')"
+ck "scripted: the text channel shows the button" "true" "$(echo "$TXT" | jq -r '.text' | grep -qF '[button "Go"]' && echo true || echo false)"
+ck "static: v1 of the same source reads without either" "false" "$(curl -sS "$B/mcp" -H "authorization: Bearer $KEY" -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+  -d "$(jq -n --arg d "$D" '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:"read_document",arguments:{public_id:$d,version:1}}}')" | grep -qE 'zzScriptedMarker|\[button' && echo true || echo false)"
 ck "scripted: the text channel keeps the prose" "true" "$(echo "$TXT" | jq -r '.text' | grep -q 'pangolin' && echo true || echo false)"
 SRC=$(curl -sS "$B/d/$D/source" -H "authorization: Bearer $KEY")
 ck "scripted: /source reports the profile + scripted stamp" "scripted/ammonia-scripted-v1.0" "$(echo "$SRC" | jq -r '"\(.script_profile)/\(.sanitizer_v)"')"

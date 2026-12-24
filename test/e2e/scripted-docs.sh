@@ -16,8 +16,8 @@
 #     409 → promote → public sequence, the scripted shell (sandbox, bridge
 #     attributes, badge, reset item, COOP), the framed scripted render (CSP,
 #     doctype-first prelude, stored script kept), the opaque /v/:n preview, the
-#     reset route, Markdown ordering, the console filter + badge, and no COOP on
-#     /login.
+#     reset route, Markdown ordering, the console filter + badge, no COOP on
+#     /login, and the agent face (what /text, MCP and search see of a tool).
 #
 # NOT covered (real browsers only — the PR's staging checklist): that script
 # actually runs / is blocked, user-activation propagation (Safari), the confirm
@@ -227,6 +227,65 @@ ck "11. manage sends COOP" same-origin "$(hdr cross-origin-opener-policy -b "$TM
 ck "11. /login sends NO COOP (OAuth popup opener)" "" "$(hdr cross-origin-opener-policy "$B/login")"
 ck "11. /authorize sends NO COOP" "" "$(hdr cross-origin-opener-policy "$B/authorize?client_id=x")"
 has "11. /shell.js carries the bridge" "Leaving Slopcafe" "$(curl -sS "$B/shell.js")"
+
+# --- 12. the agent face: data, logic and controls in the text channel (awh-md-v4) ------------------
+TOOL='<h1>Loan calculator</h1><p>Monthly payment for a fixed-rate loan.</p>
+<p>Amount <input type="number" id="loan_amount" min="1000" step="1000" value="200000"></p>
+<p>Term <select id="term"><option value="15">15 years</option><option value="30" selected>30 years</option></select></p>
+<button id="go">Calculate</button>
+<script type="application/json" id="rates">{"15": 5.9, "30": 6.5}</script>
+<script>
+// Monthly payment for principal p, yearly rate r (%), n years.
+function zzpayment(p, r, n) { return p * r / n; }
+</script>'
+WANT='# Loan calculator
+
+Monthly payment for a fixed-rate loan.
+
+Amount [input number #loan_amount min=1000 step=1000 default=200000]
+
+Term [select #term options: "15 years"=15, "30 years"=30 (default)]
+
+[button #go "Calculate"]
+
+```json #rates
+{"15": 5.9, "30": 6.5}
+```
+
+```js
+// Monthly payment for principal p, yearly rate r (%), n years.
+function zzpayment(p, r, n) { return p * r / n; }
+```'
+mkscripted() { opjson POST /admin/documents "$(jq -n --rawfile c "$1" '{content:$c,format:"html",visibility:"private",script_profile:"scripted"}')"; }
+mcp() { # mcp <tool> <args json> → the structuredContent
+  curl -sS "$B/mcp" -H "authorization: Bearer $KEY" -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+    -d "$(jq -n --arg t "$1" --argjson a "$2" '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:$t,arguments:$a}}')" \
+    | sed 's/^data: //' | grep '^{' | jq '.result.structuredContent'
+}
+printf '%s' "$TOOL" > "$TMP/tool.html"
+R=$(mkscripted "$TMP/tool.html"); T=$(echo "$R" | jq -r '.public_id')
+ck "12. a tool with static content gets no advisory" "[]" "$(echo "$R" | jq -c '.will_not_render')"
+ck "12. /text carries prose, controls, data and logic" "$WANT" "$(curl -sS "$B/d/$T/text" -H "authorization: Bearer $KEY")"
+ck "12. x-converter-version" awh-md-v4 "$(hdr x-converter-version "$B/d/$T/text" -H "authorization: Bearer $KEY")"
+RD=$(mcp read_document "$(jq -n --arg d "$T" '{public_id:$d}')")
+ck "12. MCP read_document returns the same text" "$WANT" "$(echo "$RD" | jq -r '.content')"
+ck "12. … under the scripted profile" "scripted awh-md-v4" "$(echo "$RD" | jq -r '"\(.script_profile) \(.converter_v)"')"
+ck "12. an identifier in the code is found by keyword search" "$T" "$(curl -sS "$B/d/search?q=zzpayment&mode=keyword" -H "authorization: Bearer $KEY" | jq -r '.documents[0].public_id')"
+ck "12. an underscored control id is found too" "$T" "$(curl -sS "$B/d/search?q=loan_amount%20calculator&mode=keyword" -H "authorization: Bearer $KEY" | jq -r '.documents[0].public_id')"
+
+{ printf '<p>Before</p><script id="lib">'; head -c 40000 /dev/zero | tr '\0' 'x'; printf '</script><p>After</p>'; } > "$TMP/big.html"
+R=$(mkscripted "$TMP/big.html"); BIG=$(echo "$R" | jq -r '.public_id')
+ck "12. an oversize block is elided with its size" 'Before
+
+[js block #lib elided: 40000 bytes; full body via format:"html" or representation:"source"]
+
+After' "$(curl -sS "$B/d/$BIG/text" -H "authorization: Bearer $KEY")"
+ck "12. … and format:html really has the full body" true "$(mcp read_document "$(jq -n --arg d "$BIG" '{public_id:$d,format:"html"}')" | jq '.content | length > 40000')"
+
+printf '<div id="app"></div><script>app.innerHTML = "<h1>Built</h1><p>All of it</p>";</script>' > "$TMP/built.html"
+R=$(mkscripted "$TMP/built.html"); BUILT=$(echo "$R" | jq -r '.public_id')
+has "12. a body built by script gets the advisory" "body built by script (NO static text" "$(echo "$R" | jq -r '.will_not_render[]')"
+ck "12. … and its code is not taken for a title" null "$(curl -sS "$B/admin/documents/$BUILT" -H "authorization: Bearer $OP" | jq -r '.title')"
 
 echo
 echo "scripted-docs (rung 3): $pass passed, $fail failed"
