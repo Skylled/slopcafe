@@ -866,7 +866,7 @@ iframe{border:0;display:block;width:100%;height:100vh;background:#f4f2ee}
 ${renderMarkdownLink(markdownUrl)}
 ${
   scripted === null
-    ? `<iframe sandbox="${SANDBOX}" src="${frame.src}" referrerpolicy="no-referrer"></iframe>`
+    ? `<iframe sandbox="${SANDBOX}" src="${frame.src}" title="Document" referrerpolicy="no-referrer"></iframe>`
     : `<div class="app">${renderScriptedBar(scripted.authorLabel, false)}\n${renderLiveIframe(frame.src, scripted)}\n</div>\n<script src="/shell.js" defer></script>`
 }
 </body>
@@ -1023,7 +1023,7 @@ iframe{background:#201f1c}
 <a href="/d/${v.publicId}">View current</a>
 <a href="/d/${v.publicId}/manage">Manage…</a>${helpLink}
 </div>${scripted === null ? "" : renderScriptedBar(scripted.authorLabel, true)}
-<iframe sandbox="${scripted === null ? SANDBOX : SCRIPTED_PREVIEW_SANDBOX}" src="${iframeSrc}" referrerpolicy="no-referrer"></iframe>
+<iframe sandbox="${scripted === null ? SANDBOX : SCRIPTED_PREVIEW_SANDBOX}" src="${iframeSrc}" title="Document" referrerpolicy="no-referrer"></iframe>
 </div>
 </body>
 </html>
@@ -1173,10 +1173,10 @@ function renderScriptedBar(authorLabel: string, preview: boolean): string {
 
 /** The iframe for a live frame: today's static tag, or the scripted one. */
 function renderLiveIframe(src: string, scripted: ScriptedFrame | null): string {
-  if (scripted === null) return `<iframe sandbox="${SANDBOX}" src="${src}" referrerpolicy="no-referrer"></iframe>`;
+  if (scripted === null) return `<iframe sandbox="${SANDBOX}" src="${src}" title="Document" referrerpolicy="no-referrer"></iframe>`;
   // `docOrigin` is `docOrigin()` output (validated origin + [a-z2-7] label);
   // `contentHost` is a parsed hostname — escaped anyway, belt and suspenders.
-  return `<iframe sandbox="${SCRIPTED_SANDBOX}" src="${src}" referrerpolicy="no-referrer" name="docframe" data-doc-origin="${escapeHtml(scripted.docOrigin)}" data-content-host="${escapeHtml(scripted.contentHost)}"></iframe>`;
+  return `<iframe sandbox="${SCRIPTED_SANDBOX}" src="${src}" title="Document" referrerpolicy="no-referrer" name="docframe" data-doc-origin="${escapeHtml(scripted.docOrigin)}" data-content-host="${escapeHtml(scripted.contentHost)}"></iframe>`;
 }
 
 /** Adds the rung-3 COOP header (if any) to a shell response. */
