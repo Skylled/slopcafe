@@ -210,9 +210,20 @@ not committed to.
 - **Search text of documents that were already scripted is stale** until each is
   written again: the way a scripted document converts to text changed in
   `awh-md-v4`.
-- **The Markdown twin converts the whole document on every anonymous request**
-  (about a second of CPU near the 5 MB limit, uncached). Only the edge rule in
-  the setup guide bounds it.
+- **The Markdown twin still converts a document the first time each isolate is
+  asked for it.** The cost is now in proportion to the document and the text is
+  bounded, and recent bodies are kept in memory, but that memory is per isolate
+  and nothing is stored. The edge rule in the setup guide is still the limit on
+  how often it can be asked.
+- **A cut text can hide a change.** When the text of both versions is cut at the
+  output limit, a Markdown diff of a change past the cut is empty;
+  `markup_only` is true then, and the HTML comparison shows it.
+- **MathML that Slopcafe's converter did not make loses its TeX annotation.**
+  Formulas from KaTeX, pandoc or written by hand are kept and read as their
+  visible content. Only a formula written as TeX in Markdown reads back as TeX.
+- **After a `math-core` upgrade that changes its output,** rendered HTML that is
+  published again loses its annotations (Markdown sources don't). The upgrade
+  also needs the two command lists in `math.rs` checked against the new version.
 - **`client_exists` is declared in the error enum and never emitted.** Removing
   it is a contract change.
 - **Math.** `\ce`, `\href` and `\ref` are not supported, no math font is

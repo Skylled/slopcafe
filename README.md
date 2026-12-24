@@ -406,7 +406,8 @@ src/
   document-diff.ts    version diff core; diff.ts: the bounded line diff; serve-diff.ts: GET /d/:id/diff
   manage-diff.ts      the operator's diff + source review pages; review-html.ts: makes hidden characters visible
   document-notes.ts   notes cores; note-input.ts: limits + validation; notes-http.ts: routes; notes-panel.ts: Manage panel
-  serve-markdown.ts   the public Markdown twin; markdown-twin.ts: its pure half; llms-txt.ts: GET /llms.txt
+  serve-markdown.ts   the public Markdown twin; markdown-twin.ts: its pure half; converted-cache.ts: recent
+                      bodies, per isolate; llms-txt.ts: GET /llms.txt
   script-withhold.ts  the script-free placeholder for Bearer reads of a scripted version
   script-review.ts    which scripted versions run live: published or operator-written; the rest preview
   content-origin.ts   per-document origin config + labels; content-cap.ts: short-lived tokens for private frames

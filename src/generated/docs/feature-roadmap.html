@@ -188,9 +188,20 @@ stored and read, but not found by a keyword.</li>
 <li><strong>Search text of documents that were already scripted is stale</strong> until each is
 written again: the way a scripted document converts to text changed in
 <code>awh-md-v4</code>.</li>
-<li><strong>The Markdown twin converts the whole document on every anonymous request</strong>
-(about a second of CPU near the 5 MB limit, uncached). Only the edge rule in
-the setup guide bounds it.</li>
+<li><strong>The Markdown twin still converts a document the first time each isolate is
+asked for it.</strong> The cost is now in proportion to the document and the text is
+bounded, and recent bodies are kept in memory, but that memory is per isolate
+and nothing is stored. The edge rule in the setup guide is still the limit on
+how often it can be asked.</li>
+<li><strong>A cut text can hide a change.</strong> When the text of both versions is cut at the
+output limit, a Markdown diff of a change past the cut is empty;
+<code>markup_only</code> is true then, and the HTML comparison shows it.</li>
+<li><strong>MathML that Slopcafe's converter did not make loses its TeX annotation.</strong>
+Formulas from KaTeX, pandoc or written by hand are kept and read as their
+visible content. Only a formula written as TeX in Markdown reads back as TeX.</li>
+<li><strong>After a <code>math-core</code> upgrade that changes its output,</strong> rendered HTML that is
+published again loses its annotations (Markdown sources don't). The upgrade
+also needs the two command lists in <code>math.rs</code> checked against the new version.</li>
 <li><strong><code>client_exists</code> is declared in the error enum and never emitted.</strong> Removing
 it is a contract change.</li>
 <li><strong>Math.</strong> <code>\ce</code>, <code>\href</code> and <code>\ref</code> are not supported, no math font is
