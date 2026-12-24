@@ -877,7 +877,19 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   check("scripted shell: reset menu item", html.includes(`href="${scrOrigin}/d/${SCR}/reset" target="docframe" data-reset>Reset saved data</a>`), true);
   check("scripted shell: COOP", res.headers.get("cross-origin-opener-policy"), "same-origin");
   check("scripted shell: exact frame-src", res.headers.get("content-security-policy"), shellCspFor(scrOrigin));
+  check("scripted shell, visitor: no respond attributes", /data-respond|data-version/.test(html), false);
+  check("scripted shell, visitor: nothing may be fetched", (res.headers.get("content-security-policy") ?? "").includes("connect-src"), false);
   check("scripted shell: loads /shell.js", html.includes(`<script src="/shell.js" defer></script>`), true);
+
+  // The operator's live scripted shell, and ONLY that one, may POST a response.
+  const cookie = await operatorCookie();
+  const opShell = await serveShell(SCR, browserReq(`${APP}/d/${SCR}`, { cookie }), env, APP);
+  const oh = await opShell.text();
+  check("scripted shell, operator: respond attributes", /data-respond="([^"]*)" data-version="(\d+)"/.exec(oh)?.[1], `/d/${SCR}/respond`);
+  check("scripted shell, operator: connect-src is that one URL", opShell.headers.get("content-security-policy"), `${shellCspFor(scrOrigin)}; connect-src ${APP}/d/${SCR}/respond`);
+  const opStatic = await serveShell(PUB, browserReq(`${APP}/d/${PUB}`, { cookie }), env, APP);
+  check("static shell, operator: no connect-src", (opStatic.headers.get("content-security-policy") ?? "").includes("connect-src"), false);
+  check("static shell, operator: no respond attributes", (await opStatic.text()).includes("data-respond"), false);
 
   // Static doc at rung 3: unchanged frame, no badge, but COOP.
   const st = await serveShell(PUB, browserReq(`${APP}/d/${PUB}`), env, APP);
@@ -892,6 +904,7 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   const vsh = await vs.text();
   check("scripted version shell: opaque sandbox", vsh.includes(`<iframe sandbox="${SCRIPTED_PREVIEW_SANDBOX}"`), true);
   check("scripted version shell: no data-doc-origin", vsh.includes("data-doc-origin"), false);
+  check("scripted version shell: can't save a response", vsh.includes("data-respond") || (vs.headers.get("content-security-policy") ?? "").includes("connect-src"), false);
   check("scripted version shell: isolation note", vsh.includes("isolated from the live document"), true);
 
   // Deleted-agent author label.
@@ -901,6 +914,7 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   // Operator-authored scripted homepage: badge + bridge script + COOP.
   const home = await serveHomepage({ ...env, HOMEPAGE_PUBLIC_ID: SMD }, APP);
   const hh = await home.text();
+  check("scripted homepage: can't save a response", hh.includes("data-respond") || (home.headers.get("content-security-policy") ?? "").includes("connect-src"), false);
   check("scripted homepage: badge", hh.includes("Scripted document"), true);
   check("scripted homepage: operator author", hh.includes("authored by <b>the operator</b>"), true);
   check("scripted homepage: bridge attrs", hh.includes(`data-doc-origin="https://${await docHost(SMD)}"`), true);

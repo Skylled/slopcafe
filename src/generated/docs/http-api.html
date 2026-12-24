@@ -635,7 +635,7 @@ scripted version runs <strong>opaque</strong> (<code>sandbox allow-scripts</code
 can't read or overwrite the live version's saved data. Ahead of the stored
 bytes the server inserts <code>&lt;!doctype html&gt;</code> and then a small runtime (see the
 <a href="/docs/publishing-guide" rel="noopener noreferrer" target="_blank">publishing guide</a>) that exposes <code>window.slopcafe</code>
-for links and fragments. In every other configuration a stored scripted
+for links, fragments and <a href="#post-dpublic_idrespond" rel="noopener noreferrer">saved responses</a>. In every other configuration a stored scripted
 version <strong>renders static</strong>: the scripted CSP isn't sent and nothing runs.
 Turning the flag off is the kill switch.</p>
 <p><strong>Leaving the document.</strong> A scripted document can't navigate or open windows
@@ -647,6 +647,12 @@ on-platform targets only as <code>/</code>, <code>/d/&lt;id&gt;</code>, <code>/s
 the host, path, query length and fragment. The reader opens the link with a
 real click on a new-tab link that arms after about 0.7 s. Requests need a
 recent user gesture and are rate-limited.</p>
+<p><strong>Saving a response.</strong> <code>window.slopcafe.respond({ body, data })</code> asks the viewer
+to save a <a href="#post-dpublic_idrespond" rel="noopener noreferrer">note</a>. The viewer shows the reader the exact
+text and data in its own bar, and only a click on <strong>Save</strong> there sends it. Only a
+signed-in operator, on the document's own page, can save. The operator's shell
+for a live scripted version adds one directive to its CSP, <code>connect-src &lt;APP_ORIGIN&gt;/d/&lt;id&gt;/respond</code>; no other shell may fetch anything, and the
+document's own CSP is unchanged.</p>
 <p><strong>Saved data.</strong> <code>GET &lt;document origin&gt;/d/:id/reset</code> answers <code>Clear-Site-Data: "storage"</code> for that one origin. It responds only when framed by the viewer
 (<code>Sec-Fetch-Dest: iframe</code> on the document's own host, otherwise <code>404</code>) and is
 offered as <strong>Reset saved data</strong> in the viewer menu. It reads no database.</p>

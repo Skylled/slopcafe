@@ -83,6 +83,7 @@ this is a single-tenant model — see Non-guarantees.)
 | Accessibility-tree hijack (`aria-owns` & friends) | Wall 2 (four IDREF-typed `aria-*` attrs denied) |
 | Parser resource exhaustion (depth bombs) | [Input bounds](#input-bounds--size-and-nesting), *before* either wall: a byte cap plus a two-stage nesting-depth guard |
 | Agent-authored content reaching the anonymous web (the prompt-injected-agent exfiltration path) | [The publication boundary](#the-publication-boundary--what-the-anonymous-web-serves): a public document serves the version the *operator* promoted |
+| A document's script acting with the operator's authority (saving a response) | The viewer, not the document, saves; it shows the exact text and needs a real click ([below](#responses-from-a-scripted-document)) |
 
 **Out of model:** browser 0-days, the operator's own infrastructure and
 credentials (an agent that has obtained the operator token *is* the operator),
@@ -126,6 +127,11 @@ frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 metadata (title, description, author), so even a failure of that escaping can't
 execute. The framed document bytes are a *separate response* and stay scriptless
 under `RAW_CSP` + the sandbox below — nothing here reaches them.
+
+One shell adds one directive. When a deployment runs document scripts, the live
+page of a **scripted** document, viewed by the **signed-in operator**, also
+carries `connect-src <app origin>/d/<id>/respond`: that exact URL, never `'self'`.
+Every other shell still may fetch nothing.
 
 **The rendered-document CSP** (`RAW_CSP`), verbatim:
 
@@ -392,6 +398,39 @@ would be a poor one.
   `author_agent_id`, surfaced by `GET /admin/documents/:id/versions`), so an
   agent-authored version of a public document stays queryable whether or not it
   was ever promoted.
+
+---
+
+## Document notes
+
+[Notes](/docs/document-notes-design) are plain text attached to a document by
+the operator, by an agent, or by the operator confirming a response a scripted
+document composed. They are a write surface that carries text **into agents'
+context**, so the rules are about provenance:
+
+- **The door decides who wrote it.** `via`, the author and the client are set by
+  the server from the credential. No request field can set them.
+- **Credentialed only.** No note, count or hint that notes exist reaches an
+  anonymous surface. Revoking a document deletes its notes.
+- **The text is untrusted, whoever wrote it.** The server vouches for where a note
+  came from, never for what it says. Tool descriptions tell agents to treat notes
+  as information and not as instructions. That is guidance to a model, not
+  enforcement: a persuasive note is as dangerous as a persuasive document body.
+- **Agents can't silence feedback.** They close a note only by answering it.
+  Dismissing and deleting are the operator's, and deletion is audited.
+
+### Responses from a scripted document
+
+A scripted document can ask for a response to be saved. It has no network and no
+credential, so it asks the viewer, which shows the exact text and data in a bar
+outside the frame and saves only on a real click there. `POST /d/:id/respond`
+accepts a browser session with its CSRF nonce and nothing else, so no API key can
+claim that a human confirmed something. The page is told only whether it was
+saved; a visitor's page behaves the same as an operator who declined.
+
+What this does not do is make the operator read carefully. Small limits, visible
+hidden characters and a scroll-to-the-end rule help, and `via: "document"` tells
+the next reader that a script chose the words.
 
 ---
 
@@ -739,6 +778,7 @@ The transferable lessons, ordered by how much they matter:
 | The allowlist (allow/deny a tag/attr/scheme) | `sanitizer/src/lib.rs` (`make_builder()`) → bump `sanitizer_version()` | `skills/publishing.md` (+ its published Slopcafe copy), the `contract_*` tests in `lib.rs`, the advisories in `src/advisories.ts`, **and** run the bypass corpus |
 | Where a link opens (the `target="_blank"` post-pass) | `sanitizer/src/lib.rs` (`add_new_tab_targets`, `is_on_platform_path`) → bump `sanitizer_version()` | `skills/publishing.md`, the advisory message in `src/advisories.ts` (it tells authors what the server did), and the `SANDBOX` rationale in `src/serve-policy.ts` |
 | The Markdown output shape | `sanitizer/src/markdown.rs` → bump `converter_version()` **in the same commit** | `skills/publishing.md` (agents are told to diff the stamp), the converter corpus tests |
+| What a scripted document can ask the viewer to do | `src/viewer-bridge.ts` + `shellCspFor` in `src/serve-policy.ts` | `test/viewer-bridge.test.mjs`, `test/serve-content.test.mjs`; try it in a real browser |
 | The input bounds | `src/document-write.ts` (`MAX_INPUT_BYTES`, `MAX_DOM_DEPTH`) + `src/depth.ts` | `DEPTH_SCAN_CAP` must stay **strictly greater** than `MAX_DOM_DEPTH` (equal means every bomb passes); `test/depth.test.mjs`; the `too_deep` rows in `docs/http-api.md` |
 | The bypass corpus | `sanitizer/tests/corpus/*.txt` (paste vectors verbatim under a `>>> source:` header) | `sanitizer/tests/corpus/SOURCES.md` (the re-sync loop); if you edit the predicate, keep `predicate_self_check` passing |
 | The write path | `src/document-write.ts` only (never duplicate the sanitize→cap→R2→D1 sequence in a route handler) | — |

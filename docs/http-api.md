@@ -719,7 +719,7 @@ scripted version runs **opaque** (`sandbox allow-scripts` only), so a draft
 can't read or overwrite the live version's saved data. Ahead of the stored
 bytes the server inserts `<!doctype html>` and then a small runtime (see the
 [publishing guide](../skills/publishing.md)) that exposes `window.slopcafe`
-for links and fragments. In every other configuration a stored scripted
+for links, fragments and [saved responses](#post-dpublic_idrespond). In every other configuration a stored scripted
 version **renders static**: the scripted CSP isn't sent and nothing runs.
 Turning the flag off is the kill switch.
 
@@ -732,6 +732,14 @@ on-platform targets only as `/`, `/d/<id>`, `/s/<slug>` or `/docs[/<name>]`
 the host, path, query length and fragment. The reader opens the link with a
 real click on a new-tab link that arms after about 0.7 s. Requests need a
 recent user gesture and are rate-limited.
+
+**Saving a response.** `window.slopcafe.respond({ body, data })` asks the viewer
+to save a [note](#post-dpublic_idrespond). The viewer shows the reader the exact
+text and data in its own bar, and only a click on **Save** there sends it. Only a
+signed-in operator, on the document's own page, can save. The operator's shell
+for a live scripted version adds one directive to its CSP, `connect-src
+<APP_ORIGIN>/d/<id>/respond`; no other shell may fetch anything, and the
+document's own CSP is unchanged.
 
 **Saved data.** `GET <document origin>/d/:id/reset` answers `Clear-Site-Data:
 "storage"` for that one origin. It responds only when framed by the viewer

@@ -39,6 +39,10 @@
       "name": "feature-roadmap"
     },
     {
+      "path": "docs/design/document-notes-design.md",
+      "name": "document-notes-design"
+    },
+    {
       "path": "docs/design/font-support-design.md",
       "name": "font-support-design"
     },

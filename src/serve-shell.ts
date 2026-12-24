@@ -372,6 +372,9 @@ export function renderShell(
   const version = meta.version;
   const author = meta.agentName ? escapeHtml(meta.agentName) : "[deleted agent]";
   const publishBanner = renderPublishNotice(meta.publishNotice);
+  // Only the operator's own live scripted shell can save a response the document
+  // composed (src/viewer-bridge.ts); it names the version on screen.
+  const respondPath = scripted !== null && authenticated ? `/d/${scripted.publicId}/respond` : null;
 
   // Operator-only visibility badge in the meta bar. "Private" gets a distinct
   // class so the not-on-the-open-web state reads at a glance. Anonymous viewers
@@ -513,7 +516,7 @@ ${menuItems}
 </div>
 </details>
 </div>${publishBanner}${scripted === null ? "" : renderScriptedBar(scripted.authorLabel, false)}
-${renderLiveIframe(links.iframeSrc, scripted)}
+${renderLiveIframe(links.iframeSrc, scripted, respondPath === null ? null : { path: respondPath, version })}
 </div>
 <script src="/shell.js" defer></script>
 </body>
@@ -524,7 +527,10 @@ ${renderLiveIframe(links.iframeSrc, scripted)}
     status: 200,
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": shellCspFor(links.frameOrigin),
+      "content-security-policy": shellCspFor(
+        links.frameOrigin,
+        respondPath === null ? null : new URL(respondPath, links.canonicalUrl).href,
+      ),
       // The toolbar menu varies with the operator session cookie. Already
       // `no-store` (COMMON_HEADERS), so this is belt-and-suspenders, matching
       // serveRevokeConfirm.
@@ -1022,6 +1028,7 @@ export const VIEWER_HELP_PATH = "/docs/viewer-help";
 
 /** What a shell needs to frame a scripted version (null → a static frame). */
 export type ScriptedFrame = {
+  publicId: string;
   /** The served version's author, display-normalized but NOT yet escaped. */
   authorLabel: string;
   /** The document's exact content origin — `data-doc-origin`, the bridge's peer. */
@@ -1089,6 +1096,7 @@ export async function scriptedFrameFor(
   const content = contentOrigin(env);
   if (!content) return null;
   return {
+    publicId,
     authorLabel: versionAuthorLabel(row.author_kind, row.author_agent_id, row.author_agent_name),
     docOrigin: frameOrigin,
     contentHost: content.hostname,
@@ -1141,11 +1149,15 @@ function renderScriptedBar(authorLabel: string, preview: boolean): string {
 }
 
 /** The iframe for a live frame: today's static tag, or the scripted one. */
-function renderLiveIframe(src: string, scripted: ScriptedFrame | null): string {
+function renderLiveIframe(
+  src: string,
+  scripted: ScriptedFrame | null,
+  respond: { path: string; version: number } | null = null,
+): string {
   if (scripted === null) return `<iframe sandbox="${SANDBOX}" src="${src}" referrerpolicy="no-referrer"></iframe>`;
   // `docOrigin` is `docOrigin()` output (validated origin + [a-z2-7] label);
   // `contentHost` is a parsed hostname — escaped anyway, belt and suspenders.
-  return `<iframe sandbox="${SCRIPTED_SANDBOX}" src="${src}" referrerpolicy="no-referrer" name="docframe" data-doc-origin="${escapeHtml(scripted.docOrigin)}" data-content-host="${escapeHtml(scripted.contentHost)}"></iframe>`;
+  return `<iframe sandbox="${SCRIPTED_SANDBOX}" src="${src}" referrerpolicy="no-referrer" name="docframe" data-doc-origin="${escapeHtml(scripted.docOrigin)}" data-content-host="${escapeHtml(scripted.contentHost)}"${respond === null ? "" : ` data-respond="${respond.path}" data-version="${respond.version}"`}></iframe>`;
 }
 
 /** Adds the rung-3 COOP header (if any) to a shell response. */

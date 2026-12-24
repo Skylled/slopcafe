@@ -114,10 +114,18 @@ export const RAW_CSP = [
  *
  * `frameOrigin` comes from `docOrigin` (a validated origin + a `[a-z2-7]`
  * label), so it carries no `;` or whitespace that could smuggle a directive.
+ *
+ * `respondUrl` (docs/design/document-notes-design.md) is the one thing any shell
+ * script may fetch: the exact `<app>/d/<id>/respond` of the document on screen,
+ * and only on a live SCRIPTED shell shown to a signed-in operator. Every other
+ * shell keeps `connect-src` falling through to `'none'`. A full URL and never
+ * `'self'`: with `'self'`, a bug in `/shell.js` would have every `/admin/*` route
+ * and the operator's cookie within reach.
  */
-export function shellCspFor(frameOrigin: string | null): string {
+export function shellCspFor(frameOrigin: string | null, respondUrl: string | null = null): string {
   if (frameOrigin === null) return SHELL_CSP;
-  return SHELL_CSP.replace("frame-src 'self'", `frame-src ${frameOrigin}`);
+  const csp = SHELL_CSP.replace("frame-src 'self'", `frame-src ${frameOrigin}`);
+  return respondUrl === null ? csp : `${csp}; connect-src ${respondUrl}`;
 }
 
 /**

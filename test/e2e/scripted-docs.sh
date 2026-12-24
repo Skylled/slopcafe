@@ -228,6 +228,27 @@ ck "11. /login sends NO COOP (OAuth popup opener)" "" "$(hdr cross-origin-opener
 ck "11. /authorize sends NO COOP" "" "$(hdr cross-origin-opener-policy "$B/authorize?client_id=x")"
 has "11. /shell.js carries the bridge" "Leaving Slopcafe" "$(curl -sS "$B/shell.js")"
 
+# --- 12. a response the document composed → a note (document-notes-design.md) ------------------
+OPS=$(curl -sS -b "$TMP/jar" "$B/d/$D"); ANS=$(curl -sS "$B/d/$D")
+OPCSP=$(hdr content-security-policy -b "$TMP/jar" "$B/d/$D")
+RV=$(echo "$OPS" | sed -n 's/.*data-version="\([0-9]*\)".*/\1/p')
+has "12. operator shell names the respond route" "data-respond=\"/d/$D/respond\"" "$OPS"
+has "12. operator shell may POST to that ONE URL" "connect-src $APP/d/$D/respond" "$OPCSP"
+lacks "12. ...never to the whole app origin" "connect-src 'self'" "$OPCSP"
+lacks "12. anonymous shell has no respond attribute" "data-respond" "$ANS"
+lacks "12. anonymous shell may fetch nothing" "connect-src" "$(hdr content-security-policy "$B/d/$D")"
+lacks "12. an opaque version preview can't respond" "data-respond" "$VSH"
+lacks "12. ...nor fetch" "connect-src" "$(hdr content-security-policy -b "$TMP/jar" "$B/d/$D/v/1")"
+has "12. the document itself still has no network" "connect-src 'none'" "$(curl -sS -o /dev/null -D - -H "Host: $H" "${FR[@]}" "http://127.0.0.1:$PORT/d/$D/raw" | tr -d '\r' | grep -i '^content-security-policy:')"
+CS=$(awk '$6=="awh_csrf"{print $7}' "$TMP/jar")
+respond() { curl -sS -o "$TMP/body" -w '%{http_code}' -X POST "$B/d/$D/respond" -H 'content-type: application/json' "$@"; }
+RB=$(jq -n --argjson v "${RV:-0}" '{version:$v,body:"Option B",data:{pick:"B"}}')
+ck "12. no session → 401" 401 "$(respond -d "$RB")"
+ck "12. session without the CSRF nonce → 403" 403 "$(respond -b "$TMP/jar" -d "$RB")"
+ck "12. a Bearer key can't claim a document response" 401 "$(respond -H "authorization: Bearer $OP" -d "$RB")"
+ck "12. what the bar sends → 201" 201 "$(respond -b "$TMP/jar" -H "x-csrf-token: $CS" -d "$RB")"
+ck "12. saved as the operator's, via the document, about that version" "operator document $RV B" "$(jq -r '.note | "\(.author_kind) \(.via) \(.version) \(.data.pick)"' "$TMP/body")"
+
 echo
 echo "scripted-docs (rung 3): $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

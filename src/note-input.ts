@@ -163,8 +163,8 @@ export function parseStoredNoteData(raw: string | null): NoteData | null {
  * U+FE0F excepted). For the surfaces where a HUMAN judges a note's text — a
  * right-to-left override that makes a note read differently from what is stored,
  * or text hidden from the reader and not from the next agent, is an attack on
- * exactly that judgement. The viewer bridge carries its own copy of this set
- * (src/viewer-bridge.ts), pinned equal by test/viewer-bridge.test.mjs.
+ * exactly that judgement. The viewer bridge splices the same set into its
+ * confirmation bar (src/viewer-bridge.ts).
  */
 export const HIDDEN_CHARS_SRC = String.raw`[\p{Cf}\u034F\u115F\u1160\u17B4\u17B5\u180B-\u180D\u2028\u2029\u3164\uFE00-\uFE0E\uFFA0\u{E0100}-\u{E01EF}]`;
 export function revealHiddenChars(s: string): string {

@@ -51,6 +51,8 @@ import md_context_packs_design from "./docs/context-packs-design.md";
 import html_context_packs_design from "./docs/context-packs-design.html";
 import md_dcr_design from "./docs/dcr-design.md";
 import html_dcr_design from "./docs/dcr-design.html";
+import md_document_notes_design from "./docs/document-notes-design.md";
+import html_document_notes_design from "./docs/document-notes-design.html";
 import md_feature_roadmap from "./docs/feature-roadmap.md";
 import html_feature_roadmap from "./docs/feature-roadmap.html";
 import md_font_support_design from "./docs/font-support-design.md";
@@ -189,6 +191,19 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     html: html_dcr_design,
   },
   {
+    name: "document-notes-design",
+    path: "docs/design/document-notes-design.md",
+    title: "Document notes: a way back from the reader",
+    description: null,
+    tags: [],
+    seed: false,
+    markdownBytes: 7534,
+    htmlBytes: 8876,
+    sourceSha256: "638df12b22136041cea69e4f31e66b007673a5e48ac6e83d5ce10fbb66b475fb",
+    markdown: md_document_notes_design,
+    html: html_document_notes_design,
+  },
+  {
     name: "feature-roadmap",
     path: "docs/feature-roadmap.md",
     title: "Slopcafe — Feature Roadmap",
@@ -234,9 +249,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 249853,
-    htmlBytes: 332101,
-    sourceSha256: "62557ac0502e809d01bf194e9bb56022ca4b2e32afb0f5577eb3d0d417cdd84a",
+    markdownBytes: 250399,
+    htmlBytes: 332787,
+    sourceSha256: "2b8f7db6fe69bff0dc6874468ba6d1250de2aa7a5332c5b3b483d72d14fa2019",
     markdown: md_http_api,
     html: html_http_api,
   },
@@ -286,9 +301,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: "The Slopcafe document authoring contract: what HTML/CSS/SVG survives sanitization (static-only, inline styles, inline SVG, the allowed tag/attribute list, the URL-scheme allowlist, and the table of what is silently stripped), plus the Markdown input path. Read before publishing anything with layout or visuals.",
     tags: ["slopcafe", "guide", "security", "publishing"],
     seed: true,
-    markdownBytes: 116128,
-    htmlBytes: 145500,
-    sourceSha256: "5f185ef6210480a3e05b76948626f2e93b83d667c5dd047d8a70d250c3536a47",
+    markdownBytes: 118237,
+    htmlBytes: 148223,
+    sourceSha256: "1d01653473e6acf116ff0afa25a35bce52b26932ea625bba52acbcc9a992dc9e",
     markdown: md_publishing_guide,
     html: html_publishing_guide,
   },
@@ -299,9 +314,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 47997,
-    htmlBytes: 58424,
-    sourceSha256: "58f03d81b82b09ffa3ea2d2ba5301d5554480ba62cea46e47b328ab0d03cd722",
+    markdownBytes: 50478,
+    htmlBytes: 61313,
+    sourceSha256: "965b0c8a92df229519a623b071d410982c1898f21470caa0dd01bbe0022a739e",
     markdown: md_security_model,
     html: html_security_model,
   },
