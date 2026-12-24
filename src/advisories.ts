@@ -131,7 +131,7 @@ export function detectAdvisories(
     if (outCount === 0) continue;
     will_not_render.push(rule.message(outCount));
   }
-  const math = unrenderedMath(cleaned);
+  const math = unrenderedMath(withoutScripts(cleaned));
   if (math) will_not_render.push(math);
 
   if (opts.profile === "scripted") {

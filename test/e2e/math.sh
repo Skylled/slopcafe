@@ -63,7 +63,8 @@ ck "render: display MathML" "true" "$(has '<math display="block">' "$RAW")"
 ck "render: TeX kept as an annotation" "true" "$(has '<annotation encoding="application/x-tex">\frac{a}{b}</annotation>' "$RAW")"
 ck "render: dollar amounts are text" "true" "$(has 'costs $5 to $10, or $5–$10.' "$RAW")"
 ck "render: unsupported formula is shown as TeX" "true" "$(has '$$\sum_{i=1}^{n} \zzquark_i$$</code>' "$RAW")"
-ck "render wall unchanged: no script granted" "false" "$(grep -i '^content-security-policy' "$HDRS" | grep -q 'script-src' && echo true || echo false)"
+CSP=$(grep -i '^content-security-policy:' "$HDRS")
+ck "render wall unchanged: CSP present, no script granted" "true false" "$(has "default-src 'none'" "$CSP") $(has 'script-src' "$CSP")"
 rm -f "$HDRS"
 
 T=$(curl -sS "$B/d/$ID/text" "${A[@]}" -H 'accept: application/json')
