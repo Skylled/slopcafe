@@ -68,6 +68,14 @@
  *     never closed, which the parser holds to three identical copies as long
  *     as no text sits between the blocks. A cap of three here would be wrong
  *     the moment text does (`<p><b></p>x` nests one level per repeat).
+ *   - OVER-counts. An element the parser may already have closed is kept under
+ *     a `?` name (`distrust`): counted, and closed by its end tag only when
+ *     nothing is open above it. That covers what was opened after a formatting
+ *     element lost its place and before its end tag came, a formatting element
+ *     whose end tag arrived inside a block it wraps (`<b><div></b></div>`), and
+ *     every open formatting element once a cell has left its marker behind.
+ *     The alternative, matching such an element later, takes real elements
+ *     down with it: `<a id=N><div></a></div><foo/>` scanned flat.
  *   - OVER-counts. Deeply-nested DISALLOWED tags (`<foo>…`) DO count — they
  *     cost the same to parse, which is exactly what we're bounding.
  *   - LOAD-BEARING, exact for the common shapes. End tags run against a real
@@ -95,9 +103,14 @@
  *     `<div></foo>`×200 scans as 200, `maxDomDepth` of the sanitized bytes says
  *     202. Harmless against a 512 cap with ~20× headroom over the converter's
  *     ~10k-deep overflow.
+ *   - UNDER-counts by up to two thirds inside a `<select>`, where the parser
+ *     nests what this scan takes for closed (`<select>` then
+ *     `</em><u id=N><optgroup><p><option>` repeated: three levels per repeat,
+ *     one counted). A constant factor, so the exact check still bounds the cost.
  * `test/sanitizer-conformance.test.mjs` compares this scan with the real parser
- * on generated tag soup. Misnested tables and selects can still defeat it (about
- * one soup in 25,000), so it is a screen, not a proof.
+ * twice: on random tag soup, and on shapes built to leave a formatting element
+ * open and then close it somewhere awkward. It is a screen, not a proof: each
+ * rule above was found by that comparison, and a longer run may find another.
  * The count saturates at `cap` — see `DEPTH_SCAN_CAP`.
  */
 
@@ -481,15 +494,24 @@ function truncate(open: Stack, length: number, closed?: string): void {
     end = cell;
   }
   for (let k = length; k < end; k++) {
-    const name = names[k]!;
-    if (FORMATTING_ELEMENTS.has(name) && modeAt(open, k) === "html" && !(k === length && name === closed)) {
+    const raw = names[k]!;
+    // One this scan stopped trusting (`distrust`) is reopened all the same.
+    const name = raw.charCodeAt(0) === 0x3f /* ? */ ? raw.slice(1) : raw;
+    if (FORMATTING_ELEMENTS.has(name) && modeAt(open, k) === "html" && !(k === length && raw === closed)) {
       // Every later block reopens it — identical ones included: the parser
       // keeps only three of those in its list, but the copies it has already
       // reopened stay open (`<p><b></p>x` nests one level per repeat).
       open.unclosed.push(name);
     }
   }
-  if (stale) open.floor = open.unclosed.length;
+  if (stale) {
+    open.floor = open.unclosed.length;
+    // The ones still open are hidden from a new `<a>` as well, and from the
+    // careful way a formatting end tag closes its element.
+    for (let k = 0; k < length; k++) {
+      if (FORMATTING_ELEMENTS.has(names[k]!) && modeAt(open, k) === "html") distrust(open, k);
+    }
+  }
   names.length = length;
   open.kids.length = length;
   marks.length = length;
@@ -501,15 +523,57 @@ function truncate(open: Stack, length: number, closed?: string): void {
  * hides whatever lost its place before it opened.
  */
 function forget(open: Stack, name: string): boolean {
-  if (open.counts.get("select")) return false;
+  if (open.counts.get("select")) {
+    // Maybe not an HTML `<select>` at all (`<svg><select>`), and then the end
+    // tag does act, and may take the foreign content along.
+    doubtForeign(open);
+    return false;
+  }
   const from = scopeStart(open);
   for (let at = open.unclosed.length - 1; at >= from; at--) {
     if (open.unclosed[at] === name) {
       open.unclosed.splice(at, 1);
+      adopt(open, at);
       return true;
     }
   }
   return false;
+}
+
+/** Elements that stay open when a formatting element below them is closed. */
+const STAYS_OPEN = new Set([...SEARCH_BARRIER_ELEMENTS, ...SOFT_BARRIERS].filter((name) => name !== "dialog" && name !== "search"));
+
+/**
+ * The entry that was at `at` in `unclosed` has just been closed for good. If
+ * the parser had reopened it, it sat BELOW the ordinary elements opened since,
+ * and closing it took them off the stack as well: after `<p><u>x</p><g></u>`
+ * the `<g>` is gone, and a later `</g>` closes nothing. Left as it was, that
+ * `</g>` took down whatever had been opened in between.
+ *
+ * Whether the parser had reopened it is more than this scan knows (it keeps
+ * entries the parser has dropped). So those elements are neither removed nor
+ * trusted: they stay counted under a `?` name, and their end tag is ignored
+ * from then on — unless nothing is open above them — instead of falling
+ * through to an element further down.
+ * Block-level elements stay open either way, and so do formatting elements.
+ */
+function adopt(open: Stack, at: number): void {
+  const { names, marks } = open;
+  const barrier = open.scopes[open.scopes.length - 1] ?? -1;
+  for (let k = names.length - 1; k > barrier && marks[k]! > at; k--) {
+    const name = names[k]!;
+    if (modeAt(open, k) !== "html" || FORMATTING_ELEMENTS.has(name) || STAYS_OPEN.has(name)) continue;
+    distrust(open, k);
+  }
+}
+
+/** Keep counting the element at `k`, but let its end tag find it only on top. */
+function distrust(open: Stack, k: number): void {
+  const name = open.names[k]!;
+  if (name.startsWith("#") || name.startsWith("?")) return;
+  open.names[k] = `?${name}`;
+  tally(open, name, -1);
+  tally(open, open.names[k]!, 1);
 }
 
 /**
@@ -539,6 +603,10 @@ function closeElement(open: Stack, name: string): void {
   // `</body>` and `</html>` close nothing yet, and a `<frameset>` may have been
   // ignored when it opened.
   if (name === "body" || name === "html" || name === "frameset") return;
+  // An element that may be gone already (see `adopt`): with nothing above it,
+  // closing it costs nothing either way.
+  const top = names[k];
+  if (top !== undefined && top.charCodeAt(0) === 0x3f /* ? */ && top.slice(1) === name) return truncate(open, k, top);
   if (!open.counts.get(name) && name !== "p" && name !== "br") {
     if (FORMATTING_ELEMENTS.has(name) && forget(open, name)) doubtForeign(open);
     return;
@@ -568,6 +636,14 @@ function closeElement(open: Stack, name: string): void {
     if (names[k] === "form") truncate(open, k, name);
     return;
   }
+  if (name === "template") {
+    // Closes the nearest `<template>` whatever is open inside it: a table, a
+    // cell, an `<object>`.
+    for (const floor = Math.max(0, k + 1 - MAX_CLOSE_SEARCH); k >= floor; k--) {
+      if (names[k] === name && modeAt(open, k) === "html") return truncate(open, k, name);
+    }
+    return;
+  }
   const formatting = FORMATTING_ELEMENTS.has(name);
   const block = SEARCH_BARRIER_ELEMENTS.has(name) || SOFT_BARRIERS.has(name);
   const barrier = !block
@@ -594,6 +670,8 @@ function closeElement(open: Stack, name: string): void {
       tally(open, name, -1);
       return;
     }
+    // This may be the match, or it may be gone already (see `adopt`).
+    if (openName.charCodeAt(0) === 0x3f /* ? */ && openName.slice(1) === name) break;
     // A cell or caption hides the formatting elements opened outside it.
     if (formatting && FORMATTING_SCOPES.has(openName) && modeAt(open, k) === "html") break;
     if (SOFT_BARRIERS.has(openName)) {
@@ -610,6 +688,17 @@ function closeElement(open: Stack, name: string): void {
   // The match is out of this scan's sight, but the parser might reach it and
   // take foreign content down with it: stop trusting that we are still inside.
   if (forgot || names.includes(name)) doubtForeign(open);
+  // And it may have taken the formatting element out from under a block:
+  // `<a><div></a>` closes the `<a>`. A later `<a>` must not close it again,
+  // with everything opened since.
+  if (formatting && !forgot) {
+    for (let j = names.length - 1; j >= 0; j--) {
+      if (names[j] === name && modeAt(open, j) === "html") {
+        distrust(open, j);
+        break;
+      }
+    }
+  }
 }
 
 /**
@@ -774,7 +863,9 @@ export function maxNestingDepth(html: string, cap: number = DEPTH_SCAN_CAP): num
         }
         if (DOCUMENT_TAGS.has(name) || name === "frameset") {
           seen.add(name);
-        } else if (TABLE_PARTS.has(name) && !open.names.includes("table")) {
+        } else if (TABLE_PARTS.has(name) && !open.counts.get("table") && !open.counts.get("template")) {
+          // Ignored outside a table. Directly inside a `<template>` they are
+          // real, and a `<td>` there carries a marker like any other cell.
           i = after;
           continue;
         }

@@ -378,6 +378,47 @@ check(
   DEPTH_SCAN_CAP,
 );
 check("…and nested links by themselves stay flat", maxNestingDepth(repeated((i) => `<a href="/d/${i}">x<a href="/d/${i}b">y</a>`)), 1);
+// Closing a reopened formatting element takes the ordinary elements above it
+// along. Their own end tag then closes nothing, and must not be matched against
+// something further down: here it took the unclosed `<span>` with it.
+check(
+  "an element closed along with a formatting element is not closed twice",
+  maxNestingDepth(repeated((i) => `</u><span></g><p><u id=${i}>x</p><g>`)),
+  DEPTH_SCAN_CAP,
+);
+check("…a formatting element closed late costs nothing", maxNestingDepth(repeated((i) => `<p><b id=${i}>x</p><span>y</b>z</span>`)) < 8, true);
+// Table parts are real directly inside a `<template>`, cell markers included.
+check(
+  "a cell left open in a <template> leaves its marker behind",
+  maxNestingDepth(repeated((i) => `<p><a id=${i}></p>x<template><td></template>`)),
+  DEPTH_SCAN_CAP,
+);
+check("…and `</template>` closes whatever is open inside", maxNestingDepth("<template><table><tr><td><object></template>".repeat(600)), 5);
+// An end tag this scan can't follow may still have closed its element:
+// `<a><div></a>` takes the `<a>` out from under the `<div>`. Believing it still
+// open let the next `<a>` close it again, along with the `<foo>` opened since.
+check(
+  "a link closed from inside a block is not closed again by the next link",
+  maxNestingDepth(repeated((i) => `<a id=${i}><svg><g><div></a></div></g></svg><foo/>`)),
+  DEPTH_SCAN_CAP,
+);
+// With a marker left behind, an open `<a>` below it is hidden from the next one.
+check(
+  "a link below a marker left behind is not closed by the next link",
+  maxNestingDepth(repeated((i) => `<a id=${i}><table><tr><td><object></a></td></tr></table><p>x</p>`)),
+  DEPTH_SCAN_CAP,
+);
+check("…a block inside a link, properly closed, nests nothing", maxNestingDepth(repeated((i) => `<a href="/d/${i}"><div>card</div></a>`)), 2);
+// KNOWN over-count, pinned so that a change to it is a decision: the parser
+// closes this `<b>`, the scan can't be sure and keeps counting it.
+check("bold closed inside a block it wraps is counted as still open", maxNestingDepth(repeated((i) => `<b id=${i}><div>x</b>y</div>`)), DEPTH_SCAN_CAP);
+// An SVG element that is merely called `select` protects nothing: the end tag
+// closes the reopened `<a>` and the `<svg>` with it, so `<foo/>` is HTML again.
+check(
+  "an SVG element named select does not make end tags inert",
+  maxNestingDepth(repeated((i) => `<blockquote><a id=${i}>x</blockquote><svg><select></a><foo/>`)),
+  DEPTH_SCAN_CAP,
+);
 // Ordinary documents are untouched by any of this.
 check("links and bold in paragraphs", maxNestingDepth(repeated((i) => `<p>see <a href="/d/${i}">this</a> and <b>that</b></p>`)), 2);
 check(

@@ -118,7 +118,9 @@ const MAX_DOM_DEPTH = 512; // src/document-write.ts
     for (let i = 0; i < REPEAT; i++) for (const part of parts) html += part(i);
     const real = m.max_dom_depth(html);
     if (real >= REPEAT) bombs++;
-    if (real > 2 * maxNestingDepth(html) + 25) missed.push(`${parts.map((part) => part(0)).join("")} (real ${real})`);
+    const scan = maxNestingDepth(html);
+    // At the cap the screen has already refused it, however deep it really is.
+    if (scan < DEPTH_SCAN_CAP && real > 2 * scan + 25) missed.push(`${parts.map((part) => part(0)).join("")} (real ${real}, scan ${scan})`);
   }
   check("depth: the formatting scenarios produce bombs", bombs > N / 10, true);
   check("depth: the pre-screen misses none of them", missed.slice(0, 5), []);
