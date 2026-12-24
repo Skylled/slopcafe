@@ -37,6 +37,8 @@ export type PlatformDoc = {
 
 import md_action_plan_v1 from "./docs/action-plan-v1.md";
 import html_action_plan_v1 from "./docs/action-plan-v1.html";
+import md_agent_skill from "./docs/agent-skill.md";
+import html_agent_skill from "./docs/agent-skill.html";
 import md_api_contract_design from "./docs/api-contract-design.md";
 import html_api_contract_design from "./docs/api-contract-design.html";
 import md_api_contract_phase2_routes from "./docs/api-contract-phase2-routes.md";
@@ -96,6 +98,19 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     sourceSha256: "ec10f395dd22554fdffe4809d0b7d47d1491ff8f75246be3b7fc5c2755d16e5b",
     markdown: md_action_plan_v1,
     html: html_action_plan_v1,
+  },
+  {
+    name: "agent-skill",
+    path: "skills/slopcafe/SKILL.md",
+    title: "Slopcafe",
+    description: null,
+    tags: [],
+    seed: false,
+    markdownBytes: 8656,
+    htmlBytes: 11549,
+    sourceSha256: "4093b466cd917995ff333cc39dcfcd478476c3e93330d5081801ee4667e22671",
+    markdown: md_agent_skill,
+    html: html_agent_skill,
   },
   {
     name: "api-contract-design",
@@ -221,9 +236,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 17116,
-    htmlBytes: 21416,
-    sourceSha256: "4f9c68fb24639594f57c6294e133c6716943d7fa6fc7a696ac27c7146299a25b",
+    markdownBytes: 19076,
+    htmlBytes: 23984,
+    sourceSha256: "4744b915aaa440d8c441415fef50d9e80209e1163818a5aea784186b82887db9",
     markdown: md_for_agents,
     html: html_for_agents,
   },
@@ -234,9 +249,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 239755,
-    htmlBytes: 318037,
-    sourceSha256: "dd9ac12aceec692a27935ee67313f02252cfc7a6998a19381a6d907a2f61b9f4",
+    markdownBytes: 239942,
+    htmlBytes: 318299,
+    sourceSha256: "25775b7c6964894b2e8b29f82b9678cedb85ca91b8fe4b6968c1377995e4c7c9",
     markdown: md_http_api,
     html: html_http_api,
   },

@@ -2883,7 +2883,9 @@ There is no publish step and no second copy to drift
 </code></pre>
 <p><code>:name</code> is the route segment from <code>scripts/platform-docs.json</code> — for example
 <code>http-api</code>, <code>http-api-quickstart</code>, <code>publishing-guide</code>, <code>security-model</code>,
-<code>spec-solo</code>. An unknown name returns <code>404 not_found</code>: it names a page absent
+<code>spec-solo</code>. <code>agent-skill</code> is the installable Agent Skill's <code>SKILL.md</code>; its
+Markdown is the repo file byte for byte, so it can be saved as is
+(<a href="/docs/for-agents#interoperability" rel="noopener noreferrer" target="_blank">how to install it</a>). An unknown name returns <code>404 not_found</code>: it names a page absent
 from <em>this build</em>, which the index already discloses, so there is nothing to be
 opaque about.</p>
 <h3><code>GET /docs/:name/raw</code></h3>

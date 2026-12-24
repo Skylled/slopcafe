@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "slopcafe": {
+      "type": "streamable-http",
+      "url": "https://slopcafe.com/mcp"
+    }
+  }
+}

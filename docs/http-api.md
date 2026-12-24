@@ -3392,7 +3392,9 @@ curl -H 'Accept: text/markdown' https://slopcafe.com/docs/http-api
 
 `:name` is the route segment from `scripts/platform-docs.json` — for example
 `http-api`, `http-api-quickstart`, `publishing-guide`, `security-model`,
-`spec-solo`. An unknown name returns `404 not_found`: it names a page absent
+`spec-solo`. `agent-skill` is the installable Agent Skill's `SKILL.md`; its
+Markdown is the repo file byte for byte, so it can be saved as is
+([how to install it](for-agents.md#interoperability)). An unknown name returns `404 not_found`: it names a page absent
 from *this build*, which the index already discloses, so there is nothing to be
 opaque about.
 

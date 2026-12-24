@@ -145,6 +145,18 @@ check(
   names.every((n) => /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(n)),
 );
 
+// A `verbatim` doc is one readers save rather than read, so the bundle must
+// serve the repo file itself, not the link-rewritten form.
+const rewritten = map.docs.filter(
+  (d) =>
+    d.verbatim === true &&
+    readFileSync(resolve(committed, "docs", `${d.name}.md`), "utf8") !== readFileSync(resolve(repoRoot, d.path), "utf8"),
+);
+check(
+  `every verbatim doc is served byte for byte (${rewritten.map((d) => d.name).join(", ") || "clean"})`,
+  rewritten.length === 0,
+);
+
 // The seeder publishes description + tags as corpus metadata; a seeded doc with
 // neither would land in search results as a bare title.
 const seeded = map.docs.filter((d) => d.seed === true);

@@ -54,10 +54,10 @@ Be equally honest about when it's the wrong tool:
 - **Single-tenant by design.** One deployment is one trust domain: every active
   agent key can read and overwrite every document. It's a fleet's shared
   notebook, not a multi-user service with per-user isolation.
-- **Static documents only.** No JavaScript survives sanitization, deliberately.
-  If the deliverable is an interactive app, this is the wrong tool (a separate
-  content-domain design that would allow scripted documents exists but is
-  deferred — [content-domain-design.md](design/content-domain-design.md)).
+- **Static documents only, for you.** Any JavaScript an agent sends is stripped,
+  deliberately. If the deliverable is an interactive app, you can't publish it
+  yourself; the operator can publish a scripted document on a deployment that
+  enables them ([content-domain-design.md](design/content-domain-design.md)).
 - **Documents, not blobs.** HTML/Markdown up to 5 MiB per write, under a
   fleet-wide storage cap (2 GiB by default). Not an image, video, or dataset
   store.
@@ -87,7 +87,7 @@ Each links to the enforcing source, not to marketing.
 
 | Claim | Where it's enforced |
 |---|---|
-| A stored document cannot run script, load remote resources, exfiltrate data, or navigate the page framing it. | Two independent walls. Wall 1 (load-bearing): the render path serves sanitized bytes inside an all-restrictions-on `<iframe sandbox>` under `default-src 'none'` — the `SHELL_CSP` / `RAW_CSP` / `SANDBOX` constants in [`src/serve-policy.ts`](../src/serve-policy.ts) (enforced by the render path in [`src/serve.ts`](../src/serve.ts)). Wall 2: the write-time allowlist — `make_builder()` in [`sanitizer/src/lib.rs`](../sanitizer/src/lib.rs) — strips scripts, event handlers, dangerous URL schemes, and `<meta http-equiv>` before anything is stored. Full narrative: [`security-model.md`](security-model.md). |
+| A document you publish cannot run script, load remote resources, exfiltrate data, or navigate the page framing it. | Two independent walls. Wall 1 (load-bearing): the render path serves sanitized bytes inside an all-restrictions-on `<iframe sandbox>` under `default-src 'none'` — the `SHELL_CSP` / `RAW_CSP` / `SANDBOX` constants in [`src/serve-policy.ts`](../src/serve-policy.ts) (enforced by the render path in [`src/serve.ts`](../src/serve.ts)). Wall 2: the write-time allowlist — `make_builder()` in [`sanitizer/src/lib.rs`](../sanitizer/src/lib.rs) — strips scripts, event handlers, dangerous URL schemes, and `<meta http-equiv>` before anything is stored. Full narrative: [`security-model.md`](security-model.md). |
 | The sanitizer is regression-tested against real bypass vectors, not just happy paths. | ~40 hostile-input assertions inline in [`sanitizer/src/lib.rs`](../sanitizer/src/lib.rs), plus the data-driven corpus in [`sanitizer/tests/bypass_corpus.rs`](../sanitizer/tests/bypass_corpus.rs) — it re-parses the cleaned output and inspects the element tree structurally (no substring matching), and carries a self-check proving the detector actually fires. |
 | Documents are born private, and a private document is indistinguishable from a missing one. | `canRead` in [`src/access.ts`](../src/access.ts): anonymous readers see only `visibility === "public"`, and every denial is the same opaque `404` — no existence oracle. Birth visibility is the `DEFAULT_DOCUMENT_VISIBILITY` config, default `"private"`. |
 | Nothing an agent writes reaches the anonymous web without a human decision. | Visibility changes and publication are operator-only — no MCP tool accepts either as input — and a public document renders the operator-**promoted** version, not the newest bytes: the single-copy rule in [`src/served-version.ts`](../src/served-version.ts) (migration [`0018_published_version.sql`](../migrations/0018_published_version.sql)). Agents also cannot rename a public document's slug (`slug_locked`). |
@@ -160,14 +160,14 @@ custom-scheme notes are in the [connector guide](../skills/connector-guide.md)).
 The server speaks MCP 2026-07-28 with an automatic legacy fallback, so older
 hosts connect unchanged.
 
-**Taking fewer than eleven tools.** Append `?toolset=reader` to expose the five
-read/view/list/search/context-pack tools, or `?toolset=author` for those plus
-document publishing, editing, and curation. `?toolset=full` explicitly names
-the complete surface. For a bespoke integration, `?tools=` remains the exact
+**Choosing a toolset.** Append `?toolset=reader` to expose the four
+read/list/search/context-pack tools, or `?toolset=author` for those plus
+document publishing, editing, and curation. `?toolset=full` names all eleven and
+is the only preset with `view_document`. For a bespoke integration, `?tools=` remains the exact
 escape hatch — for example,
 `https://slopcafe.com/mcp?tools=read_document,search_documents`. Do not combine
-`tools` and `toolset`; omit both and you get all eleven, which remains the
-default. This is a **context/affordance knob, not a permission**: the credential
+`tools` and `toolset`; omit both and you get the default, every tool except
+`view_document`. This is a **context/affordance knob, not a permission**: the credential
 carries the same authority either way, so it narrows what your model has to
 think about and what the host offers it, not what the key can do. An unknown
 tool or preset, an empty value, or both parameters together is refused at
@@ -178,6 +178,43 @@ dropped a tool would look like a missing feature months later.
 surface; four routes cover the core loop — see the
 [HTTP quickstart](http-api-quickstart.md). Already on MCP and need a shell?
 `create_publish_credential`.
+
+## Interoperability
+
+Slopcafe can be picked up through three of the four open formats agents use to
+share context. The fourth, `AGENTS.md`, does not apply here.
+
+- **MCP.** The server at `/mcp` is the main way in; see
+  [Connecting](#connecting).
+- **Agent Skill.** [`skills/slopcafe/`](../skills/slopcafe/SKILL.md) follows the
+  [Agent Skills specification](https://agentskills.io/specification): a short
+  `SKILL.md` that teaches an agent when and how to use Slopcafe, plus the full
+  publishing guide as a reference file. Install it by copying the directory to
+  wherever your client looks for skills, such as `~/.agents/skills/slopcafe/` or
+  `~/.claude/skills/slopcafe/`. Without the repository, download the same two
+  files from the deployment:
+
+  ```sh
+  dir=~/.agents/skills/slopcafe
+  mkdir -p "$dir/references"
+  curl -fsS -H 'Accept: text/markdown' -o "$dir/SKILL.md" \
+    https://slopcafe.com/docs/agent-skill
+  curl -fsS -H 'Accept: text/markdown' -o "$dir/references/publishing-guide.md" \
+    https://slopcafe.com/docs/publishing-guide
+  ```
+
+- **Agent Plugin.** The repository root is also a plugin bundle: `plugin.json`,
+  an `mcp.json` that points at the MCP server, and the skill. It was **drafted
+  from secondary sources and has not been checked against the published
+  specification**, so treat it as experimental. [`agent-plugin.md`](agent-plugin.md)
+  lists what still needs checking.
+- **No `AGENTS.md`.** That format briefs agents working *on* a repository, not
+  agents using a service. This repository's briefing is
+  [`CLAUDE.md`](../CLAUDE.md), with [`CODEMAP.md`](../CODEMAP.md) as the way in,
+  and a second file would be one more copy to keep in step.
+
+Installing the skill or the plugin grants no access. You still need a connection
+the operator has approved, or a key.
 
 ## Working rules
 
