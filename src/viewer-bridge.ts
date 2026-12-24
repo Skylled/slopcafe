@@ -158,7 +158,9 @@ export const LINK_BAR_CSS = `
  * It runs before the gesture check, on whatever a script posts, so it must be
  * cheap for any input: `data` is serialized under a budget, because a structured
  * clone may share one array thousands of times over and a few hundred bytes of
- * message would otherwise serialize to gigabytes and freeze the viewer. Depth is
+ * message would otherwise serialize to gigabytes and freeze the viewer. Keys count
+ * like values, and only what JSON itself can hold is accepted: a boxed string, for
+ * one, looks like an empty object until it is serialized. Depth is
  * the server's rule, checked here so nobody confirms what will be refused (and
  * because indenting 4 KiB of brackets makes megabytes of spaces).
  */
@@ -180,10 +182,17 @@ export const RESPONSE_CHECK_SRC =
   String(MAX_RESPONSE_DATA_BYTES) +
   String.raw`, spent = 0;
     try {
-      // Every value costs at least a byte, and a string at least its length.
-      data = JSON.stringify(d.data, function (k, v) {
-        spent += typeof v === "string" ? v.length + 1 : 1;
+      // Charges never exceed the real cost: a byte per value, a string's or a
+      // key's own length, and a key's quotes and colon. A key of "" with nothing
+      // spent yet is JSON.stringify's own wrapper around the whole value. The raw
+      // value is read off its holder because toJSON has already run on v.
+      data = JSON.stringify(d.data, function (k) {
+        var v = this[k], t = typeof v;
+        if (spent > 0 && !Array.isArray(this)) spent += k.length + 3;
+        spent += t === "string" ? v.length + 1 : 1;
         if (spent > max) throw new Error("too large");
+        if (v !== null && t !== "string" && t !== "boolean" && !(t === "number" && isFinite(v)) &&
+          !(t === "object" && (Array.isArray(v) || Object.getPrototypeOf(v) === Object.prototype))) throw new Error("not JSON");
         return v;
       });
     } catch (e) { return { ok: false, reason: spent > max ? "too_large" : "invalid_request" }; }
