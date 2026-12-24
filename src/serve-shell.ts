@@ -66,6 +66,7 @@ import {
 } from "./serve-policy.js";
 import { LINK_BAR_CSS, VIEWER_BRIDGE_SCRIPT } from "./viewer-bridge.js";
 import { diffHref } from "./review-html.js";
+import { isReviewedVersion } from "./script-review.js";
 import { SERVED_VER_SQL, servedVersion } from "./served-version.js";
 import { authenticateOperatorRequest } from "./session.js";
 
@@ -389,8 +390,10 @@ export function renderShell(
   const author = meta.agentName ? escapeHtml(meta.agentName) : "[deleted agent]";
   const publishBanner = renderPublishNotice(meta.publishNotice);
   // Only the operator's own live scripted shell can save a response the document
-  // composed (src/viewer-bridge.ts); it names the version on screen.
-  const respondPath = scripted !== null && authenticated ? `/d/${scripted.publicId}/respond` : null;
+  // composed (src/viewer-bridge.ts); it names the version on screen. A preview
+  // has no bridge, and no saved data to reset.
+  const live = scripted !== null && scripted.live;
+  const respondPath = live && authenticated ? `/d/${scripted.publicId}/respond` : null;
 
   // Operator-only visibility badge in the meta bar. "Private" gets a distinct
   // class so the not-on-the-open-web state reads at a glance. Anonymous viewers
@@ -438,7 +441,7 @@ export function renderShell(
   // the frame lands on the reset card — and /shell.js reloads the document
   // after it. Offered to every viewer: it is their browser's data.
   const resetItem =
-    scripted === null
+    scripted === null || !live
       ? ""
       : `\n<a class="item" role="menuitem" href="${escapeHtml(scripted.resetSrc)}" target="docframe" data-reset>Reset saved data</a>`;
   const markdownItem = `<a class="item" role="menuitem" href="${markdownUrl}">Markdown</a>\n`;
@@ -543,7 +546,7 @@ ${visibilityBadge}
 ${menuItems}
 </div>
 </details>
-</div>${publishBanner}${scripted === null ? "" : renderScriptedBar(scripted.authorLabel, false)}
+</div>${publishBanner}${scripted === null ? "" : renderScriptedBar(scripted)}
 ${renderLiveIframe(links.iframeSrc, scripted, respondPath === null ? null : { path: respondPath, version })}
 </div>
 <script src="/shell.js" defer></script>
@@ -880,7 +883,7 @@ ${renderMarkdownLink(markdownUrl)}
 ${
   scripted === null
     ? `<iframe sandbox="${SANDBOX}" src="${frame.src}" title="Document" referrerpolicy="no-referrer"></iframe>`
-    : `<div class="app">${renderScriptedBar(scripted.authorLabel, false)}\n${renderLiveIframe(frame.src, scripted)}\n</div>\n<script src="/shell.js" defer></script>`
+    : `<div class="app">${renderScriptedBar(scripted)}\n${renderLiveIframe(frame.src, scripted)}\n</div>\n<script src="/shell.js" defer></script>`
 }
 </body>
 </html>
@@ -1035,7 +1038,7 @@ iframe{background:#201f1c}
 <span class="who">${bannerText} <span class="sub">· ${visibleTitle} · ${createdAt}</span></span>
 <a href="/d/${v.publicId}">View current</a>
 <a href="/d/${v.publicId}/manage">Manage…</a>${helpLink}
-</div>${scripted === null ? "" : renderScriptedBar(scripted.authorLabel, true)}
+</div>${scripted === null ? "" : renderScriptedBar(scripted, true)}
 <iframe sandbox="${scripted === null ? SANDBOX : SCRIPTED_PREVIEW_SANDBOX}" src="${iframeSrc}" title="Document" referrerpolicy="no-referrer"></iframe>
 </div>
 </body>
@@ -1067,6 +1070,14 @@ export const VIEWER_HELP_PATH = "/docs/viewer-help";
 /** What a shell needs to frame a scripted version (null → a static frame). */
 export type ScriptedFrame = {
   publicId: string;
+  /** The version being framed. */
+  versionNo: number;
+  /**
+   * Whether the operator published or wrote this version (`isReviewedVersion`).
+   * False → the live shells frame it as a preview: opaque sandbox, no bridge
+   * attributes, no response URL, no reset item.
+   */
+  live: boolean;
   /** The served version's author, display-normalized but NOT yet escaped. */
   authorLabel: string;
   /** The document's exact content origin — `data-doc-origin`, the bridge's peer. */
@@ -1100,6 +1111,7 @@ type VersionScriptRow = {
   author_kind: string | null;
   author_agent_id: string | null;
   author_agent_name: string | null;
+  published_ver: number | null;
 };
 
 /**
@@ -1108,7 +1120,7 @@ type VersionScriptRow = {
  */
 async function readVersionScript(env: Env, publicId: string, versionNo: number): Promise<VersionScriptRow | null> {
   return env.META.prepare(
-    `select v.script_profile, v.author_kind, v.author_agent_id, va.name as author_agent_name
+    `select v.script_profile, v.author_kind, v.author_agent_id, va.name as author_agent_name, d.published_ver
        from documents d
        join versions v on v.document_id = d.id and v.version_no = ?
        left join agents va on va.id = v.author_agent_id
@@ -1122,10 +1134,10 @@ async function readVersionScript(env: Env, publicId: string, versionNo: number):
  * The scripted frame for a shell about to frame `versionNo` of `publicId` from
  * `frameOrigin`, or null when it renders static: rung 3 off, single-domain
  * (`frameOrigin` null), or the version's stored profile is `static`. The
- * content origin applies the same `scriptsActiveFor` rule to the bytes, and a
- * mismatch between the two (a promotion landing between the shell and the
- * frame load) fails safe: the effective sandbox is the intersection of the
- * attribute and the response's CSP `sandbox`.
+ * content origin applies the same `scriptsActiveFor` and `isReviewedVersion`
+ * rules to the bytes, and a mismatch between the two (a promotion landing
+ * between the shell and the frame load) fails safe: the effective sandbox is the
+ * intersection of the attribute and the response's CSP `sandbox`.
  */
 export async function scriptedFrameFor(
   env: Env,
@@ -1140,6 +1152,8 @@ export async function scriptedFrameFor(
   if (!content) return null;
   return {
     publicId,
+    versionNo,
+    live: isReviewedVersion({ version_no: versionNo, author_kind: row.author_kind, published_ver: row.published_ver }),
     authorLabel: versionAuthorLabel(row.author_kind, row.author_agent_id, row.author_agent_name),
     docOrigin: frameOrigin,
     contentHost: content.hostname,
@@ -1171,6 +1185,7 @@ const SCRIPTED_BAR_CSS = `
 .scbar .scpill{flex:0 0 auto;padding:2px 9px;border-radius:999px;background:#8a5a00;color:#fff;font-weight:700;letter-spacing:.02em}
 .scbar .scnote{min-width:0}
 .scbar .scnote b{font-weight:600}
+.scbar a{color:inherit}
 @media (prefers-color-scheme:dark){
 .scbar{background:#3a2c10;border-bottom-color:#7a5a1e;color:#f0d9a8}
 .scbar .scpill{background:#e0a850;color:#1a1917}
@@ -1182,22 +1197,31 @@ const SCRIPTED_BAR_CSS = `
  * never cover or forge it), for EVERY viewer — anonymous included — on every
  * scripted surface. The author name is escaped here; the agent-controlled
  * title never appears in it, so it can't out-shout the warning.
+ *
+ * A version framed as a preview says so. On `/v/:n` (`history`) that is what the
+ * page is for; on the document's own page it is because nobody has reviewed the
+ * version, so the strip also says how to. (Only the operator sees that one: a
+ * public document serves its published version.) `publicId` is regex-checked and
+ * `versionNo` an integer.
  */
-function renderScriptedBar(authorLabel: string, preview: boolean): string {
-  const author = escapeHtml(authorLabel);
-  const tail = preview
+function renderScriptedBar(s: ScriptedFrame, history = false): string {
+  const author = escapeHtml(s.authorLabel);
+  const tail = history
     ? " This preview runs isolated from the live document's saved data, and its links are disabled."
-    : "";
+    : s.live
+      ? ""
+      : ` This is a preview: an agent wrote v${s.versionNo} and it hasn't been published, so it can't save data, open links or send you a response. Review it, then publish v${s.versionNo} from <a href="/d/${s.publicId}/manage">Manage</a> to turn those on. Publishing doesn't change who can open this document.`;
   return `\n<div class="scbar" role="note"><span class="scpill">Scripted document</span><span class="scnote">Runs sandboxed interactive code authored by <b>${author}</b>, kept apart from Slopcafe and other documents. Never enter passwords.${tail}</span></div>`;
 }
 
-/** The iframe for a live frame: today's static tag, or the scripted one. */
+/** The document frame on a live page: static, scripted, or a scripted preview (no `data-doc-origin`, so /shell.js stays inert). */
 function renderLiveIframe(
   src: string,
   scripted: ScriptedFrame | null,
   respond: { path: string; version: number } | null = null,
 ): string {
   if (scripted === null) return `<iframe sandbox="${SANDBOX}" src="${src}" title="Document" referrerpolicy="no-referrer"></iframe>`;
+  if (!scripted.live) return `<iframe sandbox="${SCRIPTED_PREVIEW_SANDBOX}" src="${src}" title="Document" referrerpolicy="no-referrer"></iframe>`;
   // `docOrigin` is `docOrigin()` output (validated origin + [a-z2-7] label);
   // `contentHost` is a parsed hostname — escaped anyway, belt and suspenders.
   return `<iframe sandbox="${SCRIPTED_SANDBOX}" src="${src}" title="Document" referrerpolicy="no-referrer" name="docframe" data-doc-origin="${escapeHtml(scripted.docOrigin)}" data-content-host="${escapeHtml(scripted.contentHost)}"${respond === null ? "" : ` data-respond="${respond.path}" data-version="${respond.version}"`}></iframe>`;

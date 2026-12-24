@@ -60,7 +60,8 @@
  * profile is `scripted`, the bytes go out under `contentScriptedRawCsp` (inline
  * classic script only, no network) with `<!doctype html>` + the runtime prelude
  * prepended; live renders get `sandbox allow-scripts allow-same-origin`,
- * history/draft renders the opaque `sandbox allow-scripts`. Rung 3 off → the
+ * previews (history, and an agent's version the operator has not published;
+ * src/script-review.ts) the opaque `sandbox allow-scripts`. Rung 3 off → the
  * static CSP, whatever is stored.
  *
  * Any non-empty `Cookie` on a content-zone request earns `Clear-Site-Data:
@@ -101,6 +102,7 @@ import {
 } from "./serve-policy.js";
 import { READER_THEME_PREFIX, READER_THEME_STYLE, streamWithPrefix } from "./serve-shell.js";
 import { scriptedPrelude } from "./viewer-bridge.js";
+import { isReviewedVersion } from "./script-review.js";
 import { SERVED_VER_SQL } from "./served-version.js";
 
 type Handler = ExportedHandler<Env>;
@@ -239,7 +241,15 @@ export async function contentHandler(
   return withVary(notFound());
 }
 
-type ServedRow = { r2_key: string; version_no: number; source_format: string; script_profile: string };
+type ServedRow = {
+  r2_key: string;
+  version_no: number;
+  source_format: string;
+  script_profile: string;
+  // What `isReviewedVersion` needs to pick a scripted version's sandbox.
+  author_kind: string | null;
+  published_ver: number | null;
+};
 
 /**
  * GET <doc origin>/d/:id/raw (framed). Public → the served (promoted) version,
@@ -254,7 +264,8 @@ async function serveContentRaw(
   appOrigin: ParsedOrigin,
 ): Promise<Response> {
   const row = await env.META.prepare(
-    `select d.revoked_at, d.visibility, v.r2_key, v.version_no, v.source_format, v.script_profile
+    `select d.revoked_at, d.visibility, v.r2_key, v.version_no, v.source_format, v.script_profile,
+            v.author_kind, d.published_ver
        from documents d
        join versions v on v.document_id = d.id and v.version_no = ${SERVED_VER_SQL}
       where d.public_id = ?`,
@@ -310,7 +321,7 @@ async function serveContentVersionRaw(
 /** One named version of a live (unrevoked) document, or null. */
 async function exactVersion(env: Env, publicId: string, versionNo: number): Promise<ServedRow | null> {
   return env.META.prepare(
-    `select v.r2_key, v.version_no, v.source_format, v.script_profile
+    `select v.r2_key, v.version_no, v.source_format, v.script_profile, v.author_kind, d.published_ver
        from documents d
        join versions v on v.document_id = d.id and v.version_no = ?
       where d.public_id = ? and d.revoked_at is null`,
@@ -336,12 +347,15 @@ async function streamDocument(
   // render, gated on rung 3 — a stored scripted version with
   // ALLOW_DOCUMENT_SCRIPTS off renders under the static sandbox + CSP (the
   // kill switch). Live → scripts + same-origin (per-document storage, the link
-  // bridge); history/draft preview → scripts on an OPAQUE origin, so a draft
-  // can't touch the live version's saved data.
+  // bridge); preview → scripts on an OPAQUE origin, so a draft can't touch the
+  // live version's saved data. The live route earns the live sandbox only for a
+  // version the operator published or wrote, decided HERE from the row: the
+  // token that got a private read this far names a version, not a review.
   const scripted = scriptsActiveFor(env, row.script_profile);
+  const live = route === "live" && isReviewedVersion(row);
   const csp = !scripted
     ? contentRawCsp(appOrigin.origin)
-    : contentScriptedRawCsp(appOrigin.origin, route === "live" ? SCRIPTED_SANDBOX : SCRIPTED_PREVIEW_SANDBOX);
+    : contentScriptedRawCsp(appOrigin.origin, live ? SCRIPTED_SANDBOX : SCRIPTED_PREVIEW_SANDBOX);
   const base = {
     etag: etagForVersion(row.version_no),
     // The stored profile of the bytes this response names (same meaning as on

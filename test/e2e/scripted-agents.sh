@@ -186,6 +186,38 @@ ck "5. MCP explicit scripted switches back" "scripted/private/null/v5" "$(who "$
 R=$(tool edit_document "$(jq -nc --arg d "$M" '{public_id:$d,script_profile:"static",edits:[{old_string:"M5",new_string:"M6"}]}')")
 ck "5. edit_document takes no script_profile" true "$(echo "$R" | jq -r '.isError')"
 
+# --- 5b. the review rule: a private document shows its CURRENT version, so an agent's script
+# runs there as a preview (opaque origin, no viewer bridge) until the operator publishes it ----
+JAR="$TMP/jar"
+curl -sS -o /dev/null -c "$JAR" -X POST "$B/login" --data-urlencode "operator_token=$OP" --data-urlencode "next=/"
+R=$(agent POST /d "$(body R1)" -H "$SP"); RV=$(echo "$R" | jq -r '.public_id')
+# framing <label> <live|preview> — the operator's shell AND the framed bytes it points at
+framing() {
+  local sh src host csp sb br
+  sh=$(curl -sS -b "$JAR" "$B/d/$RV")
+  src=$(sed -n 's/.*<iframe[^>]* src="\([^"]*\)".*/\1/p' <<< "$sh" | head -1)
+  host=$(sed 's|^http://\([^/]*\)/.*|\1|' <<< "$src")
+  csp=$(curl -sS -o /dev/null -D - -H "Host: $host" -H 'sec-fetch-dest: iframe' "http://127.0.0.1:$PORT${src#http://$host}" | tr -d '\r' | grep -i '^content-security-policy:')
+  sb=$(sed -n 's/.*<iframe sandbox="\([^"]*\)".*/\1/p' <<< "$sh" | head -1)
+  br=$(grep -qE 'data-doc-origin|data-respond|data-reset' <<< "$sh" && echo bridge || echo none)
+  if [ "$2" = live ]; then
+    ck "5b. $1: the shell frames it live" "allow-scripts allow-same-origin bridge" "$sb $br"
+    ck "5b. $1: … and so do the bytes" "sandbox allow-scripts allow-same-origin" "${csp##*; }"
+  else
+    ck "5b. $1: the shell frames a preview" "allow-scripts none" "$sb $br"
+    ck "5b. $1: … and so do the bytes, live token or not" "sandbox allow-scripts" "${csp##*; }"
+    ck "5b. $1: … and the strip leads to Manage" yes "$(grep -q "scbar.*preview.*href=\"/d/$RV/manage\"" <<< "$sh" && echo yes || echo no)"
+  fi
+}
+framing "agent v1, never published" preview
+opjson POST "/admin/documents/$RV/promote" '{"version":1}' >/dev/null
+framing "agent v1, published" live
+ck "5b. publishing left it private" private "$(opjson GET "/admin/documents/$RV" | jq -r '.visibility')"
+agent PUT "/d/$RV" "$(body R2)" -H 'if-match: *' >/dev/null
+framing "agent v2, after a publish" preview
+opjson PUT "/admin/documents/$RV" "$(jq -nc --arg c "$(body R3)" '{content:$c,format:"html"}')" >/dev/null
+framing "operator v3" live
+
 # --- 6. the ledger names the agent ------------------------------------------------------------
 for i in $(seq 1 20); do
   EV=$(opjson GET "/admin/audit?kind=script_profile_written&document_id=$D&limit=50")
@@ -198,7 +230,7 @@ ck "6. all attributed to the agent" "agent/$AGID" "$(echo "$EV" | jq -r '[.event
 # --- 7. … nor may the docs seeder promote an agent's scripted copy of its own source ---------
 reseed "scripted" "scripted" text/markdown -H "$SP"
 
-for X in "$D" "$SID" "$M"; do opjson DELETE "/d/$X" >/dev/null; done
+for X in "$D" "$SID" "$M" "$RV"; do opjson DELETE "/d/$X" >/dev/null; done
 echo
 echo "scripted-agents (scripts on): $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
