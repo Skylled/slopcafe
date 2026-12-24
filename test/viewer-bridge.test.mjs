@@ -9,7 +9,7 @@
 // fake DOM can't prove (real user-activation propagation, Safari, the confirm
 // bar's focus behaviour) is in the PR's staging checklist.
 
-import { MAX_RESPONSE_BODY_BYTES, MAX_RESPONSE_DATA_BYTES } from "../src/note-input.ts";
+import { MAX_NOTE_DATA_DEPTH, MAX_RESPONSE_BODY_BYTES, MAX_RESPONSE_DATA_BYTES } from "../src/note-input.ts";
 import {
   LINK_VALIDATOR_SRC,
   REQUIRE_USER_ACTIVATION,
@@ -391,6 +391,8 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
   const checkResponse = new Function(`${RESPONSE_CHECK_SRC}; return slopcafeCheckResponse;`)();
   const verdict = (d) => { const r = checkResponse(d); return r.ok ? "ok" : r.reason; };
   const deep = {}; deep.self = deep;
+  const nested = (n) => (n === 1 ? [] : [nested(n - 1)]);
+  const shared = (n) => (n === 0 ? [] : Array(2).fill(shared(n - 1)));
   for (const [name, d, want] of [
     ["a body", { body: "yes" }, "ok"],
     ["body + object", { body: "yes", data: { a: 1 } }, "ok"],
@@ -408,6 +410,13 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
     ["body over the limit", { body: "a".repeat(MAX_RESPONSE_BODY_BYTES + 1) }, "too_large"],
     ["body over the limit in BYTES", { body: "é".repeat(MAX_RESPONSE_BODY_BYTES / 2 + 1) }, "too_large"],
     ["data over the limit", { body: "x", data: ["a".repeat(MAX_RESPONSE_DATA_BYTES)] }, "too_large"],
+    ["data over the limit only in BYTES", { body: "x", data: ["é".repeat(MAX_RESPONSE_DATA_BYTES / 2)] }, "too_large"],
+    ["data exactly at the limit", { body: "x", data: ["a".repeat(MAX_RESPONSE_DATA_BYTES - 4)] }, "ok"],
+    ["dense data near the limit", { body: "x", data: Array(MAX_RESPONSE_DATA_BYTES / 2 - 1).fill(0) }, "ok"],
+    ["data as deep as the server takes", { body: "x", data: nested(MAX_NOTE_DATA_DEPTH) }, "ok"],
+    ["data deeper than the server takes", { body: "x", data: nested(MAX_NOTE_DATA_DEPTH + 1) }, "invalid_request"],
+    // 2^60 leaves in one small message: this must return, not hang.
+    ["one array shared exponentially", { body: "x", data: shared(60) }, "too_large"],
   ]) check(`respond check: ${name} → ${want}`, verdict(d), want);
 }
 {
