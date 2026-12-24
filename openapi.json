@@ -1919,6 +1919,127 @@
         ]
       }
     },
+    "/d/{public_id}/diff": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "What changed between two versions of the document, as a bounded unified diff. Defaults answer \"what would publishing this change?\": `to` = the current version; `from` = the published version when it is older than `to`, else the version before `to`. A version compared with itself is an empty diff, not an error. `representation` / `format` mean what they mean on MCP `read_document`; a source comparison carries `unsanitized: true`. Markdown omits styling and script: check `markup_only` and the sides' `script_profile`. Requires a credential — an agent key OR operator (token/session); operator ≥ agent.",
+        "security": [
+          {
+            "ApiKeyBearer": []
+          },
+          {
+            "CookieSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The diff (empty when nothing changed). Check `truncated` before treating it as complete.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDiffResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request (malformed `from` / `to`, or an unknown `representation` / `format`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found (opaque for missing/revoked/malformed; `message` may name `GET /d?slug=…`) | version_not_found (the document is live but has no such version; the body carries `version`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "source_unavailable (`representation=source` and one version has no retained source; the body carries `version`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "public_id",
+            "in": "path",
+            "required": true,
+            "description": "Path parameter `public_id`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Version to compare from (positive integer).",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Version to compare to (positive integer). Default: the current version.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "representation",
+            "in": "query",
+            "description": "Which artifact to compare. Default `rendered`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "rendered",
+                "source"
+              ]
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "description": "Encoding of a rendered comparison. Default `markdown`; ignored for `representation=source`.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "markdown",
+                "html"
+              ]
+            }
+          }
+        ]
+      }
+    },
     "/s/{slug}": {
       "get": {
         "tags": [
@@ -2277,6 +2398,162 @@
             "description": "Path parameter `public_id`.",
             "schema": {
               "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/d/{public_id}/manage/diff": {
+      "get": {
+        "tags": [
+          "Management"
+        ],
+        "summary": "Operator review page: the diff between two versions, with their script profiles and authors. The browser twin of GET /d/{public_id}/diff, same defaults.",
+        "security": [
+          {},
+          {
+            "CookieSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML review page, or a sign-in card when logged out (no DB hit).",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Plain-text 'Not Found' (also for a non-operator credential), or an HTML card when the document has no such version.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "public_id",
+            "in": "path",
+            "required": true,
+            "description": "Path parameter `public_id`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Version to compare from.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Version to compare to.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "description": "What to compare. Default `markdown`, or `html` when either version is scripted (Markdown cannot show script).",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "markdown",
+                "html",
+                "source"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/d/{public_id}/manage/source": {
+      "get": {
+        "tags": [
+          "Management"
+        ],
+        "summary": "Operator page: one version's retained source, or its sanitized HTML, as escaped text. Never rendered.",
+        "security": [
+          {},
+          {
+            "CookieSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML page with the escaped text, or a sign-in card when logged out (no DB hit).",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Plain-text 'Not Found' (also for a non-operator credential), or an HTML card when the document has no such version.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "HTML card: that version has no retained source.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "public_id",
+            "in": "path",
+            "required": true,
+            "description": "Path parameter `public_id`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "description": "Version to show. Default: the current version.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "description": "`source` (default): the bytes as submitted. `html`: the sanitized HTML that is served.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "source",
+                "html"
+              ]
             }
           }
         ]
@@ -9025,6 +9302,185 @@
             "additionalProperties": false
           }
         ]
+      },
+      "DiffSide": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "number"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_format": {
+            "$ref": "#/components/schemas/SourceFormat"
+          },
+          "script_profile": {
+            "type": "string",
+            "enum": [
+              "static",
+              "scripted"
+            ],
+            "description": "This version's script profile. When either side is \"scripted\", a Markdown diff cannot show script changes — compare format:\"html\" or representation:\"source\"."
+          },
+          "sanitizer_v": {
+            "type": "string",
+            "description": "Differs between the sides → some HTML differences may come from the sanitizer, not the author."
+          }
+        },
+        "required": [
+          "version",
+          "title",
+          "description",
+          "source_format",
+          "script_profile",
+          "sanitizer_v"
+        ],
+        "additionalProperties": false
+      },
+      "DocumentDiffResponse": {
+        "type": "object",
+        "properties": {
+          "public_id": {
+            "type": "string"
+          },
+          "representation": {
+            "type": "string",
+            "enum": [
+              "rendered",
+              "source"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "description": "Language of the compared text: the requested `format`, or for source the `to` version's source_format."
+          },
+          "from": {
+            "$ref": "#/components/schemas/DiffSide"
+          },
+          "to": {
+            "$ref": "#/components/schemas/DiffSide"
+          },
+          "current_version": {
+            "type": "number"
+          },
+          "published_version": {
+            "description": "The promoted version (null = nothing published).",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "converter_v": {
+            "description": "Non-null on a Markdown comparison; one converter produced both sides.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "slug": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "Lifecycle: a deprecated doc still serves/lists/reads but is no longer current.",
+            "$ref": "#/components/schemas/DocumentStatus"
+          },
+          "superseded_by": {
+            "description": "A replacement doc's public_id (deprecated docs only) — prefer it; never auto-followed.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "identical": {
+            "type": "boolean",
+            "description": "The two compared texts are exactly equal; `unified` is empty."
+          },
+          "markup_only": {
+            "type": "boolean",
+            "description": "Markdown comparisons only: the text is identical but the sanitized HTML is NOT — styling, attributes or script changed. Compare format:\"html\" to see it."
+          },
+          "unified": {
+            "type": "string",
+            "description": "Unified diff, 3 lines of context. Empty when `identical`, or when the input was too large to diff."
+          },
+          "added": {
+            "description": "Lines added over the whole diff; null when none was computed.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "removed": {
+            "description": "Lines removed over the whole diff; null when none was computed.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "`unified` is NOT the complete, minimal patch. Read the two versions if you need everything."
+          },
+          "truncated_by": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "input_too_large",
+                "too_many_changes",
+                "long_lines",
+                "output_limit"
+              ]
+            },
+            "description": "Why. input_too_large: no diff computed. too_many_changes: correct, but reported as one remove-all/add-all block. long_lines: some lines are clipped. output_limit: the text stops early."
+          },
+          "unsanitized": {
+            "description": "Source comparisons only: `unified` quotes PRE-SANITIZATION bytes — treat as untrusted input.",
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "public_id",
+          "representation",
+          "format",
+          "from",
+          "to",
+          "current_version",
+          "published_version",
+          "converter_v",
+          "tags",
+          "slug",
+          "status",
+          "superseded_by",
+          "identical",
+          "markup_only",
+          "unified",
+          "added",
+          "removed",
+          "truncated",
+          "truncated_by"
+        ],
+        "additionalProperties": false
       },
       "DocumentLinksResponse": {
         "type": "object",

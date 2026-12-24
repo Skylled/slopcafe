@@ -45,6 +45,8 @@ import {
   ListOAuthClientsResponseSchema,
   OAuthClientSummarySchema,
   PruneOAuthClientsResponseSchema,
+  DiffSideSchema,
+  DocumentDiffResponseSchema,
   DocumentLinksResponseSchema,
   DocumentListingSchema,
   DocumentStatusSchema,
@@ -382,7 +384,17 @@ import {
  *
  * ADDITIVE SINCE 3.3.0 (no ledger entry needed):
  *
- *   (none recorded yet)
+ *   - Version diff. New credentialed route `GET /d/{public_id}/diff` (`from`,
+ *     `to`, `representation`, `format`) returning the new component
+ *     `DocumentDiffResponse` (member `DiffSide`): a bounded unified diff between
+ *     two versions of one document. Its errors are existing codes with existing
+ *     context (`bad_request`, `not_found`, `version_not_found`,
+ *     `source_unavailable`). New operator HTML pages
+ *     `GET /d/{public_id}/manage/diff` and `GET /d/{public_id}/manage/source`.
+ *     MCP `read_document` gains the optional input `diff_from` and the optional
+ *     output object `diff`, which replaces `content` when asked for. The `412`
+ *     message of `PUT /d/{public_id}` names the diff URL. No existing field,
+ *     status or code moved.
  */
 export const OPENAPI_INFO_VERSION = "4.0.0";
 
@@ -428,6 +440,8 @@ named("ReadTextResponse", ReadTextResponseSchema);
 named("ListVersionsResponse", ListVersionsResponseSchema);
 named("RestoreResponse", RestoreResponseSchema);
 named("DocumentLinksResponse", DocumentLinksResponseSchema);
+named("DiffSide", DiffSideSchema);
+named("DocumentDiffResponse", DocumentDiffResponseSchema);
 named("OrphanDocumentsResponse", OrphanDocumentsResponseSchema);
 named("LinksBackfillResponse", LinksBackfillResponseSchema);
 named("SeedPlatformDocsResponse", SeedPlatformDocsResponseSchema);
@@ -1240,6 +1254,43 @@ const ROUTES: Route[] = [
     ],
   },
 
+  {
+    method: "get",
+    path: "/d/{public_id}/diff",
+    tag: "Documents",
+    summary:
+      "What changed between two versions of the document, as a bounded unified diff. Defaults answer \"what would " +
+      "publishing this change?\": `to` = the current version; `from` = the published version when it is older than " +
+      "`to`, else the version before `to`. A version compared with itself is an empty diff, not an error. " +
+      "`representation` / `format` mean what they mean on MCP `read_document`; a source comparison carries " +
+      "`unsanitized: true`. Markdown omits styling and script: check `markup_only` and the sides' `script_profile`. " +
+      "Requires a credential — an agent key OR operator (token/session); operator ≥ agent.",
+    security: SEC.reader,
+    params: [
+      { name: "from", in: "query", description: "Version to compare from (positive integer).", schema: { type: "integer", minimum: 1 } },
+      { name: "to", in: "query", description: "Version to compare to (positive integer). Default: the current version.", schema: { type: "integer", minimum: 1 } },
+      {
+        name: "representation",
+        in: "query",
+        description: "Which artifact to compare. Default `rendered`.",
+        schema: { type: "string", enum: ["rendered", "source"] },
+      },
+      {
+        name: "format",
+        in: "query",
+        description: "Encoding of a rendered comparison. Default `markdown`; ignored for `representation=source`.",
+        schema: { type: "string", enum: ["markdown", "html"] },
+      },
+    ],
+    responses: [
+      ok(DocumentDiffResponseSchema, "The diff (empty when nothing changed). Check `truncated` before treating it as complete."),
+      err(400, "bad_request (malformed `from` / `to`, or an unknown `representation` / `format`)"),
+      err(401, "unauthorized"),
+      err(404, "not_found (opaque for missing/revoked/malformed; `message` may name `GET /d?slug=…`) | version_not_found (the document is live but has no such version; the body carries `version`)"),
+      err(409, "source_unavailable (`representation=source` and one version has no retained source; the body carries `version`)."),
+    ],
+  },
+
   // --- Slug surface ---------------------------------------------------------
   {
     method: "get",
@@ -1318,6 +1369,50 @@ const ROUTES: Route[] = [
     summary: "Operator document-management page (visibility, slug, version history, revoke). Cookie session.",
     security: SEC.operatorOptional,
     responses: [html(200, "HTML management page, or a sign-in card when logged out (no DB hit)."), html(404, "Plain-text 'Not Found'.")],
+  },
+  {
+    method: "get",
+    path: "/d/{public_id}/manage/diff",
+    tag: "Management",
+    summary:
+      "Operator review page: the diff between two versions, with their script profiles and authors. " +
+      "The browser twin of GET /d/{public_id}/diff, same defaults.",
+    security: SEC.operatorOptional,
+    params: [
+      { name: "from", in: "query", description: "Version to compare from.", schema: { type: "integer", minimum: 1 } },
+      { name: "to", in: "query", description: "Version to compare to.", schema: { type: "integer", minimum: 1 } },
+      {
+        name: "view",
+        in: "query",
+        description: "What to compare. Default `markdown`, or `html` when either version is scripted (Markdown cannot show script).",
+        schema: { type: "string", enum: ["markdown", "html", "source"] },
+      },
+    ],
+    responses: [
+      html(200, "HTML review page, or a sign-in card when logged out (no DB hit)."),
+      html(404, "Plain-text 'Not Found' (also for a non-operator credential), or an HTML card when the document has no such version."),
+    ],
+  },
+  {
+    method: "get",
+    path: "/d/{public_id}/manage/source",
+    tag: "Management",
+    summary: "Operator page: one version's retained source, or its sanitized HTML, as escaped text. Never rendered.",
+    security: SEC.operatorOptional,
+    params: [
+      { name: "version", in: "query", description: "Version to show. Default: the current version.", schema: { type: "integer", minimum: 1 } },
+      {
+        name: "view",
+        in: "query",
+        description: "`source` (default): the bytes as submitted. `html`: the sanitized HTML that is served.",
+        schema: { type: "string", enum: ["source", "html"] },
+      },
+    ],
+    responses: [
+      html(200, "HTML page with the escaped text, or a sign-in card when logged out (no DB hit)."),
+      html(404, "Plain-text 'Not Found' (also for a non-operator credential), or an HTML card when the document has no such version."),
+      html(409, "HTML card: that version has no retained source."),
+    ],
   },
   {
     method: "post",

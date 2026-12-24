@@ -64,6 +64,7 @@ import {
   shellCspFor,
 } from "./serve-policy.js";
 import { LINK_BAR_CSS, VIEWER_BRIDGE_SCRIPT } from "./viewer-bridge.js";
+import { diffHref } from "./review-html.js";
 import { SERVED_VER_SQL, servedVersion } from "./served-version.js";
 import { authenticateOperatorRequest } from "./session.js";
 
@@ -248,6 +249,8 @@ type PublishNotice = {
   currentVer: number;
   /** The promoted pointer (`documents.published_ver`); non-null by construction. */
   publishedVer: number;
+  /** Href of the operator's published → current diff page (attribute-escaped). */
+  reviewHref: string;
   /** `/d/:public_id` — built from a PUBLIC_ID_RE-checked id, so safe to interpolate. */
   docPath: string;
 };
@@ -277,6 +280,7 @@ export function publishNoticeFor(
     servedVer: served,
     currentVer: doc.current_ver,
     publishedVer: doc.published_ver,
+    reviewHref: diffHref(publicId, doc.published_ver, doc.current_ver),
     docPath: `/d/${publicId}`,
   };
 }
@@ -304,8 +308,8 @@ function renderPublishNotice(n: PublishNotice | null): string {
   if (!n) return "";
   const text =
     n.servedVer === n.publishedVer
-      ? `Showing published <b>v${n.publishedVer}</b>. <a href="${n.docPath}/v/${n.currentVer}">v${n.currentVer}</a> is newer and <b>not visible to readers</b> — publish it from <a href="${n.docPath}/manage">Manage</a>.`
-      : `Showing current <b>v${n.currentVer}</b>. <a href="${n.docPath}/v/${n.publishedVer}">v${n.publishedVer}</a> is the published version — that's what the open web gets when this document is made public.`;
+      ? `Showing published <b>v${n.publishedVer}</b>. <a href="${n.docPath}/v/${n.currentVer}">v${n.currentVer}</a> is newer and <b>not visible to readers</b> — <a href="${n.reviewHref}">Review changes</a>, then publish it from <a href="${n.docPath}/manage">Manage</a>.`
+      : `Showing current <b>v${n.currentVer}</b>. <a href="${n.docPath}/v/${n.publishedVer}">v${n.publishedVer}</a> is the published version — that's what the open web gets when this document is made public. <a href="${n.reviewHref}">Review changes</a>.`;
   return `\n<div class="pubbar">${text}</div>`;
 }
 

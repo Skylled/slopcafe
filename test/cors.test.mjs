@@ -403,6 +403,9 @@ check("bare /admin/console is not eligible", !isCorsEligible("GET", "/admin/cons
 check("/admin/console/audit is not eligible", !isCorsEligible("GET", "/admin/console/audit"));
 check("bare /admin (302 to the console) is not eligible", !isCorsEligible("GET", "/admin"));
 check(`/d/<id>/manage is not eligible`, !isCorsEligible("GET", `/d/${ID}/manage`));
+for (const sub of ["diff", "source"]) {
+  check(`/d/<id>/manage/${sub} (operator page) is not eligible`, !isCorsEligible("GET", `/d/${ID}/manage/${sub}`));
+}
 check(`/d/<id>/revoke (confirm page) is not eligible`, !isCorsEligible("GET", `/d/${ID}/revoke`));
 check(`/d/<id>/revoke (form POST) is not eligible`, !isCorsEligible("POST", `/d/${ID}/revoke`));
 
@@ -491,6 +494,7 @@ check(`GET /d/<id>/raw is eligible`, isCorsEligible("GET", `/d/${ID}/raw`));
 check(`GET /d/<id>/text is eligible`, isCorsEligible("GET", `/d/${ID}/text`));
 check(`GET /d/<id>/source is eligible`, isCorsEligible("GET", `/d/${ID}/source`));
 check(`GET /d/<id>/links is eligible`, isCorsEligible("GET", `/d/${ID}/links`));
+check(`GET /d/<id>/diff is eligible`, isCorsEligible("GET", `/d/${ID}/diff`));
 check(
   "the historical-version BYTES are eligible (the review UI loads two)",
   isCorsEligible("GET", `/d/${ID}/v/3/raw`),

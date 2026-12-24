@@ -127,6 +127,7 @@ const EXPECTED_ROUTES = [
   "GET /d/{public_id}/text",
   "GET /d/{public_id}/source",
   "GET /d/{public_id}/links",
+  "GET /d/{public_id}/diff",
   // agent-door curation (the first agent-reachable writes outside the content path)
   "PUT /d/{public_id}/tags",
   "PUT /d/{public_id}/status",
@@ -138,6 +139,8 @@ const EXPECTED_ROUTES = [
   "GET /d/{public_id}/v/{n}/raw",
   // management UI
   "GET /d/{public_id}/manage",
+  "GET /d/{public_id}/manage/diff",
+  "GET /d/{public_id}/manage/source",
   "POST /d/{public_id}/visibility",
   "POST /d/{public_id}/slug",
   "POST /d/{public_id}/tags",

@@ -20,6 +20,7 @@ import {
   CreatePublishCredentialResponseSchema,
   DeleteOAuthClientResponseSchema,
   DocumentLinksOkSchema,
+  DocumentDiffResponseSchema,
   DocumentLinksResponseSchema,
   DocumentListingSchema,
   ErrorBodySchema,
@@ -268,6 +269,57 @@ parses("DocumentLinksResponse (wire — no ok tag)", DocumentLinksResponseSchema
   backlinks: [],
   outbound: [],
 });
+// --- version diff -----------------------------------------------------------
+const diffSide = {
+  version: 1,
+  title: "Doc",
+  description: null,
+  source_format: "markdown",
+  script_profile: "static",
+  sanitizer_v: "ammonia-v1.8",
+};
+const diffStats = {
+  identical: false,
+  markup_only: false,
+  unified: "--- v1\n+++ v2\n@@ -1 +1 @@\n-a\n+b\n",
+  added: 1,
+  removed: 1,
+  truncated: false,
+  truncated_by: [],
+};
+const documentDiff = {
+  public_id: "hdbOcFnhL1y9fe0tWpBvXA",
+  representation: "source",
+  unsanitized: true,
+  format: "markdown",
+  from: diffSide,
+  to: { ...diffSide, version: 2, script_profile: "scripted" },
+  current_version: 2,
+  published_version: null,
+  converter_v: null,
+  tags: [],
+  slug: null,
+  status: "active",
+  superseded_by: null,
+  ...diffStats,
+};
+parses("DocumentDiffResponse (source)", DocumentDiffResponseSchema, documentDiff);
+parses("DocumentDiffResponse (nothing computed)", DocumentDiffResponseSchema, {
+  ...documentDiff, unified: "", added: null, removed: null, truncated: true, truncated_by: ["input_too_large"],
+});
+rejects("DocumentDiffResponse: truncated_by is a closed enum", DocumentDiffResponseSchema, {
+  ...documentDiff,
+  truncated_by: ["other"],
+});
+// read_document with diff_from: `diff` instead of `content`.
+parses("McpReadDocumentResponse (diff read)", McpReadDocumentResponseSchema, {
+  public_id: "hdbOcFnhL1y9fe0tWpBvXA",
+  representation: "rendered",
+  format: "markdown",
+  version: 2,
+  diff: { from: diffSide, ...diffStats },
+});
+
 rejects("OutboundLink: state is a closed enum", OutboundLinkSchema, {
   ...outboundLink,
   state: "broken",
