@@ -5,7 +5,7 @@
  *  bar, and only their second click, in the strip above the document, saves a
  *  note (docs/design/document-notes-design.md). */
 
-import { APP, docFrame, sleep } from "../harness.mjs";
+import { APP, armsAlone, clickWentUnder, docFrame, sleep } from "../harness.mjs";
 
 export const name = "notes";
 export const modes = ["scripts", "content-origin", "single-domain"];
@@ -77,18 +77,23 @@ const connectSrc = (res) => (/connect-src ([^;]*)/.exec(res.headers()["content-s
  * click and opens the confirmation, which is not what the caller is checking: so
  * close it, let the document ask again, and try once more.
  *
- * Don't call it the instant the bar appears: the frame is still taking the focus
- * from the click that asked, and Save stays off while the document has it.
+ * A third outcome is that the click went to the document under the bar: see
+ * `clickWentUnder` in ../harness.mjs. Save is off for certain then, so the next
+ * click on it is the early one.
  */
 async function earlyClick(s, askAgain) {
   for (let attempt = 1; ; attempt++) {
     await s.save.click({ force: true });
     const early = await Promise.race([
-      s.armed.waitFor().then(() => true, () => null),
+      armsAlone(s.armed).then((yes) => (yes ? true : null)),
       s.panel.waitFor().then(() => false, () => null),
     ]);
     if (early) return;
-    if (early === null || attempt === 4) throw new Error(`a click meant to land before Save armed did not (attempt ${attempt})`);
+    if (attempt === 4) throw new Error("four clicks meant to land on Save before it armed did not");
+    if (early === null) {
+      if (await clickWentUnder(s.page, s.armed)) continue;
+      return;
+    }
     await s.page.keyboard.press("Escape");
     await s.answer();
     await sleep(1100);

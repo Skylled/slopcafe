@@ -307,6 +307,35 @@ export class Marks {
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Wait for a viewer bar's button to arm by itself. `false` if it didn't within
+ * `ms`; then ask `clickWentUnder` why.
+ */
+export const armsAlone = (armed, ms = 3000) => armed.waitFor({ timeout: ms }).then(() => true, () => false);
+
+/**
+ * A forced click on a bar's button, made the moment the bar opened, can land in
+ * the document under the bar instead. The browser decides which frame gets a
+ * click from the last picture it drew, and on a busy machine that picture may
+ * not have the bar in it yet. The document then has the focus, and the button
+ * rightly stays off until the bar is pressed.
+ *
+ * `true` if that is what happened: click again. `false` if the button was only
+ * slow and has armed now. Any other state throws, and says what the page held.
+ */
+export async function clickWentUnder(page, armed) {
+  const state = await page.evaluate(() => {
+    const a = document.activeElement, o = document.querySelector(".sc-linkbar .sc-open");
+    return { frame: a instanceof HTMLIFrameElement, active: a && `${a.tagName}.${a.className}`, button: o && `${o.className}|${o.getAttribute("aria-disabled")}`, hasFocus: document.hasFocus(), visible: document.visibilityState };
+  });
+  if (state.frame) {
+    console.log("note a click meant for a bar's button went to the document under it; clicking again");
+    return true;
+  }
+  if (await armsAlone(armed, 10000)) return false;
+  throw new Error(`a bar's button did not arm, and the document does not have the focus: ${JSON.stringify(state)}`);
+}
+
 /** The document frame of a viewer page: its Playwright Frame. */
 export async function docFrame(page) {
   const handle = await page.waitForSelector("iframe");

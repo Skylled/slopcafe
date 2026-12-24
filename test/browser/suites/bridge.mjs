@@ -3,7 +3,7 @@
 
 /** Rung 3: the viewer bridge (src/viewer-bridge.ts), with real clicks. */
 
-import { APP, docFrame, sleep } from "../harness.mjs";
+import { APP, armsAlone, clickWentUnder, docFrame, sleep } from "../harness.mjs";
 
 export const name = "bridge";
 export const modes = ["scripts"];
@@ -46,10 +46,14 @@ export async function run({ checks: c, ids, openAs, canary, shot }) {
     c.eq("bar: focus starts on Cancel", await s.page.evaluate(() => document.activeElement.textContent), "Cancel");
     const link = s.bar.getByText("Open in new tab");
     c.eq("bar: Open starts disabled", await link.getAttribute("aria-disabled"), "true");
-    await link.click({ force: true, noWaitAfter: true });
+    const armedOpen = s.page.locator(".sc-open.armed");
+    for (let attempt = 1; ; attempt++) {
+      await link.click({ force: true, noWaitAfter: true });
+      if ((await armsAlone(armedOpen)) || !(await clickWentUnder(s.page, armedOpen))) break;
+      if (attempt === 3) throw new Error("three clicks meant for Open went to the document under it");
+    }
     c.eq("bar: a click before it arms opens nothing", s.popups.length, 0);
     c.ok("bar: … and leaves the bar up", await s.bar.isVisible());
-    await s.page.locator(".sc-open.armed").waitFor();
     await shot(s.page, "leaving-slopcafe-bar");
     c.eq("bar: nothing contacted the destination while it waited", canary.kinds("target.evil.example"), []);
     const [popup] = await Promise.all([s.page.context().waitForEvent("page"), link.click()]);
