@@ -36,7 +36,7 @@
  * must never contain a template `${…}` or a backtick.
  */
 
-import { HIDDEN_CHARS_SRC, MAX_NOTE_DATA_DEPTH, MAX_RESPONSE_BODY_BYTES, MAX_RESPONSE_DATA_BYTES } from "./note-input.js";
+import { blankCharsSrc, HIDDEN_CHARS_SRC, MAX_NOTE_DATA_DEPTH, MAX_RESPONSE_BODY_BYTES, MAX_RESPONSE_DATA_BYTES, REFUSED_NOTE_CHARS_SRC } from "./note-input.js";
 
 /**
  * The link-target validator, as JavaScript source defining
@@ -251,7 +251,8 @@ export const RESPONSE_CHECK_SRC =
   String(MAX_RESPONSE_BODY_BYTES) +
   String.raw`) return { ok: false, reason: typeof d.body === "string" ? "too_large" : "invalid_request" };
   var body = d.body.replace(/\r\n?/g, "\n");
-  if (body.trim() === "" || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(body) || /\p{Surrogate}/u.test(body)) return { ok: false, reason: "invalid_request" };
+  var refused = /` + REFUSED_NOTE_CHARS_SRC + String.raw`/u;
+  if (body.replace(/` + blankCharsSrc() + String.raw`/gu, "") === "" || refused.test(body) || /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(body) || /\p{Surrogate}/u.test(body)) return { ok: false, reason: "invalid_request" };
   if (bytes(body) > ` +
   String(MAX_RESPONSE_BODY_BYTES) +
   String.raw`) return { ok: false, reason: "too_large" };
@@ -278,6 +279,7 @@ export const RESPONSE_CHECK_SRC =
     } catch (e) { return { ok: false, reason: spent > max ? "too_large" : "invalid_request" }; }
     if (typeof data !== "string" || !/^[\[{]/.test(data)) return { ok: false, reason: "invalid_request" };
     if (bytes(data) > max) return { ok: false, reason: "too_large" };
+    if (refused.test(data)) return { ok: false, reason: "invalid_request" };
     var within = function (v, depth) {
       if (typeof v !== "object" || v === null) return true;
       return depth > 0 && Object.keys(v).every(function (k) { return within(v[k], depth - 1); });

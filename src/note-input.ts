@@ -98,11 +98,12 @@ function hasControlChar(s: string): boolean {
  *  whitespace to Unicode but display as nothing: braille blank, the null notehead,
  *  the Egyptian blanks, the Khitan filler. A body like that says nothing to its
  *  reader, yet as an answer it would close the note it answers. */
-const isBlank = (s: string): boolean =>
-  s.replace(
-    new RegExp(String.raw`${HIDDEN_CHARS_SRC}|[\uFE0F\p{White_Space}\u2800\u{1D159}\u{13441}\u{13442}\u{16FE4}]`, "gu"),
-    "",
-  ) === "";
+const isBlank = (s: string): boolean => s.replace(new RegExp(blankCharsSrc(), "gu"), "") === "";
+/** A function, because `HIDDEN_CHARS_SRC` is defined further down. */
+export const blankCharsSrc = (): string =>
+  String.raw`${HIDDEN_CHARS_SRC}|[\uFE0F\p{White_Space}\u2800\u{1D159}\u{13441}\u{13442}\u{16FE4}]`;
+/** Everything `refusedCharClass` refuses, for the viewer's own check. */
+export const REFUSED_NOTE_CHARS_SRC = String.raw`[\u202A-\u202E\u2066-\u2069\u{E0000}-\u{E007F}]`;
 
 /** Characters that make a note read differently from what is stored, or carry text
  *  only a program sees. The operator's pages mark hidden characters; an agent gets

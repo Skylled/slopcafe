@@ -478,6 +478,10 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
 
 {
   const checkResponse = new Function(`${RESPONSE_CHECK_SRC}; return slopcafeCheckResponse;`)();
+  for (const d of [{ body: "\u200b\u2800" }, { body: "a\u202eb" }, { body: "x", data: { "k\u{E0041}": 1 } }]) {
+    check(`respond: what the server would refuse is refused before the bar (${JSON.stringify(d)})`, checkResponse(d).reason, "invalid_request");
+  }
+  check("respond: direction marks are fine", checkResponse({ body: "a\u200fb" }).ok, true);
   const verdict = (d) => { const r = checkResponse(d); return r.ok ? "ok" : r.reason; };
   const deep = {}; deep.self = deep;
   const nested = (n) => (n === 1 ? [] : [nested(n - 1)]);
@@ -529,11 +533,11 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
 {
   // The operator: nothing leaves until a person clicks Save, and what is sent is what was shown.
   const v = makeViewer(OPERATOR);
-  v.post(msg("doc:respond", { body: "Ship <b>it</b>\u202e", data: { pick: "B\u200b", n: 2 }, reqId: "r1" }));
+  v.post(msg("doc:respond", { body: "Ship <b>it</b>\u200f", data: { pick: "B\u200b", n: 2 }, reqId: "r1" }));
   check("respond: bar shown, nothing sent, nothing answered", [rbar(v) !== null, v.fetches.length, respondResults(v).length], [true, 0, 0]);
   const shown = box(v).textContent;
   check("respond: body is shown as literal text", shown.startsWith("Ship <b>it</b>"), true);
-  check("respond: hidden characters are made visible", [shown.includes("[U+202E]"), shown.includes("[U+200B]"), /[\u202e\u200b]/.test(shown)], [true, true, false]);
+  check("respond: hidden characters are made visible", [shown.includes("[U+200F]"), shown.includes("[U+200B]"), /[\u200f\u200b]/.test(shown)], [true, true, false]);
   check("respond: the data is shown", [shown.includes('"pick"'), shown.includes('"n": 2')], [true, true]);
   check("respond: the safe button has focus", button(v, "Don't save").focused === true, true);
   const s = button(v, "Save");
@@ -561,7 +565,7 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
   const { url, init } = v.fetches[0];
   check("respond: the request", [url, init.method, init.credentials, init.redirect, init.headers["x-csrf-token"], init.headers["content-type"]],
     [`/d/${ID}/respond`, "POST", "same-origin", "error", "nonce123", "application/json"]);
-  check("respond: sends the version on screen and exactly what was shown", JSON.parse(init.body), { version: 4, body: "Ship <b>it</b>\u202e", data: { pick: "B\u200b", n: 2 } });
+  check("respond: sends the version on screen and exactly what was shown", JSON.parse(init.body), { version: 4, body: "Ship <b>it</b>\u200f", data: { pick: "B\u200b", n: 2 } });
   await flush();
   check("respond: saved → ok, once", respondResults(v).filter((r) => r.reqId === "r1"), [{ type: "viewer:respond-result", ok: true, reqId: "r1", ns: "slopcafe.viewer", v: 1 }]);
   check("respond: says it saved", textOf(rbar(v)).includes("Saved to this document's notes"), true);
