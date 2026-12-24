@@ -977,7 +977,32 @@ to static). <code>/healthz</code> gains <code>content_origin.document_scripts</c
 filter is HTTP-only (<code>GET /d</code>, <code>GET /admin/documents</code>, console), not MCP
 <code>list_documents</code> or search. The viewer's validator, confirm bar and prelude
 are executed against a fake DOM in <code>test/viewer-bridge.test.mjs</code>. What only
-a real browser can show is in the staging checklist above.</li>
+a real browser can show is in the staging checklist above.
+<em>As built (the Bearer byte fail-safe, landed between 4a and 4b):</em> the
+Flutter audit (<code>docs/audits/ql-871-flutter-audit.md</code>) found the hard gate
+below unmet in shipped apps and proposed fixing it on the server ("Path A"),
+which protects every client, not just ours. <code>src/script-withhold.ts</code> now
+answers a credentialed app-origin byte read (<code>/d/:id</code>, <code>/s/:slug</code>, <code>/raw</code>,
+<code>/v/:n/raw</code>) of a <code>scripted</code> version with a static placeholder unless the
+request sends <code>X-Accept-Script-Profile: scripted</code>. Four decisions:
+<strong>(1) Keyed on the <code>Authorization</code> header, not the principal.</strong> In
+single-domain mode the viewer's own iframe loads the same URL with a cookie
+or nothing, and must get the document. The residual is a keyless fetch of a
+public scripted document in single-domain mode; multi mode 404s it.
+<strong>(2) A separate strong <code>ETag</code>, <code>"v&lt;n&gt;-withheld"</code>.</strong> A strong tag promises
+identical bytes. With one tag for both, a client that cached the real bytes
+and later stopped opting in would be told <code>304</code>, and would render the script
+the placeholder withholds. <code>Vary</code> is sent too but can't carry this alone,
+because app-level caches rarely honour it. <code>If-Match</code> reads the tag as
+version <code>n</code>, so ETag-based writers still work.
+<strong>(3) Independent of the kill switch</strong>, which governs our own frames and
+can't reach bytes that have already left.
+<strong>(4) No guard on the other places H travels as a string.</strong> MCP
+<code>read_document format:"html"</code> hands content to a model and carries
+<code>script_profile</code> in the same envelope; <code>view_document</code>, the MCP read that
+does render, already sends no body for scripted versions; <code>/source</code> is
+labelled <code>unsanitized</code> by contract; the backup export must be byte-faithful,
+and restore never trusts its H.</li>
 </ul>
 </li>
 <li><strong>PR 4b — Agent HTTP &amp; MCP scripted write doors (gated on Flutter mobile app
@@ -1026,7 +1051,27 @@ switches profile and writes a new version; (d) credentialed preflight reads
 carry <code>X-Doc-Current-Script-Profile</code> matching <code>current_ver</code>'s profile even
 when <code>current_ver !== published_ver</code>; and (e) anonymous public reads stay
 pinned to operator-promoted <code>published_ver</code> while unpromoted private agent
-scripts get immediate <code>localStorage</code>/<code>IndexedDB</code> and link-bridge support.</li>
+scripts get immediate <code>localStorage</code>/<code>IndexedDB</code> and link-bridge support.
+<em>As built (PR 4b), where the code differed from this plan:</em> it lands inside
+the <strong><code>4.0</code> window</strong> (version frozen at <code>4.0.0</code>), not as a minor bump. <strong>One
+code for "scripts are off", on all three doors: <code>409 scripts_disabled</code>.</strong> The
+refusal lives in <code>publishDocumentCore</code> / <code>updateDocumentCore</code>, so no door can
+forget it, and it replaces the operator door's <code>400 bad_request</code>: the request
+is well-formed and the deployment's state refuses it. An unknown profile
+value stays <code>400 bad_request</code>, in <code>parseScriptProfileHeader</code>, because a typo
+silently stored as static would strip the caller's scripts. An <strong>inherited</strong>
+or <strong>restored</strong> scripted profile is still accepted with scripts off (restore
+passes <code>allowInactiveScripted</code>), so the kill switch never blocks editing or
+history. <code>AGENT_SCRIPTED_WRITES</code> is gone; agents inherit like the operator.
+The HTTP write envelope gains <code>visibility</code> and <code>published_version</code>, which MCP
+already had. Without them an agent publishing over HTTP couldn't say
+"private" or "awaiting promote" without a second request. <strong>The advisory
+hint</strong>: a static write that loses a <code>&lt;script&gt;</code> on a deployment that runs
+scripts is told how to opt in; elsewhere the advisory is unchanged.
+<code>src/advisories.ts</code> stays pure and takes a boolean. The agent door has its own
+mode-aware suite, <code>test/e2e/scripted-agents.sh</code>, run in all three phases of
+<code>scripts/run-e2e.sh</code>. The Flutter gate is met on the server by the Bearer
+byte fail-safe above, which also covers app versions already installed.</li>
 <li><strong>PR 5 — Final docs polish, security model, roadmap &amp; status flip</strong>
 <em>(Each implementation PR 2–4b already lands its own contract docs —
 <code>docs/http-api.md</code>, <code>skills/publishing.md</code>, MCP tool descriptions,
@@ -2983,7 +3028,12 @@ app fetches <code>H</code> over authenticated <code>GET /s/:slug</code> / <code>
 renderer</strong> to verify how it handles <code>&lt;script&gt;</code>-bearing <code>H</code> (confirming JS
 does not execute inside an unisolated/credentialed WebView, and checking
 <code>X-Script-Profile: scripted</code> to either degrade safely or hand off to the
-system browser / Chrome Custom Tabs / <code>SFSafariViewController</code>).</li>
+system browser / Chrome Custom Tabs / <code>SFSafariViewController</code>).
+<em>Outcome:</em> the audit found the gate unmet in shipped apps, so the server
+now withholds scripted bytes from any <code>Authorization</code>-carrying read that
+doesn't opt in with <code>X-Accept-Script-Profile: scripted</code>
+(<code>src/script-withhold.ts</code>). The app needs no change to be safe; it needs one
+to show the document.</li>
 </ul>
 </li>
 <li>Write/curation/admin surfaces: <code>POST /d</code>, <code>PUT /d/:id</code>, <code>DELETE /d/:id</code>,

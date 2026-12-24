@@ -380,7 +380,7 @@
             }
           },
           "409": {
-            "description": "slug_taken | slug_retired",
+            "description": "slug_taken | slug_retired | scripts_disabled",
             "content": {
               "application/json": {
                 "schema": {
@@ -451,6 +451,18 @@
             "description": "Unique slug /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/. Invalid→422, in use→409.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "X-Doc-Script-Profile",
+            "in": "header",
+            "description": "Script profile of the version being written. Omitted: `static` on create, INHERITED from the current version on update (send `static` explicitly for content derived from input you don't control). `scripted` keeps inline classic <script> + interactive controls; a scripted create is always born private. Unknown value → 400; `scripted` while the deployment has document scripts off → 409 scripts_disabled.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "static",
+                "scripted"
+              ]
             }
           },
           {
@@ -948,7 +960,7 @@
         "tags": [
           "Documents"
         ],
-        "summary": "Read a document. Content-negotiated on the Authorization header: no header → HTML shell; valid credential (agent key OR operator token) → raw sanitized bytes; bad credential → 401. Private docs 404 to anonymous callers (no existence oracle). The shell branch does NOT honor If-None-Match. BOTH branches render the SERVED version (migration 0018): a PUBLIC document serves its `published_ver` to every caller alike — anonymous, agent and operator — while a private one serves `current_ver`. The shell's title, description and version banner describe those same bytes, so they too can trail `current_ver`; the bytes branch delegates to /raw and inherits its ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers. ALSO negotiated on `Accept`: `text/markdown` returns the Markdown twin, exactly as GET /d/{public_id}.md. The shell advertises it with `Link: <….md>; rel=\"alternate\"`.",
+        "summary": "Read a document. Content-negotiated on the Authorization header: no header → HTML shell; valid credential (agent key OR operator token) → raw sanitized bytes; bad credential → 401. Private docs 404 to anonymous callers (no existence oracle). The shell branch does NOT honor If-None-Match. BOTH branches render the SERVED version (migration 0018): a PUBLIC document serves its `published_ver` to every caller alike — anonymous, agent and operator — while a private one serves `current_ver`. The shell's title, description and version banner describe those same bytes, so they too can trail `current_ver`; the bytes branch delegates to /raw and inherits its ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers, and its scripted-bytes opt-in (`X-Accept-Script-Profile`). ALSO negotiated on `Accept`: `text/markdown` returns the Markdown twin, exactly as GET /d/{public_id}.md. The shell advertises it with `Link: <….md>; rel=\"alternate\"`.",
         "security": [
           {},
           {
@@ -1008,6 +1020,17 @@
             "description": "Naming `text/markdown` at a quality no lower than HTML's switches the response to the Markdown twin (the `.md` route's exact response, errors included). A wildcard, `text/html` or no header keeps the HTML.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "X-Accept-Script-Profile",
+            "in": "header",
+            "description": "Send `scripted` to receive a scripted version's stored HTML, `<script>` included. Without it a credentialed read of a scripted version returns a static placeholder (`x-script-withheld: 1`). Send it only if you never render the bytes outside an isolated origin.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "scripted"
+              ]
             }
           }
         ]
@@ -1074,7 +1097,7 @@
             }
           },
           "409": {
-            "description": "slug_taken | slug_retired",
+            "description": "slug_taken | slug_retired | scripts_disabled",
             "content": {
               "application/json": {
                 "schema": {
@@ -1183,6 +1206,18 @@
             "description": "Unique slug /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/. Invalid→422, in use→409.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "X-Doc-Script-Profile",
+            "in": "header",
+            "description": "Script profile of the version being written. Omitted: `static` on create, INHERITED from the current version on update (send `static` explicitly for content derived from input you don't control). `scripted` keeps inline classic <script> + interactive controls; a scripted create is always born private. Unknown value → 400; `scripted` while the deployment has document scripts off → 409 scripts_disabled.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "static",
+                "scripted"
+              ]
             }
           },
           {
@@ -1768,7 +1803,7 @@
         "tags": [
           "Documents"
         ],
-        "summary": "Sanitized HTML bytes (what the sandboxed iframe loads). Honors If-None-Match → 304. Visibility gate: private docs 404 to anonymous callers. THE version pin (migration 0018): a PUBLIC document serves `published_ver` here — to anonymous, agent and operator alike — so no agent write alone can change what the open web reads; a private document serves `current_ver`. The `ETag` therefore names the SERVED version, which means promoting a different version changes it without a write, an unpublished new version leaves it alone, and it is NO LONGER a valid `If-Match` preflight for `PUT /d/{public_id}`. Use the `x-doc-current-version` response header instead: the document's NEWEST version — the one a PUT would be updating — as a decimal string, sent on the 200 AND the 304, and emitted ONLY to a credentialed caller (that staged, unpublished work exists is precisely what the pin withholds from readers, so for an anonymous caller it is absent rather than clamped). A client predating this contract, or reading a private document, correctly falls back to the ETag. PER-DOCUMENT CONTENT ORIGINS (off unless the deployment sets CONTENT_ORIGIN; `/healthz` `content_origin.mode` says which): with them on, this route is Bearer-only — no Authorization, or a cookie session alone, is the opaque 404 — and its 200 adds a bare CSP `sandbox`; browsers load the bytes from the document's own origin. SCRIPT PROFILE (3.2.0): `x-script-profile` (`static` | `scripted`) names the SERVED version's profile on the 200 and 304 — a client that renders these bytes itself must branch on it; `x-doc-current-script-profile` is its credentialed-only preflight sibling, naming `current_ver`'s profile (what an omitted profile on the next write inherits). No version is `scripted` until a write door for it exists, and no surface runs script yet.",
+        "summary": "Sanitized HTML bytes (what the sandboxed iframe loads). Honors If-None-Match → 304. Visibility gate: private docs 404 to anonymous callers. THE version pin (migration 0018): a PUBLIC document serves `published_ver` here — to anonymous, agent and operator alike — so no agent write alone can change what the open web reads; a private document serves `current_ver`. The `ETag` therefore names the SERVED version, which means promoting a different version changes it without a write, an unpublished new version leaves it alone, and it is NO LONGER a valid `If-Match` preflight for `PUT /d/{public_id}`. Use the `x-doc-current-version` response header instead: the document's NEWEST version — the one a PUT would be updating — as a decimal string, sent on the 200 AND the 304, and emitted ONLY to a credentialed caller (that staged, unpublished work exists is precisely what the pin withholds from readers, so for an anonymous caller it is absent rather than clamped). A client predating this contract, or reading a private document, correctly falls back to the ETag. PER-DOCUMENT CONTENT ORIGINS (off unless the deployment sets CONTENT_ORIGIN; `/healthz` `content_origin.mode` says which): with them on, this route is Bearer-only — no Authorization, or a cookie session alone, is the opaque 404 — and its 200 adds a bare CSP `sandbox`; browsers load the bytes from the document's own origin. SCRIPT PROFILE (3.2.0): `x-script-profile` (`static` | `scripted`) names the SERVED version's profile on the 200 and 304 — a client that renders these bytes itself must branch on it; `x-doc-current-script-profile` is its credentialed-only preflight sibling, naming `current_ver`'s profile (what an omitted profile on the next write inherits). SCRIPTED BYTES ARE OPT-IN: a request with an Authorization header whose served version is `scripted` gets a static placeholder page (`x-script-withheld: 1`, `ETag: \"v<n>-withheld\"`) unless it sends `X-Accept-Script-Profile: scripted`. Nothing runs script on this app-origin route.",
         "security": [
           {},
           {
@@ -1777,7 +1812,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Sanitized HTML of the served version (Markdown docs get a reading-theme prefix). `ETag` + `x-script-profile` set; `x-doc-current-version` + `x-doc-current-script-profile` set for a credentialed caller.",
+            "description": "Sanitized HTML of the served version (Markdown docs get a reading-theme prefix), or the scripted-document placeholder (`x-script-withheld: 1`). `ETag` + `x-script-profile` set; `x-doc-current-version` + `x-doc-current-script-profile` set for a credentialed caller.",
             "content": {
               "text/html": {
                 "schema": {
@@ -1808,6 +1843,17 @@
             "description": "Path parameter `public_id`.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "X-Accept-Script-Profile",
+            "in": "header",
+            "description": "Send `scripted` to receive a scripted version's stored HTML, `<script>` included. Without it a credentialed read of a scripted version returns a static placeholder (`x-script-withheld: 1`). Send it only if you never render the bytes outside an isolated origin.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "scripted"
+              ]
             }
           },
           {
@@ -2026,7 +2072,7 @@
         "tags": [
           "Slugs"
         ],
-        "summary": "Slug-addressed twin of GET /d/{public_id} — content-negotiated identically (shell vs bytes vs 401), keeping the pretty slug in the address bar (no 302). Retired slugs forward loudly or 410. Renders the SERVED version like every byte surface (migration 0018): a public document shows `published_ver`, and the shell's title/description come from that same version. The bytes branch delegates to /d/{public_id}/raw, so it inherits that route's served-version ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers. `Accept: text/markdown` returns the Markdown twin, exactly as GET /s/{slug}.md.",
+        "summary": "Slug-addressed twin of GET /d/{public_id} — content-negotiated identically (shell vs bytes vs 401), keeping the pretty slug in the address bar (no 302). Retired slugs forward loudly or 410. Renders the SERVED version like every byte surface (migration 0018): a public document shows `published_ver`, and the shell's title/description come from that same version. The bytes branch delegates to /d/{public_id}/raw, so it inherits that route's served-version ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers and scripted-bytes opt-in. `Accept: text/markdown` returns the Markdown twin, exactly as GET /s/{slug}.md.",
         "security": [
           {},
           {
@@ -2106,6 +2152,17 @@
             "description": "Naming `text/markdown` at a quality no lower than HTML's switches the response to the Markdown twin (the `.md` route's exact response, errors included). A wildcard, `text/html` or no header keeps the HTML.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "X-Accept-Script-Profile",
+            "in": "header",
+            "description": "Send `scripted` to receive a scripted version's stored HTML, `<script>` included. Without it a credentialed read of a scripted version returns a static placeholder (`x-script-withheld: 1`). Send it only if you never render the bytes outside an isolated origin.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "scripted"
+              ]
             }
           },
           {
@@ -2380,7 +2437,7 @@
         "tags": [
           "Versions"
         ],
-        "summary": "Operator-only: sanitized bytes of historical version n. Honors If-None-Match → 304. With per-document content origins on (CONTENT_ORIGIN set), only the operator Bearer token is accepted (not the session cookie) and the 200 adds a bare CSP `sandbox`.",
+        "summary": "Operator-only: sanitized bytes of historical version n. Honors If-None-Match → 304. With per-document content origins on (CONTENT_ORIGIN set), only the operator Bearer token is accepted (not the session cookie) and the 200 adds a bare CSP `sandbox`. A Bearer read of a `scripted` version gets the placeholder page unless it sends `X-Accept-Script-Profile: scripted`.",
         "security": [
           {},
           {
@@ -2429,6 +2486,17 @@
             "description": "Version number (positive integer).",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "X-Accept-Script-Profile",
+            "in": "header",
+            "description": "Send `scripted` to receive a scripted version's stored HTML, `<script>` included. Without it a credentialed read of a scripted version returns a static placeholder (`x-script-withheld: 1`). Send it only if you never render the bytes outside an isolated origin.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "scripted"
+              ]
             }
           },
           {
@@ -5759,7 +5827,7 @@
             }
           },
           "409": {
-            "description": "slug_taken | slug_retired",
+            "description": "slug_taken | slug_retired | scripts_disabled",
             "content": {
               "application/json": {
                 "schema": {
@@ -5838,7 +5906,7 @@
                       "static",
                       "scripted"
                     ],
-                    "description": "QL-871: the version's script profile (default static). `scripted` keeps inline classic <script> + interactive controls and renders with scripts on the document's own origin; 400 bad_request unless ALLOW_DOCUMENT_SCRIPTS is on (multi-origin only)."
+                    "description": "QL-871: the version's script profile (default static). `scripted` keeps inline classic <script> + interactive controls and renders with scripts on the document's own origin; 409 scripts_disabled unless ALLOW_DOCUMENT_SCRIPTS is on (multi-origin only)."
                   }
                 },
                 "required": [
@@ -6177,7 +6245,7 @@
             }
           },
           "409": {
-            "description": "slug_taken | slug_retired",
+            "description": "slug_taken | slug_retired | scripts_disabled",
             "content": {
               "application/json": {
                 "schema": {
@@ -6278,7 +6346,7 @@
                       "static",
                       "scripted"
                     ],
-                    "description": "QL-871: omit to INHERIT the current version's profile; an explicit value switches it (a content write). `scripted` → 400 bad_request unless ALLOW_DOCUMENT_SCRIPTS is on."
+                    "description": "QL-871: omit to INHERIT the current version's profile; an explicit value switches it (a content write). `scripted` → 409 scripts_disabled unless ALLOW_DOCUMENT_SCRIPTS is on."
                   }
                 },
                 "required": [
@@ -9912,6 +9980,23 @@
             "properties": {
               "error": {
                 "type": "string",
+                "const": "scripts_disabled"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string",
                 "const": "slug_locked"
               },
               "message": {
@@ -11748,6 +11833,17 @@
             ],
             "description": "The profile the version you just wrote (or, when `unchanged`, the version already there) was sanitized under. Omitted on an update/edit it is INHERITED from the current version, so check it rather than assuming static (QL-871)."
           },
+          "visibility": {
+            "description": "Whether an ANONYMOUS visitor can open the URL. New documents are born private unless the deployment says otherwise, and an agent's scripted document is ALWAYS born private. Only the operator can change it; no agent door takes it as an input.",
+            "$ref": "#/components/schemas/Visibility"
+          },
+          "published_version": {
+            "description": "The version a PUBLIC document renders (null = nothing published). Lower than `version` on a public document means this write is stored but not live: only the operator can promote it. A private document always renders its newest version.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "title": {
             "type": [
               "string",
@@ -11788,6 +11884,8 @@
           "stripped",
           "will_not_render",
           "script_profile",
+          "visibility",
+          "published_version",
           "title",
           "description",
           "tags",
@@ -12467,6 +12565,17 @@
             ],
             "description": "The profile the version you just wrote (or, when `unchanged`, the version already there) was sanitized under. Omitted on an update/edit it is INHERITED from the current version, so check it rather than assuming static (QL-871)."
           },
+          "visibility": {
+            "description": "Whether an ANONYMOUS visitor can open the URL. New documents are born private unless the deployment says otherwise, and an agent's scripted document is ALWAYS born private. Only the operator can change it; no agent door takes it as an input.",
+            "$ref": "#/components/schemas/Visibility"
+          },
+          "published_version": {
+            "description": "The version a PUBLIC document renders (null = nothing published). Lower than `version` on a public document means this write is stored but not live: only the operator can promote it. A private document always renders its newest version.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "title": {
             "type": [
               "string",
@@ -12504,6 +12613,8 @@
           "stripped",
           "will_not_render",
           "script_profile",
+          "visibility",
+          "published_version",
           "title",
           "description",
           "tags",

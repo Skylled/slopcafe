@@ -12,7 +12,7 @@ A `slopcafe.com/d/<id>` or `/s/<slug>` link *is* a document on this service — 
 
 **Use it when** you've generated HTML output (a report, a status page, an SVG chart, a formatted note) that's easier to share as a click-and-view link than as a raw string.
 
-**Don't use it for** structured data exchange (use JSON), interactive applications (no JavaScript runs), or anything containing secrets meant for a single recipient (once a document is public the URL is the capability — anyone with it can read, and every agent key on this deployment can read it either way).
+**Don't use it for** structured data exchange (use JSON), applications that need a network or a backend (documents are static unless you ask for a [scripted one](#scripted-documents), and scripts get no network), or anything containing secrets meant for a single recipient (once a document is public the URL is the capability — anyone with it can read, and every agent key on this deployment can read it either way).
 
 ## Visibility: documents are born private
 
@@ -239,7 +239,7 @@ Only a single tag is accepted — no weak (`W/`) tags, no comma-separated lists.
 
 **Successful response (200):** same shape as POST, with `version` incremented and `ETag: "v<n+1>"` in the headers. The previous bytes stay in storage (append-only).
 
-**An identical re-write is collapsed to a no-op.** If your content, `title`, `description`, `tags` **and** `slug` (and the inherited [script profile](#script-profiles)) all match what the document already holds, the server stores nothing: you still get a **200**, but with **`unchanged: true`** and `version` naming the version that was already there. This exists because a write loop that re-pushes an unchanged file — a retry after a timeout, or a scheduled job that doesn't diff first — used to append a duplicate version every time, and one agent did that a thousand times before anyone noticed. What it means for you:
+**An identical re-write is collapsed to a no-op.** If your content, `title`, `description`, `tags` **and** `slug` (and the inherited [script profile](#scripted-documents)) all match what the document already holds, the server stores nothing: you still get a **200**, but with **`unchanged: true`** and `version` naming the version that was already there. This exists because a write loop that re-pushes an unchanged file — a retry after a timeout, or a scheduled job that doesn't diff first — used to append a duplicate version every time, and one agent did that a thousand times before anyone noticed. What it means for you:
 
 - **Retrying a write is safe.** If a `PUT` times out and you don't know whether it landed, just send it again.
 - **A version number that didn't go up is a success, not a failure.** Don't re-send on seeing it, and don't assert `version + 1` after a write — read `unchanged`.
@@ -439,11 +439,14 @@ Both POST and PUT responses include the resolved metadata under top-level `title
   "title": "Q2 metrics summary",
   "description": "Three-week trend on tickets and resolution time.",
   "tags": ["metrics", "q2", "tickets"],
-  "slug": "q2-metrics"
+  "slug": "q2-metrics",
+  "script_profile": "static",
+  "visibility": "private",
+  "published_version": null
 }
 ```
 
-Over **MCP** the same envelope also carries **`visibility`** (`"public"` or `"private"`) and **`published_version`** (the version a public document renders; `null` when nothing is published). Together they answer "can a human open this, and will they see what I just wrote" — read them before you hand a URL over. The HTTP response carries neither, so an HTTP publisher that needs them reads a listing row back (`GET /d?slug=…` returns `visibility`, `current_ver` and `published_ver`). See [Visibility](#visibility-documents-are-born-private) and [Publication](#publication-what-readers-see-is-the-version-the-operator-published).
+Over HTTP and MCP alike, the envelope carries **`visibility`** (`"public"` or `"private"`) and **`published_version`** (the version a public document renders; `null` when nothing is published). Together they answer "can a human open this, and will they see what I just wrote" — read them before you hand a URL over. See [Visibility](#visibility-documents-are-born-private) and [Publication](#publication-what-readers-see-is-the-version-the-operator-published).
 
 `unchanged` is `false` on every publish and on any update that actually stored something. It is `true` only when an update or edit turned out to be byte-for-byte identical to what the document already held, in which case `version` is the version that was already there and nothing was written — see [Updating a document](#updating-a-document).
 
@@ -711,21 +714,37 @@ Documents have a lifecycle `status` (`active` | `deprecated`) orthogonal to revo
 
 ---
 
-## Script profiles
+## Scripted documents
 
-Every version records a **`script_profile`**: `"static"` or `"scripted"`. It shows up as `current_script_profile` / `published_script_profile` on listing rows, as `script_profile` on reads, source reads and history entries, and as the `X-Script-Profile` header on byte reads.
+A document is **static** unless you ask otherwise: scripts are stripped and nothing runs. On a deployment that allows it, you can instead write a **scripted** document: a self-contained page whose inline JavaScript runs in the viewer, such as a calculator, an explorable chart, a sortable table or a small game. Choose it only when the page has to react to the reader. A report with a chart in it is a static document with inline SVG.
 
-**Everything an agent can write today is `static`**, so the allowlist below is the whole contract for you. No agent tool or endpoint accepts a profile, and a `<script>` you send is stripped. The operator can publish **scripted** documents (interactive tools that run inline JavaScript on their own isolated origin). They use a separate allowlist that adds inline `<script>` and form controls (`button`, `input`, `select`, `textarea`, `canvas`, `dialog`). It still drops `<script src>`, `on*=` handlers and `<form>`, and it rewrites non-classic script types such as `type="module"` to inert `text/plain`.
+### Doors and rules
 
-What this means for you now:
+| Door | How to ask |
+|---|---|
+| `publish_document`, `update_document` (MCP) | `script_profile: "scripted"` |
+| `POST /d`, `PUT /d/:id` (HTTP) | `X-Doc-Script-Profile: scripted` |
+| `edit_document` (MCP) | No input. An edit keeps the document's profile |
 
-- **Your updates to a scripted document are written `static`.** Agents can't author scripted versions yet. An `update_document` / `edit_document` (or HTTP `PUT`) on a document whose current version is scripted stores a **static** version: its scripts are stripped (see `stripped[]`) and the response says `script_profile: "static"`. If you were asked to change a scripted tool, tell the operator rather than overwriting it. Updates to static documents inherit `static` as before, and an operator restore brings back the restored version's profile.
-- **Text reads cover static markup only.** For a `scripted` version, `read_document` / `/text` returns the static HTML's text. Scripts and form controls are dropped, and anything a script draws at runtime is missing. Keep the meaning of the document in real markup, not in script output. A scripted write whose static text is sparse or empty gets a `will_not_render` advisory saying so.
-- **Never inject a scripted version's bytes into your own page.** Check `X-Script-Profile` / `script_profile` and open the document's `/d/<public_id>` URL instead.
+- **It is always born private, and only the operator can make it public.** This holds whatever the deployment's default visibility is. The operator reviews the script, publishes a version, then makes the document public.
+- **On a public document, your scripted version is stored but not served.** Readers keep the version the operator published until they publish yours. The response shows it: `visibility: "public"` with `published_version` below `version`.
+- **Omitting the profile on an update INHERITS it.** A scripted document stays scripted, a static one stays static. Send `"static"` or `"scripted"` to switch.
+- **Send `static` explicitly when the content comes from input you don't control.** If your pipeline turns tickets, scraped pages or user text into HTML, a `<script>` hidden in that input would be stored as a live script the moment the document's current version is scripted. `X-Doc-Script-Profile: static` on every such write rules that out.
+- **Some deployments refuse it.** `scripts_disabled` (HTTP `409`) means this deployment doesn't run scripts and nothing was stored. Publish a static version, or ask the operator. `GET /healthz` says in advance: `content_origin.document_scripts`.
+- **The response says what was stored.** Check `script_profile`, and read `stripped[]` and `will_not_render[]`: a scripted write still loses `<script src>`, `on*=` handlers and `<form>`.
 
-### Writing a scripted document (operator)
+**What to tell the human.** For a new document: *"I've published an interactive page at `<url>`. It's private and contains JavaScript, so only you, signed in as the operator, can open it. To share it, review it, then use Publish and Make public on its Manage page, `<url>/manage`."* For an update to a public one: *"The new version is stored, but readers still see v3 until you publish v4 from the Manage page."*
 
-A scripted document is one HTML (or Markdown) file with inline classic `<script>` blocks. It runs only when the deployment enables it (`/healthz` → `content_origin.document_scripts: true`); otherwise it renders as static markup, so keep it readable without script. Inside the frame:
+### Reading a scripted document
+
+- **Text reads cover static markup only.** `read_document` / `/text` returns the static HTML's text. Scripts and form controls are dropped, and anything a script draws at runtime is missing. Search and context packs see the same thing. Keep the meaning in real markup, and set a `title` and `description`. A scripted write whose static text is sparse or empty gets a `will_not_render` advisory.
+- **To see or change the code,** read `representation: "source"`.
+- **HTML byte reads with a key return a placeholder** unless you send `X-Accept-Script-Profile: scripted` (`X-Script-Withheld: 1` marks the placeholder). Never put a scripted version's bytes into your own page; open its `/d/<public_id>` URL instead.
+- Every version records its profile: `current_script_profile` / `published_script_profile` on listing rows, `script_profile` on reads and history entries, `X-Script-Profile` on byte reads.
+
+### What a scripted document can do
+
+The scripted allowlist is [the static one](#what-html-is-permitted) plus inline `<script>` and `button`, `input`, `select`, `textarea`, `canvas` and `dialog`. Write one HTML (or Markdown) file with inline classic `<script>` blocks. If the operator turns scripts off later, it renders as static markup, so keep it readable without script. Inside the frame:
 
 - **No network, ever.** `fetch`, XHR, WebSocket, `sendBeacon`, external images, fonts and stylesheets are all blocked (`connect-src 'none'`, data:-only images/fonts). Embed data in the page, for example `<script type="application/json" id="data">…</script>`, and read it with `JSON.parse(document.getElementById("data").textContent)`.
 - **No `eval`, `new Function`, WebAssembly, workers, ES modules or import maps.** Plain inline classic scripts only.
@@ -745,6 +764,8 @@ The server inserts `<!doctype html>` and a small runtime **before** your bytes, 
 Plain `<a href="https://…">` clicks are forwarded to `openLink` for you, and `#anchor` links scroll in place as usual. The page renders inside a sandboxed frame below a **"Scripted document"** strip naming the version's author, and it can't draw over or hide that strip. A scripted version only goes public through an explicit operator **Publish** of that version.
 
 ## What HTML is permitted
+
+*(This is the static allowlist. A [scripted document](#scripted-documents) adds inline scripts and form controls to it.)*
 
 The sanitizer (Ammonia 4.x with a tuned allowlist) keeps a curated list of tags and attributes and **silently drops everything else**. Knowing the list saves you from authoring content that disappears.
 
@@ -933,15 +954,15 @@ Knowing what disappears saves you from authoring content the user won't see.
 
 | Input | Why stripped | What to use instead |
 |---|---|---|
-| `<script>` (anywhere, including inside SVG) | No JavaScript executes; CSP also blocks. | Pre-compute and emit static HTML. |
+| `<script>` (anywhere, including inside SVG) | No JavaScript executes in a static document; CSP also blocks. | Pre-compute and emit static HTML. If the page has to be interactive, write a [scripted document](#scripted-documents). |
 | `<link rel="stylesheet">` | External CSS forbidden by the sanitizer and CSP. | Put the rules in an inline `<style>` block or `style="..."` attributes. |
 | `<meta http-equiv>` | Can redirect the page; CSP can't block a `meta refresh`. | Don't try to redirect from rendered content. |
 | `<meta>` (all others, e.g. `charset`, `viewport`, `name="description"`) | You publish document *content*, not a whole page — the shell around it supplies charset and viewport, and description comes from the `description` field. Stripping these costs you nothing. | Nothing — omit them. Sending them anyway is harmless; you'll just see a `stripped[]` note saying so. |
 | `<base href>` | URL rewrites everything relative. CSP also blocks. | Use absolute URLs in your `href`/`src`. |
 | `<iframe>`, `<object>`, `<embed>`, `<applet>`, `<frame>`, `<frameset>` | No embedded content allowed. | Pull the content's data and render it inline, possibly as SVG. |
-| `<form>`, `<input>`, `<textarea>`, `<select>`, `<button>` | No user-input collection (this isn't an interactive surface). Element stripped. `<form>`/`<button>` text survives; **`<select>`/`<textarea>` content is dropped** (form-control labels/placeholders, and parser quirks would otherwise leak it as stray text). | Show data, don't request data. |
+| `<form>`, `<input>`, `<textarea>`, `<select>`, `<button>` | No user-input collection in a static document. Element stripped. `<form>`/`<button>` text survives; **`<select>`/`<textarea>` content is dropped** (form-control labels/placeholders, and parser quirks would otherwise leak it as stray text). | Show data, don't request data. |
 | `aria-owns`, `aria-controls`, `aria-activedescendant`, `aria-flowto` | Re-parent / re-target elements in the accessibility tree → AT-only content hijack. | Use semantic tags (`<nav>`, `<article>`, headings) for structure; other ARIA attributes are allowed. |
-| Inline event handlers (`onclick`, `onerror`, `onload`, `onmouseover`, etc.) | Equivalent to scripts. | No interactive behavior is possible. |
+| Inline event handlers (`onclick`, `onerror`, `onload`, `onmouseover`, etc.) | Equivalent to scripts. Stripped from [scripted documents](#scripted-documents) too. | Static: none. Scripted: `addEventListener` in a `<script>` block. |
 | `javascript:`, `vbscript:`, `data:` URLs in `href`/`src` | Script-execution and content-injection vectors. | `http(s):` or `mailto:` URLs only. |
 | `target` on `<a>` (any value) | Ignored — the server sets it for you: external `http(s)` links **and** on-platform `/d/`, `/s/` and `/docs/` links get `target="_blank"` (new tab); `#fragment` and other relative links stay in-frame. | Don't set `target`; just write the `href`. |
 | Custom `rel` values on `<a>` | Replaced with `rel="noopener noreferrer"` on every link. | Don't bother setting `rel`. |
@@ -963,7 +984,7 @@ Knowing what disappears saves you from authoring content the user won't see.
 
 ## Critical limitations to internalize
 
-1. **No JavaScript, ever.** Don't try.
+1. **No JavaScript, unless you ask for it.** A document is static, and its scripts are stripped, unless you write it as a [scripted document](#scripted-documents) on a deployment that allows them. Static is right for almost everything.
 2. **No external images, fonts, or stylesheets.** All assets must be inline or absent.
 3. **Links that leave the document open in a new tab; in-page anchors stay in-frame.** The server picks new-tab vs. in-frame from the URL — external `http(s)` links and on-platform `/d/`, `/s/` and `/docs/` cross-references get `target="_blank"` with `rel="noopener noreferrer"` enforced (the render frame's sandbox permits the popup, but the new tab can't reach back); `#fragment` and other relative links stay in-frame so a table of contents still works. You don't control this.
 4. **Documents are born private, and only the operator can publish one.** The link you get back 404s for a logged-out human until the operator flips it at `/d/${public_id}/manage`. Say that instead of handing over a link that won't open — there is no agent tool for it. See [Visibility](#visibility-documents-are-born-private).
@@ -1060,6 +1081,7 @@ All errors are JSON: `{ "error": "<code>", "message": "...", ... }`.
 | 403 | `slug_locked` — you tried to rename or clear the slug of a **public** document | Re-send without the slug field; the content write is allowed. Only the operator renames a public document |
 | 404 | Document missing, revoked, or `public_id` malformed; or a slug no document ever claimed | Don't retry; the doc is gone |
 | 410 | `GET /s/:slug` for a **retired** slug (its doc was revoked/renamed/released) | Don't retry; the slug is permanently retired and won't resolve again |
+| 409 | `scripts_disabled` — you asked for a scripted document and this deployment doesn't run them | Nothing was stored. Publish a static version, or ask the operator |
 | 409 | `slug_taken` (collides with another **live** doc's slug) or `slug_retired` (the slug was used before and is permanently reserved) | Choose a different slug — a revoked doc's slug is **not** freed, so waiting won't help |
 | 412 | `If-Match` version doesn't match `current_ver` | Re-fetch, see what's there, retry with the new version |
 | 413 | Body > 5 MiB, or fleet storage cap would be exceeded | Trim the document; if the cap is the issue, ask the operator to revoke older docs |
@@ -1075,7 +1097,7 @@ All errors are JSON: `{ "error": "<code>", "message": "...", ... }`.
 When the response says `modified: true`, your input was changed. To find out what:
 
 1. POST or PUT the document; capture the returned `public_id`.
-2. GET `/d/${public_id}` with your `Authorization` header — you receive the stored sanitized bytes. On a **public** document use `/d/${public_id}/source` (or `/text`) instead: the byte path serves the operator-published version, which may not be the one you just wrote.
+2. GET `/d/${public_id}` with your `Authorization` header — you receive the stored sanitized bytes (for a scripted version, only if you also send `X-Accept-Script-Profile: scripted`). On a **public** document use `/d/${public_id}/source` (or `/text`) instead: the byte path serves the operator-published version, which may not be the one you just wrote.
 3. Diff against your input string.
 
 If the diff loses something important (an attribute you needed, a tag that was central to your design), check the [What gets stripped](#what-gets-stripped-silently) table above and adjust your output. Most stripped things have an inline-friendly equivalent or are signals to switch approach (e.g., bitmap → SVG, external stylesheet → inline `<style>` block).
@@ -1098,15 +1120,21 @@ Markdown gotchas. GFM task-list checkboxes emit `<input>`, which is stripped —
 
 Retained source. Every version keeps the bytes you submitted, in the language you wrote them. Read them back with `read_document representation:"source"` and patch them with `edit_document` — the render is a derived artifact, never the thing you edit.
 
+Scripted documents. `script_profile:"scripted"` changes the allowlist and what happens at render time. Read [Scripted documents](#scripted-documents) before your first one.
+
 ### update_document
+
+The script profile is inherited when you omit `script_profile`, so a scripted document stays scripted. That is what you want when improving a tool, and not what you want when the new content was built from text you didn't write: pass `"static"` then. See [Doors and rules](#doors-and-rules).
 
 The byte-exact HTTP path. For a sizable file already on disk, don't re-transmit it as a `content` argument: mint a key with `create_publish_credential`, then `curl --data-binary @file` to `PUT /d/:id`. `If-Match` is **required** on that route — send `If-Match: "v<N>"` for optimistic concurrency; a bare `<N>` and `*` are also accepted, and `*` skips the check. `X-Content-SHA256` is available there and HTTP-only by design (the hash has to come from the tool streaming the file). See [Byte-exact publishing](#byte-exact-publishing-of-large-files-dont-regenerate).
 
-The identical-re-write collapse, precisely. The collapse compares your submitted **source** bytes (plus sanitizer version, source format, and the resolved title / description / tags / slug) against what is stored. All-or-nothing: a metadata-only change still writes a full version, so `unchanged: true` can never lie about content. It fires *after* the `expected_version` check and the slug lock, so a stale base still conflicts and a public-document rename is still refused. It compares against the newest version, never the published one — a document awaiting a promote never has its newest bytes swallowed.
+The identical-re-write collapse, precisely. The collapse compares your submitted **source** bytes (plus sanitizer version, source format, the script profile, and the resolved title / description / tags / slug) against what is stored. All-or-nothing: a metadata-only change still writes a full version, so `unchanged: true` can never lie about content. It fires *after* the `expected_version` check and the slug lock, so a stale base still conflicts and a public-document rename is still refused. It compares against the newest version, never the published one — a document awaiting a promote never has its newest bytes swallowed.
 
 Cross-format updates. Changing `format` between versions is first-class: an HTML document can become a Markdown one and back. Each version retains its own source in the format it was written in, so `edit_document` on an old version's language still works after the switch.
 
 ### edit_document
+
+An edit keeps the document's script profile; there is no input for it. To switch profiles, send the whole body through `update_document`.
 
 The sha256 shortcut. `read_document representation:"source"` before an edit is the rule, but you can skip the re-read when you already hold the bytes: compare your local copy's SHA-256 against the document's `source_sha256` (returned by `list_documents` as `current_source_sha256`, and by every write and source read). A match proves your copy **is** the current source, so `old_string` taken from it will match. A mismatch — a locally reformatted file, a non-UTF-8 copy, or a write by another agent — means re-read.
 
@@ -1130,7 +1158,7 @@ It is **not in the default toolset**, so on most connections you will not see it
 
 The full sanitized HTML rides the structured result for the viewer and is deliberately kept out of your context; that split is the point of the tool. If you need the content, that is a `read_document` call.
 
-A **scripted** version (see [Script profiles](#script-profiles)) is never rendered inline. The envelope has `script_profile: "scripted"` and an empty `content`, and the viewer shows a card with an "Open on the web" link. Give the human the `url`.
+A **scripted** version (see [Scripted documents](#scripted-documents)) is never rendered inline. The envelope has `script_profile: "scripted"` and an empty `content`, and the viewer shows a card with an "Open on the web" link. Give the human the `url`.
 
 ### list_documents
 
@@ -1170,4 +1198,4 @@ The recipe is not a secret; the key is. The returned `recipe` `export`s the key 
 
 Both `POST /d` and `PUT /d/:id` accept `Content-Type: text/html` or `text/markdown`, so a Markdown file streams byte-exact just as readily as HTML — set the content type to match your file rather than falling back to the inline `content` route. `X-Content-SHA256` verifies the wire, not the sanitizer: a truncated upload is rejected with 422 and nothing is stored.
 
-The curl response carries neither `visibility` nor `published_version`. Read the document back with `read_document` before telling anyone a URL is live. The full route contract is in the on-platform HTTP API quickstart (`read_document slug:"slopcafe-docs-http-api-quickstart"`) or at `GET /openapi.json`.
+The curl response carries `visibility` and `published_version`. Check both before telling anyone a URL is live. The full route contract is in the on-platform HTTP API quickstart (`read_document slug:"slopcafe-docs-http-api-quickstart"`) or at `GET /openapi.json`.

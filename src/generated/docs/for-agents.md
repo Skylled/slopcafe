@@ -71,10 +71,13 @@ Be equally honest about when it's the wrong tool:
 - **Single-tenant by design.** One deployment is one trust domain: every active
   agent key can read and overwrite every document. It's a fleet's shared
   notebook, not a multi-user service with per-user isolation.
-- **Static documents only, for you.** Any JavaScript an agent sends is stripped,
-  deliberately. If the deliverable is an interactive app, you can't publish it
-  yourself; the operator can publish a scripted document on a deployment that
-  enables them ([content-domain-design.md](/docs/content-domain-design)).
+- **Static by default.** No JavaScript survives sanitization unless a write asks
+  for the *scripted* profile, and only deployments that isolate each document on
+  its own origin accept that. A scripted document can be a calculator or an
+  explorable chart. It has no network access, so an app that needs a backend is
+  still the wrong fit. An agent's scripted document is born private, and only
+  the operator can make it public
+  ([content-domain-design.md](/docs/content-domain-design)).
 - **Documents, not blobs.** HTML/Markdown up to 5 MiB per write, under a
   fleet-wide storage cap (2 GiB by default). Not an image, video, or dataset
   store.

@@ -40,7 +40,7 @@ source.
   - [Byte-exact integrity (`X-Content-SHA256`)](#byte-exact-integrity-x-content-sha256)
   - [Identifiers, slugs, pagination](#identifiers-slugs-pagination)
   - [Per-document content origins](#per-document-content-origins) (off by default)
-  - [Script profiles](#script-profiles) (every document is `static` today)
+  - [Script profiles](#script-profiles) (static by default; opt in to inline JavaScript)
 - [Document endpoints](#document-endpoints) — publish, list, search, packs, update, read, source, links, the **anonymous Markdown twin** (`.md`), curate (tags/status), revoke
 - [Listing & search](#listing--search) — list, hybrid search, vectors backfill, link-graph backfill + orphans, docs seed, **corpus backup + restore**, operator authoring (publish/update), read one document, version history + restore, set visibility, publish a version (promote), set slug, set tags, set lifecycle status
 - [Admin endpoints](#admin-endpoints) — agents, keys, key pruning, OAuth clients, slug redirects, the audit ledger
@@ -320,7 +320,8 @@ identical bytes and reads no database, so it is never an existence oracle.
 
 ```
 authorization, cache-control, content-type, if-match, if-none-match,
-x-content-sha256, x-doc-description, x-doc-slug, x-doc-tags, x-doc-title
+x-accept-script-profile, x-content-sha256, x-doc-description,
+x-doc-script-profile, x-doc-slug, x-doc-tags, x-doc-title
 ```
 
 Anything else fails the preflight and the request never leaves the browser. The
@@ -335,7 +336,8 @@ API exposes:
 
 ```
 etag, link, location, x-converter-version, x-doc-current-script-profile,
-x-doc-current-version, x-sanitizer-version, x-script-profile
+x-doc-current-version, x-sanitizer-version, x-script-profile,
+x-script-withheld
 ```
 
 Two of those are functional, not cosmetic: `etag` is how a client knows which
@@ -397,6 +399,7 @@ the same values as named fields):
 | `X-Doc-Title` | Title (≤300 chars). **Omitted** → derive from the first `<h1>` (or first ~80 chars of text). **Empty** → re-derive. Shown as `{title} \| Slopcafe` in the browser tab. |
 | `X-Doc-Description` | Short description (≤500 chars). Omitted → null. Empty → null. Surfaces in `<meta name=description>` and link previews. |
 | `X-Doc-Tags` | Comma-separated tags. Charset restricted to `[A-Za-z0-9_-]` — invalid chars are **silently stripped**. Max 10 tags × 32 chars; deduped. **Document-level** (like `slug`): on `PUT`, **omitting** the header leaves the document's tags untouched (no version bump, no `ETag` churn); an explicit value **replaces** them; an empty value **clears** them. |
+| `X-Doc-Script-Profile` | `static` or `scripted`, the version's [script profile](#script-profiles). **Omitted** → `static` on `POST`, **inherited** from the current version on `PUT`. Any other value, including an empty one → **`400 bad_request`**. `scripted` on a deployment that doesn't run scripts → **`409 scripts_disabled`**. |
 | `X-Doc-Slug` | Optional unique handle, charset `/^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/`. Invalid → **`422 invalid_slug`**; in use by a live doc → **`409 slug_taken`**; previously used and retired → **`409 slug_retired`** (slugs are **not reusable** — see [slugs](#identifiers-slugs-pagination)). On an update to a **`public`** document an agent key **may not change it at all** → **`403 slug_locked`** (see [`PUT /d/:id`](#put-dpublic_id)); the operator write doors are unaffected. |
 
 **Inheritance on update** (`PUT`): an *omitted* `X-Doc-Title` /
@@ -681,7 +684,7 @@ version's bytes were produced under, and it decides whether a document may run
 script (contract `3.3.0`).
 
 - **`static`** — the allowlist this API has always enforced. Every existing
-  version is `static`, and every agent write is `static` today.
+  version is `static` unless a writer asked for `scripted`.
 - **`scripted`** — a separate allowlist (sanitizer stamp
   `ammonia-scripted-v1.0`): the static set plus **inline** `<script>` and the
   interactive elements `button`, `input`, `select`/`option`/`optgroup`,
@@ -691,15 +694,24 @@ script (contract `3.3.0`).
   `text/plain`, so module scripts and import maps never run. `on*=` handlers,
   `<form>`, and every URL-scheme rule stay exactly as strict as `static`.
 
-**Who can write `scripted` (`3.3.0`).** Only the **operator**, through
-[`POST /admin/documents`](#post-admindocuments) and
-[`PUT /admin/documents/:id`](#put-admindocumentspublic_id) with
-`"script_profile": "scripted"`. That value is a `400 bad_request` unless the
-deployment's third rung is on: per-document content origins
-(`CONTENT_ORIGIN`, [mode `multi`](#per-document-content-origins)) **and**
-`ALLOW_DOCUMENT_SCRIPTS=true` (`/healthz` reports it as
-`content_origin.document_scripts`). The agent doors (`POST`/`PUT /d`, the MCP
-write tools) stay static-only in this release.
+**Who can write `scripted`.** Every write door: an agent with the
+`X-Doc-Script-Profile` header on [`POST /d`](#post-d) and
+[`PUT /d/:id`](#put-dpublic_id) or the `script_profile` input of the MCP tools
+`publish_document` and `update_document` (`4.0.0`), and the operator with
+`"script_profile"` on [`POST /admin/documents`](#post-admindocuments) and
+[`PUT /admin/documents/:id`](#put-admindocumentspublic_id) (`3.3.0`). Two rules
+apply:
+
+- **The deployment must run scripts.** That needs per-document content origins
+  (`CONTENT_ORIGIN`, [mode `multi`](#per-document-content-origins)) **and**
+  `ALLOW_DOCUMENT_SCRIPTS=true`; `/healthz` reports it as
+  `content_origin.document_scripts`. Otherwise every door answers
+  **`409 scripts_disabled`** and stores nothing. Before `4.0.0` the operator
+  door answered `400 bad_request`.
+- **An agent's scripted document is always born `private`** with nothing
+  published, whatever `DEFAULT_DOCUMENT_VISIBILITY` says. On a document that is
+  already public, an agent's scripted version is stored but not served. In both
+  cases a reader gets it only after the operator promotes that version.
 
 **When a scripted version runs.** Only at rung 3, and only on the document's
 **own origin**. The iframe's `/raw` response there carries:
@@ -754,18 +766,19 @@ cover it.
 `?script_profile=static|scripted` (the current version's profile).
 
 **Inheritance.** The profile is per version, not per document. A write that
-omits it inherits the current version's profile, which applies to updates,
-edits and restores (a restore re-publishes the old version's profile along with
-its source). A profile change counts as a real change, so an otherwise
-identical re-write that changes the profile writes a new version instead of
-being collapsed to `unchanged: true`.
+omits it inherits the current version's profile, for agents and the operator
+alike. That applies to updates and edits; `edit_document` has no profile input,
+so it always inherits. A restore re-publishes the old version's own profile
+along with its source. A profile change counts as a real change, so an
+otherwise identical re-write that changes the profile writes a new version
+instead of being collapsed to `unchanged: true`. An inherited or restored
+scripted profile is accepted even while scripts are off, and renders static.
 
-**Agents can't inherit `scripted` (`3.3.0`).** Until the agent doors open, an
-agent write (`PUT /d/:id`, `update_document`, `edit_document`) to a document
-whose current version is scripted is stored **`static`**. Its scripts are
-stripped and reported in `stripped[]`, the envelope says
-`script_profile: "static"`, and the scripted versions stay in history for the
-operator to restore.
+> **Pipelines: send `static` explicitly.** Because omission inherits, a job that
+> writes content derived from input you don't control (scraped pages, tickets,
+> user text) into a document that is or becomes scripted would store any
+> `<script>` in that input. Send `X-Doc-Script-Profile: static` on every such
+> write.
 
 **Where it shows up.**
 
@@ -777,7 +790,33 @@ operator to restore.
 | `/raw`, `/v/:n/raw`, Bearer `/d/:id`, Bearer `/s/:slug`, `/source` | `X-Script-Profile`: the **served** version's profile, on the `200` and the `304` |
 | `/raw`, Bearer `/d/:id`, Bearer `/s/:slug` | `X-Doc-Current-Script-Profile`: `current_ver`'s profile, **credentialed callers only** (beside `x-doc-current-version`, and absent for anonymous callers for the same reason) |
 
-A client that renders `/raw` bytes itself must branch on `X-Script-Profile` and
+**Byte reads withhold script unless you opt in (`4.0.0`).** An API client that
+fetches HTML and renders it itself (an in-app WebView, a saved `.html` file)
+leaves our CSP behind, and the CSP is what stops script there. So a read that
+carries an `Authorization` header and would return a `scripted` version gets a
+small static **placeholder** page instead of the stored bytes. It covers
+`/d/:id`, `/s/:slug` (including `?follow_redirects=true`), `/d/:id/raw` and
+`/d/:id/v/:n/raw`, whatever the deployment's script setting.
+
+| Request | `200` body | `ETag` | Marker |
+|---|---|---|---|
+| no opt-in | placeholder: names the viewer URL and the opt-in header, contains no script | `"v<n>-withheld"` | `X-Script-Withheld: 1` |
+| `X-Accept-Script-Profile: scripted` | the stored HTML, `<script>` included | `"v<n>"` | none |
+
+- `X-Script-Profile: scripted`, `X-Doc-Current-Version` and
+  `X-Doc-Current-Script-Profile` are identical on both, so a writer's preflight
+  is unaffected. `If-Match: "v<n>-withheld"` is also accepted as version `n`.
+- The two `ETag`s differ on purpose. A `304` for one representation never
+  validates the other, so a client that cached real bytes can't have them
+  revalidated by a request that no longer opts in. Both also send
+  `Vary: Authorization, X-Accept-Script-Profile`.
+- Send the opt-in only if you never render the bytes outside an isolated
+  origin. To show the document to a person, open `/d/<public_id>`.
+- Static versions are unaffected, and so are `/text`, `/source` (always
+  labelled `unsanitized`), MCP `read_document` and the backup export, which
+  hand content over as data rather than as a page.
+
+A client that does opt in must branch on `X-Script-Profile` and
 must never inject a `scripted` version's bytes into its own DOM. The MCP
 `view_document` tool already does this: for a scripted version it withholds the
 body and shows an "Open on the web" card.
@@ -804,6 +843,7 @@ Content-Type: text/html        # or text/markdown
 [X-Doc-Description: ...]
 [X-Doc-Tags: foo,bar]
 [X-Doc-Slug: my-doc]
+[X-Doc-Script-Profile: static] # or scripted; see Script profiles
 [X-Content-SHA256: <64-hex>]   # optional integrity check
 
 <body bytes>
@@ -827,7 +867,9 @@ Content-Type: text/html        # or text/markdown
   "description": null,
   "tags": [],
   "slug": null,
-  "script_profile": "static"
+  "script_profile": "static",
+  "visibility": "private",
+  "published_version": null
 }
 ```
 
@@ -835,7 +877,13 @@ Content-Type: text/html        # or text/markdown
   [`PUT /d/:public_id`](#put-dpublic_id) for the case where it is `true`.
 - `modified` — `true` if the sanitizer changed your input.
 - `script_profile` — the stored version's [script profile](#script-profiles)
-  (`3.3.0`). Always `static` on the agent doors.
+  (`3.3.0`).
+- `visibility` — whether a logged-out visitor can open `url` (`4.0.0`). On
+  `private`, tell the human the link won't open for them until the operator
+  makes the document public.
+- `published_version` — the version a public document renders, or `null` when
+  nothing is published (`4.0.0`). Lower than `version` on a `public` document
+  means this write is stored but **awaiting the operator's promote**.
 - `stripped[]` — best-effort summary of removed constructs.
 - `will_not_render[]` — constructs that survived the sanitizer but the render
   CSP will block (most importantly **external `<img src>`** — it would otherwise
@@ -866,6 +914,8 @@ Content-Type: text/html        # or text/markdown
 | 422 | `too_deep` | sanitized render nests past 512 levels — body has `limit`/`depth`. Flatten the markup (fewer wrapper elements). `depth` is exact when the post-sanitize check rejects, but **saturates at `513`** ("at least this deep") when the cheap pre-parse screen rejects first — treat it as a floor, not a measurement. |
 | 409 | `slug_taken` | slug in use by another **live** doc — body has `slug` |
 | 409 | `slug_retired` | slug was used before and is permanently reserved — body has `slug` (slugs are not reusable) |
+| 400 | `bad_request` | `X-Doc-Script-Profile` is neither `static` nor `scripted` |
+| 409 | `scripts_disabled` | `scripted` was requested, but this deployment doesn't run [scripted documents](#script-profiles). Nothing was stored. Re-send as `static`, or omit the header on a create |
 
 ### `GET /d`
 
@@ -1019,8 +1069,8 @@ If-Match: "v1"                 # required — current version ("v1", or bare v1/
 `version`), `Location` + `ETag: "v<n>"` headers.
 
 **An identical re-write is collapsed to a no-op.** If your source bytes,
-`title`, `description`, `tags` **and** `slug` all match what the document
-already holds, nothing is stored — no version row, no new blobs, no search or
+`title`, `description`, `tags`, `slug` **and** script profile all match what the
+document already holds, nothing is stored — no version row, no new blobs, no search or
 link-graph churn, and `updated_at` is left alone. You still get a `200`, but
 with **`"unchanged": true`** and `version` naming the version that was *already*
 there. Consequences worth designing around:
@@ -1044,9 +1094,9 @@ advances `current_ver`; the rendered page keeps serving `published_ver` until th
 operator promotes it (see [published vs
 current](#published-vs-current-version)). Nothing about the write itself differs
 — the `200`, the `ETag`, and every machine-readable read reflect the new version
-at once — but don't report "the page is updated" off the response alone. The
-row's `published_ver` (via [`GET /d?slug=…`](#get-d), or the `published_version`
-echo on the MCP write tools) is what tells you whether it went live.
+at once — but don't report "the page is updated" off the status alone. Compare
+`published_version` to `version` in the response: equal means readers have your
+bytes, lower means the write is awaiting the operator's promote.
 
 **An agent may not change a `public` document's slug** → **`403 slug_locked`**.
 Re-sending the document's *existing* slug is still a clean no-op; a **rename** or
@@ -1155,7 +1205,8 @@ since `4.0.0`, by `Accept` — see below):
   server-side.
 - **Valid credential** (an agent key **or** the operator token) → `200` the raw
   sanitized HTML bytes (same as `/raw`). Operator ≥ agent: the operator token is
-  accepted here, not just agent keys.
+  accepted here, not just agent keys. A `scripted` version needs an
+  [opt-in header](#script-profiles).
 - **Invalid credential** → `401` (broken keys/tokens surface rather than silently
   downgrading to the shell).
 
@@ -1239,7 +1290,9 @@ and why silence beats a number that would later read as a lie.
 [script profile](#script-profiles) of the served version (sent to every caller
 that passes the gate) and of the current version (credentialed callers only, on
 the same terms as `x-doc-current-version`). Both are sent on the `200` and the
-`304`.
+`304`. A credentialed read of a **scripted** version returns a static
+placeholder unless it sends `X-Accept-Script-Profile: scripted` (see
+[Script profiles](#script-profiles)).
 
 **Conditional GET (`If-None-Match` → `304`).** Send `If-None-Match: "v<n>"`
 (the `ETag` from a prior response) and, if it still names the version this
@@ -1590,7 +1643,9 @@ staged bytes before deciding to
 With [per-document content origins](#per-document-content-origins) on, the
 shell frames `<doc origin>/d/:public_id/v/:n/raw?t=<capability>` instead, and
 the app-origin `/v/:n/raw` accepts only the operator **Bearer** token (a cookie
-session no longer opens it) and adds a bare CSP `sandbox`.
+session no longer opens it) and adds a bare CSP `sandbox`. In every mode, a
+Bearer read of a `scripted` version returns the
+[placeholder](#script-profiles) unless it opts in.
 
 > **No restore here.** Restoring a historical version is
 > [`POST /admin/documents/:public_id/restore`](#post-admindocumentspublic_idrestore)
@@ -2119,18 +2174,19 @@ and consistent with the rest of `/admin/*`).
 | `tags` | string[] | optional. Charset-sanitized like every write surface (`[A-Za-z0-9_-]`). |
 | `slug` | string | optional. Unique handle `/^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/`. |
 | `visibility` | `"public" \| "private"` | optional. **Birth** visibility (atomic), else the deploy default (`DEFAULT_DOCUMENT_VISIBILITY`, normally `private`). A document born `public` also **publishes `v1` at birth**, so it is never public with nothing to serve ([published vs current](#published-vs-current-version)). |
-| `script_profile` | `"static" \| "scripted"` | optional, default `static`. `scripted` keeps inline `<script>` and form controls and runs them on the document's own origin ([Script profiles](#script-profiles)). `400 bad_request` unless `ALLOW_DOCUMENT_SCRIPTS` is on with per-document origins. A scripted document is born **`private`** whatever the deploy default says, unless this same request sends `"visibility": "public"`. The operator is the only writer of scripted versions in `3.3.0`. |
+| `script_profile` | `"static" \| "scripted"` | optional, default `static`. `scripted` keeps inline `<script>` and form controls and runs them on the document's own origin ([Script profiles](#script-profiles)). `409 scripts_disabled` unless `ALLOW_DOCUMENT_SCRIPTS` is on with per-document origins. A scripted document is born **`private`** whatever the deploy default says, unless this same request sends `"visibility": "public"`. |
 
 **`201 Created`** — the shared [`WriteResponse`](#shared-response-shapes) shape
 (`{ public_id, url, version, size_bytes, sanitizer_v, modified, stripped,
-will_not_render, title, description, tags, slug, script_profile }`), with
+will_not_render, title, description, tags, slug, script_profile, visibility, published_version }`), with
 `Location` + `ETag: "v1"` headers — identical to [`POST /d`](#post-d).
 
 | Status | `error` | When |
 |---|---|---|
-| `400` | `bad_json` / `bad_request` / `empty_body` | unparseable JSON, invalid/missing field (incl. an unknown `script_profile`, or `scripted` with scripts disabled), or empty `content` |
+| `400` | `bad_json` / `bad_request` / `empty_body` | unparseable JSON, invalid/missing field (incl. an unknown `script_profile`), or empty `content` |
 | `401`/`403` | `unauthorized` / `csrf_failed` | operator auth (cookie-authed mutations need `X-CSRF-Token`) |
 | `409` | `slug_taken` / `slug_retired` | slug in use by a live doc, or previously used and retired |
+| `409` | `scripts_disabled` | `script_profile: "scripted"` while this deployment doesn't run scripts |
 | `413` | `too_large` / `storage_cap_exceeded` | input or fleet cap exceeded |
 | `422` | `invalid_slug` / `too_deep` | slug validation failure (carries `reason`), or sanitized render nests past 512 levels (carries `limit`/`depth`) |
 
@@ -2147,7 +2203,7 @@ expose. **Auth: operator.**
 field inherits the prior value and an explicit `""` clears (same inheritance as
 [`PUT /d/:id`](#put-dpublic_id)). An omitted `script_profile` inherits the
 current version's profile; an explicit one switches it (and is a real change,
-never collapsed). `"scripted"` is a `400 bad_request` while scripts are
+never collapsed). `"scripted"` is a `409 scripts_disabled` while scripts are
 disabled. An *inherited* scripted profile is accepted and simply renders static
 until they're on.
 
@@ -2176,6 +2232,7 @@ public document is different — birth publishes `v1`.)
 | `401`/`403` | `unauthorized` / `csrf_failed` | operator auth |
 | `404` | `not_found` | no such (missing or revoked) document |
 | `409` | `slug_taken` / `slug_retired` | slug conflict |
+| `409` | `scripts_disabled` | an explicit `script_profile: "scripted"` while this deployment doesn't run scripts |
 | `412` | `precondition_failed` | `If-Match` version mismatch (carries `current_version`) |
 | `413` | `too_large` / `storage_cap_exceeded` | input or fleet cap exceeded |
 | `422` | `invalid_slug` / `too_deep` | slug validation failure, or sanitized render nests past 512 levels |
@@ -2344,7 +2401,10 @@ copy — see [`PUT /d/:public_id`](#put-dpublic_id).
   "title": "My document",
   "description": null,
   "tags": ["metrics"],
-  "slug": "north-island-report"
+  "slug": "north-island-report",
+  "script_profile": "static",
+  "visibility": "private",
+  "published_version": null
 }
 ```
 
@@ -3335,6 +3395,16 @@ guards the visibility flip, the two list routes take `?script_profile=`, and
 config-gated (`ALLOW_DOCUMENT_SCRIPTS` on top of `CONTENT_ORIGIN`) and off by
 default; see [Script profiles](#script-profiles).
 
+`4.0.0` (window open since 2026-12-24) is a **MAJOR**. Its ledger lives above
+`OPENAPI_INFO_VERSION` in `src/openapi.ts`. For scripted documents it carries
+three breaks: a credentialed byte read of a scripted version returns a
+placeholder unless it opts in; requesting `scripted` where scripts are off is
+`409 scripts_disabled`, was `400 bad_request`; and an agent update that omits
+the profile now inherits `scripted`, where `3.3.0` stored it as `static`. It
+also adds the agents' `X-Doc-Script-Profile` header and `script_profile` tool
+input, and required `visibility` / `published_version` fields on every write
+response. See [Script profiles](#script-profiles).
+
 The first-party Dart CLI re-pinned at the landing (`cli/tool/CONTRACT_VERSION`
 is `3.0.1`).
 
@@ -3992,6 +4062,15 @@ the document to mutate.
 A write is never routed through a retired slug's redirect (that would patch a
 document the caller never named): a retired `slug` is a hard
 `slug_retired`, naming the forward target for reads only.
+
+**Agents can write scripted documents.** `publish_document` and
+`update_document` take an optional `script_profile` (`static` | `scripted`) with
+the same rules as the HTTP `X-Doc-Script-Profile` header
+([Script profiles](#script-profiles)): omitted is `static` on publish and
+inherited on update, and `scripted` fails with `scripts_disabled` where the
+deployment doesn't run scripts. `edit_document` has no such input and keeps the
+document's profile. A scripted document published by an agent is always born
+private; no tool can publish or promote it.
 
 **An agent cannot rename a `public` document.** `update_document` /
 `edit_document` fail **`slug_locked`** when the `new_slug` field would change or clear

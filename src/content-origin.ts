@@ -251,6 +251,15 @@ export function allowDocumentScripts(env: Env): boolean {
 }
 
 /**
+ * The one message behind the `scripts_disabled` refusal (HTTP 409 and the MCP
+ * tool error alike), so the three write doors give the same next step.
+ */
+export const SCRIPTS_DISABLED_MESSAGE =
+  'this deployment does not run scripted documents, so script_profile "scripted" was refused and ' +
+  "nothing was stored. Write a static version instead (script_profile \"static\", or omit it when " +
+  "creating); only the operator can enable document scripts (CONTENT_ORIGIN + ALLOW_DOCUMENT_SCRIPTS)";
+
+/**
  * Whether a version with this stored profile RUNS as scripted right now (QL-871
  * PR 4a): rung 3 is on AND the profile is `scripted`. The one predicate every
  * render site (content `/raw`, the shells, the interstitial) asks, so the kill

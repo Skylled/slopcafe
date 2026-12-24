@@ -33,6 +33,9 @@
  * to redefine it.
  */
 
+import type { ScriptProfile } from "./contract.js";
+
+
 // ---------------------------------------------------------------------------
 // Public limits & constants
 // ---------------------------------------------------------------------------
@@ -626,4 +629,21 @@ export function parseMetadataHeaders(req: Request): DocumentMetadataInput {
   }
 
   return opts;
+}
+
+/**
+ * `X-Doc-Script-Profile: static | scripted` on `POST /d` / `PUT /d/:id` (QL-871).
+ *
+ * Separate from `parseMetadataHeaders` because its rules differ: the profile
+ * picks the sanitizer allowlist rather than describing the document, so an
+ * unknown value is REJECTED (`null`), never ignored — silently storing a typo'd
+ * `scriptd` as static would strip the caller's scripts, and silently inheriting
+ * would be worse. An empty value is unknown too: there is nothing to "clear".
+ * Header absent → `undefined` (static on create, inherit on update).
+ */
+export function parseScriptProfileHeader(req: Request): ScriptProfile | undefined | null {
+  const raw = req.headers.get("x-doc-script-profile");
+  if (raw === null) return undefined;
+  const value = raw.trim().toLowerCase();
+  return value === "static" || value === "scripted" ? value : null;
 }

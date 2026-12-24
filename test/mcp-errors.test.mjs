@@ -311,6 +311,18 @@ for (const tool of ["update_document", "edit_document"]) {
   );
 }
 
+// The script profile (QL-871 PR 4b): exactly the two whole-body writes select
+// it. edit_document inherits, and no curation or read tool may take it.
+check(
+  "script_profile is an input of publish_document and update_document only",
+  JSON.stringify([...inputSchemaBlocks].filter(([, b]) => /\bscript_profile\s*:/.test(b)).map(([n]) => n).sort()) ===
+    JSON.stringify(["publish_document", "update_document"]),
+);
+check(
+  "publish_document passes no visibility override alongside it",
+  /undefined,\s*waitUntil,[^\n]*\n\s*false,[^\n]*\n\s*script_profile,/.test(src),
+);
+
 // Where a read-only classification FILTER is allowed. Nothing else may name it.
 const VISIBILITY_FILTER_TOOLS = new Set(["list_documents"]);
 const settableVisibility = [...inputSchemaBlocks]

@@ -211,6 +211,26 @@ export const NEW_SLUG_FIELD_UPDATE = z
     "Omit this field to update such a document.",
   );
 
+export const SCRIPT_PROFILE_FIELD = z
+  .enum(["static", "scripted"])
+  .optional()
+  .describe(
+    "Optional; omit for \"static\" (no JavaScript), which is right for almost every " +
+    "document. \"scripted\" keeps inline <script> and interactive controls. A scripted " +
+    "document is ALWAYS born private and only the operator can make it public; an " +
+    "instance that doesn't run scripts answers `scripts_disabled`.",
+  );
+
+export const SCRIPT_PROFILE_FIELD_UPDATE = z
+  .enum(["static", "scripted"])
+  .optional()
+  .describe(
+    "Optional. INHERITS the current version's script profile when omitted, so an update " +
+    "to a scripted document stays scripted. When the new content is derived from input " +
+    "you don't control, pass \"static\" explicitly. \"scripted\" on an instance that " +
+    "doesn't run scripts → `scripts_disabled`.",
+  );
+
 /**
  * Build the DocumentMetadataInput core expects from the four optional tool
  * args. Distinguishes "field absent from the JSON-RPC args" (undefined =

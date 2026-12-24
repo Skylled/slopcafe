@@ -100,6 +100,21 @@ Defined in [`../src/serve-policy.ts`](../src/serve-policy.ts) and enforced by [`
 - `GET /d/:public_id` — a tiny first-party HTML **shell** (toolbar) that embeds…
 - `GET /d/:public_id/raw` — the sanitized document bytes, under the lockdown CSP.
 
+**The wall is a response header, so it ends where the response does.** An API
+client that fetches the bytes with its key and renders them itself, in an in-app
+WebView or a saved file, has left both the CSP and the sandbox behind. For
+`static` documents wall 2 still holds: the stored bytes contain no script. A
+`scripted` version's bytes do, so a read that sends `Authorization` and would
+return one gets a script-free placeholder instead, unless it says
+`X-Accept-Script-Profile: scripted`
+([`../src/script-withhold.ts`](../src/script-withhold.ts); contract in
+[`http-api.md`](http-api.md#script-profiles)). This is a safe default for clients that
+never heard of scripted documents, not an access control: the caller may read
+the document either way. One read is outside it. A tool that fetches a *public*
+scripted document's `/raw` with **no** credential in single-domain mode makes
+the same request as the viewer's own frame, and gets the stored bytes. In
+multi-origin mode, the only mode that runs scripts, that request is a `404`.
+
 The platform's **own documentation** (`GET /docs/<name>` + `/docs/<name>/raw`,
 [`../src/platform-docs.ts`](../src/platform-docs.ts)) is a third render context
 built to the same shape: the same two-URL split, a byte-identical sandbox

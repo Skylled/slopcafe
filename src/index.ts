@@ -189,7 +189,7 @@ import {
 import { handleAuthorize } from "./authorize.js";
 import { parseIfMatch } from "./conditional.js";
 import type { ErrorCode, SourceFormat } from "./contract.js";
-import { allowDocumentScripts, contentOriginConfig } from "./content-origin.js";
+import { allowDocumentScripts, contentOriginConfig, SCRIPTS_DISABLED_MESSAGE } from "./content-origin.js";
 import { corsAllowedOrigins, normalizeOrigin, resolveAllowedOrigin, withCors } from "./cors.js";
 import { handleLogin, handleLogout } from "./login.js";
 import { requireOperator } from "./session.js";
@@ -204,7 +204,7 @@ import { handleMcp } from "./mcp.js";
 import { parseToolSelection } from "./mcp-toolset.js";
 import type { AwhProps } from "./mcp-auth.js";
 import { buildOpenApiDocument } from "./openapi.js";
-import { formatSlugReject, parseMetadataHeaders } from "./metadata.js";
+import { formatSlugReject, parseMetadataHeaders, parseScriptProfileHeader } from "./metadata.js";
 import { DCR_REGISTRATION_ENDPOINT, TOKEN_ENDPOINT, wrapWithOAuth } from "./oauth.js";
 import { sanitizerVersion } from "./sanitizer.js";
 import { toRevokeResponse, toWriteResponse } from "./wire.js";
@@ -1287,6 +1287,10 @@ function serveAppleAppSiteAssociation(env: Env): Response {
  * <img src>), so an agent gets a learnable signal instead of a silent
  * broken-image render.
  *
+ * `X-Doc-Script-Profile: static|scripted` (QL-871) picks the allowlist; absent →
+ * static. `scripted` → 409 scripts_disabled unless this instance runs scripts,
+ * and is always born private.
+ *
  * The response's `title`/`description`/`tags` reflect what was actually
  * stored — useful when title was derived, or when input was sanitized
  * (e.g. invalid tag chars stripped).
@@ -1310,6 +1314,8 @@ async function createDocument(req: Request, env: Env, ctx: ExecutionContext): Pr
   const body = verified.body;
   const origin = new URL(req.url).origin;
   const meta = parseMetadataHeaders(req);
+  const scriptProfile = parseScriptProfileHeader(req);
+  if (scriptProfile === null) return badScriptProfileHeader();
   const result = await publishDocumentCore(
     env,
     body,
@@ -1324,6 +1330,8 @@ async function createDocument(req: Request, env: Env, ctx: ExecutionContext): Pr
     meta,
     undefined, // visibilityOverride — agents never set birth visibility
     ctx.waitUntil.bind(ctx), // schedule the vector sync after the D1 batch commits
+    false, // allowReservedSlug
+    scriptProfile, // absent → static; a scripted create is born private (birthVisibility)
   );
   if (!result.ok) {
     switch (result.code) {
@@ -1362,6 +1370,8 @@ async function createDocument(req: Request, env: Env, ctx: ExecutionContext): Pr
           `slug "${result.slug}" was previously used and is retired; slugs are not reusable`,
           { slug: result.slug },
         );
+      case "scripts_disabled":
+        return jsonError(409, "scripts_disabled", SCRIPTS_DISABLED_MESSAGE);
     }
   }
 
@@ -1372,6 +1382,11 @@ async function createDocument(req: Request, env: Env, ctx: ExecutionContext): Pr
       ETag: `"v${result.version}"`,
     },
   });
+}
+
+/** 400 for an `X-Doc-Script-Profile` value outside the enum (both write routes). */
+function badScriptProfileHeader(): Response {
+  return jsonError(400, "bad_request", `X-Doc-Script-Profile must be "static" or "scripted"`);
 }
 
 /**
@@ -1399,6 +1414,8 @@ function parseInputFormat(contentTypeHeader: string | null): SourceFormat | null
  *     - HEADER EMPTY  → clear (description/tags/slug) or re-derive (title)
  *     - HEADER VALUE  → use after validation (tags charset-stripped; slug
  *                       rejected on invalid charset → 422, on collision → 409)
+ *   optional X-Doc-Script-Profile: static|scripted — ABSENT inherits the current
+ *     version's profile; unknown → 400; `scripted` with scripts off → 409
  *
  * Thin HTTP wrapper around updateDocumentCore. The HTTP-specific bits
  * (auth, content-type, If-Match parsing, header parsing) live here; the
@@ -1422,7 +1439,8 @@ function parseInputFormat(contentTypeHeader: string | null): SourceFormat | null
  *   401  bad/missing agent auth
  *   404  missing or revoked
  *   409  X-Doc-Slug requested a slug in use by another live doc (slug_taken),
- *        or one previously used and now retired (slug_retired — not reusable)
+ *        or one previously used and now retired (slug_retired — not reusable);
+ *        or scripts_disabled
  *   412  If-Match version doesn't match current_ver
  *   413  body too large / storage cap exceeded
  *   415  wrong content type
@@ -1465,6 +1483,8 @@ async function updateDocument(
   const body = verified.body;
   const origin = new URL(req.url).origin;
   const meta = parseMetadataHeaders(req);
+  const scriptProfile = parseScriptProfileHeader(req);
+  if (scriptProfile === null) return badScriptProfileHeader();
   const result = await updateDocumentCore(
     env,
     publicId,
@@ -1475,6 +1495,8 @@ async function updateDocument(
     format,
     meta,
     ctx.waitUntil.bind(ctx), // re-embed after the D1 batch commits
+    false, // allowReservedSlug
+    scriptProfile, // absent → inherit the current version's
   );
   if (!result.ok) {
     switch (result.code) {
@@ -1529,6 +1551,8 @@ async function updateDocument(
           `slug "${result.slug}" was previously used and is retired; slugs are not reusable`,
           { slug: result.slug },
         );
+      case "scripts_disabled":
+        return jsonError(409, "scripts_disabled", SCRIPTS_DISABLED_MESSAGE);
       // Migration 0018 / issue #43. This is the ONLY door where an agent can hit
       // the lock: the operator write door authors as `{kind:"operator"}`, and
       // setDocumentSlugCore is operator-gated. So the message has to tell the

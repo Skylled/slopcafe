@@ -335,4 +335,29 @@ scriptedCase(
   if (!passed) fails++;
 }
 
+{
+  // The opt-in hint (QL-871 PR 4b): only on a static write, only on the
+  // <script> entry, only when the caller says the instance runs scripts.
+  const input = '<p onclick="x()">a</p><script>1</script><iframe src="y"></iframe>';
+  const cleaned = "<p>a</p>";
+  const plain = detectAdvisories(input, cleaned);
+  const on = detectAdvisories(input, cleaned, { scriptsAvailable: true });
+  const scripted = detectAdvisories(input, cleaned, { scriptsAvailable: true, profile: "scripted", extractedTextLength: 200 });
+  const hinted = (g) => g.stripped.filter((e) => /X-Doc-Script-Profile/.test(e));
+  const cases = [
+    ["hint: silent by default", hinted(plain).length === 0],
+    ["hint: silent when the instance has scripts off",
+      JSON.stringify(detectAdvisories(input, cleaned, { scriptsAvailable: false })) === JSON.stringify(plain)],
+    ["hint: on exactly the <script> entry", hinted(on).length === 1 && hinted(on)[0].startsWith("1 <script>")],
+    ["hint: names both doors", /script_profile "scripted" \(MCP\)/.test(hinted(on)[0] ?? "")],
+    ["hint: every other entry unchanged", JSON.stringify(on.stripped.slice(1)) === JSON.stringify(plain.stripped.slice(1))],
+    ["hint: never on a scripted write", hinted(scripted).length === 0],
+    ["hint: nothing stripped → nothing said", detectAdvisories("<p>a</p>", "<p>a</p>", { scriptsAvailable: true }).stripped.length === 0],
+  ];
+  for (const [label, passed] of cases) {
+    console.log(`${passed ? "ok  " : "FAIL"} ${label}`);
+    if (!passed) fails++;
+  }
+}
+
 process.exit(fails === 0 ? 0 : 1);

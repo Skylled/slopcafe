@@ -51,14 +51,27 @@ export const MARKDOWN_CSP =
 const NEGOTIATED_VARY = "Accept, Authorization, Cookie";
 
 /**
- * Stamp `Vary` on a page response from a negotiated URL. 404s are returned
+ * Stamp `Vary` on a page response from a negotiated URL (merged with any
+ * `Vary` the handler set itself). 404s are returned
  * untouched so the opaque refusal stays exactly the bytes and headers it has
  * always been (they are `no-store`, so no cache can confuse them anyway).
  */
 export function withNegotiatedVary(res: Response): Response {
   if (res.status === 404) return res;
   const out = new Response(res.body, res);
-  out.headers.set("vary", NEGOTIATED_VARY);
+  // ADD to whatever the page handler already varies on, never replace it: the
+  // bytes branch of a scripted version varies on `X-Accept-Script-Profile` too
+  // (src/script-withhold.ts), and dropping that would let a cache hand the
+  // withheld placeholder to a caller who opted in, or the reverse.
+  const names = (out.headers.get("vary") ?? "")
+    .split(",")
+    .map((n) => n.trim())
+    .filter(Boolean);
+  const seen = new Set(names.map((n) => n.toLowerCase()));
+  for (const n of NEGOTIATED_VARY.split(", ")) {
+    if (!seen.has(n.toLowerCase())) names.push(n);
+  }
+  out.headers.set("vary", names.join(", "));
   return out;
 }
 

@@ -3,6 +3,7 @@
 
 /** The MCP core-failure → agent-readable message mappers (publish/update/edit/status + slug rejects). */
 
+import { SCRIPTS_DISABLED_MESSAGE } from "./content-origin.js";
 import type { editDocumentCore, publishDocumentCore, updateDocumentCore } from "./document-write.js";
 import type { setDocumentStatusCore } from "./document-lifecycle.js";
 import type { SlugReject } from "./metadata.js";
@@ -49,6 +50,8 @@ export function translatePublishError(
       return `slug "${err.slug}" is already in use by another LIVE document; choose a different slug (this one is claimable again only never — a revoked doc's slug is NOT freed either, it is retired)`;
     case "slug_retired":
       return `slug "${err.slug}" was previously used and is now retired; slugs are never reusable, so choose a different one`;
+    case "scripts_disabled":
+      return SCRIPTS_DISABLED_MESSAGE;
   }
 }
 

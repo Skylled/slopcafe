@@ -101,8 +101,12 @@ export const CORS_ALLOWED_REQUEST_HEADERS: readonly string[] = [
   "content-type",
   "if-match",
   "if-none-match",
+  // The scripted-bytes opt-in (src/script-withhold.ts). Without it here a web
+  // client could never ask for them — and would see the placeholder instead.
+  "x-accept-script-profile",
   "x-content-sha256",
   "x-doc-description",
+  "x-doc-script-profile",
   "x-doc-slug",
   "x-doc-tags",
   "x-doc-title",
@@ -149,6 +153,8 @@ export const CORS_EXPOSED_RESPONSE_HEADERS: readonly string[] = [
   "x-doc-current-script-profile",
   "x-sanitizer-version",
   "x-script-profile",
+  // "These bytes are the placeholder, not the document" (src/script-withhold.ts).
+  "x-script-withheld",
 ];
 
 /**
