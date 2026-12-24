@@ -403,6 +403,18 @@ export function deriveTitleFromHtml(cleanedHtml: string): string | null {
   return allText.slice(0, TITLE_FALLBACK_CHARS);
 }
 
+const MATH_RE = /<math\b[\s\S]*?<\/math>/g;
+const TEX_ANNOTATION_RE = /<annotation encoding="application\/x-tex">([\s\S]*?)<\/annotation>/;
+
+/**
+ * A formula in a heading becomes `$tex$`, as in the text channel. Without this
+ * the tag strip would print it twice: once as loose tokens, once as TeX.
+ */
+function mathToText(math: string): string {
+  const tex = TEX_ANNOTATION_RE.exec(math)?.[1]?.trim();
+  return tex ? `$${tex}$` : math;
+}
+
 /**
  * Strip HTML tags, decode the entity set our sanitizer emits, collapse
  * whitespace, trim. Used by both the H1 path and the fallback path. Not
@@ -410,7 +422,7 @@ export function deriveTitleFromHtml(cleanedHtml: string): string | null {
  * so a small regex is sufficient.
  */
 function flattenHtmlText(html: string): string {
-  return decodeEntities(html.replace(TAG_RE, " "))
+  return decodeEntities(html.replace(MATH_RE, mathToText).replace(TAG_RE, " "))
     .replace(WS_RUN_RE, " ")
     .trim();
 }
