@@ -2,7 +2,7 @@ name: slopcafe_cli
 description: >-
   Command-line client for the Slopcafe agent web host. Covers the agent-key
   HTTP surface (publish, update, edit, read, get, list, search, pack, find,
-  links, health, whoami, spec, config) with first-class byte-exact publishing.
+  links, diff, notes, tags, status, health, whoami, spec, config) with first-class byte-exact publishing.
   The typed model layer under lib/api/ is generated from the backend's
   openapi.json by tool/generate_api.dart.
 # MIRRORS `cliVersion` in lib/src/runner.dart, which is the source of truth

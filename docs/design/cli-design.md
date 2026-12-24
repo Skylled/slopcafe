@@ -18,8 +18,10 @@ deadline, and in a different shape per command is not one. **0.4.1** kept the
 *what a document is* from *what it publishes*: the `ETag` the preflight had been
 reading became the **served** version, so an update to a public document with a
 staged write began failing its own precondition. **4.0.0** makes the CLI aware
-of scripted documents, and closes the generator hole that made re-pinning past
-contract 3.0.1 unsafe.
+of scripted documents, closes the generator hole that made re-pinning past
+contract 3.0.1 unsafe, and adds the release's agent-key features: keyless public
+reads, document URLs as identifiers, `notes`, `diff`, and the note and
+script-profile list filters.
 
 ## Scope
 
@@ -44,6 +46,11 @@ CLI is as capable as the MCP connector for a single agent:
   accounting + omitted-members menu go to stderr — so a boot prompt gets a
   one-call ingest and `--json` gets the raw `PackResponse` envelope. `from` is
   resolved server-side (live-slug-first), so `pack` skips `resolveDocId`.
+- **Public reads:** `read` without a key (or with `--public`) uses the Markdown
+  twin, `GET /d/:id.md` / `GET /s/:slug.md`.
+- **Review:** `diff` (`GET /d/:id/diff`), `notes list` and `notes add`
+  (`GET`/`POST /d/:id/notes`). Dismissing and deleting notes are operator doors
+  and stay out.
 - Meta: `GET /healthz`, `GET /openapi.json`; a key-acceptance probe (`whoami`)
   — which verifies it is talking to a *Slopcafe* instance before sending the key,
   rather than reading any non-401 as success.
@@ -117,8 +124,14 @@ in 3.0.2 re-spelled most of them `type: ["string", "null"]` and left the rest
 `type` as a string, so about 40 fields fell through to `required dynamic`. That
 compiles, so nothing failed. Both spellings now resolve through one path, and a
 shape the generator can't map **aborts the run** (allowlist: `_dynamicProps`), so
-the next re-spelling is loud. The Flutter app's original generator needs the same
-change before its own re-pin.
+the next re-spelling is loud.
+
+**A property can also break the generated code by its name.** `identical`, on the
+diff response, shadowed the `dart:core` function freezed calls, and the models
+stopped compiling. `dart analyze` stayed green because generated files are
+excluded; only `dart test` showed it. Such names now get a `Value` suffix in Dart
+and keep their wire name. The Flutter app's original generator needs both changes
+before its own re-pin.
 
 Rather than extract a shared package (which would mean refactoring the working
 app and coordinating a third repo), the CLI **vendors the generator** and
@@ -283,6 +296,42 @@ Design choices worth recording:
     did.
   - *The live-script warning survives `--accept-scripted`.* The flag speaks for
     whoever ran the command, not for whoever opens the file later.
+- **A write reports the publication gap from its own response.** Contract 4.0.0
+  puts `visibility` and `published_version` on every write, so "stored as v8,
+  readers still see v4" is now a statement of fact. It replaces a comparison of
+  the preflight's two version numbers, which `--force`, `--if-match` and `edit`
+  never ran, and which could not see the most common case: the first unpublished
+  write to a fully published document.
+- **Two markdown reads, always labelled.** The keyless twin serves the
+  *published* version and `/text` the *current* one. Keyed `read` stays on
+  `/text`, since an agent about to write needs what it is writing onto; a note
+  on stderr and `version_kind` under `--json` say which one was returned. A
+  rejected key is an error, never a fall-back: silently swapping current for
+  published is the one mistake here a caller could not detect. The twin's
+  version comes from its front matter, because its `ETag` is an opaque validator
+  whose format has already changed once.
+- **A URL is an identifier, and the key stays home** (`doc_ref.dart`). Commands
+  accept `/d/…` and `/s/…` links on the configured base. For any other origin,
+  `read` builds a client that has no key, and everything else is a usage error.
+  Sending the key to whatever host a pasted link names would hand the whole
+  corpus to it. Redirects are reported rather than followed for the same reason.
+- **Other people's text is defused for a terminal, never for a program**
+  (`terminal.dart`). Titles, snippets, notes and diffs are written by whoever
+  holds a key. `Output.result` and the stderr helpers replace control and bidi
+  characters with `<U+001B>`-style markers, so a new command gets this without
+  asking. `diff` also marks zero-width characters, because it is what someone
+  approves a change from; elsewhere they are left alone, since emoji and
+  right-to-left text need them. `--json`, `-o` and document bodies are verbatim.
+  Each line of a note sits behind a `|` gutter, so a body can't imitate the next
+  note's header.
+- **`diff` says what its text leaves out.** Truncation, a markup-only change, a
+  changed title or script profile, and the markdown view's omission of large
+  scripts all go to stderr. It exits `0` on a difference: in this CLI a non-zero
+  code means failure, and a third meaning for `1` would break callers.
+- **No `visibility`/`publication` list filters**, though `GET /d` accepts them
+  from an agent key. They are harmless reads, but the rule that the CLI never
+  grows a visibility flag is easier to keep whole than to qualify; `--json` rows
+  carry both fields. A test walks every command and flag for the banned verbs.
 - **A 2xx that doesn't decode is explained, and a write says it happened.** The
   generated models treat every required field as present, so a server older than
   the pin used to surface as `type 'Null' is not a subtype of type 'String'`.
@@ -422,14 +471,19 @@ older backend is the one being written — and for the reported read version.)
 - **Script profiles** (`test/script_profile_test.dart`): every read/write message
   against both kinds of server (returns scripted HTML / withholds it; honours the
   profile header / ignores it), including that stdout is never touched.
+- **Public reads and links** (`test/public_read_test.dart`): above all that no
+  request to another origin carries the key, and which version each read reports.
+- **Notes, diff and terminal safety** (`test/notes_diff_test.dart`).
 - **Version drift** (`test/version_test.dart`): pins `runner.dart`'s `cliVersion`
   to `pubspec.yaml`'s `version:` — they once read 0.3.0 and 0.1.0, so neither
   `--version` nor `dart pub global list` could tell an operator which build was
   installed — and `contractVersion` to `tool/CONTRACT_VERSION`, so the CLI can't
   claim a contract its generated models weren't built from.
-- **Live**: validated end-to-end against a local `wrangler dev` (publish →
-  read → `--if-match auto` update → source/links), including a byte-exact
-  `source_sha256` match and the UTF-8-body / non-ASCII-header behaviors.
+- **Live** (`cli/tool/live_check.sh`): every command against a local Worker the
+  script starts itself, in single-origin mode, with per-document origins and
+  scripts on, and with scripts switched off over the same corpus. Run it after a
+  re-pin: the fixtures can only confirm what we believe the server says. It is
+  not in CI, and has no option to target a deployment.
 
 ## Not bundled, not mirrored
 
