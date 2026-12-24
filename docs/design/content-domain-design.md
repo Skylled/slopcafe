@@ -1,7 +1,15 @@
 # Separate content domain (+ per-document origins & scripted documents) — design note
 
-**Status:** **deferred — post-V1 (refreshed 2026-12 for pickup, Round 9: final cleanup — all decisions resolved, ready for implementation).**
-Not built yet; this is the plan of record for when it ships. The motivating
+**Status: BUILT (contract 4.0), off by default, and not yet enabled on a real zone.**
+Isolation is verified in Chromium 159 against a local Worker
+([§14.1](#141-observed-in-a-real-browser-2026-12)). Firefox, Safari, mobile
+browsers and the live Cloudflare zone are unverified, and an independent
+adversarial security review has not been done. The *As built* notes in the
+[implementation plan](#proposed-implementation-plan-pr-sized-slices) record where
+the code differs; elsewhere this note keeps the wording it was planned in. To
+turn it on, follow [`cloudflare-setup.md` §15](../cloudflare-setup.md#15-per-document-content-origins-optional-ql-871).
+
+The motivating
 feature is **scripted (JS) documents**, and **per-document origins on a separate
 registrable content domain (`<docid>.slopcafe.tech`)** are the security and
 storage architecture for them (§1). Within the Interoperable Context initiative,
@@ -51,6 +59,8 @@ unguessable 128-bit `public_id` (§4).
 ---
 
 ## Status 2026-12
+
+*The state of the plan when work began. All the slices below are now built.*
 
 Audited against `main` (`99b87e2`, 21 migrations, sanitizer `ammonia-v1.8`) as
 Kyle picks this back up with the newly registered `slopcafe.tech` content domain
@@ -566,6 +576,8 @@ shared Worker request budget.)*
    compare, non-integer/`< 1` `v` rejected, non-string/mismatched `d` rejected,
    scope/doc/version mismatch, epoch/pepper rotation, empty pepper, config
    ladder).
+   *As built (PR 1):* as planned, in `src/content-origin.ts` and
+   `src/content-cap.ts`.
 2. **PR 2 — Outermost host dispatch, framed-only gate, token wiring,
    per-document static serving & zone WAF/HSTS rollout gate**
    (`src/index.ts`, `src/serve-policy.ts`, `src/serve-shell.ts`, `src/serve.ts`,
@@ -672,6 +684,10 @@ shared Worker request budget.)*
    `HOMEPAGE_PUBLIC_ID`, `/d/:id`, `/s/:slug`, `/d/:id/v/:n` all render framed
    while `/docs/:name` stays on `slopcafe.com`, and third-party framing from
    another origin is blocked by `frame-ancestors`).
+   *As built (PR 2):* the content branch is `src/serve-content.ts`, and the
+   contract bump was `3.1.0`. The apex answers `302` to the app. The help entry
+   links to `/docs/viewer-help`. **The rollout gate above has not been run:** no
+   content zone has been set up or checked.
 3. **PR 3 — Schema, scripted sanitizer profile, `markdown.rs` updates, all-consumer
    metadata & `H` guardrails, advisories, CORS headers & backup/restore**
    (`migrations/0022_script_profile.sql`, `sanitizer/src/lib.rs`,
@@ -1099,6 +1115,9 @@ shared Worker request budget.)*
    `docs/agent-setup-runbook.md` / SOLO spec §0/§5/§7, `npm run build:docs`).
    *Tests:* `npm run typecheck && npm test` (`test:docs-bundle`, `test:openapi`,
    `test:lockstep`) and `npm run test:e2e`.
+   *As built (PR 5):* done as part of the 4.0 release documentation. "Built" here
+   means the code and its tests. It does not cover the rollout gate, the
+   unverified browsers, or an independent review.
 
 ---
 
@@ -3858,11 +3877,11 @@ the §3 constraint #1 guarantee.
      cross-site boundary (§9–§10).
 - **SOLO spec §0/§5/§7 ([`agent-knowledge-host-spec-SOLO-v1.md`](agent-knowledge-host-spec-SOLO-v1.md)).**
   As this feature lands (PR 4a & PR 4b in lockstep, with final audit in PR 5),
-  SOLO spec §0, §5, and §7 will be updated from "single separate content domain
+  SOLO spec §0, §5, and §7 were updated from "single separate content domain
   … no per-document origin" to as-built per-document origins
-  (`<docid>.slopcafe.tech`) and agent-open born-private scripted publishing.
-  Until then the spec's current-build sentences stay accurate (same-origin under
-  sandbox+CSP is the load-bearing wall today).
+  (`<docid>.slopcafe.tech`) and agent-open born-private scripted publishing. In
+  the default configuration, same-origin under sandbox+CSP is still the
+  load-bearing wall.
 
 ## 17. Deferred / future follow-ups
 

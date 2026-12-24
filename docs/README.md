@@ -20,7 +20,7 @@ using only these docs, without reading the Worker's source.
 | [`../skills/connector-guide.md`](../skills/connector-guide.md) | **Human-facing connector setup** — wiring Claude/Gemini/Cowork connectors to the `/mcp` endpoint. |
 | [`../skills/slopcafe/`](../skills/slopcafe/SKILL.md) | **The installable Agent Skill** — a short `SKILL.md` that teaches an agent when and how to use Slopcafe, with the authoring contract as a reference file. `SKILL.md` is served at `/docs/agent-skill`. |
 | [`agent-plugin.md`](agent-plugin.md) | **The Agent Plugin bundle** at the repo root (`plugin.json`, `mcp.json`, the skill), and what about it is still unverified. Repo-only. |
-| [`feature-roadmap.md`](feature-roadmap.md) | **What's coming next** — brief summaries of upcoming features (multi-domain, optional JS, librarian agent, context packs) with forward links to each design note. Forward-looking, not part of the current contract. |
+| [`feature-roadmap.md`](feature-roadmap.md) | **What's coming next** — brief summaries of what is left (verifying scripted documents, fonts, the librarian agent) with forward links to each design note. Forward-looking, not part of the current contract. |
 | [`design/`](design/README.md) | **Design notes & specs** — the rationale layer: why each feature exists, the SOLO/PLATFORM conceptual specs, and aspirational blueprints. Read for the *why*, not the wire contract. |
 
 ## Running your own deployment (operators & forkers)
@@ -126,7 +126,7 @@ name mean the same thing on every deployment.
 
 If you'd rather not hand-roll either, [`../cli/`](../cli/README.md) is a Dart
 command-line client over the agent-key HTTP surface (publish, list, search,
-context packs, read, update, edit, links) with byte-exact publishing and a
+context packs, read, diff, notes, update, edit, links) with byte-exact publishing and a
 uniform `--json` contract — built for headless agents and scripts. Its typed
 models are generated from `openapi.json`, so it's a consumer of the same
 contract, not a second one.
