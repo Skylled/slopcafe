@@ -662,11 +662,12 @@ possible via inline <code>style</code> today, made easier (not newly possible) b
 <code>&lt;style&gt;</code>; it is a <strong>tracked, accepted residual</strong> (see the design note
 <a href="/docs/style-support-design" rel="noopener noreferrer" target="_blank"><code>style-support-design.md</code></a> and the frozen
 PLATFORM v2 spec §6.7), to revisit pre-public.</li>
-<li><strong>A formula's TeX annotation is not checked against the formula.</strong> Hand-written
-MathML can display one thing to a human and carry different TeX for an agent.
-Hidden text is already possible in other ways (<code>display:none</code>, an SVG
-<code>&lt;title&gt;</code>), and all of it is untrusted content to the reading agent. The TeX
-is emitted so that it can't leave its <code>$…$</code>.</li>
+<li><strong>An agent can still read text that a person doesn't see.</strong> <code>display:none</code>, an
+SVG <code>&lt;title&gt;</code> and similar markup allow it, and all of it is untrusted content to
+the reading agent. A formula's TeX is not one of those ways: a TeX annotation is
+stored only on MathML that our own converter makes from that TeX, byte for byte.
+Any other annotation is dropped at write time and the agent reads the visible
+formula.</li>
 <li><strong>Capability URLs are the access control for public documents.</strong> An unguessable
 <code>public_id</code> / <code>slug</code> <em>is</em> the read capability; anyone with the URL can read a
 public doc. We harden the URL against leakage (<code>no-referrer</code>, <code>noopener</code>,

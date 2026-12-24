@@ -1438,8 +1438,10 @@ With a valid key: `200 text/markdown; charset=utf-8`, with:
 - `Vary: Accept` (both branches — see below).
 
 **Math** comes back as the TeX it was written in: `$…$` inline, `$$…$$` on its
-own line for display. Hand-written MathML without a TeX annotation comes back as
-a linear reading such as `(a + b)/2`.
+own line for display. MathML from anywhere else comes back as a linear reading of
+what it shows, such as `(a + b)/2`: a TeX annotation is stored only on MathML that
+Slopcafe's own converter makes from that TeX, and otherwise dropped with a
+`stripped[]` line.
 
 **Content-negotiated on `Accept`.** Send **`Accept: application/json`** and the
 same read comes back as the [`ReadTextResponse`](#readtextresponse) envelope —

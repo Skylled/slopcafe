@@ -17,6 +17,7 @@
 //!     BEFORE the (recursive) converter sees it.
 
 use std::borrow::Cow;
+use std::ops::Range;
 
 use math_core::{LatexToMathML, MathCoreConfig, MathDisplay, TaggingStrategy};
 use pulldown_cmark::{Event, Options, Parser};
@@ -104,14 +105,22 @@ const TEXT_ONLY_TAGS: &[&str] = &["mi", "mn", "mo", "ms", "mtext", "annotation"]
 /// once either kind has been seen in an SVG, the rest is read without skipping.
 /// That can only find more to object to.
 pub fn islands_are_closed(cleaned: &str) -> bool {
+    closed_islands(cleaned).is_some()
+}
+
+/// The byte range of every `<math>…</math>`, or `None` if any isn't closed.
+fn closed_islands(cleaned: &str) -> Option<Vec<Range<usize>>> {
     // Elements the serializer writes UNescaped (html namespace).
     const RAW: &[&str] = &["style", "script", "xmp", "iframe", "noembed", "noframes", "plaintext"];
     let mut rest = cleaned;
     let mut stack: Vec<&str> = Vec::new();
+    let mut islands = Vec::new();
+    let mut start = 0;
     let (mut svg_depth, mut raw_in_svg) = (0usize, false);
     while let Some(lt) = rest.find('<') {
+        let at = cleaned.len() - rest.len() + lt;
         rest = &rest[lt + 1..];
-        let Some(gt) = rest.find('>') else { return false };
+        let Some(gt) = rest.find('>') else { return None };
         let tag = &rest[..gt];
         rest = &rest[gt + 1..];
         let (closing, body) = match tag.strip_prefix('/') {
@@ -131,6 +140,7 @@ pub fn islands_are_closed(cleaned: &str) -> bool {
             }
             if name == "math" {
                 stack.push(name);
+                start = at;
             } else if RAW.contains(&name) && (raw_in_svg || svg_depth > 0) {
                 raw_in_svg = true;
             } else if RAW.contains(&name) {
@@ -142,25 +152,111 @@ pub fn islands_are_closed(cleaned: &str) -> bool {
                 } else {
                     rest.find(&close)
                 };
-                let Some(end) = end else { return false };
+                let Some(end) = end else { return None };
                 rest = &rest[end + close.len()..];
             }
             continue;
         }
         if closing {
             if stack.pop() != Some(name) {
-                return false;
+                return None;
+            }
+            if stack.is_empty() {
+                islands.push(start..cleaned.len() - rest.len());
             }
             continue;
         }
         let parent_is_text_only = stack.last().is_some_and(|p| TEXT_ONLY_TAGS.contains(p));
         if parent_is_text_only || name == "math" || !MATHML_TAGS.contains(&name) {
-            return false;
+            return None;
         }
         stack.push(name);
     }
-    stack.is_empty()
+    stack.is_empty().then_some(islands)
 }
+
+/// Drop every TeX annotation that doesn't say what its formula shows.
+///
+/// The text channel, search and derived titles read the annotation; people see
+/// the MathML beside it and never the annotation. Whether two notations mean the
+/// same can't be judged, but this can: an annotation stays only if OUR converter
+/// makes exactly this island out of it. So the output of `markdown_to_html`
+/// keeps its TeX, also when it is published again as HTML, and an annotation by
+/// hand or by another tool goes, after which readers get the visible content.
+///
+/// `cleaned` has passed `islands_are_closed`; `clean` is the pass that made it.
+/// The renderer brings the per-document budgets, and a formula past them counts
+/// as not matching.
+pub fn drop_unproven_annotations(cleaned: String, clean: impl Fn(&str) -> String) -> String {
+    if !cleaned.contains("<annotation") {
+        return cleaned;
+    }
+    let Some(islands) = closed_islands(&cleaned) else { return cleaned };
+    let mut tex = TexRenderer::new();
+    let mut rendered = String::new();
+    // Per island with a TeX annotation: where, and what the first one renders to.
+    let mut claims = Vec::new();
+    for island in islands {
+        let found = tex_annotations(&cleaned, island.clone());
+        let Some((_, source)) = found.first() else { continue };
+        let block = cleaned[island.clone()].split('>').next().is_some_and(|tag| tag.contains(" display=\"block\""));
+        let html = tex.render(&unescape(source), block);
+        let is_math = html.starts_with("<math");
+        if is_math {
+            rendered.push_str(&html);
+        }
+        claims.push((island, found, is_math));
+    }
+    if claims.is_empty() {
+        return cleaned;
+    }
+    let rendered = clean(&rendered);
+    let expected = closed_islands(&rendered).unwrap_or_default();
+    // One range per formula, in order; if not, nothing can be vouched for.
+    let aligned = expected.len() == claims.iter().filter(|c| c.2).count();
+    let mut expected = expected.into_iter().map(|range| &rendered[range]);
+    let mut out = String::with_capacity(cleaned.len());
+    let mut copied = 0;
+    for (island, found, is_math) in claims {
+        let want = if is_math { expected.next() } else { None };
+        if aligned && want == Some(&cleaned[island]) {
+            continue;
+        }
+        for (range, _) in found {
+            out.push_str(&cleaned[copied..range.start]);
+            copied = range.end;
+        }
+    }
+    out.push_str(&cleaned[copied..]);
+    out
+}
+
+/// Every non-blank TeX `<annotation>` in a closed island: its element's range,
+/// and its text still escaped.
+fn tex_annotations(cleaned: &str, island: Range<usize>) -> Vec<(Range<usize>, &str)> {
+    const END: &str = "</annotation>";
+    let mut found = Vec::new();
+    let mut at = island.start;
+    while let Some(i) = cleaned[at..island.end].find("<annotation") {
+        let start = at + i;
+        let element = &cleaned[start..island.end];
+        let (Some(gt), Some(close)) = (element.find('>'), element.find(END)) else { break };
+        at = start + close + END.len();
+        let text = &element[gt + 1..close];
+        // Ammonia compares the value without regard to case, so do the same.
+        let is_tex = element[..gt].to_ascii_lowercase().contains(&format!(" encoding=\"{TEX_ENCODING}\""));
+        if is_tex && !text.trim().is_empty() {
+            found.push((start..at, text));
+        }
+    }
+    found
+}
+
+/// Undo the serializer's escaping of text.
+fn unescape(text: &str) -> String {
+    text.replace("&nbsp;", "\u{a0}").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+}
+
 
 // ---------------------------------------------------------------------------
 // TeX → MathML (not a trust boundary)

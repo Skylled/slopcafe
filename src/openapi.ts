@@ -503,7 +503,8 @@ import {
  *     every Markdown read returns a formula as its TeX, `$…$` or `$$…$$`; a
  *     document without math converts byte-identically. `will_not_render[]`
  *     reports formulas that could not be typeset, `stripped[]` a removed
- *     `<math>` or `<annotation-xml>`. Stamps: `sanitizer_v` `ammonia-v1.9` /
+ *     `<math>`, `<annotation-xml>`, or a TeX `<annotation>` that isn't the
+ *     formula's own. Stamps: `sanitizer_v` `ammonia-v1.9` /
  *     `ammonia-scripted-v1.1`, `converter_v` `awh-md-v4`.
  */
 export const OPENAPI_INFO_VERSION = "4.0.0";

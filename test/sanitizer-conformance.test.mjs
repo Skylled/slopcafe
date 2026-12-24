@@ -216,9 +216,8 @@ check(
 
 // --- scripts and math in one document, across the language boundary ----------
 {
-  const tex = '<annotation encoding="application/x-tex">a^2</annotation>';
   const html = m.sanitize_scripted(
-    `<p>k <math><semantics><msup><mi>a</mi><mn>2</mn></msup>${tex}</semantics></math></p>` +
+    m.markdown_to_html("k $a^2$") +
       `<script id="s">const h = '<math><mi>z</mi></math>';</script><style>math{color:red}</style>`,
   );
   check("mixed: withoutScripts keeps the formula and drops both raw texts", m.html_to_markdown(withoutScripts(html)), "k $a^2$\n");

@@ -277,11 +277,16 @@ fn make_builder(math: MathMode) -> Builder<'static> {
 /// treatment it got before v1.9: every `<math>` removed, content included.
 /// `src/advisories.ts` tells the author why.
 ///
-/// The check only reads ammonia's output; nothing downstream edits it.
+/// The check only reads ammonia's output. What edits it afterwards only removes
+/// whole `<annotation>` elements, which hold text alone, or adds `target`.
 fn clean_closed(html: &str, builder: fn(MathMode) -> Builder<'static>) -> String {
-    let cleaned = builder(MathMode::On).clean(html).to_string();
-    if !cleaned.contains("<math") || math::islands_are_closed(&cleaned) {
+    let clean = |html: &str| builder(MathMode::On).clean(html).to_string();
+    let cleaned = clean(html);
+    if !cleaned.contains("<math") {
         cleaned
+    } else if math::islands_are_closed(&cleaned) {
+        // Not part of the wall: it keeps the text agents read true to the page.
+        math::drop_unproven_annotations(cleaned, clean)
     } else {
         builder(MathMode::Off).clean(html).to_string()
     }
@@ -354,7 +359,9 @@ pub fn sanitizer_version() -> String {
     //        fall back to the v1.8 allowlist for a document whose `<math>`
     //        contains anything else. (b) `markdown_to_html` turns `$…$` and
     //        `$$…$$` into MathML, so existing Markdown sources carrying math
-    //        re-render differently from the same S.
+    //        re-render differently from the same S. (c) A TeX annotation is kept
+    //        only on MathML that converter produces from it
+    //        (`math::drop_unproven_annotations`).
     "ammonia-v1.9".to_string()
 }
 
@@ -1608,7 +1615,8 @@ mod tests {
             "<math><mi>x</mi><mn>1</mn><mo>+</mo><mtext>t</mtext><ms>s</ms><mspace></mspace></math>",
             "<math><mtable><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
             "<math><mmultiscripts><mi>x</mi><mprescripts></mprescripts><mi>a</mi><mi>b</mi></mmultiscripts></math>",
-            "<math><semantics><mi>x</mi><annotation encoding=\"application/x-tex\">x</annotation></semantics></math>",
+            // A TeX annotation stays where our converter would have put it.
+            "<math><semantics><mrow><mi>x</mi></mrow><annotation encoding=\"application/x-tex\">x</annotation></semantics></math>",
         ] {
             assert_eq!(sanitize(input), input);
             assert_eq!(sanitize_scripted(input), input);

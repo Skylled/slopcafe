@@ -75,6 +75,11 @@ check("a hand-written <code> isn't a formula", detectAdvisories("", '<code class
   check("HTML in math: no '<mi> … text kept' lines", has(open, "<mi> (not in"), false);
   const xml = run('<math><semantics><mi>x</mi><annotation-xml encoding="text/html"><p>y</p></annotation-xml></semantics></math>');
   check("annotation-xml: says its content went too", has(xml, "1 <annotation-xml> (removed with its content"), true);
+  const claim = '<math><semantics><mi>x</mi><annotation encoding="application/x-tex">y</annotation></semantics></math>';
+  check("an annotation that isn't the formula's TeX is dropped", m.sanitize(claim), "<math><semantics><mi>x</mi></semantics></math>");
+  check("…and the author is told why", run(claim).map((s) => s.slice(0, 40)), ["1 <annotation> (a TeX annotation is kept"]);
+  const own = m.markdown_to_html("$\\frac{a}{b}$");
+  check("our own output republished as HTML keeps its TeX", [m.sanitize(own), run(own)], [own, []]);
   check("maction: reported by name", has(run("<math><maction><mi>x</mi></maction></math>"), "<maction>"), true);
 }
 
@@ -84,7 +89,7 @@ check("title fallback (no H1)", deriveTitleFromHtml(write("Let $n$ be").cleaned)
 check("H1 with bare MathML keeps its tokens", deriveTitleFromHtml("<h1>A <math><mi>x</mi></math></h1>"), "A x");
 {
   const title = (attrs) => deriveTitleFromHtml(
-    m.sanitize(`<h1>A <math><semantics><mi>x</mi><annotation ${attrs}>hidden</annotation></semantics></math></h1>`),
+    `<h1>A <math><semantics><mi>x</mi><annotation ${attrs}>hidden</annotation></semantics></math></h1>`,
   );
   check("title: the annotation may carry other attributes", title('id="t" encoding="Application/X-TeX"'), "A $hidden$");
   check("title: an annotation nobody sees stays out", title('encoding="text/plain"'), "A x");

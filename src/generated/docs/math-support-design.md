@@ -71,8 +71,9 @@ inside `<mtext>`, so `islands_are_closed` reads ammonia's *output* and requires
 every `<math>` to hold only `MATHML_TAGS`, with text only in token elements, no
 nested `<math>`, and every tag closed. On failure the original input is cleaned
 again with MathML off. That costs the document all its math, which is severe but
-simple to reason about: there is no partially trusted state, and no code edits
-sanitized HTML. The scan is exact because html5ever escapes `<` and `>` in text
+simple to reason about: there is no partially trusted state. The only edits to
+sanitized HTML are the `target` splice and the removal of whole `<annotation>`
+elements (below), which hold text alone. The scan is exact because html5ever escapes `<` and `>` in text
 and attribute values, and it skips raw-text elements by their closing tag.
 
 **Attributes.** Only layout keywords and lengths. No `href`, `xlink:href`,
@@ -91,11 +92,19 @@ non-MathML element inside `<math>`, or a `<math>` that changed between parses.
 The same harness flagged thousands of failures when the sanitizer was bypassed,
 so it does detect them. Firefox and Safari were not tested.
 
-**The agent face.** Hand-written MathML can show a human one formula and carry
-different TeX for an agent. This is hidden text, which HTML already allows in
-other ways, and agents must treat document text as untrusted regardless. What we
-do guarantee is that the annotation can't escape its delimiters or imitate the
-text channel's own notation:
+**The agent face.** Agents, search and titles read a formula's TeX annotation;
+people see the MathML and never the annotation. Hand-written MathML could
+therefore show a human one formula and tell an agent another. Whether two
+notations mean the same can't be judged, but this can: `sanitize()` runs our own
+converter on the annotation and keeps it only if that yields the same island,
+byte for byte. Everything written as `$…$` passes, also when the stored HTML is
+published again. An annotation by hand or from another tool is dropped (with a
+`stripped[]` line), and readers get the linear form of what is shown. After a
+`math-core` upgrade that changes its output, *republished* HTML from before it
+loses its annotations; Markdown sources don't.
+
+The text channel doesn't rely on that. Whatever the annotation says, it can't
+escape its delimiters or imitate the channel's own notation:
 
 - TeX with a bare `$`, unbalanced braces, a blank line, a backtick, or something
   that reads as a control marker (`[input …]`) is emitted as a code span.

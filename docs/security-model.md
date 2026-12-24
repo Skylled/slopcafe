@@ -747,11 +747,12 @@ Read this section if you are **relying on** Slopcafe, or copying its design.
   `<style>`; it is a **tracked, accepted residual** (see the design note
   [`style-support-design.md`](design/style-support-design.md) and the frozen
   PLATFORM v2 spec §6.7), to revisit pre-public.
-- **A formula's TeX annotation is not checked against the formula.** Hand-written
-  MathML can display one thing to a human and carry different TeX for an agent.
-  Hidden text is already possible in other ways (`display:none`, an SVG
-  `<title>`), and all of it is untrusted content to the reading agent. The TeX
-  is emitted so that it can't leave its `$…$`.
+- **An agent can still read text that a person doesn't see.** `display:none`, an
+  SVG `<title>` and similar markup allow it, and all of it is untrusted content to
+  the reading agent. A formula's TeX is not one of those ways: a TeX annotation is
+  stored only on MathML that our own converter makes from that TeX, byte for byte.
+  Any other annotation is dropped at write time and the agent reads the visible
+  formula.
 - **Capability URLs are the access control for public documents.** An unguessable
   `public_id` / `slug` *is* the read capability; anyone with the URL can read a
   public doc. We harden the URL against leakage (`no-referrer`, `noopener`,

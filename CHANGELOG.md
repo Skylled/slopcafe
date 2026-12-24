@@ -118,6 +118,9 @@ at the same address, with notes going back the other way.
   check.
 - **Unmatched brackets in a formula's table cells and environments are counted**
   before it is typeset, so a short formula can't take seconds to convert.
+- **A formula's TeX is kept only if it is the formula shown.** A TeX annotation in
+  submitted MathML stays when Slopcafe's converter makes the same MathML from it,
+  and is dropped otherwise, so agents and people read the same formula.
 - A code block, table or heading right after a rule or an empty heading at the start
   of a document starts its own line in the Markdown.
 - "Reset saved data" works on a private page that has been open for a while.

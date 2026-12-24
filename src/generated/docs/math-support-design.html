@@ -55,8 +55,9 @@ inside <code>&lt;mtext&gt;</code>, so <code>islands_are_closed</code> reads ammo
 every <code>&lt;math&gt;</code> to hold only <code>MATHML_TAGS</code>, with text only in token elements, no
 nested <code>&lt;math&gt;</code>, and every tag closed. On failure the original input is cleaned
 again with MathML off. That costs the document all its math, which is severe but
-simple to reason about: there is no partially trusted state, and no code edits
-sanitized HTML. The scan is exact because html5ever escapes <code>&lt;</code> and <code>&gt;</code> in text
+simple to reason about: there is no partially trusted state. The only edits to
+sanitized HTML are the <code>target</code> splice and the removal of whole <code>&lt;annotation&gt;</code>
+elements (below), which hold text alone. The scan is exact because html5ever escapes <code>&lt;</code> and <code>&gt;</code> in text
 and attribute values, and it skips raw-text elements by their closing tag.</p>
 <p><strong>Attributes.</strong> Only layout keywords and lengths. No <code>href</code>, <code>xlink:href</code>,
 <code>src</code>, <code>altimg</code>, <code>definitionURL</code> or <code>actiontype</code>. <code>encoding</code> accepts one value.</p>
@@ -71,11 +72,18 @@ shipped WASM and parsed in Chromium: as a document, and by assigning
 non-MathML element inside <code>&lt;math&gt;</code>, or a <code>&lt;math&gt;</code> that changed between parses.
 The same harness flagged thousands of failures when the sanitizer was bypassed,
 so it does detect them. Firefox and Safari were not tested.</p>
-<p><strong>The agent face.</strong> Hand-written MathML can show a human one formula and carry
-different TeX for an agent. This is hidden text, which HTML already allows in
-other ways, and agents must treat document text as untrusted regardless. What we
-do guarantee is that the annotation can't escape its delimiters or imitate the
-text channel's own notation:</p>
+<p><strong>The agent face.</strong> Agents, search and titles read a formula's TeX annotation;
+people see the MathML and never the annotation. Hand-written MathML could
+therefore show a human one formula and tell an agent another. Whether two
+notations mean the same can't be judged, but this can: <code>sanitize()</code> runs our own
+converter on the annotation and keeps it only if that yields the same island,
+byte for byte. Everything written as <code>$…$</code> passes, also when the stored HTML is
+published again. An annotation by hand or from another tool is dropped (with a
+<code>stripped[]</code> line), and readers get the linear form of what is shown. After a
+<code>math-core</code> upgrade that changes its output, <em>republished</em> HTML from before it
+loses its annotations; Markdown sources don't.</p>
+<p>The text channel doesn't rely on that. Whatever the annotation says, it can't
+escape its delimiters or imitate the channel's own notation:</p>
 <ul>
 <li>TeX with a bare <code>$</code>, unbalanced braces, a blank line, a backtick, or something
 that reads as a control marker (<code>[input …]</code>) is emitted as a code span.</li>

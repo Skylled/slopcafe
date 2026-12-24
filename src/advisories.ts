@@ -270,6 +270,12 @@ function detectStrippedElements(input: string, cleaned: string): string[] {
     }
     const removed = inCount - (outTags.get(tag) ?? 0);
     if (removed <= 0) continue;
+    if (tag === "annotation") {
+      out.push(
+        `${removed} <annotation> (a TeX annotation is kept only on MathML that Slopcafe's own converter makes from that TeX; the formula is kept and reads as its visible content — write $…$ in Markdown to publish TeX)`,
+      );
+      continue;
+    }
     out.push(`${removed} <${tag}> (not in the allowlist; element removed, text kept)`);
   }
   return out;

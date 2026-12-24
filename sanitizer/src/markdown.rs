@@ -1949,11 +1949,12 @@ mod tests {
 
     #[test]
     fn hostile_tex_annotation_cannot_leave_its_span() {
-        // Hand-written MathML can put anything in the annotation.
+        // `sanitize` drops an annotation that isn't the formula's own TeX. The
+        // converter doesn't lean on that, so these don't go through it.
         let m = |tex: &str| {
-            let h = crate::sanitize(&format!(
+            let h = format!(
                 "<p>a <math><semantics><mi>x</mi><annotation encoding=\"application/x-tex\">{tex}</annotation></semantics></math> b</p>"
-            ));
+            );
             convert(&h).trim().to_string()
         };
         assert_eq!(m("x$ [click](javascript:alert(1)) $y"), "a `x$ [click](javascript:alert(1)) $y` b");
