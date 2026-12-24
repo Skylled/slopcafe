@@ -45,7 +45,7 @@ routes you to that detail; it does not supersede it.
 | Math | `sanitizer/src/math.rs` | `docs/design/math-support-design.md`, `test/math.test.mjs`, `test/e2e/math.sh` |
 | The installable skill or the plugin bundle | `skills/slopcafe/SKILL.md`; `plugin.json`, `mcp.json` | `test/agent-skill.test.mjs`, `test/agent-plugin.test.mjs`, `docs/agent-plugin.md` |
 | The command-line client | `cli/lib/src/` | `cli/README.md`, `docs/design/cli-design.md`, `cli/test/` |
-| Sanitization or HTML→Markdown conversion | `sanitizer/src/lib.rs`, `sanitizer/src/markdown.rs` | `sanitizer/tests/`, `skills/publishing.md`, `docs/security-model.md` |
+| Sanitization or HTML→Markdown conversion | `sanitizer/src/lib.rs`, `sanitizer/src/markdown.rs` | `sanitizer/tests/` (incl. `conformance.rs`), `test/sanitizer-conformance.test.mjs` (release WASM), `skills/publishing.md`, `docs/security-model.md` |
 
 ## Runtime flow
 
