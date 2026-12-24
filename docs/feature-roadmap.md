@@ -182,9 +182,28 @@ not committed to.
   a scripted version.
 - **Note bookkeeping.** Deleting the same note twice writes two audit rows, and
   deleting an answer is recorded as "dismissed by the operator".
-- **The response bar.** A native colour picker can briefly cover it. The "Leaving
-  Slopcafe" bar does not disarm while the document has focus the way Save does.
-  Note text can imitate the "Data:" separator the bar draws.
+- **The response bar.** Note text can imitate the "Data:" separator the bar draws.
+  A document can still ask the reader, in words, to click Save and then confirm;
+  `via: "document"` is the signal that a script chose the words. The two-step
+  save and the click rules are verified in Chromium only.
+- **Notes accept the variation-selector supplement** (U+E0100 to U+E01EF), which
+  can carry hidden data the way the refused tag characters do. It is left legal
+  because CJK variation sequences use it.
+- **The reviewed version is forgotten if another Manage form is submitted first.**
+  "Make public" then carries the current version again. The button still names
+  the version it publishes; the amber notice does not appear.
+- **A sanitizer trap is not recovered from.** If the WASM module ever trapped, the
+  isolate would keep the broken instance and every later write in it would fail
+  until the isolate is recycled. No input that traps is known, and each formula
+  is bounded before conversion for this reason. Recovery needs a loader that can
+  start a fresh instance.
+- **A refused write to one of the deployment's own documents leaves no audit
+  row.** Adding one needs a new audit kind and a migration.
+- **The seeder repairs `status` only when the bytes already match**, so a seeded
+  document that was both edited and deprecated takes two seed passes.
+- **CLI.** `slopcafe config set base <url>` rebinds a stored profile key to the
+  new base, and an explicit `--base` makes that host the configured base for a
+  keyless read. Both are deliberate configuration; neither is confirmed.
 - **MCP `search_documents` has no `open_notes` filter.** `list_documents` has.
 - **Keyword search covers the first 1.5 MB of a document's text.** The rest is
   stored and read, but not found by a keyword.
