@@ -282,12 +282,31 @@ const RESPOND_SRC =
       clearTimeout(armT);
       clearTimeout(killT);
       document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("blur", cool);
+      window.removeEventListener("focus", warm);
       // Give the keyboard back, unless the reader has already moved on.
       var held = b.contains(document.activeElement);
       if (b.parentNode) b.parentNode.removeChild(b);
       if (held) f.focus();
       bar = null;
       answer(false, "unavailable");
+    }
+    // A native popup (an open <select> list) is the one thing the document can
+    // draw over this bar, and its text is the author's. Opening one takes focus
+    // into the frame, so Save disarms on blur and only arms again after the
+    // popup is gone and the bar has been in front for the full delay.
+    function cool() {
+      if (busy || done) return;
+      clearTimeout(armT);
+      armT = 0;
+      waited = armed = false;
+      s.setAttribute("aria-disabled", "true");
+      s.className = "sc-open";
+    }
+    function warm() {
+      if (busy || done || waited) return;
+      clearTimeout(armT);
+      armT = setTimeout(function () { waited = true; arm(); }, 700);
     }
     function arm() {
       if (!can || busy || armed) return;
@@ -300,7 +319,8 @@ const RESPOND_SRC =
       s.className = "sc-open armed";
     }
     s.addEventListener("click", function () {
-      if (!armed || busy || done) return;
+      if (busy || done) return;
+      if (!armed) { if (armT === 0) warm(); return; }
       busy = true;
       clearTimeout(killT);
       s.setAttribute("aria-disabled", "true");
@@ -324,7 +344,9 @@ const RESPOND_SRC =
     c.addEventListener("click", function () { if (!busy) close(); });
     document.addEventListener("keydown", onKey, true);
     if (box) box.addEventListener("scroll", arm);
-    armT = setTimeout(function () { waited = true; arm(); }, 700);
+    window.addEventListener("blur", cool);
+    window.addEventListener("focus", warm);
+    warm();
     killT = setTimeout(close, 120000);
     bar = b;
     document.body.appendChild(b);

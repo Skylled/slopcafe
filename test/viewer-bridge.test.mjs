@@ -222,6 +222,7 @@ function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, resp
   const window = {
     location: loc,
     addEventListener(t, fn) { (winListeners[t] ??= []).push(fn); },
+    removeEventListener(t, fn) { winListeners[t] = (winListeners[t] ?? []).filter((x) => x !== fn); },
   };
   const ua = { isActive: activation };
   const navigator = { userActivation: ua };
@@ -463,6 +464,31 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
   box(v).dispatch("scroll");
   s.dispatch("click");
   check("respond: arms once the end was seen", v.fetches.length, 1);
+}
+{
+  // Focus in the frame may mean a native popup over the bar: Save needs the full delay again.
+  const v = makeViewer(OPERATOR);
+  const win = (t) => { for (const fn of [...(v.winListeners[t] ?? [])]) fn({}); };
+  v.post(msg("doc:respond", { body: "x", reqId: "b1" }));
+  v.runTimers(700);
+  const s = button(v, "Save");
+  const state = () => [s.getAttribute("aria-disabled"), s.className];
+  check("respond: armed", state(), [null, "sc-open armed"]);
+  win("blur");
+  check("respond: focus into the document disarms Save", state(), ["true", "sc-open"]);
+  s.dispatch("click");
+  check("respond: … so that click sends nothing, even with no focus event", v.fetches.length, 0);
+  v.runTimers(700);
+  check("respond: … but does start the delay again", state(), [null, "sc-open armed"]);
+  win("blur");
+  win("focus");
+  check("respond: focus coming back does not arm it at once", state(), ["true", "sc-open"]);
+  v.runTimers(700);
+  s.dispatch("click");
+  check("respond: … it does after the delay", v.fetches.length, 1);
+  await flush();
+  button(v, "Close").dispatch("click");
+  check("respond: the closed bar leaves no window listeners", [v.winListeners.blur.length, v.winListeners.focus.length], [0, 0]);
 }
 {
   // The document learns ONE thing, and only on success: every other ending is the same bytes.
