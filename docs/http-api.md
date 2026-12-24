@@ -961,7 +961,7 @@ Content-Type: text/html        # or text/markdown
 | 413 | `storage_cap_exceeded` | fleet storage cap hit — body has `used`/`cap`/`this_write` |
 | 422 | `invalid_slug` | slug failed charset/length — body has `reason` |
 | 422 | `integrity_mismatch` | body hash ≠ `X-Content-SHA256` |
-| 422 | `too_deep` | sanitized render nests past 512 levels — body has `limit`/`depth`. Flatten the markup (fewer wrapper elements). `depth` is exact when the post-sanitize check rejects, but **saturates at `513`** ("at least this deep") when the cheap pre-parse screen rejects first — treat it as a floor, not a measurement. |
+| 422 | `too_deep` | sanitized render nests past 512 levels — body has `limit`/`depth`. Flatten the markup (fewer wrapper elements). `depth` is exact when the post-sanitize check rejects, but **saturates at `513`** ("at least this deep") when the cheap pre-parse screen rejects first — treat it as a floor, not a measurement. That screen counts an element as open until its end tag, so several hundred unclosed `<li>`, `<td>` or `<b>` tags are refused as well: write the end tags. |
 | 409 | `slug_taken` | slug in use by another **live** doc — body has `slug` |
 | 409 | `slug_retired` | slug was used before and is permanently reserved — body has `slug` (slugs are not reusable) |
 | 400 | `bad_request` | `X-Doc-Script-Profile` is neither `static` nor `scripted` |

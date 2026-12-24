@@ -37,7 +37,7 @@ export function translatePublishError(
     case "too_large":
       return `document too large: ${err.size} bytes exceeds limit of ${err.limit}`;
     case "too_deep":
-      return `document nesting too deep: ${err.depth} levels exceeds limit of ${err.limit} — flatten the markup (fewer wrapper elements)`;
+      return `document nesting too deep: ${err.depth} levels exceeds limit of ${err.limit} — flatten the markup (fewer wrapper elements) and close every element`;
     case "storage_cap_exceeded":
       return (
         `fleet storage cap exceeded: ${err.used}/${err.cap} bytes used, this write ` +
@@ -168,7 +168,7 @@ export function translateEditError(
     case "too_large":
       return `document too large after edit: ${err.size} bytes exceeds limit of ${err.limit}`;
     case "too_deep":
-      return `document nesting too deep after edit: ${err.depth} levels exceeds limit of ${err.limit} — flatten the markup`;
+      return `document nesting too deep after edit: ${err.depth} levels exceeds limit of ${err.limit} — flatten the markup and close every element`;
     default:
       return translateUpdateError(err);
   }

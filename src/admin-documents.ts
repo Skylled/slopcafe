@@ -931,7 +931,7 @@ export async function restoreDocumentVersion(
         return jsonError(
           422,
           "too_deep",
-          `document nesting too deep (${result.depth} levels; limit ${result.limit}) — flatten the markup`,
+          `document nesting too deep (${result.depth} levels; limit ${result.limit}) — flatten the markup and close every element`,
           { limit: result.limit, depth: result.depth },
         );
       case "storage_cap_exceeded":
@@ -1207,7 +1207,7 @@ function mapWriteError(
       return jsonError(
         422,
         "too_deep",
-        `document nesting too deep (${result.depth} levels; limit ${result.limit}) — flatten the markup`,
+        `document nesting too deep (${result.depth} levels; limit ${result.limit}) — flatten the markup and close every element`,
         { limit: result.limit, depth: result.depth },
       );
     case "storage_cap_exceeded":
