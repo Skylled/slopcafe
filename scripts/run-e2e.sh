@@ -166,6 +166,7 @@ SCRIPTS=(
   test/e2e/mcp-toolset.sh
   test/e2e/cors.sh
   test/e2e/curation-and-detail.sh
+  test/e2e/diff.sh
   test/e2e/backup-restore.sh
   test/e2e/script-profile.sh
   test/e2e/scripted-docs.sh
@@ -238,10 +239,12 @@ done
 [ "$READY" -eq 1 ] || { echo "FATAL: timed out waiting for rung-3 wrangler dev"; exit 1; }
 echo
 echo "================================================================================"
-echo "== RUNNING: test/e2e/content-domain.sh + scripted-docs.sh (rung 3) =="
+echo "== RUNNING: test/e2e/content-domain.sh + scripted-docs.sh + diff.sh (rung 3) =="
 echo "================================================================================"
 PORT="$PORT" bash test/e2e/content-domain.sh
 PORT="$PORT" bash test/e2e/scripted-docs.sh
+# Again with scripts on: the review page's scripted-version checks need rung 3.
+PORT="$PORT" bash test/e2e/diff.sh
 
 echo
 echo "================================================================================"
