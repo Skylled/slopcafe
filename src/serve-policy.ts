@@ -264,18 +264,41 @@ export const SCRIPTED_SANDBOX = "allow-scripts allow-same-origin";
 export const SCRIPTED_PREVIEW_SANDBOX = "allow-scripts";
 
 /**
+ * `Connection-Allowlist` for every scripted render (Chromium 152+; other
+ * engines ignore it). CSP governs what a document may LOAD, and leaves three
+ * ways out of a scripted frame, all observed in a real browser
+ * (test/browser/suites/confinement.mjs):
+ *   - WebRTC: a peer connection sends datagrams to any address, both ways;
+ *   - connection hints (`preconnect`, `dns-prefetch`): the hostname, which the
+ *     script picks, reaches DNS and the TLS ClientHello;
+ *   - a navigation CSP goes on to refuse: the browser has already connected.
+ * This header is enforced in the network layer, so it covers all three, and
+ * `about:blank` children a script makes. WebRTC and redirects are off unless
+ * opted into; `response-origin` leaves the document able to reload itself.
+ *
+ * Elsewhere (Firefox, Safari, older Chromium) those three stay OPEN: a hostile
+ * script in a document can send what the document holds. Never describe
+ * scripted documents as unable to exfiltrate without that qualification.
+ */
+export const SCRIPTED_CONNECTION_ALLOWLIST = "(response-origin)";
+
+/**
  * The scripted-document CSP for content-origin bytes (rung 3). Inline classic
  * script only: `script-src 'unsafe-inline'` with NO `'self'` (no `<script
  * src>` — the sanitizer drops `src` too), NO `'unsafe-eval'` (eval/Function/
  * string timers throw), NO `'wasm-unsafe-eval'` (no WebAssembly compile), and
  * no URL source at all, so a dynamic `import()` has nothing to load (the
  * sanitizer also rewrites `type="module"` to an inert `text/plain`). No network:
- * `connect-src 'none'` (fetch/XHR/WebSocket/EventSource/beacon), `webrtc
- * 'block'` where supported, `data:`-only images/fonts/styles, and every
+ * `connect-src 'none'` (fetch/XHR/WebSocket/EventSource/beacon), `data:`-only
+ * images/fonts/styles, and every
  * sub-browsing-context / worker source explicitly 'none' (`worker-src` falls
  * back to `script-src`, which is non-empty here — so it MUST be explicit).
  * `frame-ancestors` names the app origin exactly, and the `sandbox` directive
  * restates the iframe's flags so the effective sandbox is their intersection.
+ *
+ * `webrtc 'block'` is in the CSP3 spec and in NO browser: Chromium 159 logs it
+ * as unrecognized and lets a peer connection through. It stays for the day one
+ * implements it; `SCRIPTED_CONNECTION_ALLOWLIST` is what closes WebRTC today.
  */
 export function contentScriptedRawCsp(appOrigin: string, sandbox: string): string {
   return [

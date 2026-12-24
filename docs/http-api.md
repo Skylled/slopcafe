@@ -723,7 +723,14 @@ content-security-policy: default-src 'none'; script-src 'unsafe-inline';
   frame-src 'none'; object-src 'none'; manifest-src 'none';
   frame-ancestors <APP_ORIGIN>; base-uri 'none'; form-action 'none';
   webrtc 'block'; sandbox allow-scripts allow-same-origin
+connection-allowlist: (response-origin)
 ```
+
+`Connection-Allowlist` (Chromium 152+) closes what CSP can't: WebRTC, and
+connection hints such as `preconnect` that leak a hostname. Firefox, Safari and
+older Chromium ignore it, and no browser implements `webrtc 'block'`, so in
+those a hostile script can still send data out over WebRTC or a hostname. See
+[the security model](security-model.md#explicit-non-guarantees).
 
 So inline classic scripts run, with no network (`fetch`, XHR, WebSocket,
 beacons, external images or fonts), no workers, no `eval`/`new Function`, no

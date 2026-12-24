@@ -95,6 +95,7 @@ import {
   contentResetCsp,
   contentScriptedRawCsp,
   notFound,
+  SCRIPTED_CONNECTION_ALLOWLIST,
   SCRIPTED_PREVIEW_SANDBOX,
   SCRIPTED_SANDBOX,
 } from "./serve-policy.js";
@@ -372,6 +373,7 @@ async function streamDocument(
       // Only ever text/html: a content host never serves a JavaScript MIME type.
       "content-type": "text/html; charset=utf-8",
       "content-security-policy": csp,
+      ...(scripted ? { "connection-allowlist": SCRIPTED_CONNECTION_ALLOWLIST } : {}),
       ...base,
     },
   });

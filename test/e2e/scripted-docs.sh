@@ -153,6 +153,8 @@ has "5. frame-ancestors = app" "frame-ancestors $APP;" "$CSP"
 has "5. live sandbox allow-scripts allow-same-origin" "sandbox allow-scripts allow-same-origin" "$CSP"
 lacks "5. no unsafe-eval" "unsafe-eval" "$CSP"
 lacks "5. no wasm-unsafe-eval" "wasm-unsafe-eval" "$CSP"
+CA=$(curl -sS -o /dev/null -D - -H "Host: $H" "${FR[@]}" "http://127.0.0.1:$PORT$P" | tr -d '\r' | awk 'tolower($1)=="connection-allowlist:"{print $2}')
+ck "5. connection-allowlist closes WebRTC and connection hints" "(response-origin)" "$CA"
 XP=$(curl -sS -o /dev/null -D - -H "Host: $H" "${FR[@]}" "http://127.0.0.1:$PORT$P" | tr -d '\r' | awk 'tolower($1)=="x-script-profile:"{print $2}')
 ck "5. x-script-profile scripted" scripted "$XP"
 RAW=$(c "$H" "$P" "${FR[@]}")

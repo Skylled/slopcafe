@@ -559,6 +559,17 @@ can't exercise a browser's CSP engine.</p>
 <ul>
 <li><strong>Not a defense against browser 0-days.</strong> Wall 1 assumes the browser honors
 the sandbox and CSP. A sandbox-escape bug in the browser is out of scope.</li>
+<li><strong>A hostile scripted document can send data out in some browsers.</strong> CSP stops
+every load, but not WebRTC, not connection hints (<code>preconnect</code>,
+<code>dns-prefetch</code>), and not the connection a browser opens before CSP refuses a
+navigation. The last two carry only a hostname, which the script chooses; WebRTC
+is a full two-way channel. <code>Connection-Allowlist: (response-origin)</code> on every
+scripted render closes all three in Chromium 152 and later, verified in a real
+browser (<code>npm run test:browser</code>). <strong>Firefox, Safari and older Chromium ignore
+it</strong>, and no browser implements CSP's <code>webrtc 'block'</code>. In those, the bound on
+what a script can leak is what it can read: its own document and whatever a
+reader types into it, never the app origin, a cookie or another document.
+Review a scripted version before opening it beside something private.</li>
 <li><strong>CSS is not deep-parsed.</strong> Ammonia allowlists the <code>style</code> attribute <strong>and the
 <code>&lt;style&gt;</code> element</strong> but does <strong>not</strong> parse CSS, so a <code>url(javascript:…)</code> inside
 an inline style, or an <code>@import</code> / <code>url()</code> / overlay rule inside a <code>&lt;style&gt;</code>

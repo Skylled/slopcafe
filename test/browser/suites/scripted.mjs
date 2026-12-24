@@ -62,6 +62,10 @@ export async function run({ checks: c, ids, openAs, shot }) {
     c.eq(`storage/${who}: the app origin has none of it`, await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
     c.eq(`storage/${who}: nor a database`, await page.evaluate(async () => (await indexedDB.databases()).length), 0);
 
+    // Connection-Allowlist must still let a document reload itself.
+    await (await docFrame(page)).evaluate(() => setTimeout(() => location.reload(), 0));
+    c.ok(`scripted/${who}: a document may reload itself`, (await marks.wait("ran", { count: 3 })).shots === 2);
+
     // A second document in the SAME browser: different origin, empty storage.
     const other = await page.context().newPage();
     await other.goto(`${APP}/d/${ids.scriptedMd}`);
@@ -82,7 +86,7 @@ export async function run({ checks: c, ids, openAs, shot }) {
     const historyBefore = await page.evaluate(() => history.length);
     await page.locator("details.menu summary").click();
     await page.getByRole("menuitem", { name: "Reset saved data" }).click();
-    const after = await marks.wait("ran", { count: 3 });
+    const after = await marks.wait("ran", { count: 4 });
     c.eq(`storage/${who}: "Reset saved data" clears it and brings the document back`, [after.shots, after.lazy], [0, null]);
     const frame2 = await docFrame(page);
     c.eq(`storage/${who}: reset clears IndexedDB too`, await frame2.evaluate(async () => (await indexedDB.databases()).length), 0);

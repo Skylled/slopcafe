@@ -639,7 +639,13 @@ cases a reader gets it only after the operator promotes that version.</li>
   frame-src 'none'; object-src 'none'; manifest-src 'none';
   frame-ancestors &lt;APP_ORIGIN&gt;; base-uri 'none'; form-action 'none';
   webrtc 'block'; sandbox allow-scripts allow-same-origin
+connection-allowlist: (response-origin)
 </code></pre>
+<p><code>Connection-Allowlist</code> (Chromium 152+) closes what CSP can't: WebRTC, and
+connection hints such as <code>preconnect</code> that leak a hostname. Firefox, Safari and
+older Chromium ignore it, and no browser implements <code>webrtc 'block'</code>, so in
+those a hostile script can still send data out over WebRTC or a hostname. See
+<a href="/docs/security-model#explicit-non-guarantees" rel="noopener noreferrer" target="_blank">the security model</a>.</p>
 <p>So inline classic scripts run, with no network (<code>fetch</code>, XHR, WebSocket,
 beacons, external images or fonts), no workers, no <code>eval</code>/<code>new Function</code>, no
 WebAssembly, no modules, no forms, no popups and no top navigation. Because
