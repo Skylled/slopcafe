@@ -140,6 +140,10 @@ for (const [name, open, close] of [
   ["b", "<b>", "</b>"],
   ["blockquote", "<blockquote>", "</blockquote>"],
   ["list", "<ul><li>", "</li></ul>"],
+  ["pre", "<pre>", "</pre>"],
+  ["code", "<code>", "</code>"],
+  ["definition", "<dl><dd>", "</dd></dl>"],
+  ["table", "<table><tbody><tr><td>", "</td></tr></tbody></table>"],
   ["svg", "<g>", "</g>"],
   ["math", "<mrow>", "</mrow>"],
   ["math scripts", "<msup><mi>x</mi>", "</msup>"],
@@ -158,6 +162,11 @@ for (const [name, open, close] of [
   });
   check(`limit: ${name} nested to ${levels} is handled by both profiles`, outcome, [true, true]);
 }
+{
+  const levels = MAX_DOM_DEPTH - 4;
+  const text = m.html_to_markdown(m.sanitize_scripted("<dialog>".repeat(levels) + "x" + "</dialog>".repeat(levels)));
+  check(`limit: dialog nested to ${levels} converts`, text.split("[/dialog]").length - 1, levels);
+}
 check(
   "limit: Markdown nested past it is refused before the sanitizer",
   maxNestingDepth(m.markdown_to_html(">".repeat(600) + " x")),
@@ -174,7 +183,7 @@ check(
 {
   const ATOMS = ["$", "$$", "x", "1", "^", "_", "{", "}", "&", "\\\\", "%", "\n", "\n\n", " ", "`", "|", "[", "](u)", "# ",
     "> ", "- ", "<b>", "\\frac", "\\sqrt", "\\hat", "\\text{", "\\left(", "\\right)", "\\begin{matrix}", "\\end{matrix}",
-    "\\begin{aligned}", "\\end{aligned}", "\\boxed{x}", "\\href{javascript:alert(1)}{x}", "\\def\\a{\\a\\a}\\a",
+    "\\begin{aligned}", "\\end{aligned}", "(\\begin{matrix})\\end{matrix}", "\\pmod{", "\\bra", "\\boxed{x}", "\\href{javascript:alert(1)}{x}", "\\def\\a{\\a\\a}\\a",
     "\\lfloor", "\\char`x", "\\not", "é", "𝐱", "\\", "\\unknown", "~~", "```\n"];
   const r = rng(9);
   let trap = null;

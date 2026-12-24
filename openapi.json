@@ -10644,7 +10644,7 @@
           },
           "markup_only": {
             "type": "boolean",
-            "description": "Markdown comparisons only: the text is identical but the sanitized HTML is NOT — styling, attributes or an elided script block changed. Compare format:\"html\" to see it."
+            "description": "Markdown comparisons only: the text is identical but the sanitized HTML is NOT — styling, attributes, an elided script block or text past the output limit changed. Compare format:\"html\" to see it."
           },
           "unified": {
             "type": "string",

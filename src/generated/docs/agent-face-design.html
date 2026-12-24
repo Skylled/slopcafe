@@ -46,7 +46,18 @@ static allowlist drops. <code>sanitizer/tests/golden/static_v3.md</code> holds t
 previous converter produced and fails if they change. The only exceptions are the
 shapes that could imitate the notation above: a line break or backtick inside an
 inline <code>&lt;code&gt;</code>, a line break in SVG alt text, whitespace in an <code>href</code>, an empty
-<code>&lt;code&gt;</code>, and text after an empty <code>&lt;pre&gt;</code> that opens the document.</p>
+<code>&lt;code&gt;</code>, and text after an empty <code>&lt;pre&gt;</code> that opens the document. Three later
+changes moved a few more: a table row shorter than the widest one is no longer
+padded, a fence, table, heading or rule starts its own line even when only markup
+comes before it at the start of the document (<code>&lt;hr&gt;&lt;pre&gt;</code> used to give
+<code>---```</code>), and the output has a limit.</p>
+<p><strong>The output has a limit: twice the HTML plus 64 KiB.</strong> Prefixes repeat on every
+line and a padded table grows with rows times columns, so 100 KB of HTML could ask
+for tens of megabytes, on an anonymous route. The converter now stops at the limit
+and ends with <code>[document text elided: …]</code>, on a line of its own: whatever fence,
+code span or link was open is closed or removed first. The bundled documents all
+come out below 1x. Within the limit, the converter's own passes are linear in the
+input.</p>
 <p><strong>The text is still a pure function of the sanitized bytes.</strong> Handlers, external
 script URLs and comments are gone before the converter runs, so they can't
 reappear. The bypass corpus runs through the text channel too, and checks that

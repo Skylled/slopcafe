@@ -997,11 +997,15 @@ pub fn converter_version() -> String {
     //      become `[input number #rate min=0 default=5]`-style markers instead
     //      of vanishing. `<button>` moves from a bare label to a marker, and
     //      `<canvas>` fallback content is kept. Ordinary static output is
-    //      unchanged (tests/golden/static_v3.md, captured from the v3 build).
-    //      The exceptions are shapes whose text could write that notation
+    //      unchanged (tests/golden/static_v3.md, captured from the v3 build),
+    //      with these exceptions. Shapes whose text could write that notation
     //      itself: a line break or backtick in an inline `<code>`, a line break
     //      in an SVG's alt text, whitespace in an `href`, an empty `<code>`, and
-    //      text after an empty `<pre>` that opens the document.
+    //      text after an empty `<pre>` that opens the document. A table's short
+    //      body rows, no longer padded to the widest one. A block that must start
+    //      a line (fence, table, heading, rule, term), which now does so after
+    //      bare markup at the start of the document too. And a text that reaches
+    //      its output budget ends with a `[document text elided: …]` line.
     //      Math (sanitizer v1.9): `<math>` converts to `$tex$` / `$$tex$$` from
     //      its TeX annotation, or to a linear text form when it has none.
     //      (Static H before sanitizer v1.9 never carried `<math>`.)

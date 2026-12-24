@@ -452,7 +452,8 @@ import {
  *     MCP `read_document`) now carries its scripts and data blocks as fenced
  *     code and its controls as `[input …]` markers, where it used to omit them
  *     (`converter_v` / `X-Converter-Version`: `awh-md-v3` → `awh-md-v4`). No
- *     schema change, and a static version's text is byte-identical. The
+ *     schema change, and an ordinary static version's text is byte-identical (the
+ *     exceptions are listed at `converter_version()`, sanitizer/src/lib.rs). The
  *     `will_not_render` entry for sparse scripted text is reworded and now
  *     starts `body built by script`; entries are prose, never a discriminant.
  *   - Version diff. New credentialed route `GET /d/{public_id}/diff` (`from`,
@@ -495,6 +496,8 @@ import {
  *     `open_notes`.
  *   - Keyword search indexes the first 1.5 MB of a document's text. A larger
  *     document used to fail to publish (`500`); it now stores and reads whole.
+ *   - Every Markdown conversion is limited to twice the HTML plus 64 KiB. A text
+ *     that reaches it ends with a `[document text elided: …]` line, still `200`.
  *   - Math output (the input half is ledger entry 5). Rendered HTML may contain
  *     MathML (`<math>` and the presentation subset in sanitizer/src/math.rs);
  *     every Markdown read returns a formula as its TeX, `$…$` or `$$…$$`; a

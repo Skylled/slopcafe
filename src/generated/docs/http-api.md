@@ -873,6 +873,14 @@ absent. The publishing guide's "What the text channel shows" lists every form.
 Everything shown comes from the sanitized bytes, so nothing the sanitizer removed
 can appear.
 
+**The text has a size limit**, for static and scripted documents alike: twice the
+size of the stored HTML plus 64 KiB. Ordinary documents come out smaller than
+their HTML. One that reaches the limit (deeply nested quotes around many lines,
+for example) ends with the line `[document text elided: the output limit was
+reached here; full body via format:"html" or representation:"source"]`. Like the
+other markers, it can't be written by document text. The status is still `200`;
+over HTTP, fetch `/raw` or `/source` for the whole document.
+
 A scripted write whose body looks built entirely by script (it runs a script, has
 no static control, and has fewer than 80 characters of static text) gets a
 `will_not_render` advisory starting `body built by script`.

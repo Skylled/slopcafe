@@ -110,6 +110,16 @@ at the same address, with notes going back the other way.
 - **The documentation seeder can't publish an agent's edit.** It promotes a seeded
   document only after proving its content, format, profile and metadata match the
   build.
+- **Converting a document to Markdown costs in proportion to its size.** The text
+  is limited to twice the HTML plus 64 KiB and says so when it is cut
+  (`[document text elided: …]`), short table rows are no longer padded to the
+  widest one, and every pass over the input is linear. The public Markdown address
+  also keeps recently converted bodies in memory, consulted only after the access
+  check.
+- **Unmatched brackets in a formula's table cells and environments are counted**
+  before it is typeset, so a short formula can't take seconds to convert.
+- A code block, table or heading right after a rule or an empty heading at the start
+  of a document starts its own line in the Markdown.
 - "Reset saved data" works on a private page that has been open for a while.
 - A form route sent something other than a form answers 400, not 500.
 - **The nesting pre-check follows the parser more closely.** Markup that the

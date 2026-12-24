@@ -660,6 +660,11 @@ const $ = (id) =&gt; document.getElementById(id), …
 <tr><td><code>&lt;canvas&gt;</code></td><td><code>[canvas #plot 600×300]</code>, then its fallback content</td></tr>
 <tr><td><code>&lt;dialog&gt;</code></td><td><code>[dialog #help closed]</code> (or <code>open</code>), its content, then <code>[/dialog]</code></td></tr>
 </tbody></table>
+<p>One more line can end the text of <strong>any</strong> document, static or scripted:
+<code>[document text elided: the output limit was reached here; full body via format:"html" or representation:"source"]</code>.
+A conversion may produce at most twice the size of the HTML plus 64 KiB. Real
+documents come out smaller than their HTML; what reaches the limit is a shape that
+repeats itself, such as thousands of lines inside dozens of nested quotes.</p>
 <ul>
 <li><code>name=</code> appears when a control has no <code>id</code> or when the two differ. Flags such as <code>disabled</code>, <code>readonly</code> and <code>multiple</code> are shown as bare words. Sizes, lengths and CSS classes are left out.</li>
 <li>Labels, defaults and options are cut at 200 characters, with the full length noted.</li>

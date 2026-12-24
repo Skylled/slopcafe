@@ -689,7 +689,7 @@ export const DiffStatsSchema = z.object({
     .boolean()
     .describe(
       "Markdown comparisons only: the text is identical but the sanitized HTML is NOT — " +
-        "styling, attributes or an elided script block changed. Compare format:\"html\" to see it.",
+        "styling, attributes, an elided script block or text past the output limit changed. Compare format:\"html\" to see it.",
     ),
   unified: z
     .string()
