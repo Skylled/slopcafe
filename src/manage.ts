@@ -853,7 +853,7 @@ function manageHtmlDoc(title: string, body: string): string {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 body{font:14px/1.5 system-ui,sans-serif;margin:0;padding:48px 24px;color:#222;background:#fafafa}
-.card{max-width:520px;margin:0 auto;background:#fff;border:1px solid #e5e5e5;border-radius:8px;padding:28px}
+.card{max-width:760px;margin:0 auto;background:#fff;border:1px solid #e5e5e5;border-radius:8px;padding:28px}
 h1{font-size:18px;margin:0 0 4px;font-weight:600}
 .sub{font-size:13px;color:#777;margin:0 0 8px;word-break:break-word}
 h2{font-size:14px;margin:0 0 8px;font-weight:600}
@@ -894,6 +894,11 @@ table.vers td:nth-child(7){white-space:normal;max-width:170px;overflow:hidden;te
 table.vers .review{font-size:12px}
 table.vers .prof{color:#999;font-size:12px}
 table.vers .prof.scripted{color:#7a5c12;background:#fdf6e3;border:1px solid #ecd9a0;border-radius:3px;padding:1px 6px;font-weight:600}
+/* The actions (Publish / Restore) stay in view however far the table scrolls
+   sideways: nine nowrap columns don't fit the card, and the buttons this
+   page's own warnings point at must never sit behind a scrollbar. */
+table.vers th:last-child,table.vers td:last-child{position:sticky;right:0;background:#fff;box-shadow:-1px 0 0 #eee}
+table.vers th:last-child{background:#fafafa;z-index:1}
 table.vers form{display:inline;margin:0 6px 0 0}
 table.vers form:last-child{margin-right:0}
 button.link-restore,button.link-publish{padding:4px 11px;font-size:12px}

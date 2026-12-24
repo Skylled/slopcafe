@@ -154,6 +154,16 @@ export async function run({ checks: c, ids, openAs, shot }) {
     const row = page.locator("table.vers");
     c.ok("manage: the version history marks a scripted version", (await row.locator(".prof.scripted").count()) >= 1);
     c.ok("manage: publishing it is labelled as scripted", await page.getByRole("button", { name: "Publish scripted" }).isVisible());
+    // `isVisible()` is true for a button scrolled out of its container, which is
+    // exactly how this one was once hidden: the table is wider than the card.
+    const inView = await page.evaluate(() => {
+      const b = [...document.querySelectorAll("table.vers button")].find((x) => x.textContent.trim() === "Publish scripted");
+      const w = document.querySelector(".vers-wrap");
+      if (!b || !w) return null;
+      const r = b.getBoundingClientRect(), o = w.getBoundingClientRect();
+      return r.left >= o.left && r.right <= o.right + 0.5;
+    });
+    c.eq("manage: the Publish button is in view without scrolling the table sideways", inView, true);
     await row.scrollIntoViewIfNeeded();
     await shot(page, "manage-version-history", { fullPage: true });
     await close();
