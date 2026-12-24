@@ -125,6 +125,37 @@ const MAX_DOM_DEPTH = 512; // src/document-write.ts
   check("depth: the formatting scenarios produce bombs", bombs > N / 10, true);
   check("depth: the pre-screen misses none of them", missed.slice(0, 5), []);
 }
+// Script text and `<font>` attributes: the two places where the screen follows
+// the tokenizer's finer states. A script it ends too late, or a `<font>` it
+// wrongly takes out of SVG, hides a level per repeat.
+{
+  const SCRIPT = ["<!--", "-->", "<!-->", "--", "-", ">", "<script>", "<script ", "</script>", "</script >", "<", "!", "x", " "];
+  const FONT = ['<font x=" color ">', "<font x=a/size>", "<font color=x>", "<font SIZE>", "<font/face>", "<font =color>",
+    '<font a="b"face=c>', "<font x='>' y=size>", "<font>", "</font>", "<svg>", "</svg>", "<g>", "<b>", "<div>", "</div>"];
+  const r = rng(13);
+  const REPEAT = 60;
+  const N = Number(process.env.CONFORMANCE_ROUNDS ?? 1) * 1500;
+  const missed = [];
+  let bombs = 0;
+  for (let i = 0; i < N; i++) {
+    let unit;
+    if (i % 2) {
+      unit = "<script>";
+      for (let k = 1 + r(8); k > 0; k--) unit += SCRIPT[r(SCRIPT.length)];
+      unit += "</script><div>";
+    } else {
+      unit = "<svg>";
+      for (let k = 1 + r(5); k > 0; k--) unit += FONT[r(FONT.length)];
+    }
+    const html = unit.repeat(REPEAT);
+    const real = m.max_dom_depth(html);
+    if (real >= REPEAT) bombs++;
+    const scan = maxNestingDepth(html);
+    if (scan < DEPTH_SCAN_CAP && real > 2 * scan + 25) missed.push(`${unit} (real ${real}, scan ${scan})`);
+  }
+  check("depth: the script and font scenarios produce bombs", bombs > N / 10, true);
+  check("depth: the pre-screen misses none of the script and font scenarios", missed.slice(0, 5), []);
+}
 {
   // The bundled documents: the screen must not refuse what the parser accepts.
   const worst = ["publishing-guide", "http-api", "spec-solo", "for-agents"].map((name) => {

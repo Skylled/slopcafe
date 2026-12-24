@@ -428,6 +428,35 @@ check(
 );
 check("`a=b/>` is a value, `a=\"b\"/>` self-closes", [maxNestingDepth("<svg>" + "<g a=b/>".repeat(9)), maxNestingDepth("<svg>" + '<g a="b"/>'.repeat(9))].join(), "10,1");
 
+// A script's text. After `<!--`, a later `<!--` supplies the two dashes that end
+// the escape (`<!--<!-->`), so the `</script>` after it is the real end tag.
+check(
+  "a second comment opener inside a script can end the escape",
+  maxNestingDepth("<script><!--<!--><script></script>" + "<div>".repeat(600)),
+  DEPTH_SCAN_CAP,
+);
+check(
+  "…and without it the inner script pair is still text",
+  maxNestingDepth("<script><!--<script></script>" + "<div>".repeat(600) + "</script>"),
+  1,
+);
+{
+  // A long run of dashes that never reaches `>`: one pass, not one per dash.
+  // (128 KB took about eight seconds when it was one per dash.)
+  const t0 = performance.now();
+  const depth = maxNestingDepth("<script>" + "-".repeat(1 << 17));
+  check("a long run of dashes inside a script is scanned once", [depth, performance.now() - t0 < 2000].join(), "1,true");
+}
+// `<font>` leaves SVG only for an ATTRIBUTE named color, face or size. One of
+// those words inside a value changes nothing, and the elements keep nesting.
+check("`color` inside a quoted value keeps <font> in SVG", maxNestingDepth(repeated(() => '<svg><font x=" color ">')), DEPTH_SCAN_CAP);
+check("…and so does `size` after a slash in an unquoted value", maxNestingDepth(repeated(() => "<svg><font x=a/size>")), DEPTH_SCAN_CAP);
+check("…and `size` as a value closes with its <svg>", maxNestingDepth(repeated(() => "<svg><font x='>' y=size></svg>")), 2);
+// With the attribute, `<font>` is HTML again and `</svg>` closes nothing.
+for (const tag of ["<font color=x>", "<font SIZE>", "<font/face>", '<font a="b"face=c>', "<font x='>' size=1>", "<font =x color>"]) {
+  check(`${tag} leaves SVG and stays open`, maxNestingDepth(repeated(() => `<svg>${tag}</svg>`)), DEPTH_SCAN_CAP);
+}
+
 // ----------------------------------------------------------------------------
 
 if (fails > 0) {

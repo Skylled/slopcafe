@@ -275,7 +275,7 @@ const FOREIGN_BREAKOUT = new Set([
   "s", "small", "span", "strike", "strong", "sub", "sup", "table", "tt", "u",
   "ul", "var",
 ]);
-const FONT_BREAKOUT_ATTR = /[\s/"'](?:color|face|size)(?:[\s/>=]|$)/i;
+const FONT_BREAKOUT_NAMES = new Set(["color", "face", "size"]);
 
 function isAsciiAlpha(code: number): boolean {
   return (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a);
@@ -356,6 +356,47 @@ function findTagEnd(html: string, from: number): { gt: number; selfClosing: bool
   }
 }
 
+/**
+ * Whether the start tag whose attributes run from `from` to `end` (its `>`, or
+ * the end of the input) has an attribute NAMED `color`, `face` or `size`: what
+ * makes `<font>` leave SVG or MathML content. Same attribute states as
+ * `findTagEnd`, so one of those words inside a value does not count. Saying yes
+ * when the parser says no would close foreign elements that are still open.
+ */
+function hasFontBreakoutAttr(html: string, from: number, end: number): boolean {
+  let i = from;
+  while (i < end) {
+    const c = html.charCodeAt(i);
+    if (isWhitespace(c) || c === 0x2f /* / */) {
+      i++;
+      continue;
+    }
+    // Attribute name; a leading `=` is part of it.
+    let j = i + 1;
+    while (j < end) {
+      const d = html.charCodeAt(j);
+      if (isWhitespace(d) || d === 0x2f || d === 0x3e || d === 0x3d /* = */) break;
+      j++;
+    }
+    if (j - i <= 5 && FONT_BREAKOUT_NAMES.has(html.slice(i, j).toLowerCase())) return true;
+    i = j;
+    while (i < end && isWhitespace(html.charCodeAt(i))) i++;
+    if (i >= end || html.charCodeAt(i) !== 0x3d) continue;
+    i++;
+    while (i < end && isWhitespace(html.charCodeAt(i))) i++;
+    if (i >= end) break;
+    const q = html.charCodeAt(i);
+    if (q === 0x22 /* " */ || q === 0x27 /* ' */) {
+      const close = html.indexOf(html[i]!, i + 1);
+      if (close < 0 || close >= end) break;
+      i = close + 1;
+    } else {
+      while (i < end && !isWhitespace(html.charCodeAt(i)) && html.charCodeAt(i) !== 0x3e) i++;
+    }
+  }
+  return false;
+}
+
 /** Index just past the comment that starts at `from` (`<!--`), as the tokenizer
  *  ends it: `-->`, `--!>`, or at once for `<!-->` and `<!--->`. */
 function commentEnd(html: string, from: number): number {
@@ -371,19 +412,24 @@ function commentEnd(html: string, from: number): number {
  * Index just past the `</script>` that ends a script whose text starts at
  * `from`. After `<!--`, a nested `<script` … `</script>` pair is still text, so
  * the first `</script>` is not always the end.
+ *
+ * The pattern must stay linear on any input: it matches `-->` and never a run
+ * of dashes (`--+>` rescans the run from every dash when no `>` follows, and a
+ * megabyte of dashes then takes minutes). A longer run followed by `>` still
+ * ends in `-->`, so nothing is lost.
  */
 function findScriptClose(html: string, from: number): number {
-  const re = /<!--|--+>|<\/?script(?=[\s/>])/gi;
+  const re = /<!--|-->|<\/?script(?=[\s/>])/gi;
   re.lastIndex = from;
   let escaped = false;
   let nested = false;
   for (let m = re.exec(html); m; m = re.exec(html)) {
     const t = m[0]!;
     if (t === "<!--") {
-      if (!escaped) {
-        escaped = true;
-        re.lastIndex = m.index + 2; // `<!-->` closes itself
-      }
+      // Its two dashes can end the escape (`<!-->`), whether this is the first
+      // `<!--` or a later one, so the next match starts at them either way.
+      escaped = true;
+      re.lastIndex = m.index + 2;
     } else if (t.endsWith(">")) {
       escaped = nested = false;
     } else if (t[1] !== "/") {
@@ -822,7 +868,7 @@ export function maxNestingDepth(html: string, cap: number = DEPTH_SCAN_CAP): num
       if (
         (mode === "svg" || mode === "math") &&
         (FOREIGN_BREAKOUT.has(name) ||
-          (name === "font" && FONT_BREAKOUT_ATTR.test(html.slice(j, after))))
+          (name === "font" && hasFontBreakoutAttr(html, j, gt < 0 ? n : gt)))
       ) {
         let k = open.names.length;
         while (k > 0 && (open.kids[k - 1] === "svg" || open.kids[k - 1] === "math")) k--;
