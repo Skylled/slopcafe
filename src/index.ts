@@ -196,7 +196,7 @@ import {
   serveConsoleMaintenance,
 } from "./console.js";
 import { handleAuthorize } from "./authorize.js";
-import { parseIfMatch } from "./conditional.js";
+import { ifMatchRefusal, parseIfMatch } from "./conditional.js";
 import type { ErrorCode, SourceFormat } from "./contract.js";
 import { allowDocumentScripts, contentOriginConfig, SCRIPTS_DISABLED_MESSAGE } from "./content-origin.js";
 import { corsAllowedOrigins, normalizeOrigin, resolveAllowedOrigin, withCors } from "./cors.js";
@@ -214,7 +214,12 @@ import { handleMcp } from "./mcp.js";
 import { parseToolSelection } from "./mcp-toolset.js";
 import type { AwhProps } from "./mcp-auth.js";
 import { buildOpenApiDocument } from "./openapi.js";
-import { formatSlugReject, parseMetadataHeaders, parseScriptProfileHeader } from "./metadata.js";
+import {
+  formatSlugReject,
+  parseMetadataHeaders,
+  parseScriptProfileHeader,
+  RESERVED_DOCUMENT_MESSAGE,
+} from "./metadata.js";
 import { DCR_REGISTRATION_ENDPOINT, TOKEN_ENDPOINT, wrapWithOAuth } from "./oauth.js";
 import { sanitizerVersion } from "./sanitizer.js";
 import { toRevokeResponse, toWriteResponse } from "./wire.js";
@@ -1457,7 +1462,8 @@ function parseInputFormat(contentTypeHeader: string | null): SourceFormat | null
  *     - HEADER VALUE  → use after validation (tags charset-stripped; slug
  *                       rejected on invalid charset → 422, on collision → 409)
  *   optional X-Doc-Script-Profile: static|scripted — ABSENT inherits the current
- *     version's profile; unknown → 400; `scripted` with scripts off → 409
+ *     version's profile; unknown → 400; `scripted`, sent or inherited, with
+ *     scripts off → 409
  *
  * Thin HTTP wrapper around updateDocumentCore. The HTTP-specific bits
  * (auth, content-type, If-Match parsing, header parsing) live here; the
@@ -1477,8 +1483,10 @@ function parseInputFormat(contentTypeHeader: string | null): SourceFormat | null
  *
  * Status codes:
  *   200  new version stored
- *   400  empty body / bad If-Match / bad X-Content-SHA256 header
+ *   400  empty body / bad If-Match (a withheld read's tag included) / bad
+ *        X-Content-SHA256 header
  *   401  bad/missing agent auth
+ *   403  slug_locked / reserved_document (a document the deployment maintains)
  *   404  missing or revoked
  *   409  X-Doc-Slug requested a slug in use by another live doc (slug_taken),
  *        or one previously used and now retired (slug_retired — not reusable);
@@ -1515,8 +1523,8 @@ async function updateDocument(
     return jsonError(428, "precondition_required", `If-Match header required (e.g. "v1" or "*")`);
   }
   const ifMatch = parseIfMatch(ifMatchRaw);
-  if (ifMatch.kind === "invalid") {
-    return jsonError(400, "bad_request", `If-Match must be a version like "v3" (a bare v3 or 3 is also accepted) or "*"`);
+  if (ifMatch.kind === "invalid" || ifMatch.kind === "withheld") {
+    return jsonError(400, "bad_request", ifMatchRefusal(ifMatch.kind));
   }
   const expectedVersion = ifMatch.kind === "version" ? ifMatch.v : null;
 
@@ -1610,6 +1618,8 @@ async function updateDocument(
           "this document is public; a public document's slug can only be changed by the operator. " +
             "Re-send the update without a slug field to change the content, or ask the operator to rename it.",
         );
+      case "reserved_document":
+        return jsonError(403, "reserved_document", RESERVED_DOCUMENT_MESSAGE);
     }
   }
 

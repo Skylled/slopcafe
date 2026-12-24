@@ -41,7 +41,9 @@ at the same address, with notes going back the other way.
    `409 scripts_disabled`**, was `400 bad_request`. *Remedy:* handle the new code.
 4. **An agent's update that omits the script profile inherits `scripted`**; it used
    to be stored `static`. *Remedy:* a pipeline that writes content derived from
-   untrusted input sends `X-Doc-Script-Profile: static` explicitly.
+   untrusted input sends `X-Doc-Script-Profile: static` explicitly. While scripts
+   are off, an update that would inherit `scripted` is `409 scripts_disabled`, for
+   the operator too. *Remedy:* send `static`, or turn scripts on.
 5. **`$…$` and `$$…$$` in Markdown are math.** *Remedy:* write a literal pair as
    `\$…\$`. Stored versions keep their bytes until they are rewritten.
 
@@ -117,6 +119,13 @@ at the same address, with notes going back the other way.
   [`docs/agent-plugin.md`](docs/agent-plugin.md).
 
 ### Fixed
+- **The deployment's own documents are read-only to agents.** An agent's content,
+  tags or status write to a `slopcafe-docs-` document is the new
+  `403 reserved_document`. The operator, the seeder and notes are unaffected.
+- **Turning scripts off also stops new scripted versions.** The switch now covers
+  every update and edit, not only those that ask for `scripted`.
+- **The `ETag` of a withheld read is not accepted as `If-Match`.** It is a `400`
+  that says how to get a usable version number.
 - **A very large document no longer fails to publish with a 500.** D1 refuses a
   value over 2,000,000 bytes, and the search-index row rides the same batch as the
   version. The index now holds the first 1.5 MB of the text; the document is

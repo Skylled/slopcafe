@@ -88,6 +88,7 @@ const KEEP = {
     "CONCURRENCY: pass the version you last saw as `expected_version` to get a version conflict (with the actual current version) instead of clobbering a doc that changed under you; omit or pass null for last-write-wins.",
     "METADATA INHERITANCE (where update differs from publish): `title`/`description` are PER-VERSION — omitted = inherited from the prior version unchanged; \"\" clears (title \"\" re-derives from the new content's first <h1>). `tags`/`new_slug` are DOCUMENT-LEVEL — omitted = left untouched; an explicit value REPLACES (tags) or atomically RENAMES (new_slug: claims the new, retires the old FOREVER — retired slugs are never freed); \"\" / [] clears.",
     "slug_locked (a PUBLIC document's slug is a reader-facing address, so only the operator may change or clear it; the whole update is refused, content included — re-send without `new_slug`)",
+    "reserved_document: the deployment's own `slopcafe-docs-` documents are read-only to agents.",
   ],
   "edit_document": [
     "Identify the doc by EITHER `public_id` OR `slug` — exactly one.",
@@ -97,6 +98,7 @@ const KEEP = {
     "CONCURRENCY DIFFERS FROM update_document: an explicit `expected_version` behaves the same, but OMITTING it is NOT a clobber here — the edit is guarded against the version whose source it matched, so a concurrent write surfaces as `version_conflict` instead of silently reverting it.",
     "`published_version` echoes which version a PUBLIC doc RENDERS — below `version` means the patch landed on bytes readers are not seeing yet, pending an operator promote",
     "`slug_locked` (only the operator may change a PUBLIC doc's slug — re-send without `new_slug`).",
+    "`reserved_document`: the deployment's own `slopcafe-docs-` documents are read-only to agents.",
     "an edited scripted document stays scripted",
     "MCP-ONLY: no HTTP PATCH exists",
   ],

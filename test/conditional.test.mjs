@@ -8,7 +8,7 @@
 // load-bearing "after the access gate" ordering is exercised via wrangler dev
 // (no D1 mock in v1).
 
-import { etagForVersion, ifNoneMatchSatisfied, parseIfMatch } from "../src/conditional.ts";
+import { etagForVersion, etagForWithheldVersion, ifMatchRefusal, ifNoneMatchSatisfied, parseIfMatch } from "../src/conditional.ts";
 
 let fails = 0;
 
@@ -99,6 +99,15 @@ checkDeep("parse trailing junk → invalid", parseIfMatch('"v5"x'), { kind: "inv
 checkDeep("parse empty string → invalid", parseIfMatch(""), { kind: "invalid" });
 checkDeep("parse non-numeric → invalid", parseIfMatch("latest"), { kind: "invalid" });
 checkDeep("parse negative → invalid", parseIfMatch("-5"), { kind: "invalid" });
+
+// A placeholder's own tag is recognized so it can be refused with a reason: the
+// caller never held the document's bytes, so it names no base to write from.
+checkDeep("parse a withheld read's tag → withheld, no version", parseIfMatch(etagForWithheldVersion(5)), { kind: "withheld" });
+checkDeep("parse it unquoted → withheld", parseIfMatch("v5-withheld"), { kind: "withheld" });
+checkDeep("parse it weakened → invalid, like any weak tag", parseIfMatch('W/"v5-withheld"'), { kind: "invalid" });
+check("the withheld refusal names the opt-in header", ifMatchRefusal("withheld").includes("X-Accept-Script-Profile: scripted"), true);
+check("… and the current-version header", ifMatchRefusal("withheld").includes("x-doc-current-version"), true);
+check("a malformed tag keeps its own message", ifMatchRefusal("invalid").includes('"v3"'), true);
 
 // ----------------------------------------------------------------------------
 

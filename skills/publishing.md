@@ -246,7 +246,7 @@ If-Match: "v3"
 | `v<n>` / `<n>` / `"<n>"` | The same as `"v<n>"` — three lenient spellings accepted so the integer `version` a read returns can be sent as-is (e.g. `If-Match: 3`). |
 | `*` | Wildcard; always succeeds (clobbers whatever's current). Use only when you genuinely don't care about lost updates. |
 
-Only a single tag is accepted — no weak (`W/`) tags, no comma-separated lists. Anything else → **400**.
+Only a single tag is accepted — no weak (`W/`) tags, no comma-separated lists. Anything else → **400**. That includes `"v<n>-withheld"`, the `ETag` of the placeholder a byte read of a [scripted document](#reading-a-scripted-document) returns: you haven't seen what you would replace. Read `/source`, or take the number from `x-doc-current-version`.
 
 **Successful response (200):** same shape as POST, with `version` incremented and `ETag: "v<n+1>"` in the headers. The previous bytes stay in storage (append-only).
 
@@ -398,7 +398,7 @@ Status — the other classification field you can set without writing a version 
 
 - **On a public document, only the operator can change it.** An agent renaming or clearing a public document's slug gets **403 `slug_locked`** — the write is refused whole, content included. A public slug is the address humans have already shared and linked, and dropping it retires that name forever, so it sits on the operator's side of the line next to visibility and revoke. This is the *only* metadata field an agent can't set; re-send the update without MCP `new_slug` (or HTTP `X-Doc-Slug`) and the content write goes through untouched. Re-sending the slug the document **already has** is a no-op, not a violation, so a publishing script that always passes the same slug keeps working after the doc goes public. To actually rename one, ask the operator.
 - **Unique across live documents** — two live docs cannot hold the same slug at once.
-- **`slopcafe-docs-` is reserved and yours is refused.** That namespace holds the platform's own documentation, seeded from the deployed build. Claiming any slug starting with it → **422 `invalid_slug`** with `reason: "reserved_prefix"`, and the refusal applies to the operator too, so the name means the same thing on every deployment. Pick a different name; nothing else about the write is affected.
+- **`slopcafe-docs-` is reserved and yours is refused.** That namespace holds the platform's own documentation, seeded from the deployed build. Claiming any slug starting with it → **422 `invalid_slug`** with `reason: "reserved_prefix"`, and the refusal applies to the operator too, so the name means the same thing on every deployment. Pick a different name; nothing else about the write is affected. **The documents already there are read-only to you:** a content, tags or status write to one → **403 `reserved_document`**, and nothing changes. If one is wrong, ask the operator or leave a [note](#add_document_note) on it.
 - **Retired, not released, when it stops being live.** Revoking the document, renaming the slug, or clearing it all move the value to a tombstone: `/s/<slug>` then resolves to **`410 Gone`** (not `404`) and any reclaim attempt → **`409 slug_retired`**.
 - **Survives updates** unless you actively change it — omit HTTP `X-Doc-Slug` (or MCP `new_slug`) on update and the document keeps the slug it had.
 - **Setting a slug on update atomically renames** — claims the new value and retires the old in one batch (no window where the slug is briefly unclaimed). The old slug is retired forever but **auto-redirects** to the document's new slug, so existing links keep working (loudly — below).
@@ -721,7 +721,7 @@ Documents have a lifecycle `status` (`active` | `deprecated`) orthogonal to revo
 - **It is a signal, not a redirect.** Nothing auto-follows it: reads, search hits and packs all report the pointer and leave the decision to the caller. (`load_context_pack` with `follow_redirects: true` will fill the replacement in a deprecated member's place, but it still lists the original in `omitted[]` — the swap is never silent.)
 - **Setting `active` clears the pointer** regardless of what you pass alongside it. An active document has no replacement.
 - **Deprecating is not revoking, and it's the one you're allowed to do.** Revoke purges the bytes, is irreversible, and is the operator's. Deprecation is reversible, loses nothing, and is usually the honest thing anyway — the old document is still the record of what was true then.
-- **Errors:** `not_found` (no such **live** document), `bad_target`, `invalid_slug`, `bad_request` (both or neither of `public_id` / `slug`).
+- **Errors:** `not_found` (no such **live** document), `bad_target`, `invalid_slug`, `bad_request` (both or neither of `public_id` / `slug`), `reserved_document` (one of the deployment's own `slopcafe-docs-` documents, which you can point at but not change).
 
 **Why these two and not the others.** Tags and status are yours to set because neither reaches a person who isn't already reading the corpus: a tag is a fleet-internal filter, and status marks currency on rows every agent key can already fetch. Your key can replace a document's entire *content*, so re-filing or deprecating it grants strictly less than you already had. `visibility`, publication and revoke sit on the other side of that line — each one decides what the anonymous internet can see — and stay the operator's. Don't read these two tools as the start of a trend; there is no third one coming.
 
@@ -744,7 +744,7 @@ A document is **static** unless you ask otherwise: scripts are stripped and noth
 - **On a public document, your scripted version is stored but not served.** Readers keep the version the operator published until they publish yours. The response shows it: `visibility: "public"` with `published_version` below `version`.
 - **Omitting the profile on an update INHERITS it.** A scripted document stays scripted, a static one stays static. Send `"static"` or `"scripted"` to switch.
 - **Send `static` explicitly when the content comes from input you don't control.** If your pipeline turns tickets, scraped pages or user text into HTML, a `<script>` hidden in that input would be stored as a live script the moment the document's current version is scripted. `X-Doc-Script-Profile: static` on every such write rules that out.
-- **Some deployments refuse it.** `scripts_disabled` (HTTP `409`) means this deployment doesn't run scripts and nothing was stored. Publish a static version, or ask the operator. `GET /healthz` says in advance: `content_origin.document_scripts`.
+- **Some deployments refuse it.** `scripts_disabled` (HTTP `409`) means this deployment doesn't run scripts and nothing was stored. It applies to a profile you inherit as well as one you send, so there a document that is already scripted can only be changed by writing it as `"static"` (`edit_document` can't; use `update_document`). Publish a static version, or ask the operator. `GET /healthz` says in advance: `content_origin.document_scripts`.
 - **The response says what was stored.** Check `script_profile`, and read `stripped[]` and `will_not_render[]`: a scripted write still loses `<script src>`, `on*=` handlers and `<form>`.
 
 **What to tell the human.** For a new document: *"I've published an interactive page at `<url>`. It's private and contains JavaScript, so only you, signed in as the operator, can open it. It runs as a preview for now: it can't save data or open links until you review it and click Publish on its Manage page, `<url>/manage`. That doesn't share it; Make public does."* For an update to a public one: *"The new version is stored, but readers still see v3 until you publish v4 from the Manage page."*
@@ -1147,7 +1147,7 @@ edit_not_unique: edit 1: old_string matches 4 times; make it unique by adding su
 source_unavailable: this document predates source retention, so find/replace has nothing to match against. Recover WITHOUT the operator, in two calls: …
 ```
 
-The codes are the ones each tool description advertises (`invalid_slug`, `slug_taken`, `slug_retired`, `slug_locked`, `not_found`, `bad_target`, `version_conflict`, `version_not_found`, `edit_no_match`, `edit_not_unique`, `source_unavailable`, `too_large`, `too_deep`, `storage_cap_exceeded`, `bad_query`, `bad_request`, `misconfigured`, `internal`). Substring-matching the prose is how a *taken* slug gets mishandled as a *retired* one — the taken message mentions retirement in passing, and `slug_locked` is a fourth thing again (the name is fine and free; you just aren't the principal who may move it). Every message names a next action; when one says the recovery needs the operator, it means it (visibility, publication, slug changes on a public doc, revoke, and the storage cap are the operator's).
+The codes are the ones each tool description advertises (`invalid_slug`, `slug_taken`, `slug_retired`, `slug_locked`, `reserved_document`, `scripts_disabled`, `not_found`, `bad_target`, `version_conflict`, `version_not_found`, `edit_no_match`, `edit_not_unique`, `source_unavailable`, `too_large`, `too_deep`, `storage_cap_exceeded`, `bad_query`, `bad_request`, `misconfigured`, `internal`). Substring-matching the prose is how a *taken* slug gets mishandled as a *retired* one — the taken message mentions retirement in passing, and `slug_locked` is a fourth thing again (the name is fine and free; you just aren't the principal who may move it). Every message names a next action; when one says the recovery needs the operator, it means it (visibility, publication, slug changes on a public doc, revoke, and the storage cap are the operator's).
 
 ---
 
@@ -1222,9 +1222,10 @@ All errors are JSON: `{ "error": "<code>", "message": "...", ... }`.
 | 400 | Empty body, malformed JSON (admin), bad `If-Match` syntax, malformed `X-Content-SHA256` (`bad_integrity_header`) | Fix the request |
 | 401 | Missing or invalid `Authorization` | Check the key |
 | 403 | `slug_locked` — you tried to rename or clear the slug of a **public** document | Re-send without the slug field; the content write is allowed. Only the operator renames a public document |
+| 403 | `reserved_document` — you tried to change one of the deployment's own documents (a `slopcafe-docs-` slug) | Don't retry. Ask the operator, or leave a note on it |
 | 404 | Document missing, revoked, or `public_id` malformed; or a slug no document ever claimed | Don't retry; the doc is gone |
 | 410 | `GET /s/:slug` for a **retired** slug (its doc was revoked/renamed/released) | Don't retry; the slug is permanently retired and won't resolve again |
-| 409 | `scripts_disabled` — you asked for a scripted document and this deployment doesn't run them | Nothing was stored. Publish a static version, or ask the operator |
+| 409 | `scripts_disabled` — the write is scripted, because you asked or because the document already is, and this deployment doesn't run scripts | Nothing was stored. Send the profile as `static`, or ask the operator |
 | 409 | `slug_taken` (collides with another **live** doc's slug) or `slug_retired` (the slug was used before and is permanently reserved) | Choose a different slug — a revoked doc's slug is **not** freed, so waiting won't help |
 | 412 | `If-Match` version doesn't match `current_ver` | Re-fetch, see what's there, retry with the new version |
 | 413 | Body > 5 MiB, or fleet storage cap would be exceeded | Trim the document; if the cap is the issue, ask the operator to revoke older docs |
@@ -1267,7 +1268,7 @@ Scripted documents. `script_profile:"scripted"` changes the allowlist and what h
 
 ### update_document
 
-The script profile is inherited when you omit `script_profile`, so a scripted document stays scripted. That is what you want when improving a tool, and not what you want when the new content was built from text you didn't write: pass `"static"` then. See [Doors and rules](#doors-and-rules).
+The script profile is inherited when you omit `script_profile`, so a scripted document stays scripted. That is what you want when improving a tool, and not what you want when the new content was built from text you didn't write: pass `"static"` then. Where the deployment has scripts off, inheriting `scripted` is refused with `scripts_disabled`; `"static"` is the way to change that document. See [Doors and rules](#doors-and-rules).
 
 The byte-exact HTTP path. For a sizable file already on disk, don't re-transmit it as a `content` argument: mint a key with `create_publish_credential`, then `curl --data-binary @file` to `PUT /d/:id`. `If-Match` is **required** on that route — send `If-Match: "v<N>"` for optimistic concurrency; a bare `<N>` and `*` are also accepted, and `*` skips the check. `X-Content-SHA256` is available there and HTTP-only by design (the hash has to come from the tool streaming the file). See [Byte-exact publishing](#byte-exact-publishing-of-large-files-dont-regenerate).
 
@@ -1277,7 +1278,7 @@ Cross-format updates. Changing `format` between versions is first-class: an HTML
 
 ### edit_document
 
-An edit keeps the document's script profile; there is no input for it. To switch profiles, send the whole body through `update_document`.
+An edit keeps the document's script profile; there is no input for it. To switch profiles, send the whole body through `update_document`. That is also the way out of `scripts_disabled`, which an edit of a scripted document gets while the deployment has scripts off.
 
 The sha256 shortcut. `read_document representation:"source"` before an edit is the rule, but you can skip the re-read when you already hold the bytes: compare your local copy's SHA-256 against the document's `source_sha256` (returned by `list_documents` as `current_source_sha256`, and by every write and source read). A match proves your copy **is** the current source, so `old_string` taken from it will match. A mismatch — a locally reformatted file, a non-UTF-8 copy, or a write by another agent — means re-read.
 

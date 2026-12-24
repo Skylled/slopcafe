@@ -65,8 +65,8 @@ check("… weakened by a proxy too", ifNoneMatchWithheld('W/"v3-withheld"', 3), 
 check("… and *", ifNoneMatchWithheld("*", 3), true);
 check("real bytes 304 refused for the placeholder's tag", ifNoneMatchSatisfied('"v3-withheld"', 3), false);
 
-// ----- the placeholder tag is still a truthful If-Match preflight ------------
-check("If-Match accepts the placeholder's tag as version 3", parseIfMatch('"v3-withheld"'), { kind: "version", v: 3 });
+// ----- the placeholder tag is no base for a write ----------------------------
+check("If-Match refuses the placeholder's tag: it is no base for a write", parseIfMatch(held.etag), { kind: "withheld" });
 check("… only that exact suffix", parseIfMatch('"v3-other"'), { kind: "invalid" });
 check("… and only with the v", parseIfMatch('"3-withheld"'), { kind: "invalid" });
 

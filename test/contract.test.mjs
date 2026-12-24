@@ -954,6 +954,7 @@ const EXPECTED_CODES = [
   "notes_full",
   "precondition_failed",
   "precondition_required",
+  "reserved_document",
   "scripted_version_requires_promote",
   "scripts_disabled",
   "slug_locked",

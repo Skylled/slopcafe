@@ -6,7 +6,7 @@
 import { SCRIPTS_DISABLED_MESSAGE } from "./content-origin.js";
 import type { editDocumentCore, publishDocumentCore, updateDocumentCore } from "./document-write.js";
 import type { setDocumentStatusCore } from "./document-lifecycle.js";
-import type { SlugReject } from "./metadata.js";
+import { RESERVED_DOCUMENT_MESSAGE, type SlugReject } from "./metadata.js";
 
 /**
  * The one `not_found` message for a document addressed by public_id. Names both
@@ -83,6 +83,8 @@ export function translateUpdateError(
     // actionable move is to re-send without `new_slug`, not to give up.
     case "slug_locked":
       return "this document is public, and only the operator can change a public document's slug; re-send the update without a `new_slug` field to change the content, or ask the operator to rename it";
+    case "reserved_document":
+      return RESERVED_DOCUMENT_MESSAGE;
     default:
       return translatePublishError(err);
   }
@@ -109,6 +111,8 @@ export function translateSetStatusError(
   switch (err.code) {
     case "not_found":
       return DOC_NOT_FOUND_TEXT;
+    case "reserved_document":
+      return RESERVED_DOCUMENT_MESSAGE;
     case "bad_target":
       return (
         `superseded_by "${err.target}" does not name a usable replacement. It must be ` +
@@ -167,6 +171,15 @@ export function translateEditError(
       return "the edit would leave the document empty — check the new_string values";
     case "too_large":
       return `document too large after edit: ${err.size} bytes exceeds limit of ${err.limit}`;
+    // An edit has no profile input: it always inherits. So the shared message's
+    // advice ("send the profile as static") needs the tool that can do it.
+    case "scripts_disabled":
+      return (
+        "this document is scripted and this deployment has document scripts off, so an edit, which " +
+        "keeps the profile, was refused and nothing was stored. To store a static version, send the " +
+        "whole body with update_document and script_profile:\"static\"; only the operator can turn " +
+        "document scripts on"
+      );
     case "too_deep":
       return `document nesting too deep after edit: ${err.depth} levels exceeds limit of ${err.limit} — flatten the markup and close every element`;
     default:

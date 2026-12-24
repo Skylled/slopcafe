@@ -412,7 +412,12 @@ import {
  *     /d/{public_id}`, MCP `update_document` / `edit_document`). In 3.3.0 it was
  *     silently stored `static`, with the scripts stripped. A pipeline that
  *     writes content derived from untrusted input should send
- *     `X-Doc-Script-Profile: static` explicitly.
+ *     `X-Doc-Script-Profile: static` explicitly. Inheritance holds only while
+ *     the deployment runs scripts: with them off, an update or edit whose
+ *     profile RESOLVES to `scripted`, sent or inherited, is `409
+ *     scripts_disabled`, on the agent and the operator doors alike (3.3.0
+ *     accepted an inherited one from the operator). Remedy: send `static`, or
+ *     have the operator turn scripts on. Restoring an old version still works.
  *
  *   5. `$…$` / `$$…$$` IN MARKDOWN IS MATH. No route, field or status changes,
  *      but the meaning of a `text/markdown` body does: a dollar-delimited span
@@ -438,13 +443,22 @@ import {
  *     `llms` pointer to it in `HealthzResponse`.
  *   - Request header `X-Accept-Script-Profile` and response header
  *     `X-Script-Withheld` on the byte reads in ledger entry 2 (both in the CORS
- *     lists). `If-Match` accepts `"v<n>-withheld"` as version n.
+ *     lists). The placeholder's `ETag` is not a base for a write: `If-Match:
+ *     "v<n>-withheld"` is the `400 bad_request` it always was, with a message
+ *     naming the way out.
  *   - Agents can write scripted documents: request header `X-Doc-Script-Profile`
  *     on `POST /d` and `PUT /d/{public_id}` (in the CORS request list), and an
  *     optional `script_profile` input on MCP `publish_document` and
  *     `update_document`. An agent's scripted document is always born private.
  *   - New error code `scripts_disabled` (409, no context fields) on every write
  *     door. An exhaustive `ErrorCode` switch adds a case.
+ *   - New error code `reserved_document` (403, no context fields; an exhaustive
+ *     `ErrorCode` switch adds a case). A document whose live slug is in the
+ *     reserved `slopcafe-docs-` namespace is maintained by the deployment, so it
+ *     is read-only to AGENTS: `PUT /d/{public_id}`, `PUT /d/{public_id}/tags`,
+ *     `PUT /d/{public_id}/status`, and MCP `update_document`, `edit_document`,
+ *     `set_document_tags`, `set_document_status`. Notes on it, and every
+ *     operator door, are unaffected.
  *   - `WriteResponse` gains REQUIRED `visibility` and `published_version`
  *     (nullable), hence so does every HTTP write and restore envelope. The MCP
  *     write envelopes already had both.
@@ -884,7 +898,7 @@ const WRITE_METADATA_HEADERS: RouteParam[] = [
       "Script profile of the version being written. Omitted: `static` on create, INHERITED from the current " +
       "version on update (send `static` explicitly for content derived from input you don't control). " +
       "`scripted` keeps inline classic <script> + interactive controls; a scripted create is always born " +
-      "private. Unknown value → 400; `scripted` while the deployment has document scripts off → 409 scripts_disabled.",
+      "private. Unknown value → 400; `scripted`, sent or inherited, while the deployment has document scripts off → 409 scripts_disabled.",
     schema: { type: "string", enum: ["static", "scripted"] },
   },
   { name: "X-Content-SHA256", in: "header", description: "Optional byte-exact integrity check (64-hex, optional `sha256:` prefix) over the raw body.", schema: { type: "string" } },
@@ -1328,12 +1342,13 @@ const ROUTES: Route[] = [
       "version is STORED but not rendered: the byte path stays pinned to `published_ver` until the " +
       "operator promotes it (POST /admin/documents/{public_id}/promote), so a successful 200 here " +
       "does not mean readers see it. For the same reason an agent may not change or clear a public " +
-      "document's slug (403 slug_locked) — content writes are unaffected. Preflight `If-Match` from " +
+      "document's slug (403 slug_locked) — content writes are unaffected. The deployment's own " +
+      "`slopcafe-docs-` documents are read-only to agents (403 reserved_document). Preflight `If-Match` from " +
       "the `x-doc-current-version` header on /raw, NOT from its ETag, which now names the published " +
       "version.",
     security: SEC.agent,
     params: [
-      { name: "If-Match", in: "header", required: true, description: 'Required (428 if missing). Send `"v<n>"` (or the lenient `v<n>`/`<n>` forms) or `*`. On a public document `v<n>` is the version from `x-doc-current-version`, not the served ETag.', schema: { type: "string" } },
+      { name: "If-Match", in: "header", required: true, description: 'Required (428 if missing). Send `"v<n>"` (or the lenient `v<n>`/`<n>` forms) or `*`. On a public document `v<n>` is the version from `x-doc-current-version`, not the served ETag. A `"v<n>-withheld"` tag (the scripted-document placeholder) → 400.', schema: { type: "string" } },
       ...WRITE_METADATA_HEADERS,
     ],
     requestBody: rawDocumentBody(),
@@ -1341,7 +1356,7 @@ const ROUTES: Route[] = [
       ok(WriteResponseSchema, "New version stored (on a public doc: stored, not yet published). `Location` + `ETag` headers set."),
       err(400, "empty_body | bad_request | bad_integrity_header"),
       err(401, "unauthorized"),
-      err(403, "slug_locked (an agent sending a slug change/clear for a PUBLIC document — re-send without the slug field, or ask the operator to rename it)"),
+      err(403, "slug_locked (an agent sending a slug change/clear for a PUBLIC document — re-send without the slug field, or ask the operator to rename it) | reserved_document (a document the deployment maintains; ask the operator)"),
       err(404, "not_found"),
       err(409, "slug_taken | slug_retired | scripts_disabled"),
       err(412, "precondition_failed (If-Match version mismatch)"),
@@ -1385,7 +1400,7 @@ const ROUTES: Route[] = [
       properties: { tags: { type: "array", items: { type: "string" }, description: "Charset [A-Za-z0-9_-]; invalid chars are silently stripped, not rejected." } },
       required: ["tags"],
     }),
-    responses: [ok(SetDocumentTagsResponseSchema, "Tags replaced."), err(400, "bad_json | bad_request"), err(401, "unauthorized"), err(404, "not_found")],
+    responses: [ok(SetDocumentTagsResponseSchema, "Tags replaced."), err(400, "bad_json | bad_request"), err(401, "unauthorized"), err(403, "reserved_document (an agent; the deployment maintains this document)"), err(404, "not_found")],
   },
   {
     method: "put",
@@ -1406,7 +1421,7 @@ const ROUTES: Route[] = [
       },
       required: ["status"],
     }),
-    responses: [ok(SetDocumentStatusResponseSchema, "Status set."), err(400, "bad_json | bad_request | invalid_status"), err(401, "unauthorized"), err(404, "not_found"), err(422, "bad_target (superseded_by not a live doc / self-pointer)")],
+    responses: [ok(SetDocumentStatusResponseSchema, "Status set."), err(400, "bad_json | bad_request | invalid_status"), err(401, "unauthorized"), err(403, "reserved_document (an agent; the deployment maintains this document)"), err(404, "not_found"), err(422, "bad_target (superseded_by not a live doc / self-pointer)")],
   },
   {
     method: "get",
@@ -2532,7 +2547,7 @@ const ROUTES: Route[] = [
           enum: ["static", "scripted"],
           description:
             "QL-871: omit to INHERIT the current version's profile; an explicit value switches it " +
-            "(a content write). `scripted` → 409 scripts_disabled unless ALLOW_DOCUMENT_SCRIPTS is on.",
+            "(a content write). `scripted`, sent or inherited, → 409 scripts_disabled unless ALLOW_DOCUMENT_SCRIPTS is on.",
         },
       },
       required: ["content", "format"],

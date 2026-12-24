@@ -103,7 +103,9 @@ concurrency, or <code>*</code> to skip the check (last-write-wins).</li>
 <li>Same metadata-header and <code>X-Content-SHA256</code> rules as publish. Omitted
 <code>X-Doc-*</code> headers inherit the current values. That includes
 <code>X-Doc-Script-Profile</code>: a script that writes content derived from input it
-doesn't control should send <code>X-Doc-Script-Profile: static</code> every time.</li>
+doesn't control should send <code>X-Doc-Script-Profile: static</code> every time. On a deployment
+that doesn't run scripts, inheriting <code>scripted</code> is <code>409 scripts_disabled</code>; send
+<code>static</code> there too.</li>
 </ul>
 <h3>3. Read back — <code>GET /d/:id/text</code></h3>
 <pre><code class="language-sh">curl https://slopcafe.com/d/0EtsEq6cnCeuOhBKO6ICzA/text \
@@ -202,7 +204,9 @@ because nothing is anonymously readable to protect.</li>
 <code>error</code>, not on the prose. The ones a publishing script actually meets:
 <code>401 unauthorized</code>, <code>403 slug_locked</code> (the document is <strong>public</strong> — only the
 operator may change a public document's slug; re-send without the <code>X-Doc-Slug</code>
-header to update the body), <code>409 slug_taken</code> / <code>slug_retired</code> /
+header to update the body), <code>403 reserved_document</code> (one of the deployment's own
+<code>slopcafe-docs-</code> documents, such as this one; only the operator changes those),
+<code>409 slug_taken</code> / <code>slug_retired</code> /
 <code>scripts_disabled</code>,
 <code>412 precondition_failed</code> (stale <code>If-Match</code> — re-read and retry),
 <code>422 integrity_mismatch</code> / <code>invalid_slug</code> / <code>too_deep</code>,

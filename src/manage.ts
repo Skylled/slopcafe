@@ -604,7 +604,7 @@ export async function handleTagsForm(
     .split(",")
     .map((t) => t.trim())
     .filter((t) => t.length > 0);
-  const result = await setDocumentTagsCore(env, publicId, tags);
+  const result = await setDocumentTagsCore(env, publicId, tags, { kind: "operator" });
   if (!result.ok) {
     return finishManage(publicId, env, authz, { kind: "err", message: "Document not found." }, 404);
   }
@@ -631,7 +631,7 @@ export async function handleStatusForm(
 
   const status = String(form.get("status") ?? "");
   const supersededBy = String(form.get("superseded_by") ?? "").trim();
-  const result = await setDocumentStatusCore(env, publicId, status, supersededBy || null);
+  const result = await setDocumentStatusCore(env, publicId, status, supersededBy || null, { kind: "operator" });
   if (!result.ok) {
     let msg: string;
     let httpStatus: number;
@@ -639,6 +639,10 @@ export async function handleStatusForm(
       case "not_found":
         msg = "Document not found.";
         httpStatus = 404;
+        break;
+      case "reserved_document": // agents only, so unreachable from this form
+        msg = "This document is maintained by the deployment.";
+        httpStatus = 403;
         break;
       case "invalid_status":
         msg = "Invalid status value.";

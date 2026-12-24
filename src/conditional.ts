@@ -44,8 +44,10 @@ export function etagForVersion(versionNo: number): string {
  * `Vary` alone does not cover this: app-level caches key on URL + ETag and
  * rarely implement it.
  *
- * It still NAMES the version, and `parseIfMatch` reads it as version n, so a
- * writer that preflights with the ETag keeps working.
+ * It names the version so the placeholder can be revalidated, but it is NOT a
+ * write precondition: `parseIfMatch` reports it as `withheld` and both write
+ * doors refuse it. A client holding this tag holds the placeholder, not the
+ * document, and a read-modify-write from there would replace the real bytes.
  */
 export function etagForWithheldVersion(versionNo: number): string {
   return `"v${versionNo}-withheld"`;
@@ -94,11 +96,16 @@ export function ifNoneMatchSatisfied(headerValue: string | null, versionNo: numb
  * the operator `PUT /admin/documents/:id`) into one of:
  *   { kind: "any" }        - the `*` wildcard (skip the precondition)
  *   { kind: "version", v } - a specific version the caller expects to replace
+ *   { kind: "withheld" }   - a placeholder's `"v<n>-withheld"` tag: the caller
+ *                            never saw the document's bytes (see
+ *                            `etagForWithheldVersion`)
  *   { kind: "invalid" }    - anything else (multi-tag list, weak tag, garbage)
  *
- * We ISSUE the strong tag `"v<n>"`, so that's the canonical form (plus
- * `"v<n>-withheld"` on a scripted version's placeholder, which names the same
- * version and is accepted as such — see `etagForWithheldVersion`). But
+ * Both refusals are answered with `ifMatchRefusal`'s message as a 400: like a
+ * malformed header, the tag can never succeed, whereas a 412 tells a client to
+ * re-read and retry, and the same read returns the same tag.
+ *
+ * We ISSUE the strong tag `"v<n>"`, so that's the canonical form. But
  * we ACCEPT four equivalent spellings of "version n", because a hand-built
  * header (the byte-exact `curl PUT` path) commonly carries one of the looser
  * forms: the quoted strong tag `"v<n>"`, the unquoted `v<n>`, the bare integer
@@ -111,7 +118,7 @@ export function ifNoneMatchSatisfied(headerValue: string | null, versionNo: numb
  */
 export function parseIfMatch(
   headerValue: string,
-): { kind: "any" } | { kind: "version"; v: number } | { kind: "invalid" } {
+): { kind: "any" } | { kind: "version"; v: number } | { kind: "withheld" } | { kind: "invalid" } {
   let tag = headerValue.trim();
   if (tag === "*") return { kind: "any" };
   // Strip one balanced pair of surrounding double-quotes ("v5" / "5"), then
@@ -119,7 +126,17 @@ export function parseIfMatch(
   if (tag.length >= 2 && tag.startsWith('"') && tag.endsWith('"')) {
     tag = tag.slice(1, -1).trim();
   }
-  const m = /^(?:v?(\d+)|v(\d+)-withheld)$/.exec(tag);
+  if (/^v\d+-withheld$/.test(tag)) return { kind: "withheld" };
+  const m = /^v?(\d+)$/.exec(tag);
   if (!m) return { kind: "invalid" };
-  return { kind: "version", v: parseInt((m[1] ?? m[2])!, 10) };
+  return { kind: "version", v: parseInt(m[1]!, 10) };
+}
+
+/** The `400 bad_request` message for an `If-Match` neither write door accepts. */
+export function ifMatchRefusal(kind: "withheld" | "invalid"): string {
+  return kind === "withheld"
+    ? "this If-Match tag came from a withheld read: you were sent a placeholder, not the document. " +
+        "Read the real bytes with `X-Accept-Script-Profile: scripted` (or read /source) and send that " +
+        'version, or send "v<n>" with the number from the `x-doc-current-version` response header'
+    : 'If-Match must be a version like "v3" (a bare v3 or 3 is also accepted) or "*"';
 }

@@ -87,6 +87,11 @@ export const ErrorCodeSchema = z.enum([
   "notes_full",
   "precondition_failed",
   "precondition_required",
+  // An AGENT tried to change the content, tags or status of a document whose
+  // slug is in the reserved `slopcafe-docs-` namespace. The deployment maintains
+  // those and tells agents to follow them, so only it and the operator write
+  // them. 403: the caller lacks the authority, and no re-send helps.
+  "reserved_document",
   // An AGENT tried to change the slug of a PUBLIC document (migration 0018). The
   // slug is the shareable, human-quotable address of something already facing the
   // world, so renaming it is a publication act — operator-only, like visibility
@@ -98,11 +103,12 @@ export const ErrorCodeSchema = z.enum([
   // promote a version explicitly first (POST /admin/documents/:id/promote),
   // then flip. Carries the scripted `version` that would have gone live.
   "scripted_version_requires_promote",
-  // A write asked for `script_profile: "scripted"` on an instance where document
+  // A write would store a `scripted` version on an instance where document
   // scripts are off (no per-document content origins, or ALLOW_DOCUMENT_SCRIPTS
   // unset). One code on all three write doors, 409: the request is well-formed
   // and nothing about it needs fixing — the deployment's state refuses it.
-  // INHERITING an existing scripted profile is never refused (it renders static).
+  // Covers a profile INHERITED on update as well as one asked for. A restore is
+  // the exception: it re-stores what history already holds.
   "scripts_disabled",
   "slug_locked",
   "slug_redirected",

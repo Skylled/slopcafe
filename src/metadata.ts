@@ -312,6 +312,27 @@ export function isReservedSlug(slug: string): boolean {
 }
 
 /**
+ * True when a document holding `slug` is READ-ONLY to this author: an agent may
+ * not change the content, tags or status of a document in the reserved
+ * namespace. Tool descriptions and the Agent Skill tell every agent to follow
+ * those documents, so only the deployment and its operator may say what they
+ * contain. Keyed on the document's CURRENT slug, which is set at birth by the
+ * seeder and which no agent write can change. Notes stay open: they change no
+ * content and are marked untrusted wherever they are listed.
+ *
+ * Enforced inside the cores (`updateDocumentCore`, `setDocumentTagsCore`,
+ * `setDocumentStatusCore`), never in a route handler, as `reserved_document`.
+ */
+export function isReadOnlyToAuthor(authorKind: "operator" | "agent", slug: string | null): boolean {
+  return authorKind === "agent" && slug !== null && isReservedSlug(slug);
+}
+
+/** The one message behind `reserved_document`, on HTTP (403) and MCP alike. */
+export const RESERVED_DOCUMENT_MESSAGE =
+  "this document is maintained by the deployment and is read-only to agents, so nothing was changed; " +
+  "ask the operator if it needs correcting (a note on it is allowed)";
+
+/**
  * Validate an agent-supplied slug for storage.
  *
  * Returns `{ ok: true, slug }` on success (lowercased + trimmed input that

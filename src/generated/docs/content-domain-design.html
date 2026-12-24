@@ -987,8 +987,8 @@ it extends the rule to the operator: a scripted create ignores
 <code>DEFAULT_DOCUMENT_VISIBILITY</code> and is born private unless the same request
 sends <code>"visibility": "public"</code>. Otherwise a deploy defaulting to public
 would publish script at birth with no deliberate act. An explicit
-<code>"scripted"</code> on the operator door while rung 3 is off is a <code>400 bad_request</code>. An inherited one is accepted and renders static, so turning
-the flag off never blocks editing. The <code>409</code> is enforced in the visibility
+<code>"scripted"</code> on the operator door while rung 3 is off is a <code>400 bad_request</code>. An inherited one was accepted and rendered static in 4a; 4b
+refuses it too (see its note below). The <code>409</code> is enforced in the visibility
 <code>UPDATE</code>'s own <code>WHERE</code> (race-free) and applies whatever the flag says. The
 reset route works at rung 2 too, since clearing one origin's storage is
 always harmless, and it reads no D1. It is <strong>iframe-only</strong> (<code>Sec-Fetch-Dest: iframe</code>, else <code>404</code>), so a top-level link can't wipe a reader's data. The
@@ -1016,8 +1016,9 @@ public scripted document in single-domain mode; multi mode 404s it.
 identical bytes. With one tag for both, a client that cached the real bytes
 and later stopped opting in would be told <code>304</code>, and would render the script
 the placeholder withholds. <code>Vary</code> is sent too but can't carry this alone,
-because app-level caches rarely honour it. <code>If-Match</code> reads the tag as
-version <code>n</code>, so ETag-based writers still work.
+because app-level caches rarely honour it. <code>If-Match</code> refuses the tag
+(<code>400 bad_request</code>): a caller that was shown the placeholder has not seen the
+bytes it would replace. Writers use <code>X-Doc-Current-Version</code>, which is on both.
 <strong>(3) Independent of the kill switch</strong>, which governs our own frames and
 can't reach bytes that have already left.
 <strong>(4) No guard on the other places H travels as a string.</strong> MCP
@@ -1083,9 +1084,11 @@ forget it, and it replaces the operator door's <code>400 bad_request</code>: the
 is well-formed and the deployment's state refuses it. An unknown profile
 value stays <code>400 bad_request</code>, in <code>parseScriptProfileHeader</code>, because a typo
 silently stored as static would strip the caller's scripts. An <strong>inherited</strong>
-or <strong>restored</strong> scripted profile is still accepted with scripts off (restore
-passes <code>allowInactiveScripted</code>), so the kill switch never blocks editing or
-history. <code>AGENT_SCRIPTED_WRITES</code> is gone; agents inherit like the operator.
+scripted profile is refused with scripts off exactly like a requested one: the
+check reads the RESOLVED profile, so while the switch is off no write creates a
+new scripted version that would start running when it is turned back on. An
+edit then goes through an explicit <code>static</code> write. Only a <strong>restore</strong> passes
+<code>allowInactiveScripted</code>, so history stays reachable. <code>AGENT_SCRIPTED_WRITES</code> is gone; agents inherit like the operator.
 The HTTP write envelope gains <code>visibility</code> and <code>published_version</code>, which MCP
 already had. Without them an agent publishing over HTTP couldn't say
 "private" or "awaiting promote" without a second request. <strong>The advisory

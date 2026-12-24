@@ -602,13 +602,15 @@ export function unauthorizedJson(message: string): Response {
  * Returns null when a credential resolved (operator or agent); otherwise a
  * ready-to-send 401 carrying the caller's message.
  *
- * ALSO gates the two agent-door classification WRITES (`PUT /d/:id/tags` and
- * `PUT /d/:id/status` in admin-documents.ts) despite the read-flavored name. That is not
+ * The two agent-door classification WRITES (`PUT /d/:id/tags` and
+ * `PUT /d/:id/status`) apply the same rule through `requireCurator` in
+ * admin-documents.ts, which also returns who the caller is. That is not
  * a widening of authority: in the single-tenant whole-fleet model any active
  * agent key already overwrites every document's CONTENT through `PUT /d/:id`,
  * so letting it retag or deprecate one grants nothing it lacked — and the
  * operator-≥-agent hierarchy this helper exists to preserve is exactly what a
- * write surface needs too. What it deliberately does NOT gate is
+ * write surface needs too (the one exception, the deployment's own documents, is
+ * refused in the cores as `reserved_document`). What it deliberately does NOT gate is
  * `setDocumentVisibilityCore` or revoke: those stay `requireOperator`, because
  * visibility is the boundary between "private to the fleet" and "readable by
  * the anonymous internet" and revoke is irreversible. Adding a third surface

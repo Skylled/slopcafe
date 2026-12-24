@@ -999,8 +999,8 @@ shared Worker request budget.)*
    sends `"visibility": "public"`. Otherwise a deploy defaulting to public
    would publish script at birth with no deliberate act. An explicit
    `"scripted"` on the operator door while rung 3 is off is a `400
-   bad_request`. An inherited one is accepted and renders static, so turning
-   the flag off never blocks editing. The `409` is enforced in the visibility
+   bad_request`. An inherited one was accepted and rendered static in 4a; 4b
+   refuses it too (see its note below). The `409` is enforced in the visibility
    `UPDATE`'s own `WHERE` (race-free) and applies whatever the flag says. The
    reset route works at rung 2 too, since clearing one origin's storage is
    always harmless, and it reads no D1. It is **iframe-only** (`Sec-Fetch-Dest:
@@ -1029,8 +1029,9 @@ shared Worker request budget.)*
    identical bytes. With one tag for both, a client that cached the real bytes
    and later stopped opting in would be told `304`, and would render the script
    the placeholder withholds. `Vary` is sent too but can't carry this alone,
-   because app-level caches rarely honour it. `If-Match` reads the tag as
-   version `n`, so ETag-based writers still work.
+   because app-level caches rarely honour it. `If-Match` refuses the tag
+   (`400 bad_request`): a caller that was shown the placeholder has not seen the
+   bytes it would replace. Writers use `X-Doc-Current-Version`, which is on both.
    **(3) Independent of the kill switch**, which governs our own frames and
    can't reach bytes that have already left.
    **(4) No guard on the other places H travels as a string.** MCP
@@ -1096,9 +1097,11 @@ shared Worker request budget.)*
    is well-formed and the deployment's state refuses it. An unknown profile
    value stays `400 bad_request`, in `parseScriptProfileHeader`, because a typo
    silently stored as static would strip the caller's scripts. An **inherited**
-   or **restored** scripted profile is still accepted with scripts off (restore
-   passes `allowInactiveScripted`), so the kill switch never blocks editing or
-   history. `AGENT_SCRIPTED_WRITES` is gone; agents inherit like the operator.
+   scripted profile is refused with scripts off exactly like a requested one: the
+   check reads the RESOLVED profile, so while the switch is off no write creates a
+   new scripted version that would start running when it is turned back on. An
+   edit then goes through an explicit `static` write. Only a **restore** passes
+   `allowInactiveScripted`, so history stays reachable. `AGENT_SCRIPTED_WRITES` is gone; agents inherit like the operator.
    The HTTP write envelope gains `visibility` and `published_version`, which MCP
    already had. Without them an agent publishing over HTTP couldn't say
    "private" or "awaiting promote" without a second request. **The advisory

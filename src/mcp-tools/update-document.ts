@@ -62,8 +62,9 @@ export function registerUpdateDocumentTool(
         "public. " +
         "SCRIPT PROFILE: omitting `script_profile` INHERITS the current version's, so a " +
         "scripted document stays scripted — pass \"static\" explicitly when the content " +
-        "comes from input you don't control. A scripted version on a PUBLIC document is " +
-        "stored, but readers keep the promoted version until the operator promotes yours. " +
+        "comes from input you don't control. A deployment with scripts off refuses an " +
+        "inherited \"scripted\" too (`scripts_disabled`): pass \"static\". " +
+        "A scripted version on a PUBLIC document is stored, but readers keep the promoted version until the operator promotes yours. " +
         "CONCURRENCY: pass the version you last saw as " +
         "`expected_version` to get a version conflict (with the actual current " +
         "version) instead of clobbering a doc that changed under you; omit or pass " +
@@ -82,7 +83,8 @@ export function registerUpdateDocumentTool(
         "(\"<code>: <message>\") — also not_found, version_conflict, and slug_locked " +
         "(a PUBLIC document's slug is a reader-facing address, so only the operator may " +
         "change or clear it; the whole update is refused, content included — re-send " +
-        "without `new_slug`). " +
+        "without `new_slug`). reserved_document: the deployment's own `slopcafe-docs-` " +
+        "documents are read-only to agents. " +
         "LARGE EXISTING FILES: prefer the byte-exact HTTP path — " +
         "create_publish_credential, then `curl --data-binary @file` to PUT /d/:id " +
         "with If-Match; see the publishing guide §update_document.",

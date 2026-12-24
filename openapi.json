@@ -460,7 +460,7 @@
           {
             "name": "X-Doc-Script-Profile",
             "in": "header",
-            "description": "Script profile of the version being written. Omitted: `static` on create, INHERITED from the current version on update (send `static` explicitly for content derived from input you don't control). `scripted` keeps inline classic <script> + interactive controls; a scripted create is always born private. Unknown value → 400; `scripted` while the deployment has document scripts off → 409 scripts_disabled.",
+            "description": "Script profile of the version being written. Omitted: `static` on create, INHERITED from the current version on update (send `static` explicitly for content derived from input you don't control). `scripted` keeps inline classic <script> + interactive controls; a scripted create is always born private. Unknown value → 400; `scripted`, sent or inherited, while the deployment has document scripts off → 409 scripts_disabled.",
             "schema": {
               "type": "string",
               "enum": [
@@ -1067,7 +1067,7 @@
         "tags": [
           "Documents"
         ],
-        "summary": "Update a document (new version). Agent key + If-Match required. On a PUBLIC document the new version is STORED but not rendered: the byte path stays pinned to `published_ver` until the operator promotes it (POST /admin/documents/{public_id}/promote), so a successful 200 here does not mean readers see it. For the same reason an agent may not change or clear a public document's slug (403 slug_locked) — content writes are unaffected. Preflight `If-Match` from the `x-doc-current-version` header on /raw, NOT from its ETag, which now names the published version.",
+        "summary": "Update a document (new version). Agent key + If-Match required. On a PUBLIC document the new version is STORED but not rendered: the byte path stays pinned to `published_ver` until the operator promotes it (POST /admin/documents/{public_id}/promote), so a successful 200 here does not mean readers see it. For the same reason an agent may not change or clear a public document's slug (403 slug_locked) — content writes are unaffected. The deployment's own `slopcafe-docs-` documents are read-only to agents (403 reserved_document). Preflight `If-Match` from the `x-doc-current-version` header on /raw, NOT from its ETag, which now names the published version.",
         "security": [
           {
             "ApiKeyBearer": []
@@ -1105,7 +1105,7 @@
             }
           },
           "403": {
-            "description": "slug_locked (an agent sending a slug change/clear for a PUBLIC document — re-send without the slug field, or ask the operator to rename it)",
+            "description": "slug_locked (an agent sending a slug change/clear for a PUBLIC document — re-send without the slug field, or ask the operator to rename it) | reserved_document (a document the deployment maintains; ask the operator)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1199,7 +1199,7 @@
             "name": "If-Match",
             "in": "header",
             "required": true,
-            "description": "Required (428 if missing). Send `\"v<n>\"` (or the lenient `v<n>`/`<n>` forms) or `*`. On a public document `v<n>` is the version from `x-doc-current-version`, not the served ETag.",
+            "description": "Required (428 if missing). Send `\"v<n>\"` (or the lenient `v<n>`/`<n>` forms) or `*`. On a public document `v<n>` is the version from `x-doc-current-version`, not the served ETag. A `\"v<n>-withheld\"` tag (the scripted-document placeholder) → 400.",
             "schema": {
               "type": "string"
             }
@@ -1239,7 +1239,7 @@
           {
             "name": "X-Doc-Script-Profile",
             "in": "header",
-            "description": "Script profile of the version being written. Omitted: `static` on create, INHERITED from the current version on update (send `static` explicitly for content derived from input you don't control). `scripted` keeps inline classic <script> + interactive controls; a scripted create is always born private. Unknown value → 400; `scripted` while the deployment has document scripts off → 409 scripts_disabled.",
+            "description": "Script profile of the version being written. Omitted: `static` on create, INHERITED from the current version on update (send `static` explicitly for content derived from input you don't control). `scripted` keeps inline classic <script> + interactive controls; a scripted create is always born private. Unknown value → 400; `scripted`, sent or inherited, while the deployment has document scripts off → 409 scripts_disabled.",
             "schema": {
               "type": "string",
               "enum": [
@@ -1463,6 +1463,16 @@
               }
             }
           },
+          "403": {
+            "description": "reserved_document (an agent; the deployment maintains this document)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
           "404": {
             "description": "not_found",
             "content": {
@@ -1638,6 +1648,16 @@
           },
           "401": {
             "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "reserved_document (an agent; the deployment maintains this document)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7366,7 +7386,7 @@
                       "static",
                       "scripted"
                     ],
-                    "description": "QL-871: omit to INHERIT the current version's profile; an explicit value switches it (a content write). `scripted` → 409 scripts_disabled unless ALLOW_DOCUMENT_SCRIPTS is on."
+                    "description": "QL-871: omit to INHERIT the current version's profile; an explicit value switches it (a content write). `scripted`, sent or inherited, → 409 scripts_disabled unless ALLOW_DOCUMENT_SCRIPTS is on."
                   }
                 },
                 "required": [
@@ -11576,6 +11596,23 @@
               "error": {
                 "type": "string",
                 "const": "precondition_required"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string",
+                "const": "reserved_document"
               },
               "message": {
                 "type": "string"

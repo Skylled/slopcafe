@@ -219,8 +219,10 @@ async function seedOne(
     return { name: doc.name, slug, action: "failed", detail: "slug is live on a revoked document" };
   }
 
-  // Format and profile are part of "the corpus already holds this": any agent
-  // key can re-send the same source as HTML, or as `scripted` (QL-871 PR 4b).
+  // Format and profile are part of "the corpus already holds this": the same
+  // source can be stored as HTML, or as `scripted`. Agents are refused on these
+  // documents (`isReadOnlyToAuthor`), but the operator isn't, and a corpus may
+  // still hold a version an agent wrote before that rule existed.
   let repairedStatus: string | undefined;
   if (
     row.source_sha256 === doc.sourceSha256 &&
@@ -228,21 +230,20 @@ async function seedOne(
     row.script_profile === "static"
   ) {
     // Bytes match — but CLASSIFICATION can have moved underneath us, and the
-    // hash says nothing about it. `status` is agent-reachable by design (three
-    // doors: PUT /d/:id/status, the operator route, and MCP set_document_status)
-    // and carries no author guard, so any agent key can mark a seeded doc
-    // `deprecated` with a `superseded_by` of its choosing. That matters here
-    // more than for an ordinary document: a deprecated doc drops out of context
-    // packs by default and reports its replacement, so the authoring contract
-    // that MCP tool descriptions instruct every model to read would come back
-    // marked superseded by an attacker-chosen document — with this server's own
-    // tool descriptions vouching for the slug.
+    // hash says nothing about it. An agent can no longer deprecate a seeded doc
+    // (`reserved_document`, in setDocumentStatusCore), but the operator can, and
+    // so could any agent before that rule. It matters here more than for an
+    // ordinary document: a deprecated doc drops out of context packs by default
+    // and reports its replacement, so the authoring contract that MCP tool
+    // descriptions instruct every model to read would come back marked
+    // superseded by some other document, with this server's own tool
+    // descriptions vouching for the slug.
     //
     // Repairing it here is what makes "healed by the next run" true. Without
     // this branch the hash short-circuit above returns first and the state is
     // PERMANENT: retireUnseededDocs only ever sets `deprecated`, never back.
     if (row.status !== "active") {
-      const repaired = await setDocumentStatusCore(env, row.public_id, "active", null);
+      const repaired = await setDocumentStatusCore(env, row.public_id, "active", null, SEED_AUTHOR);
       if (!repaired.ok) {
         return { name: doc.name, slug, action: "failed", detail: `could not restore status (${repaired.code})` };
       }
@@ -254,7 +255,7 @@ async function seedOne(
         : { name: doc.name, slug, action: "unchanged" };
     }
     // The pointer lags. Either a prior run's promote failed (QL-808 / Q7), or
-    // an AGENT wrote the current version: the hash can't tell them apart,
+    // someone else wrote the current version: the hash can't tell them apart,
     // because the same bytes under another title or description hash the
     // same. So never promote what is there on the hash alone.
     // Fall through to the write: it collapses to `unchanged` only when EVERY
@@ -276,7 +277,7 @@ async function seedOne(
     meta,
     waitUntil,
     true,
-    // Always explicit: omission would INHERIT an agent's `scripted`, and this
+    // Always explicit: omission would INHERIT a `scripted` current version, and this
     // path promotes what it writes.
     "static",
   );
@@ -345,7 +346,7 @@ async function retireUnseededDocs(env: Env, results: SeedOutcome[]): Promise<voi
     // (most likely the row was revoked between the SELECT above and this call),
     // but silently dropping it would make a doc that never gets deprecated
     // indistinguishable from one that did.
-    const marked = await setDocumentStatusCore(env, row.public_id, "deprecated", null);
+    const marked = await setDocumentStatusCore(env, row.public_id, "deprecated", null, SEED_AUTHOR);
     if (!marked.ok) {
       console.warn(`platform-doc seed: could not deprecate ${row.slug} (${marked.code})`);
     }
