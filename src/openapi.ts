@@ -438,7 +438,9 @@ import {
  *     `llms` pointer to it in `HealthzResponse`.
  *   - Request header `X-Accept-Script-Profile` and response header
  *     `X-Script-Withheld` on the byte reads in ledger entry 2 (both in the CORS
- *     lists). `If-Match` accepts `"v<n>-withheld"` as version n.
+ *     lists). The placeholder's `ETag` is not a base for a write: `If-Match:
+ *     "v<n>-withheld"` is the `400 bad_request` it always was, with a message
+ *     naming the way out.
  *   - Agents can write scripted documents: request header `X-Doc-Script-Profile`
  *     on `POST /d` and `PUT /d/{public_id}` (in the CORS request list), and an
  *     optional `script_profile` input on MCP `publish_document` and
@@ -1316,7 +1318,7 @@ const ROUTES: Route[] = [
       "version.",
     security: SEC.agent,
     params: [
-      { name: "If-Match", in: "header", required: true, description: 'Required (428 if missing). Send `"v<n>"` (or the lenient `v<n>`/`<n>` forms) or `*`. On a public document `v<n>` is the version from `x-doc-current-version`, not the served ETag.', schema: { type: "string" } },
+      { name: "If-Match", in: "header", required: true, description: 'Required (428 if missing). Send `"v<n>"` (or the lenient `v<n>`/`<n>` forms) or `*`. On a public document `v<n>` is the version from `x-doc-current-version`, not the served ETag. A `"v<n>-withheld"` tag (the scripted-document placeholder) → 400.', schema: { type: "string" } },
       ...WRITE_METADATA_HEADERS,
     ],
     requestBody: rawDocumentBody(),

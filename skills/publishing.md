@@ -246,7 +246,7 @@ If-Match: "v3"
 | `v<n>` / `<n>` / `"<n>"` | The same as `"v<n>"` — three lenient spellings accepted so the integer `version` a read returns can be sent as-is (e.g. `If-Match: 3`). |
 | `*` | Wildcard; always succeeds (clobbers whatever's current). Use only when you genuinely don't care about lost updates. |
 
-Only a single tag is accepted — no weak (`W/`) tags, no comma-separated lists. Anything else → **400**.
+Only a single tag is accepted — no weak (`W/`) tags, no comma-separated lists. Anything else → **400**. That includes `"v<n>-withheld"`, the `ETag` of the placeholder a byte read of a [scripted document](#reading-a-scripted-document) returns: you haven't seen what you would replace. Read `/source`, or take the number from `x-doc-current-version`.
 
 **Successful response (200):** same shape as POST, with `version` incremented and `ETag: "v<n+1>"` in the headers. The previous bytes stay in storage (append-only).
 

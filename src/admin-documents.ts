@@ -48,7 +48,7 @@
 
 import type { Visibility } from "./access.js";
 import { documentNotFound, jsonError } from "./admin-response.js";
-import { parseIfMatch } from "./conditional.js";
+import { ifMatchRefusal, parseIfMatch } from "./conditional.js";
 import type { ScriptProfile, SourceFormat } from "./contract.js";
 import { SCRIPTS_DISABLED_MESSAGE } from "./content-origin.js";
 import {
@@ -1137,8 +1137,8 @@ export async function updateDocumentAsOperator(
   const ifMatchRaw = req.headers.get("if-match");
   if (ifMatchRaw) {
     const ifMatch = parseIfMatch(ifMatchRaw);
-    if (ifMatch.kind === "invalid") {
-      return jsonError(400, "bad_request", `If-Match must be a version like "v3" (a bare v3 or 3 is also accepted) or "*"`);
+    if (ifMatch.kind === "invalid" || ifMatch.kind === "withheld") {
+      return jsonError(400, "bad_request", ifMatchRefusal(ifMatch.kind));
     }
     expectedVersion = ifMatch.kind === "version" ? ifMatch.v : null;
   }

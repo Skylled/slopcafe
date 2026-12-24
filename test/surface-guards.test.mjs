@@ -5,8 +5,10 @@
 // refusal is decided BEFORE storage is touched, what one anonymous request may
 // make the Worker read, that a revoked document's bytes stay unreachable even
 // when they are still in R2, that the largest inputs stay inside the output caps,
-// that a restore file can't attribute a note to someone who didn't write it, and
-// that migration 0023 applies to a database already holding rows.
+// that a restore file can't attribute a note to someone who didn't write it, that
+// migration 0023 applies to a database already holding rows, and what the write
+// cores refuse: agent writes to the deployment's own documents, new scripted
+// versions while scripts are off, and a placeholder's ETag as a precondition.
 //
 // The handlers reach the WASM sanitizer, so they are bundled here the way
 // test/mcp-input-limits.test.mjs does it, then run against real SQLite with the

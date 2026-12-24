@@ -196,7 +196,7 @@ import {
   serveConsoleMaintenance,
 } from "./console.js";
 import { handleAuthorize } from "./authorize.js";
-import { parseIfMatch } from "./conditional.js";
+import { ifMatchRefusal, parseIfMatch } from "./conditional.js";
 import type { ErrorCode, SourceFormat } from "./contract.js";
 import { allowDocumentScripts, contentOriginConfig, SCRIPTS_DISABLED_MESSAGE } from "./content-origin.js";
 import { corsAllowedOrigins, normalizeOrigin, resolveAllowedOrigin, withCors } from "./cors.js";
@@ -1477,7 +1477,8 @@ function parseInputFormat(contentTypeHeader: string | null): SourceFormat | null
  *
  * Status codes:
  *   200  new version stored
- *   400  empty body / bad If-Match / bad X-Content-SHA256 header
+ *   400  empty body / bad If-Match (a withheld read's tag included) / bad
+ *        X-Content-SHA256 header
  *   401  bad/missing agent auth
  *   404  missing or revoked
  *   409  X-Doc-Slug requested a slug in use by another live doc (slug_taken),
@@ -1515,8 +1516,8 @@ async function updateDocument(
     return jsonError(428, "precondition_required", `If-Match header required (e.g. "v1" or "*")`);
   }
   const ifMatch = parseIfMatch(ifMatchRaw);
-  if (ifMatch.kind === "invalid") {
-    return jsonError(400, "bad_request", `If-Match must be a version like "v3" (a bare v3 or 3 is also accepted) or "*"`);
+  if (ifMatch.kind === "invalid" || ifMatch.kind === "withheld") {
+    return jsonError(400, "bad_request", ifMatchRefusal(ifMatch.kind));
   }
   const expectedVersion = ifMatch.kind === "version" ? ifMatch.v : null;
 

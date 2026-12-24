@@ -1025,8 +1025,9 @@ shared Worker request budget.)*
    identical bytes. With one tag for both, a client that cached the real bytes
    and later stopped opting in would be told `304`, and would render the script
    the placeholder withholds. `Vary` is sent too but can't carry this alone,
-   because app-level caches rarely honour it. `If-Match` reads the tag as
-   version `n`, so ETag-based writers still work.
+   because app-level caches rarely honour it. `If-Match` refuses the tag
+   (`400 bad_request`): a caller that was shown the placeholder has not seen the
+   bytes it would replace. Writers use `X-Doc-Current-Version`, which is on both.
    **(3) Independent of the kill switch**, which governs our own frames and
    can't reach bytes that have already left.
    **(4) No guard on the other places H travels as a string.** MCP

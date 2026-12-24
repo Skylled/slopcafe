@@ -549,6 +549,14 @@ preferring one.
 (`"md1-<public_id>-v3-…"`). It never matches an HTML `If-None-Match`, and sending it as
 `If-Match` is a `400`, never a guess at a version.
 
+**Neither is a withheld read's `ETag`.** `"v<n>-withheld"` names the
+[placeholder](#script-profiles) a credentialed
+caller got instead of a scripted version's HTML, so it can't show that the caller
+has seen what it would replace. As `If-Match` it is a **`400 bad_request`** whose
+message says so. Read the real bytes with `X-Accept-Script-Profile: scripted`
+(or `/source`), or take the number from `x-doc-current-version`. As
+`If-None-Match` it still works.
+
 ### Byte-exact integrity (`X-Content-SHA256`)
 
 Optional on `POST /d` / `PUT /d/:id`. Send the SHA-256 of the **raw request
@@ -843,7 +851,8 @@ small static **placeholder** page instead of the stored bytes. It covers
 
 - `X-Script-Profile: scripted`, `X-Doc-Current-Version` and
   `X-Doc-Current-Script-Profile` are identical on both, so a writer's preflight
-  is unaffected. `If-Match: "v<n>-withheld"` is also accepted as version `n`.
+  is unaffected. The placeholder's own `ETag` is not a base for a write:
+  `If-Match: "v<n>-withheld"` is a [`400`](#optimistic-concurrency-if-match--etag).
 - The two `ETag`s differ on purpose. A `304` for one representation never
   validates the other, so a client that cached real bytes can't have them
   revalidated by a request that no longer opts in. Both also send
@@ -2491,7 +2500,7 @@ until they're on.
 divergence from [`PUT /d/:id`](#put-dpublic_id), where it is **required**): send
 `If-Match: "v<n>"` (or the lenient `v<n>`/`<n>` forms, or `*`) to guard against a
 racing write (**`412`** on mismatch); **omit it for last-write-wins**. A
-malformed `If-Match` → `400`.
+malformed `If-Match`, or the `"v<n>-withheld"` tag of a placeholder read → `400`.
 
 **`200 OK`** — the shared [`WriteResponse`](#shared-response-shapes) shape with
 the incremented `version`, plus `Location` + `ETag` headers. This door shares
