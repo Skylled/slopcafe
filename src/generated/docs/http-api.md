@@ -3190,7 +3190,8 @@ committed `openapi.json` at the repo root is the CI freshness target.
 ### Versioning (`info.version`)
 
 The spec's `info.version` follows semver. The contract went stable at `1.0.0` at
-the public launch and is **currently `3.3.0`** (`3.0.0` shipped 2026-09-05).
+the public launch and is **currently `4.0.0`** (the `4.0` breaking-change window
+is open and the version is frozen there until it lands; `3.0.0` shipped 2026-09-05).
 Outside
 an explicitly declared breaking-change window it uses **strict semver**, so read
 the bump rules literally:

@@ -366,7 +366,25 @@ import {
  * `GET <doc origin>/d/:id/reset`) is config-gated and described in prose. The
  * agent doors stay closed until 4b (3.4.0).
  */
-export const OPENAPI_INFO_VERSION = "3.3.0";
+/**
+ * 4.0.0 — THE `4.0` BREAKING WINDOW IS OPEN (opened 2026-12-24 on the
+ * scripted-documents integration branch; NOT yet shipped). Run exactly like the
+ * `3.0` window: the version is FROZEN at `4.0.0` until the branch lands on
+ * `main`, every BREAK is a numbered ledger entry below (in the order made), and
+ * every additive change goes on the "Additive since 3.3.0" list. Nobody bumps
+ * the constant per change while the window is open. Consumers re-pin ONCE, at
+ * the landing (the cli/ three-pin procedure in CLAUDE.md).
+ *
+ * THE LEDGER — what `4.0.0` means to a consumer moving up from `3.x`. Breaks,
+ * in the order they were made:
+ *
+ *   (none recorded yet)
+ *
+ * ADDITIVE SINCE 3.3.0 (no ledger entry needed):
+ *
+ *   (none recorded yet)
+ */
+export const OPENAPI_INFO_VERSION = "4.0.0";
 
 /** The server URL baked into the committed openapi.json (overridable per-request). */
 export const DEFAULT_SERVER_URL = "https://slopcafe.com";

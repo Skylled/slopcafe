@@ -252,8 +252,9 @@ curl https://slopcafe.com/openapi.json
 route — point a client generator at it to bootstrap a typed client in any
 language. It is the precise shape companion to the prose in
 [`http-api.md`](http-api.md). Its `info.version` is the contract version under
-**strict semver** (currently `3.3.0`). The `3.0` breaking-change window closed
-on 2026-09-05, so `^3.0.0` is a safe pin and any future break lands as `4.0.0`.
+**strict semver** (currently `4.0.0`). The `4.0` breaking-change window is open:
+the version is frozen at `4.0.0` until it lands, and the ledger above
+`OPENAPI_INFO_VERSION` in `src/openapi.ts` lists every break since `3.3.0`.
 
 ## Authoring rules
 
