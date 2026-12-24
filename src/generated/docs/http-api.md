@@ -1672,7 +1672,7 @@ publishing this change?". Requires an agent key **or** the operator
 | Query | Default | Meaning |
 |---|---|---|
 | `to` | the current version | version to compare to (positive integer) |
-| `from` | the **published** version if it is older than `to`, else the version before `to` | version to compare from |
+| `from` | the **published** version if it is older than `to`, else the version before `to` | version to compare from. `0` is an **empty document**, so the whole text shows as added |
 | `representation` | `rendered` | `rendered` compares the sanitized render; `source` compares the retained submitted bytes |
 | `format` | `markdown` | `markdown` or `html`, for a rendered comparison. Ignored for `source` |
 
@@ -1697,6 +1697,7 @@ is an empty diff, not an error. `from` may be newer than `to`.
   "superseded_by": null,
   "identical": false,
   "markup_only": false,
+  "unshown_markup": false,
   "unified": "--- v3\n+++ v5\n@@ -1,3 +1,3 @@\n # Report\n \n-old\n+new\n",
   "added": 1,
   "removed": 1,
@@ -1709,8 +1710,15 @@ is an empty diff, not an error. `from` may be newer than `to`.
   styling and attributes. For a `scripted` version it does show scripts, data
   blocks and controls, but a script block over 32 KiB appears only as a one-line
   notice, so a change inside it is invisible. `markup_only: true` means the text
-  is the same and the HTML is not; before approving a `scripted` version,
+  is the same and the HTML is not. `unshown_markup: true` means the styling,
+  attributes or structure changed in a way the Markdown diff may leave out, even
+  when some text changed too: a spelling fix can carry a style that hides a
+  paragraph, so compare `format=html` before you call it a small edit. Before approving a `scripted` version,
   compare `format=html` or `representation=source`.
+- **Nothing published yet?** The default base is then the previous version, which
+  leaves out whatever earlier unpublished versions added. Use `from=0` to see
+  everything a first publish would expose. The `from` side then reports
+  `version: 0`, and its `source_format` and `sanitizer_v` repeat the `to` side's.
 - **Check `truncated`.** Large inputs, very large changes, very long lines and
   output over 256 KiB are bounded rather than refused, and `truncated_by` says
   which applied. `input_too_large` computes no diff at all (`added`/`removed`
@@ -1722,7 +1730,7 @@ is an empty diff, not an error. `from` may be newer than `to`.
 
 | Status | `error` | When |
 |---|---|---|
-| 400 | `bad_request` | `from`/`to` not a positive integer, or an unknown `representation`/`format` |
+| 400 | `bad_request` | `from`/`to` not a positive integer (`from` may also be `0`), or an unknown `representation`/`format` |
 | 401 | `unauthorized` | anonymous / invalid credential |
 | 404 | `not_found` | no such document, revoked, or malformed `public_id` (opaque; a slug-shaped segment gets the [`GET /d?slug=…`](#get-d) hint) |
 | 404 | `version_not_found` | the document is live but has no such version; carries `version` |
@@ -2738,7 +2746,11 @@ publishes something: going `public` while **nothing is published yet**. Send the
 current version you reviewed. If an agent has written a newer one since, the
 flip is refused (`412`) instead of publishing a version you haven't seen. It is
 ignored when a version is already published (the flip keeps that pointer) and
-when going `private`. Without it, the flip publishes whatever is current.
+when going `private`.
+
+> **Leaving out `expected_version` publishes whatever is current** at the moment
+> of the call, even a version written seconds ago that nobody has read. Send it
+> whenever the flip follows a review.
 
 **`200 OK`**
 
@@ -3381,10 +3393,10 @@ endpoints above and won't normally touch these.
 | `GET /authorize` | OAuth (Door A) consent form. Operator-session-aware: for an authed operator it also offers inline **callback approval** (TOFU — register an unregistered but allowlisted-host `redirect_uri`) and **bind-or-mint** (choose/mint the agent for an unbound client). A requester who isn't authed gets a generic error plus a "Log in as operator" link to `/login?next=<this url>` (shown on the requester's own auth state, never on client state — no disclosure). |
 | `POST /authorize` | `action=allow`/`deny` (issue/deny the grant; `allow` binds the agent first for an unbound client), or `action=allow_callback` (append the approved callback to the client, then a Continue interstitial). Auth ladder: pasted `operator_token` (CSRF-exempt) **or** session cookie + `csrf_token` field. |
 | `GET /d/:public_id/manage` | Operator **document-management** page — visibility toggle, custom-link (slug) editor, lifecycle-status control (active/deprecated + optional `superseded_by`), tags editor, **version history** (a newest-first table marking which version is *current* and which is *published*, with View, diff and source links per version and a Restore button on every non-current one), and revoke, folded into one page (reached from the shell topbar's **Manage…** item). It also reports the [publish state](#published-vs-current-version) — whether readers are seeing the newest bytes, and on a public document with nothing published, that the page has nothing to serve. The controls render only for a live **cookie session** (their CSRF nonce comes from it); a Bearer-only or anonymous caller gets a sign-in prompt that discloses no document state. |
-| `GET /d/:public_id/manage/diff` | Operator **review** page: the browser twin of [`GET /d/:public_id/diff`](#get-dpublic_iddiff) (`?from=&to=`, same defaults), showing both versions' author, script profile and title beside the diff. `?view=markdown\|html\|source`; the default is `markdown`, or `html` when either version is scripted. Document text is escaped, never rendered, and invisible or bidirectional control characters are drawn as code points. Read-only. Operator session or `Authorization: Bearer <OPERATOR_TOKEN>`; any other `Authorization` gets the opaque `404`, a logged-out browser a sign-in card with no DB read. |
+| `GET /d/:public_id/manage/diff` | Operator **review** page: the browser twin of [`GET /d/:public_id/diff`](#get-dpublic_iddiff) (`?from=&to=`, same defaults, except that while nothing is published `from` defaults to `0`, an empty document, so the whole text shows as added), showing both versions' author, script profile and title beside the diff. `?view=markdown\|html\|source`; the default is `markdown`, or `html` when either version is scripted. The Markdown view says so when the markup changed in a way it doesn't show. Document text is escaped, never rendered, and invisible or bidirectional control characters are drawn as code points. Read-only. Operator session or `Authorization: Bearer <OPERATOR_TOKEN>`; any other `Authorization` gets the opaque `404`, a logged-out browser a sign-in card with no DB read. |
 | `GET /d/:public_id/manage/source` | Operator page showing one version (`?version=<n>`, default current) as escaped text: its submitted source, or with `?view=html` its sanitized HTML. Same auth. A version with no retained source answers `409`. |
 | `GET /d/:public_id/v/:n`, `GET /d/:public_id/v/:n/raw` | Operator-only historical-version view (shell + raw bytes). See [`GET /d/:public_id/v/:n`](#get-dpublic_idvn-and-get-dpublic_idvnraw). |
-| `POST /d/:public_id/visibility` | Set public/private via the manage form (no version bump). The form sends `reviewed_version` when nothing is published yet; if the current version has moved since, the flip is refused with a `409` page instead of publishing a version the operator hasn't seen. Auth: session cookie + `csrf_token` field, or pasted `operator_token`. Programmatic equivalent: [`POST /admin/documents/:public_id/visibility`](#post-admindocumentspublic_idvisibility). |
+| `POST /d/:public_id/visibility` | Set public/private via the manage form (no version bump). The button names the version it publishes. When nothing is published yet the form also sends `reviewed_version`: the version the operator came from reviewing (the review pages link back to `/d/:public_id/manage?reviewed=<n>`), or else the one the button names; if the current version has moved since, the flip is refused with a `409` page instead of publishing a version the operator hasn't seen. Auth: session cookie + `csrf_token` field, or pasted `operator_token`. Programmatic equivalent: [`POST /admin/documents/:public_id/visibility`](#post-admindocumentspublic_idvisibility). |
 | `POST /d/:public_id/slug` | Add/rename/clear the slug via the manage form (no version bump; a rename auto-forwards the old name). Auth: session cookie + `csrf_token` field, or pasted `operator_token`. Programmatic equivalent: [`POST /admin/documents/:public_id/slug`](#post-admindocumentspublic_idslug). |
 | `POST /d/:public_id/tags` | Replace the document's tags via the manage form (no version bump; tags are document-level). Body: `tags=` a **comma-separated** list (same shape as the `X-Doc-Tags` write header — charset-sanitized to `[A-Za-z0-9_-]`, capped, deduped; an empty value clears), plus `csrf_token` (session cookie) **or** pasted `operator_token`. JSON twin: [`POST /admin/documents/:public_id/tags`](#post-admindocumentspublic_idtags) (which takes a JSON `tags` **array**). |
 | `POST /d/:public_id/status` | Set the document's lifecycle status via the manage form (no version bump). Body: `status=active\|deprecated`, optional `superseded_by=` (replacement doc's `public_id`, deprecate only), plus `csrf_token` **or** pasted `operator_token`. JSON twin: [`POST /admin/documents/:public_id/status`](#post-admindocumentspublic_idstatus). |
@@ -4099,6 +4111,7 @@ Returned by [`GET /d/:public_id/diff`](#get-dpublic_iddiff). The MCP
 | `tags`, `slug`, `status`, `superseded_by` | | document-level, current values |
 | `identical` | boolean | the compared texts are equal |
 | `markup_only` | boolean | Markdown identical, sanitized HTML not |
+| `unshown_markup` | boolean | Markdown comparisons: the sanitized HTML also differs in styling, attributes or structure that `unified` may not show. Always `true` when `markup_only` is |
 | `unified` | string | unified diff, 3 lines of context |
 | `added`, `removed` | integer \| null | line counts over the whole diff; `null` when none was computed |
 | `truncated`, `truncated_by` | boolean, string[] | `input_too_large`, `too_many_changes`, `long_lines`, `output_limit` |
@@ -4504,9 +4517,10 @@ appends a version; prior bytes are retained). Two optional, additive parameters:
 **`read_document` diff.** **`diff_from: <n>`** answers the read with *what changed*
 from version `n` to the version being read, in the chosen
 `representation`/`format`: the envelope carries **`diff`** (`from`, `identical`,
-`markup_only`, `unified`, `added`, `removed`, `truncated`, `truncated_by`)
-and **no `content`**. A source diff is marked `unsanitized: true` but omits the
-`stripped`/`will_not_render` advisories. The output cap is 64 KiB. HTTP twin:
+`markup_only`, `unshown_markup`, `unified`, `added`, `removed`, `truncated`,
+`truncated_by`) and **no `content`**. A source diff is marked `unsanitized: true` but omits the
+`stripped`/`will_not_render` advisories. `diff_from: 0` compares with an empty
+document. The output cap is 64 KiB. HTTP twin:
 [`GET /d/:public_id/diff`](#get-dpublic_iddiff), which also has a default base.
 
 **`read_document` link graph** (issue #40). A third optional, additive flag —

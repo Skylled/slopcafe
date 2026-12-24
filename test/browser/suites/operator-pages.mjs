@@ -162,7 +162,7 @@ async function review({ checks: c, ids, openAs, shot }) {
   c.ok("source: the sanitized view has the script and not the handler", /<script>/.test(await page.locator("pre.diff").textContent()) && !(await page.locator("pre.diff").textContent()).includes("onload="));
   await follow(page.getByRole("link", { name: "Diff this version" }), /\/manage\/diff\?to=3$/);
   c.eq("source: back to its diff, against the published version", await page.locator("h1").innerText(), "Review changes: v1 → v3");
-  await follow(page.getByRole("link", { name: "← Manage" }), `${APP}/d/${id}/manage`);
+  await follow(page.getByRole("link", { name: "← Manage" }), `${APP}/d/${id}/manage?reviewed=3`);
   c.ok("source: … and to the version table", await page.locator("table.vers").isVisible());
   await follow(row(1).getByRole("link", { name: "Source" }), /\/manage\/source\?version=1$/);
 

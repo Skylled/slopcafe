@@ -9,7 +9,7 @@
 //   2. BOUNDED: adversarial inputs finish fast because a cap fires.
 //   3. LOUD: whenever a cap fires, `truncated` is true and says why.
 
-import { diffLines } from "../src/diff.ts";
+import { diffLines, markupSkeleton } from "../src/diff.ts";
 
 let fails = 0;
 function check(label, cond, detail) {
@@ -193,6 +193,24 @@ check("clipping never splits a surrogate pair", diffLines("ab😀cd", "x", { max
   check("…text stays near the cap", d.unified.length <= 200 + 40, d.unified.length);
   check("…ends with a marker", d.unified.endsWith("\\ Diff cut here: output limit reached\n"));
   eq("…stats still cover the WHOLE diff", [d.added, d.removed], [100, 100]);
+}
+
+// --- markupSkeleton: what is left of sanitized HTML without its prose ---
+{
+  const k = markupSkeleton;
+  const same = (label, a, b, want) => eq(`skeleton: ${label}`, k(a) === k(b), want);
+  same("a wording change is not markup", "<p>teh cat</p>\n<p>x</p>", "<p>the cat sat</p><p>y</p>", true);
+  same("an attribute is", "<p>a</p>", '<p style="display:none">a</p>', false);
+  same("so is an attribute's value", '<p class="a">x</p>', '<p class="b">x</p>', false);
+  same("text moving into an existing element", "<div></div>x", "<div>x</div>", false);
+  same("stylesheet text, even past a tag inside it", "<style>/* <p> */a{}</style>x", "<style>/* <p> */b{}</style>x", false);
+  same("text inside a drawing", "<svg><text>1</text></svg>x", "<svg><text>2</text></svg>x", false);
+  same("…and prose after it is prose again", "<svg><text>1</text></svg><p>x</p>", "<svg><text>1</text></svg><p>y</p>", true);
+  same("a > inside an attribute doesn't end the tag", '<p title="a>b">x</p>', '<p title="a>c">x</p>', false);
+  eq("skeleton: a cut-off tag ends the scan", [k("<p"), k('<p title="'), k("<style>a"), k("")], ["<p", '<p title="', "<style>a", ""]);
+  const t = performance.now();
+  for (const s of ["<", '<p title="', "<svg>", "<style>", "x<p>"]) k(s.repeat(500_000));
+  check("skeleton: hostile inputs stay linear", performance.now() - t < 5000, performance.now() - t);
 }
 
 if (fails) {

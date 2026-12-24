@@ -67,6 +67,9 @@ ck "from=to is an empty diff, not an error" "true/" "$(j "$(diff_ '?from=2&to=2'
 D=$(diff_ "?from=3&to=1")
 has "a reverse diff works" "-charlie" "$(j "$D" .unified)"
 
+D=$(diff_ "?from=0&to=2")
+ck "from=0 is an empty document: everything is added" "0/2/0/true" "$(j "$D" '"\(.from.version)/\(.to.version)/\(.removed)/\(.unified | contains("+alpha"))"')"
+
 # --- 1b. HTTP: representations ------------------------------------------------
 D=$(diff_ "?from=1&to=2&representation=source")
 ck "source: flagged unsanitized, in the authored language" "true/source/markdown" "$(j "$D" '"\(.unsanitized)/\(.representation)/\(.format)"')"
@@ -76,11 +79,14 @@ has "html: diffs the sanitized HTML" "+<p>BRAVO two</p>" "$(j "$(diff_ '?from=1&
 H=$(curl -sS -X POST "$B/d" -H "authorization: Bearer $KEY" -H 'content-type: text/html' --data-binary $'<h1>H</h1>\n<p style="color:red">same</p>\n' | jq -r '.public_id')
 put "$H" text/html $'<h1>H</h1>\n<p style="color:blue">same</p>\n<script>alert(1)</script>\n' >/dev/null
 D=$(curl -sS "$B/d/$H/diff" -H "authorization: Bearer $KEY")
-ck "a styling-only change: identical markdown, but markup_only says so" "true/true" "$(j "$D" '"\(.identical)/\(.markup_only)"')"
-D=$(curl -sS "$B/d/$H/diff?format=html" -H "authorization: Bearer $KEY")
+ck "a styling-only change: identical markdown, but markup_only says so" "true/true/true" "$(j "$D" '"\(.identical)/\(.markup_only)/\(.unshown_markup)"')"
+put "$H" text/html $'<h1>H</h1>\n<p style="display:none">same</p>\n<p>fixed</p>\n' >/dev/null
+D=$(curl -sS "$B/d/$H/diff" -H "authorization: Bearer $KEY")
+ck "a styling change beside a text change: unshown_markup says so" "false/false/true" "$(j "$D" '"\(.identical)/\(.markup_only)/\(.unshown_markup)"')"
+D=$(curl -sS "$B/d/$H/diff?from=1&to=2&format=html" -H "authorization: Bearer $KEY")
 has "  ...and format=html shows it" "color:blue" "$(j "$D" .unified)"
 lacks "  ...without what the sanitizer stripped" "alert(1)" "$D"
-has "  ...which only the source diff quotes" "alert(1)" "$(curl -sS "$B/d/$H/diff?representation=source" -H "authorization: Bearer $KEY")"
+has "  ...which only the source diff quotes" "alert(1)" "$(curl -sS "$B/d/$H/diff?from=1&to=2&representation=source" -H "authorization: Bearer $KEY")"
 
 # --- 1c. HTTP: refusals -------------------------------------------------------
 ck "anonymous → 401, even for a public document" 401 "$(code "$B/d/$ID/diff")"
@@ -91,7 +97,7 @@ ck "unknown id → the same opaque 404 as /links" "$(curl -sS "$B/d/AAAAAAAAAAAA
 has "a slug in the id slot is told how to resolve it" "GET /d?slug=" "$(curl -sS "$B/d/some-slug/diff" -H "authorization: Bearer $KEY")"
 ck "missing version → 404 version_not_found naming it" "404/version_not_found/99" \
   "$(code "$B/d/$ID/diff?from=99" -H "authorization: Bearer $KEY")/$(j "$(diff_ '?from=99')" '"\(.error)/\(.version)"')"
-for Q in "from=0" "to=x" "from=-1" "representation=raw" "format=pdf"; do
+for Q in "to=0" "from=00" "to=x" "from=-1" "representation=raw" "format=pdf"; do
   ck "?$Q → 400 bad_request" "400/bad_request" "$(code "$B/d/$ID/diff?$Q" -H "authorization: Bearer $KEY")/$(j "$(diff_ "?$Q")" .error)"
 done
 has "errors carry the service-desc link" 'rel="service-desc"' "$(curl -sS -D - -o /dev/null "$B/d/$ID/diff?from=99" -H "authorization: Bearer $KEY")"
@@ -115,6 +121,8 @@ has "  ...with the change" "+charlie" "$(j "$R" .structuredContent.diff.unified)
 ck "  ...and the usual envelope echoes" "public/1/active" "$(j "$R" '.structuredContent | "\(.visibility)/\(.published_version)/\(.status)"')"
 R=$(call read_document "{\"public_id\":\"$ID\",\"diff_from\":1,\"version\":2,\"representation\":\"source\"}")
 ck "MCP: version-pinned source diff is flagged unsanitized" "2/true/source/markdown" "$(j "$R" '.structuredContent | "\(.version)/\(.unsanitized)/\(.representation)/\(.source_format)"')"
+R=$(call read_document "{\"public_id\":\"$ID\",\"diff_from\":0}")
+ck "MCP: diff_from 0 shows the whole text as added" "0/3/0/false" "$(j "$R" '.structuredContent | "\(.diff.from.version)/\(.version)/\(.diff.removed)/\(.diff.unshown_markup)"')"
 R=$(call read_document "{\"public_id\":\"$ID\",\"diff_from\":99}")
 ck "MCP: missing base → version_not_found" "true/version_not_found" "$(j "$R" '"\(.isError)/\(.structuredContent.error)"')"
 R=$(call read_document "{\"public_id\":\"$ID\"}")
@@ -130,9 +138,14 @@ has "diff page: renders the change" '+charlie</div>' "$P"
 has "  ...labels the two versions" "(published)" "$P"
 has "  ...names the writing agent" "agent e2e-diff" "$P"
 has "  ...is served under a script-free CSP" "default-src 'none'" "$(curl -sS -b "$TMP/jar" -D - -o /dev/null "$B/d/$ID/manage/diff" | tr -d '\r' | grep -i '^content-security-policy')"
-P=$(page "/d/$H/manage/diff")
+P=$(page "/d/$H/manage/diff?from=1&to=2")
 has "a markup-only change is called out in the Markdown view" "the markup is not" "$P"
-P=$(page "/d/$H/manage/diff?view=source")
+has "a markup change beside a text change is called out too" "not shown in this view" "$(page "/d/$H/manage/diff?from=2&to=3")"
+P=$(page "/d/$H/manage/diff")
+has "nothing published: the page shows the whole text as added" "Review changes: empty → v3" "$P"
+has "  ...and goes back to Manage with the version it showed" "/d/$H/manage?reviewed=3\"" "$P"
+has "  ...whose button names it" "Make public (publishes v3)" "$(page "/d/$H/manage?reviewed=3")"
+P=$(page "/d/$H/manage/diff?to=2&view=source")
 has "source view escapes script" "&lt;script&gt;alert(1)&lt;/script&gt;" "$P"
 lacks "  ...and never emits it" "<script" "$P"
 P=$(page "/d/$H/manage/source?version=2")

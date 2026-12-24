@@ -667,7 +667,12 @@ export type DocumentLinksOk = z.infer<typeof DocumentLinksOkSchema>;
 /** One side of a version diff: which version, plus its per-version metadata (a
  * version can differ from its predecessor in these alone, with an empty diff). */
 export const DiffSideSchema = z.object({
-  version: z.number(),
+  version: z
+    .number()
+    .describe(
+      "The version number. 0 on the `from` side of a `from=0` comparison: an empty document, whose " +
+        "`source_format` and `sanitizer_v` just repeat the other side's.",
+    ),
   title: z.string().nullable(),
   description: z.string().nullable(),
   source_format: SourceFormatSchema,
@@ -690,6 +695,13 @@ export const DiffStatsSchema = z.object({
     .describe(
       "Markdown comparisons only: the text is identical but the sanitized HTML is NOT — " +
         "styling, attributes or an elided script block changed. Compare format:\"html\" to see it.",
+    ),
+  unshown_markup: z
+    .boolean()
+    .describe(
+      "Markdown comparisons only: the sanitized HTML also differs in styling, attributes or structure " +
+        "that `unified` may not show, even when some text changed too. Compare format:\"html\" before " +
+        "approving. Always true when `markup_only` is.",
     ),
   unified: z
     .string()

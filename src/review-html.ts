@@ -26,6 +26,12 @@ export function diffHref(publicId: string, from: number | null, to: number, view
   return `/d/${publicId}/manage/diff?${q.join("&amp;")}`;
 }
 
+/** `href` value for the manage page. `reviewed` is the version the operator has
+ *  just read; Manage offers to publish that one and no other. */
+export function manageHref(publicId: string, reviewed?: number): string {
+  return `/d/${publicId}/manage${reviewed === undefined ? "" : `?reviewed=${reviewed}`}`;
+}
+
 /** `href` value for the view-source page, already escaped for an attribute. */
 export function sourceHref(publicId: string, version: number, view?: "source" | "html"): string {
   return `/d/${publicId}/manage/source?version=${version}${view ? `&amp;view=${view}` : ""}`;
@@ -39,6 +45,10 @@ export function versionReviewLinks(
   published: number | null,
 ): string {
   const links: string[] = [];
+  // Nothing published: going public exposes all of it, not just the last edit.
+  if (published === null) {
+    links.push(`<a href="${diffHref(publicId, 0, version)}">Full text</a>`);
+  }
   if (published !== null && published !== version) {
     links.push(`<a href="${diffHref(publicId, published, version)}">Diff vs published</a>`);
   }

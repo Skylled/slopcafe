@@ -296,6 +296,7 @@ const diffSide = {
 const diffStats = {
   identical: false,
   markup_only: false,
+  unshown_markup: false,
   unified: "--- v1\n+++ v2\n@@ -1 +1 @@\n-a\n+b\n",
   added: 1,
   removed: 1,

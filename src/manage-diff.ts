@@ -25,19 +25,25 @@
  * blocks are elided) and no styling or attributes, so the default view switches
  * to the sanitized HTML — the bytes that would actually be served — as soon as
  * either version is scripted. A partial view of changed JavaScript is the one
- * answer this page must never lead with.
+ * answer this page must never lead with. A static version stays on Markdown, and
+ * the page says so whenever the markup changed in a way Markdown leaves out.
+ *
+ * With nothing published, the default base is an EMPTY document: going public
+ * would expose the whole text, so the whole text is what there is to review.
+ * Every link back to Manage names the version shown here, so what "Make public"
+ * publishes is the version that was read (src/manage.ts).
  */
 
 import type { DiffSide, DocumentDiffOk, VersionListing } from "./contract.js";
-import { type DiffErr, diffDocumentCore, resolveDiffPair } from "./document-diff.js";
+import { type DiffErr, diffDocumentCore, EMPTY_VERSION, resolveDiffPair } from "./document-diff.js";
 import { listVersionsCore, loadRetainedSource, readDocumentCore } from "./document-read.js";
 import type { Env } from "./env.js";
 import { escapeHtml, formatCreatedAt } from "./html.js";
 import { PUBLIC_ID_RE } from "./ids.js";
 import { REVOKE_CSP } from "./manage.js";
 import { normalizeDescriptionForDisplay, normalizeTitleForDisplay, SITE_BRAND } from "./metadata.js";
-import { diffHref, renderPlainText, renderUnifiedDiff, type ReviewView, sourceHref } from "./review-html.js";
-import { parseVersionParam } from "./serve-diff.js";
+import { diffHref, manageHref, renderPlainText, renderUnifiedDiff, type ReviewView, sourceHref } from "./review-html.js";
+import { parseBaseParam, parseVersionParam } from "./serve-diff.js";
 import { COMMON_HEADERS, notFound } from "./serve-policy.js";
 import { authenticateOperatorRequest } from "./session.js";
 
@@ -67,19 +73,19 @@ async function gate(publicId: string, req: Request, env: Env, next: string): Pro
 /** GET /d/:public_id/manage/diff */
 export async function serveManageDiff(publicId: string, req: Request, env: Env): Promise<Response> {
   const q = new URL(req.url).searchParams;
-  const from = parseVersionParam(q.get("from"));
+  const from = parseBaseParam(q.get("from"));
   const to = parseVersionParam(q.get("to"));
   const asked = VIEWS.find(([v]) => v === q.get("view"))?.[0];
   // Rebuilt from the parsed values, so nothing caller-shaped reaches the link.
   const keep = new URLSearchParams();
-  if (from) keep.set("from", String(from));
+  if (from != null) keep.set("from", String(from));
   if (to) keep.set("to", String(to));
   if (asked) keep.set("view", asked);
   const denied = await gate(publicId, req, env, `/d/${publicId}/manage/diff?${keep}`);
   if (denied) return denied;
-  if (from === undefined || to === undefined) return errorCard(publicId, 400, "Version numbers must be positive integers.");
+  if (from === undefined || to === undefined) return errorCard(publicId, 400, "Version numbers must be positive integers (or 0, an empty document, to compare from).");
 
-  const pair = await resolveDiffPair(env, publicId, from, to);
+  const pair = await resolveDiffPair(env, publicId, from, to, "empty");
   if (!pair.ok) return coreError(publicId, pair);
   const scripted = pair.from_profile === "scripted" || pair.to_profile === "scripted";
   const view: ReviewView = asked ?? (scripted ? "html" : "markdown");
@@ -112,12 +118,14 @@ function renderDiffPage(
   versions: VersionListing[],
 ): string {
   const { from, to } = d;
+  const whole = from.version === EMPTY_VERSION;
+  const name = (n: number) => (n === EMPTY_VERSION ? "empty" : `v${n}`);
   const notices: string[] = [];
   const warn = (html: string) => notices.push(`<p class="notice warn">${html}</p>`);
 
   // The profile first: it decides whether publishing puts JavaScript in front
   // of anonymous readers, which no amount of diff text says as plainly.
-  if (from.script_profile !== to.script_profile) {
+  if (!whole && from.script_profile !== to.script_profile) {
     warn(
       `The script profile changes: v${from.version} is <b>${from.script_profile}</b>, v${to.version} is <b>${to.script_profile}</b>.`,
     );
@@ -135,9 +143,17 @@ function renderDiffPage(
     warn(
       `The text is identical, but the markup is not (styling, attributes or structure changed). Compare the <a href="${diffHref(publicId, from.version, to.version, "html")}">sanitized HTML</a> to see it.`,
     );
+  } else if (d.unshown_markup) {
+    warn(
+      `${whole ? `v${to.version} has markup` : "The markup changed too, and some of that is"} <b>not shown in this view</b> (styling, attributes or structure). It can hide or move text. Compare the <a href="${diffHref(publicId, from.version, to.version, "html")}">sanitized HTML</a> before deciding.`,
+    );
   }
   if (d.truncated_by.includes("input_too_large")) {
-    warn(`These versions differ too much to compare here. Open each version's source instead.`);
+    warn(
+      whole
+        ? `v${to.version} is too large to show here. Open its <a href="${sourceHref(publicId, to.version)}">source</a> instead.`
+        : `These versions differ too much to compare here. Open each version's source instead.`,
+    );
   } else if (d.truncated) {
     const why = [
       d.truncated_by.includes("too_many_changes") ? "the changed region is shown as one block" : "",
@@ -145,6 +161,10 @@ function renderDiffPage(
       d.truncated_by.includes("output_limit") ? "the text stops early" : "",
     ].filter(Boolean);
     warn(`<b>This is not the complete diff</b>: ${why.join("; ")}. Check v${to.version}'s full source before deciding.`);
+  }
+  if (whole) {
+    const why = d.published_version === null ? "Nothing is published yet, so this" : "Compared with an empty document: this";
+    notices.push(`<p class="hint">${why} shows all of v${to.version}, not just its last edit.</p>`);
   }
   if (view === "source") {
     notices.push(
@@ -158,7 +178,7 @@ function renderDiffPage(
   }
 
   const row = (label: string, cell: (s: DiffSide) => string) =>
-    `<tr><th>${label}</th><td>${cell(from)}</td><td>${cell(to)}</td></tr>`;
+    `<tr><th>${label}</th><td>${whole ? "—" : cell(from)}</td><td>${cell(to)}</td></tr>`;
   const listed = (s: DiffSide) => versions.find((v) => v.version_no === s.version);
   const sides = `<table class="sides"><tbody>
 ${row("Version", (s) => {
@@ -182,10 +202,11 @@ ${row("Description", (s) => escapeHtml(normalizeDescriptionForDisplay(s.descript
 
   // Newest first, and only what the manifest lists; the two compared versions
   // are always offered even when they are older than its cap.
-  const numbers = [...new Set([...versions.map((v) => v.version_no), from.version, to.version])].sort((x, y) => y - x);
-  const select = (name: string, chosen: number) =>
-    `<label>${name} <select name="${name}">${numbers
-      .map((n) => `<option value="${n}"${n === chosen ? " selected" : ""}>v${n}</option>`)
+  const numbers = [...new Set([...versions.map((v) => v.version_no), from.version, to.version, EMPTY_VERSION])].sort((x, y) => y - x);
+  const select = (field: "from" | "to", chosen: number) =>
+    `<label>${field} <select name="${field}">${numbers
+      .filter((n) => field === "from" || n !== EMPTY_VERSION)
+      .map((n) => `<option value="${n}"${n === chosen ? " selected" : ""}>${name(n)}</option>`)
       .join("")}</select></label>`;
 
   const summary = d.identical
@@ -194,7 +215,7 @@ ${row("Description", (s) => escapeHtml(normalizeDescriptionForDisplay(s.descript
       ? ""
       : `<p><b class="plus">+${d.added}</b> <b class="minus">−${d.removed}</b> lines</p>`;
 
-  return `<h1>Review changes: v${from.version} → v${to.version}</h1>
+  return `<h1>Review changes: ${name(from.version)} → v${to.version}</h1>
 ${notices.join("\n")}
 ${sides}
 <form method="GET" action="/d/${publicId}/manage/diff">${select("from", from.version)} ${select("to", to.version)}
@@ -202,7 +223,7 @@ ${sides}
 <p class="tabs">${tabs}</p>
 ${summary}
 ${d.unified ? `<pre class="diff">${renderUnifiedDiff(d.unified)}</pre>` : ""}
-<p><a href="/d/${publicId}/manage">← Manage (publish or restore a version)</a></p>`;
+<p><a href="${manageHref(publicId, to.version)}">← Manage (publish or restore a version)</a></p>`;
 }
 
 /** GET /d/:public_id/manage/source */
@@ -245,7 +266,7 @@ ${scripted}
 <p class="tabs">${tabs}</p>
 <p class="hint">${hint}</p>
 <pre class="diff source">${renderPlainText(text)}</pre>
-<p><a href="${diffHref(publicId, null, n)}">Diff this version</a> · <a href="/d/${publicId}/manage">← Manage</a></p>`,
+<p><a href="${diffHref(publicId, null, n)}">Diff this version</a> · <a href="${manageHref(publicId, n)}">← Manage</a></p>`,
   );
 }
 

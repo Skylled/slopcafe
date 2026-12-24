@@ -24,6 +24,15 @@ and saying so is itself a disclosure.</li>
 same read, answered with less text.</li>
 <li><strong>The review pages have no Publish button.</strong> Promotion stays where its CSRF
 form and warnings already are, on the manage page, one click away.</li>
+<li><strong>The reviewed version travels back with the operator.</strong> The review pages link
+to <code>/d/:id/manage?reviewed=&lt;n&gt;</code>. While nothing is published, "Make public"
+publishes the current version, so its form submits the version that was
+reviewed, not the one that is current when Manage renders, and the core refuses
+if they differ. The page says a newer version exists and links the diff from
+the reviewed one. A refused click keeps the reviewed version, so clicking again
+is refused too. The parameter is only a convenience for an honest operator:
+it can narrow what the button publishes, never widen it, and a value that isn't
+a version up to the current one is ignored.</li>
 </ul>
 <h2>3. Which two versions</h2>
 <p><code>to</code> defaults to the current version. <code>from</code> defaults to the <strong>published</strong>
@@ -31,6 +40,15 @@ version when it is older than <code>to</code> — "what would publishing change?
 otherwise to the version before <code>to</code>. "Before" is looked up, not <code>to - 1</code>,
 because a restored corpus can have gaps. A version compared with itself is an
 empty diff, not an error, so a client need not special-case version 1.</p>
+<p><strong>When nothing is published</strong>, going public exposes the whole text, including
+what an earlier unpublished version added, and a diff against the previous
+version doesn't show that. Version <code>0</code> therefore names an empty document, valid
+only as <code>from</code>. The operator page uses it as the default base in that state and
+Manage links it for every version ("Full text"); the picker still offers the
+earlier versions. The JSON route and <code>diff_from</code> accept <code>0</code> but keep their
+default, because an agent catching up wants the last change, not the whole body.
+The empty side repeats the other side's <code>source_format</code> and <code>sanitizer_v</code>, so
+nothing that compares the two sees a difference that isn't there.</p>
 <p><code>published_ver</code> is used only to choose a base. This is not a render path, and the
 served-version rule does not apply to it.</p>
 <h2>4. What is compared</h2>
@@ -42,19 +60,38 @@ styling or attributes, and although a scripted version's scripts, data blocks
 and controls do appear in it (the agent face, <code>agent-face-design.md</code>), a
 script block over 32 KiB is elided to a one-line notice. An empty Markdown
 diff therefore does not mean an unchanged document. <code>markup_only: true</code> reports exactly that
-case, and each side carries its <code>script_profile</code>. The operator page goes
+case, and each side carries its <code>script_profile</code>.
+<code>unshown_markup</code> reports the partial case (§4.1). The operator page goes
 further and opens on the HTML view whenever either version is scripted.</li>
 <li><strong>HTML</strong> is what readers are served, so it is the view to approve from.</li>
 <li><strong>Source</strong> is what was submitted, and is marked <code>unsanitized</code>. A version with
 no retained source fails <code>source_unavailable</code>; there is no fallback to HTML.</li>
 </ul>
+<h3>4.1 Saying when Markdown leaves something out</h3>
+<p>A small text fix can carry a style change that hides a paragraph. The Markdown
+diff then shows a real change, just not the important one, so "identical text,
+different HTML" is too narrow a test.</p>
+<p><code>hidesMarkup</code> compares the two versions' <strong>skeletons</strong> (<code>markupSkeleton</code>,
+<code>src/diff.ts</code>): every tag with its attributes, stylesheets in full, and a marker
+where visible text stands. The marker is needed because text can move into a
+hidden element without any tag changing. Equal skeletons mean only the wording
+changed, which Markdown shows.</p>
+<p>Different skeletons are not enough to warn, though: adding a paragraph changes
+the skeleton, and a notice on every edit is one nobody reads. So the second step
+asks whether Markdown carries all of the markup, by converting each version's
+Markdown back to HTML and comparing skeletons. If both match, the markup is a
+function of the Markdown and nothing can be hidden. This needs no list of "safe"
+elements to maintain. Anything uncertain (a scripted version, more than 256 KiB
+of Markdown, a construct that doesn't survive the trip) counts as unshown: the
+flag can be raised needlessly, but not missed for a markup change.</p>
 <h2>5. Bounds</h2>
 <p>A diff must not be a way to burn a Worker's CPU, so <code>src/diff.ts</code> caps the
 differing region, the edit distance and the total steps, and the callers cap the
 output (256 KiB over HTTP, 64 KiB over MCP, 1 MiB on the operator page). Hitting
 a cap is never an error and never silent: <code>truncated</code> is set and <code>truncated_by</code>
 says how. Too many edits degrades to one remove-all/add-all block, which is
-still a correct patch.</p>
+still a correct patch. The skeleton is one linear pass, and the round trip runs
+only below its size limit.</p>
 <h2>6. Showing untrusted text to the person approving it</h2>
 <p>Escaping stops markup from running, but not text from misleading. A bidi
 override can display code in a different order than it executes, and zero-width

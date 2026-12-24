@@ -6,7 +6,7 @@
 // nor look different from its bytes (bidi overrides, zero-width characters).
 
 import { diffLines } from "../src/diff.ts";
-import { diffHref, renderPlainText, renderUnifiedDiff, reviewText, sourceHref, versionReviewLinks } from "../src/review-html.ts";
+import { diffHref, manageHref, renderPlainText, renderUnifiedDiff, reviewText, sourceHref, versionReviewLinks } from "../src/review-html.ts";
 
 let fails = 0;
 function eq(label, got, want) {
@@ -75,7 +75,9 @@ const labels = (...a) => [...versionReviewLinks(ID, ...a).matchAll(/>([^<]+)<\/a
 eq("row links: distinct bases", labels(5, 4, 3), "Diff vs published|Diff vs previous|Source");
 eq("row links: previous IS published → one diff", labels(5, 4, 4), "Diff vs published|Source");
 eq("row links: the published row itself", labels(4, 3, 4), "Diff vs previous|Source");
-eq("row links: first version, nothing published", labels(1, null, null), "Source");
+eq("row links: nothing published → the full text first", [labels(1, null, null), labels(2, 1, null)].join(" "), "Full text|Source Full text|Diff vs previous|Source");
+eq("...which compares with an empty document", versionReviewLinks(ID, 2, 1, null).includes(`/d/${ID}/manage/diff?from=0&amp;to=2"`), true);
+eq("manage href, plain and with the reviewed version", [manageHref(ID), manageHref(ID, 3)].join(" "), `/d/${ID}/manage /d/${ID}/manage?reviewed=3`);
 
 if (fails) {
   console.error(`\n${fails} check(s) failed`);

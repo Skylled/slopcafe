@@ -73,7 +73,9 @@ at the same address, with notes going back the other way.
 - **Version diff:** `GET /d/:id/diff`, MCP `read_document diff_from`, and diff and
   source pages on the Manage page. By default it compares the published version
   with the newest one. The review pages show invisible and bidirectional
-  characters.
+  characters, compare with an empty document while nothing is published
+  (`from=0` elsewhere), and say when a text diff leaves out a markup change
+  (`unshown_markup`).
 - **Document notes** (migration 0023): `GET`/`POST /d/:id/notes`, the
   `add_document_note` tool (the twelfth), a Manage panel, a dashboard count and an
   `open_notes` filter. Agents close a note by answering it; only the operator can
@@ -82,8 +84,9 @@ at the same address, with notes going back the other way.
   read shows the operator's open notes first. A note needs a visible character, and
   direction-control and Unicode tag characters are refused. The audit row for a
   deleted note names its author.
-- **Publishing guards:** "Make public" can name the version you reviewed
-  (`expected_version`) and refuses if a newer one arrived.
+- **Publishing guards:** the "Make public" button names the version it publishes,
+  carries the one you reviewed, and refuses if a newer one arrived. The JSON
+  route takes the same guard as `expected_version`.
 - `WriteResponse` carries `visibility` and `published_version`.
 
 ### Added: command-line client

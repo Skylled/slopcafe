@@ -57,7 +57,8 @@ import {
   renderNotesAlert,
   renderNotesPanel,
 } from "./notes-panel.js";
-import { diffHref, versionReviewLinks } from "./review-html.js";
+import { diffHref, manageHref, versionReviewLinks } from "./review-html.js";
+import { parseVersionParam } from "./serve-diff.js";
 import { COMMON_HEADERS, notFound } from "./serve-policy.js";
 import { authenticateOperatorRequest, authorizeOperatorForm, csrfMatches, readForm } from "./session.js";
 import type { WaitUntil } from "./vector-io.js";
@@ -469,14 +470,16 @@ export async function serveManagePage(
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
 
+  // Set by the review pages' link back here: the version that was just read.
+  const reviewed = parseVersionParam(new URL(req.url).searchParams.get("reviewed")) ?? undefined;
   const auth = await authenticateOperatorRequest(req, env);
   if (!auth.ok || auth.via !== "cookie") {
-    return manageResponse(renderManageSignin(publicId));
+    return manageResponse(renderManageSignin(publicId, reviewed));
   }
 
   const state = await loadManageState(env, publicId);
   if (!state) return notFound();
-  return manageResponse(renderManagePage(state, auth.csrf));
+  return manageResponse(renderManagePage(state, auth.csrf, undefined, reviewed));
 }
 
 /**
@@ -497,7 +500,8 @@ export async function handleVisibilityForm(
 
   const target = String(form.get("visibility") ?? "");
   // Sent by the "Make public" button when nothing is published yet: the version
-  // this page showed. Absent on a hand-rolled POST, which keeps the plain flip.
+  // reviewed, or else the one the button named. Absent on a hand-rolled POST,
+  // which keeps the plain flip.
   const reviewed = Number(form.get("reviewed_version") ?? NaN);
   const result = await setDocumentVisibilityCore(
     env,
@@ -516,7 +520,9 @@ export async function handleVisibilityForm(
             ? `Not made public: the document changed after you opened this page. The current version is now v${result.version}. Review it, then try again.`
             : "Document not found.";
     const status = result.code === "not_found" ? 404 : result.code === "invalid_visibility" ? 400 : 409;
-    return finishManage(publicId, env, authz, { kind: "err", message: msg }, status);
+    // Keep the reviewed version on the page that comes back. Restamping it with
+    // the newer one would let a second click publish what was just refused.
+    return finishManage(publicId, env, authz, { kind: "err", message: msg }, status, reviewed);
   }
   const msg =
     result.visibility === "public"
@@ -834,11 +840,12 @@ async function finishManage(
   authz: { ok: true; via: "bearer" } | { ok: true; via: "cookie"; csrf: string },
   notice: ManageNotice,
   status = 200,
+  reviewed?: number,
 ): Promise<Response> {
   if (authz.via === "cookie") {
     const state = await loadManageState(env, publicId);
     if (!state) return manageResultCard(publicId, 404, { kind: "err", message: "Document not found." });
-    return manageResponse(renderManagePage(state, authz.csrf, notice), status);
+    return manageResponse(renderManagePage(state, authz.csrf, notice, reviewed), status);
   }
   return manageResultCard(publicId, status, notice);
 }
@@ -1099,7 +1106,7 @@ ${outHtml}
 
 /** The full management page: visibility toggle, slug editor, status, tags, link
  *  graph, version history (publish + restore), revoke. */
-function renderManagePage(state: ManageState, csrfToken: string, notice?: ManageNotice): string {
+function renderManagePage(state: ManageState, csrfToken: string, notice?: ManageNotice, reviewed?: number): string {
   const safeId = escapeHtml(state.publicId);
   const titleRaw = state.title ? normalizeTitleForDisplay(state.title) : "";
   const subtitle = escapeHtml(titleRaw.length > 0 ? titleRaw : "(untitled)");
@@ -1115,7 +1122,6 @@ function renderManagePage(state: ManageState, csrfToken: string, notice?: Manage
   // "public" exposes is the promoted version, not whatever an agent wrote last,
   // and an operator reading this page shouldn't have to infer that.
   const visTarget = isPrivate ? "public" : "private";
-  const visButton = isPrivate ? "Make public" : "Make private";
   const visState = isPrivate
     ? "<b>Private</b> — hidden from the open web. You and your agents can open it; the public URL returns 404 to anyone else."
     : state.publishedVer !== null
@@ -1164,17 +1170,37 @@ function renderManagePage(state: ManageState, csrfToken: string, notice?: Manage
       ? `\n<p class="notice warn">Making this public will serve <b>v${state.publishedVer} (scripted)</b> — its sandboxed JavaScript runs for every anonymous visitor.</p>`
       : "";
   // Going public with nothing published publishes the current version, so the
-  // form names the one shown here and the core refuses if it has moved.
-  const reviewedField =
-    isPrivate && state.publishedVer === null && state.currentVer !== null
-      ? `\n<input type="hidden" name="reviewed_version" value="${state.currentVer}">`
+  // form names a version and the core refuses if that isn't the current one. It
+  // names the version the operator came from reviewing, when there is one: an
+  // agent may have written a newer one since, and nobody has read that.
+  const publishesCurrent = isPrivate && state.publishedVer === null && state.currentVer !== null;
+  const currentVer = state.currentVer ?? 0;
+  const reviewedVer =
+    reviewed !== undefined && Number.isSafeInteger(reviewed) && reviewed >= 1 && reviewed <= currentVer
+      ? reviewed
+      : currentVer;
+  const reviewedField = publishesCurrent
+    ? `\n<input type="hidden" name="reviewed_version" value="${escapeHtml(String(reviewedVer))}">`
+    : "";
+  const newerWarn =
+    publishesCurrent && reviewedVer < currentVer
+      ? `\n<p class="notice warn"><b>v${currentVer} is newer than the v${escapeHtml(String(reviewedVer))} you reviewed.</b> <a href="${diffHref(state.publicId, reviewedVer, currentVer)}">Review what changed</a> before making this document public.</p>`
       : "";
+  // The button names the version readers would get.
+  const goesPublic = state.publishedVer ?? state.currentVer;
+  const visButton = !isPrivate
+    ? "Make private"
+    : stagedScripted
+      ? `Make public (scripted v${state.publishedVer})`
+      : goesPublic === null
+        ? "Make public"
+        : `Make public (publishes v${goesPublic})`;
   const visForm = unstagedScripted
     ? ""
     : `<form method="POST" action="/d/${state.publicId}/visibility">
 <input type="hidden" name="csrf_token" value="${csrf}">
 <input type="hidden" name="visibility" value="${visTarget}">${reviewedField}
-<button type="submit">${stagedScripted ? `Make public (scripted v${state.publishedVer})` : visButton}</button>
+<button type="submit">${visButton}</button>
 </form>`;
 
   // Slug: current link + a text field (prefilled). The HTML pattern mirrors the
@@ -1219,7 +1245,7 @@ function renderManagePage(state: ManageState, csrfToken: string, notice?: Manage
 ${noticeHtml}${renderNotesAlert(state.notes)}
 <section>
 <h2>Visibility</h2>
-<p>${visState}</p>${visWarn}${scriptedVisWarn}
+<p>${visState}</p>${visWarn}${scriptedVisWarn}${newerWarn}
 ${visForm}
 </section>
 <section>
@@ -1267,8 +1293,8 @@ ${renderVersionHistory(state, csrf)}
 
 /** Sign-in prompt for a non-cookie caller of the manage page. Discloses no
  *  document state (rendered without a DB hit). */
-function renderManageSignin(publicId: string): string {
-  const loginHref = escapeHtml(`/login?next=${encodeURIComponent(`/d/${publicId}/manage`)}`);
+function renderManageSignin(publicId: string, reviewed?: number): string {
+  const loginHref = escapeHtml(`/login?next=${encodeURIComponent(manageHref(publicId, reviewed))}`);
   const body = `<h1>Sign in to manage</h1>
 <p>Managing a document (visibility, custom link, revoke) needs an operator browser session.</p>
 <p><a class="btn" href="${loginHref}">Sign in</a></p>

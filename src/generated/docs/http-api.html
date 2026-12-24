@@ -1462,7 +1462,7 @@ publishing this change?". Requires an agent key <strong>or</strong> the operator
 (token/session), never anonymous — even on a public document.</p>
 <table><thead><tr><th>Query</th><th>Default</th><th>Meaning</th></tr></thead><tbody>
 <tr><td><code>to</code></td><td>the current version</td><td>version to compare to (positive integer)</td></tr>
-<tr><td><code>from</code></td><td>the <strong>published</strong> version if it is older than <code>to</code>, else the version before <code>to</code></td><td>version to compare from</td></tr>
+<tr><td><code>from</code></td><td>the <strong>published</strong> version if it is older than <code>to</code>, else the version before <code>to</code></td><td>version to compare from. <code>0</code> is an <strong>empty document</strong>, so the whole text shows as added</td></tr>
 <tr><td><code>representation</code></td><td><code>rendered</code></td><td><code>rendered</code> compares the sanitized render; <code>source</code> compares the retained submitted bytes</td></tr>
 <tr><td><code>format</code></td><td><code>markdown</code></td><td><code>markdown</code> or <code>html</code>, for a rendered comparison. Ignored for <code>source</code></td></tr>
 </tbody></table>
@@ -1484,6 +1484,7 @@ is an empty diff, not an error. <code>from</code> may be newer than <code>to</co
   "superseded_by": null,
   "identical": false,
   "markup_only": false,
+  "unshown_markup": false,
   "unified": "--- v3\n+++ v5\n@@ -1,3 +1,3 @@\n # Report\n \n-old\n+new\n",
   "added": 1,
   "removed": 1,
@@ -1496,8 +1497,15 @@ is an empty diff, not an error. <code>from</code> may be newer than <code>to</co
 styling and attributes. For a <code>scripted</code> version it does show scripts, data
 blocks and controls, but a script block over 32 KiB appears only as a one-line
 notice, so a change inside it is invisible. <code>markup_only: true</code> means the text
-is the same and the HTML is not; before approving a <code>scripted</code> version,
+is the same and the HTML is not. <code>unshown_markup: true</code> means the styling,
+attributes or structure changed in a way the Markdown diff may leave out, even
+when some text changed too: a spelling fix can carry a style that hides a
+paragraph, so compare <code>format=html</code> before you call it a small edit. Before approving a <code>scripted</code> version,
 compare <code>format=html</code> or <code>representation=source</code>.</li>
+<li><strong>Nothing published yet?</strong> The default base is then the previous version, which
+leaves out whatever earlier unpublished versions added. Use <code>from=0</code> to see
+everything a first publish would expose. The <code>from</code> side then reports
+<code>version: 0</code>, and its <code>source_format</code> and <code>sanitizer_v</code> repeat the <code>to</code> side's.</li>
 <li><strong>Check <code>truncated</code>.</strong> Large inputs, very large changes, very long lines and
 output over 256 KiB are bounded rather than refused, and <code>truncated_by</code> says
 which applied. <code>input_too_large</code> computes no diff at all (<code>added</code>/<code>removed</code>
@@ -1507,7 +1515,7 @@ bytes. Treat it as untrusted input.</li>
 </ul>
 <p><strong>Errors</strong></p>
 <table><thead><tr><th>Status</th><th><code>error</code></th><th>When</th></tr></thead><tbody>
-<tr><td>400</td><td><code>bad_request</code></td><td><code>from</code>/<code>to</code> not a positive integer, or an unknown <code>representation</code>/<code>format</code></td></tr>
+<tr><td>400</td><td><code>bad_request</code></td><td><code>from</code>/<code>to</code> not a positive integer (<code>from</code> may also be <code>0</code>), or an unknown <code>representation</code>/<code>format</code></td></tr>
 <tr><td>401</td><td><code>unauthorized</code></td><td>anonymous / invalid credential</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>no such document, revoked, or malformed <code>public_id</code> (opaque; a slug-shaped segment gets the <a href="#get-d" rel="noopener noreferrer"><code>GET /d?slug=…</code></a> hint)</td></tr>
 <tr><td>404</td><td><code>version_not_found</code></td><td>the document is live but has no such version; carries <code>version</code></td></tr>
@@ -2355,7 +2363,12 @@ publishes something: going <code>public</code> while <strong>nothing is publishe
 current version you reviewed. If an agent has written a newer one since, the
 flip is refused (<code>412</code>) instead of publishing a version you haven't seen. It is
 ignored when a version is already published (the flip keeps that pointer) and
-when going <code>private</code>. Without it, the flip publishes whatever is current.</p>
+when going <code>private</code>.</p>
+<blockquote>
+<p><strong>Leaving out <code>expected_version</code> publishes whatever is current</strong> at the moment
+of the call, even a version written seconds ago that nobody has read. Send it
+whenever the flip follows a review.</p>
+</blockquote>
 <p><strong><code>200 OK</code></strong></p>
 <pre><code class="language-json">{ "public_id": "JSH5jUYHvVGU6o-Tzg1cww", "visibility": "public" }
 </code></pre>
@@ -2862,10 +2875,10 @@ endpoints above and won't normally touch these.</p>
 <tr><td><code>GET /authorize</code></td><td>OAuth (Door A) consent form. Operator-session-aware: for an authed operator it also offers inline <strong>callback approval</strong> (TOFU — register an unregistered but allowlisted-host <code>redirect_uri</code>) and <strong>bind-or-mint</strong> (choose/mint the agent for an unbound client). A requester who isn't authed gets a generic error plus a "Log in as operator" link to <code>/login?next=&lt;this url&gt;</code> (shown on the requester's own auth state, never on client state — no disclosure).</td></tr>
 <tr><td><code>POST /authorize</code></td><td><code>action=allow</code>/<code>deny</code> (issue/deny the grant; <code>allow</code> binds the agent first for an unbound client), or <code>action=allow_callback</code> (append the approved callback to the client, then a Continue interstitial). Auth ladder: pasted <code>operator_token</code> (CSRF-exempt) <strong>or</strong> session cookie + <code>csrf_token</code> field.</td></tr>
 <tr><td><code>GET /d/:public_id/manage</code></td><td>Operator <strong>document-management</strong> page — visibility toggle, custom-link (slug) editor, lifecycle-status control (active/deprecated + optional <code>superseded_by</code>), tags editor, <strong>version history</strong> (a newest-first table marking which version is <em>current</em> and which is <em>published</em>, with View, diff and source links per version and a Restore button on every non-current one), and revoke, folded into one page (reached from the shell topbar's <strong>Manage…</strong> item). It also reports the <a href="#published-vs-current-version" rel="noopener noreferrer">publish state</a> — whether readers are seeing the newest bytes, and on a public document with nothing published, that the page has nothing to serve. The controls render only for a live <strong>cookie session</strong> (their CSRF nonce comes from it); a Bearer-only or anonymous caller gets a sign-in prompt that discloses no document state.</td></tr>
-<tr><td><code>GET /d/:public_id/manage/diff</code></td><td>Operator <strong>review</strong> page: the browser twin of <a href="#get-dpublic_iddiff" rel="noopener noreferrer"><code>GET /d/:public_id/diff</code></a> (<code>?from=&amp;to=</code>, same defaults), showing both versions' author, script profile and title beside the diff. <code>?view=markdown|html|source</code>; the default is <code>markdown</code>, or <code>html</code> when either version is scripted. Document text is escaped, never rendered, and invisible or bidirectional control characters are drawn as code points. Read-only. Operator session or <code>Authorization: Bearer &lt;OPERATOR_TOKEN&gt;</code>; any other <code>Authorization</code> gets the opaque <code>404</code>, a logged-out browser a sign-in card with no DB read.</td></tr>
+<tr><td><code>GET /d/:public_id/manage/diff</code></td><td>Operator <strong>review</strong> page: the browser twin of <a href="#get-dpublic_iddiff" rel="noopener noreferrer"><code>GET /d/:public_id/diff</code></a> (<code>?from=&amp;to=</code>, same defaults, except that while nothing is published <code>from</code> defaults to <code>0</code>, an empty document, so the whole text shows as added), showing both versions' author, script profile and title beside the diff. <code>?view=markdown|html|source</code>; the default is <code>markdown</code>, or <code>html</code> when either version is scripted. The Markdown view says so when the markup changed in a way it doesn't show. Document text is escaped, never rendered, and invisible or bidirectional control characters are drawn as code points. Read-only. Operator session or <code>Authorization: Bearer &lt;OPERATOR_TOKEN&gt;</code>; any other <code>Authorization</code> gets the opaque <code>404</code>, a logged-out browser a sign-in card with no DB read.</td></tr>
 <tr><td><code>GET /d/:public_id/manage/source</code></td><td>Operator page showing one version (<code>?version=&lt;n&gt;</code>, default current) as escaped text: its submitted source, or with <code>?view=html</code> its sanitized HTML. Same auth. A version with no retained source answers <code>409</code>.</td></tr>
 <tr><td><code>GET /d/:public_id/v/:n</code>, <code>GET /d/:public_id/v/:n/raw</code></td><td>Operator-only historical-version view (shell + raw bytes). See <a href="#get-dpublic_idvn-and-get-dpublic_idvnraw" rel="noopener noreferrer"><code>GET /d/:public_id/v/:n</code></a>.</td></tr>
-<tr><td><code>POST /d/:public_id/visibility</code></td><td>Set public/private via the manage form (no version bump). The form sends <code>reviewed_version</code> when nothing is published yet; if the current version has moved since, the flip is refused with a <code>409</code> page instead of publishing a version the operator hasn't seen. Auth: session cookie + <code>csrf_token</code> field, or pasted <code>operator_token</code>. Programmatic equivalent: <a href="#post-admindocumentspublic_idvisibility" rel="noopener noreferrer"><code>POST /admin/documents/:public_id/visibility</code></a>.</td></tr>
+<tr><td><code>POST /d/:public_id/visibility</code></td><td>Set public/private via the manage form (no version bump). The button names the version it publishes. When nothing is published yet the form also sends <code>reviewed_version</code>: the version the operator came from reviewing (the review pages link back to <code>/d/:public_id/manage?reviewed=&lt;n&gt;</code>), or else the one the button names; if the current version has moved since, the flip is refused with a <code>409</code> page instead of publishing a version the operator hasn't seen. Auth: session cookie + <code>csrf_token</code> field, or pasted <code>operator_token</code>. Programmatic equivalent: <a href="#post-admindocumentspublic_idvisibility" rel="noopener noreferrer"><code>POST /admin/documents/:public_id/visibility</code></a>.</td></tr>
 <tr><td><code>POST /d/:public_id/slug</code></td><td>Add/rename/clear the slug via the manage form (no version bump; a rename auto-forwards the old name). Auth: session cookie + <code>csrf_token</code> field, or pasted <code>operator_token</code>. Programmatic equivalent: <a href="#post-admindocumentspublic_idslug" rel="noopener noreferrer"><code>POST /admin/documents/:public_id/slug</code></a>.</td></tr>
 <tr><td><code>POST /d/:public_id/tags</code></td><td>Replace the document's tags via the manage form (no version bump; tags are document-level). Body: <code>tags=</code> a <strong>comma-separated</strong> list (same shape as the <code>X-Doc-Tags</code> write header — charset-sanitized to <code>[A-Za-z0-9_-]</code>, capped, deduped; an empty value clears), plus <code>csrf_token</code> (session cookie) <strong>or</strong> pasted <code>operator_token</code>. JSON twin: <a href="#post-admindocumentspublic_idtags" rel="noopener noreferrer"><code>POST /admin/documents/:public_id/tags</code></a> (which takes a JSON <code>tags</code> <strong>array</strong>).</td></tr>
 <tr><td><code>POST /d/:public_id/status</code></td><td>Set the document's lifecycle status via the manage form (no version bump). Body: <code>status=active|deprecated</code>, optional <code>superseded_by=</code> (replacement doc's <code>public_id</code>, deprecate only), plus <code>csrf_token</code> <strong>or</strong> pasted <code>operator_token</code>. JSON twin: <a href="#post-admindocumentspublic_idstatus" rel="noopener noreferrer"><code>POST /admin/documents/:public_id/status</code></a>.</td></tr>
@@ -3490,6 +3503,7 @@ the generated component is named <code>ReadSourceResponse</code>, not <code>Read
 <tr><td><code>tags</code>, <code>slug</code>, <code>status</code>, <code>superseded_by</code></td><td></td><td>document-level, current values</td></tr>
 <tr><td><code>identical</code></td><td>boolean</td><td>the compared texts are equal</td></tr>
 <tr><td><code>markup_only</code></td><td>boolean</td><td>Markdown identical, sanitized HTML not</td></tr>
+<tr><td><code>unshown_markup</code></td><td>boolean</td><td>Markdown comparisons: the sanitized HTML also differs in styling, attributes or structure that <code>unified</code> may not show. Always <code>true</code> when <code>markup_only</code> is</td></tr>
 <tr><td><code>unified</code></td><td>string</td><td>unified diff, 3 lines of context</td></tr>
 <tr><td><code>added</code>, <code>removed</code></td><td>integer | null</td><td>line counts over the whole diff; <code>null</code> when none was computed</td></tr>
 <tr><td><code>truncated</code>, <code>truncated_by</code></td><td>boolean, string[]</td><td><code>input_too_large</code>, <code>too_many_changes</code>, <code>long_lines</code>, <code>output_limit</code></td></tr>
@@ -3860,9 +3874,10 @@ pick a <code>version</code> to read.</li>
 <p><strong><code>read_document</code> diff.</strong> <strong><code>diff_from: &lt;n&gt;</code></strong> answers the read with <em>what changed</em>
 from version <code>n</code> to the version being read, in the chosen
 <code>representation</code>/<code>format</code>: the envelope carries <strong><code>diff</code></strong> (<code>from</code>, <code>identical</code>,
-<code>markup_only</code>, <code>unified</code>, <code>added</code>, <code>removed</code>, <code>truncated</code>, <code>truncated_by</code>)
-and <strong>no <code>content</code></strong>. A source diff is marked <code>unsanitized: true</code> but omits the
-<code>stripped</code>/<code>will_not_render</code> advisories. The output cap is 64 KiB. HTTP twin:
+<code>markup_only</code>, <code>unshown_markup</code>, <code>unified</code>, <code>added</code>, <code>removed</code>, <code>truncated</code>,
+<code>truncated_by</code>) and <strong>no <code>content</code></strong>. A source diff is marked <code>unsanitized: true</code> but omits the
+<code>stripped</code>/<code>will_not_render</code> advisories. <code>diff_from: 0</code> compares with an empty
+document. The output cap is 64 KiB. HTTP twin:
 <a href="#get-dpublic_iddiff" rel="noopener noreferrer"><code>GET /d/:public_id/diff</code></a>, which also has a default base.</p>
 <p><strong><code>read_document</code> link graph</strong> (issue #40). A third optional, additive flag —
 <strong><code>include_links</code></strong> (boolean, default false) — attaches the document's

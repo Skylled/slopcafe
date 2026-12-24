@@ -12,7 +12,7 @@
  *
  * Status codes (JSON envelope on every one):
  *   200  the diff (possibly empty)
- *   400  bad_request — malformed from/to, unknown representation/format
+ *   400  bad_request — malformed from/to (`from=0` is the empty document), unknown representation/format
  *   401  anonymous / bad credential
  *   404  not_found (opaque) | version_not_found (body carries `version`)
  *   409  source_unavailable (body carries `version`)
@@ -20,7 +20,7 @@
 
 import { jsonError } from "./admin-response.js";
 import type { DocumentDiffResponse } from "./contract.js";
-import { diffDocumentCore } from "./document-diff.js";
+import { diffDocumentCore, EMPTY_VERSION } from "./document-diff.js";
 import type { Env } from "./env.js";
 import { PUBLIC_ID_RE } from "./ids.js";
 import { COMMON_HEADERS, idShapeHint, notFoundJson, requireReader } from "./serve-policy.js";
@@ -30,6 +30,11 @@ export function parseVersionParam(value: string | null): number | null | undefin
   if (value === null) return null;
   const n = /^[1-9][0-9]*$/.test(value) ? Number(value) : NaN;
   return Number.isSafeInteger(n) ? n : undefined;
+}
+
+/** A diff's `from`: as above, and `0` names the empty document. */
+export function parseBaseParam(value: string | null): number | null | undefined {
+  return value === "0" ? EMPTY_VERSION : parseVersionParam(value);
 }
 
 function diffError(status: number, code: string, message: string, extra?: Record<string, unknown>): Response {
@@ -44,10 +49,10 @@ export async function serveDiff(publicId: string, req: Request, env: Env): Promi
   if (!PUBLIC_ID_RE.test(publicId)) return notFoundJson(idShapeHint(publicId, () => null));
 
   const q = new URL(req.url).searchParams;
-  const from = parseVersionParam(q.get("from"));
+  const from = parseBaseParam(q.get("from"));
   const to = parseVersionParam(q.get("to"));
   if (from === undefined || to === undefined) {
-    return diffError(400, "bad_request", "`from` and `to` must be positive integer version numbers");
+    return diffError(400, "bad_request", "`from` and `to` must be positive integer version numbers (`from` may also be 0, an empty document)");
   }
   const representation = q.get("representation") ?? "rendered";
   if (representation !== "rendered" && representation !== "source") {

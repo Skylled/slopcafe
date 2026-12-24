@@ -191,6 +191,17 @@ ck "a write after the page was opened refuses the flip" "409 private null" \
   "$(flip "$SEEN") $(col "$RID" visibility) $(col "$RID" published_ver)"
 ck "reviewing again publishes exactly that version" "200 public 2" \
   "$(flip "$(field reviewed_version)") $(col "$RID" visibility) $(col "$RID" published_ver)"
+
+# Reviewed v1 on the review page, then v2 arrives before the return to Manage.
+RID=$(curl -sS -X POST "$B/d" -H "authorization: Bearer $KEY" -H 'content-type: text/html' \
+  --data-binary '<p>REVIEWED BODY</p>' | jq -r '.public_id')
+BACK=$(curl -sS -b "$JAR" "$B/d/$RID/manage/diff" | grep -o "/d/$RID/manage?reviewed=[0-9]*" | head -1)
+ck "the review page links back with the version it showed" "/d/$RID/manage?reviewed=1" "$BACK"
+curl -sS -o /dev/null -X PUT "$B/d/$RID" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'if-match: *' \
+  --data-binary '<p>UNREVIEWED BODY</p>'
+SEEN=$(curl -sS -b "$JAR" "$B$BACK" | grep -o 'name="reviewed_version" value="[0-9]*"' | grep -o '[0-9]*')
+ck "Manage still offers only the reviewed version, and the click is refused" "1 409 private null" \
+  "$SEEN $(flip "$SEEN") $(col "$RID" visibility) $(col "$RID" published_ver)"
 rm -f "$JAR"
 
 # --- 11c. the JSON door has the same guard, as `expected_version` -------------
