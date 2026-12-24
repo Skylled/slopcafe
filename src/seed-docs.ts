@@ -95,6 +95,7 @@ type SeedRow = {
   current_ver: number | null;
   published_ver: number | null;
   script_profile: string | null;
+  source_format: string | null;
 };
 
 /**
@@ -158,7 +159,7 @@ async function seedOne(
     `select d.public_id as public_id, v.source_sha256 as source_sha256, d.revoked_at as revoked_at,
             d.status as status, d.visibility as visibility,
             d.current_ver as current_ver, d.published_ver as published_ver,
-            v.script_profile as script_profile
+            v.script_profile as script_profile, v.source_format as source_format
        from documents d
        left join versions v on v.document_id = d.id and v.version_no = d.current_ver
       where d.slug = ?`,
@@ -218,10 +219,14 @@ async function seedOne(
     return { name: doc.name, slug, action: "failed", detail: "slug is live on a revoked document" };
   }
 
-  // The profile is part of "the corpus already holds this": any agent key can
-  // re-send the same source as `scripted` (QL-871 PR 4b), and the promote
-  // self-heal below would then publish a scripted version no operator reviewed.
-  if (row.source_sha256 === doc.sourceSha256 && row.script_profile === "static") {
+  // Format and profile are part of "the corpus already holds this": any agent
+  // key can re-send the same source as HTML, or as `scripted` (QL-871 PR 4b).
+  let repairedStatus: string | undefined;
+  if (
+    row.source_sha256 === doc.sourceSha256 &&
+    row.source_format === "markdown" &&
+    row.script_profile === "static"
+  ) {
     // Bytes match — but CLASSIFICATION can have moved underneath us, and the
     // hash says nothing about it. `status` is agent-reachable by design (three
     // doors: PUT /d/:id/status, the operator route, and MCP set_document_status)
@@ -241,40 +246,19 @@ async function seedOne(
       if (!repaired.ok) {
         return { name: doc.name, slug, action: "failed", detail: `could not restore status (${repaired.code})` };
       }
-      if (row.current_ver !== null && row.published_ver !== row.current_ver) {
-        const promoted = await promoteVersionCore(env, row.public_id, row.current_ver);
-        if (!promoted.ok) {
-          return {
-            name: doc.name,
-            slug,
-            action: "failed",
-            detail: `restored status active, but could not promote v${row.current_ver} (${promoted.code})`,
-          };
-        }
-        return {
-          name: doc.name,
-          slug,
-          action: "updated",
-          detail: `restored status active (was ${row.status}) and promoted v${row.current_ver}`,
-        };
-      }
-      return { name: doc.name, slug, action: "updated", detail: `restored status active (was ${row.status})` };
+      repairedStatus = `restored status active (was ${row.status})`;
     }
-    // Self-heal a prior update whose promoteVersionCore call failed: the bytes
-    // already landed on current_ver, so source_sha256 matches, but published_ver
-    // still lags behind (QL-808 / Q7).
-    if (row.current_ver !== null && row.published_ver !== row.current_ver) {
-      const promoted = await promoteVersionCore(env, row.public_id, row.current_ver);
-      return promoted.ok
-        ? { name: doc.name, slug, action: "updated", detail: `promoted v${row.current_ver}` }
-        : {
-            name: doc.name,
-            slug,
-            action: "failed",
-            detail: `could not promote v${row.current_ver} (${promoted.code})`,
-          };
+    if (row.current_ver !== null && row.published_ver === row.current_ver) {
+      return repairedStatus
+        ? { name: doc.name, slug, action: "updated", detail: repairedStatus }
+        : { name: doc.name, slug, action: "unchanged" };
     }
-    return { name: doc.name, slug, action: "unchanged" };
+    // The pointer lags. Either a prior run's promote failed (QL-808 / Q7), or
+    // an AGENT wrote the current version: the hash can't tell them apart,
+    // because the same bytes under another title or description hash the
+    // same. So never promote what is there on the hash alone.
+    // Fall through to the write: it collapses to `unchanged` only when EVERY
+    // identity field matches the bundle, and otherwise stores a clean version.
   }
 
   const updated = await updateDocumentCore(
@@ -297,7 +281,11 @@ async function seedOne(
     "static",
   );
   if (!updated.ok) return { name: doc.name, slug, action: "failed", detail: updated.code };
-  if (updated.unchanged) return { name: doc.name, slug, action: "unchanged" };
+  // The collapse proves the current version IS the bundle's, so if readers are
+  // already on it there is nothing to do; if not, publishing it is safe.
+  if (updated.unchanged && row.published_ver === updated.version) {
+    return { name: doc.name, slug, action: "unchanged" };
+  }
 
   // MOVE THE PUBLICATION POINTER. This is not optional and must never be
   // dropped: `publishDocumentCore` binds `published_ver` at public birth, but
@@ -321,7 +309,13 @@ async function seedOne(
       detail: `stored v${updated.version} but could not promote it (${promoted.code}) — readers still see the previous version`,
     };
   }
-  return { name: doc.name, slug, action: "updated", detail: `v${updated.version}` };
+  const wrote = updated.unchanged ? `promoted v${updated.version}` : `v${updated.version}`;
+  return {
+    name: doc.name,
+    slug,
+    action: "updated",
+    detail: repairedStatus ? `${repairedStatus}; ${wrote}` : wrote,
+  };
 }
 
 /**

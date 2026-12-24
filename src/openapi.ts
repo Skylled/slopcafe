@@ -1714,13 +1714,15 @@ const ROUTES: Route[] = [
       {
         name: "view",
         in: "query",
-        description: "What to compare. Default `markdown`, or `html` when either version is scripted (Markdown cannot show script).",
+        description: "What to compare. Default `markdown`, or `html` when either version is scripted (Markdown elides large script blocks).",
         schema: { type: "string", enum: ["markdown", "html", "source"] },
       },
     ],
     responses: [
       html(200, "HTML review page, or a sign-in card when logged out (no DB hit)."),
+      html(400, "HTML card: `from` or `to` is not a positive integer."),
       html(404, "Plain-text 'Not Found' (also for a non-operator credential), or an HTML card when the document has no such version."),
+      html(409, "HTML card: `view=source`, and one of the versions has no retained source."),
     ],
   },
   {
@@ -1740,6 +1742,7 @@ const ROUTES: Route[] = [
     ],
     responses: [
       html(200, "HTML page with the escaped text, or a sign-in card when logged out (no DB hit)."),
+      html(400, "HTML card: `version` is not a positive integer."),
       html(404, "Plain-text 'Not Found' (also for a non-operator credential), or an HTML card when the document has no such version."),
       html(409, "HTML card: that version has no retained source."),
     ],

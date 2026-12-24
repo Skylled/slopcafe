@@ -148,11 +148,12 @@ for u in "/d/$DOC.md" "/d/$DOC" "/s/$SLUG"; do
 done
 ck "5. /d/search is not a document" 401 "$(status "/d/search?q=x" "${MD[@]}")"
 ck "5. /d/pack is not a document" 401 "$(status "/d/pack?from=x" "${MD[@]}")"
-ck "5. PUT to a .md address changes nothing" 1 "$(curl -sS "$B/d/$DOC.md" | grep -c 'VERSION ONE BODY')"
+ck "5. PUT to a .md address is not a write" 404 "$(status "/d/$DOC.md" -X PUT "${A[@]}" -H 'If-Match: *' -H 'content-type: text/markdown' --data-binary 'WRITTEN VIA TWIN')"
+ck "5. … and stores nothing" 2 "$(curl -sS "${A[@]}" "$B/d?slug=$SLUG" | jq -r '.documents[0].current_ver')"
 
 # --- 6. validators ---------------------------------------------------------------
 E=$(header etag "/d/$DOC.md")
-has "6. the twin's own ETag" '"md1-v1-' "$E"
+has "6. the twin's own ETag" "\"md1-$DOC-v1-" "$E"
 ck "6. If-None-Match → 304" 304 "$(status "/d/$DOC.md" -H "if-none-match: $E")"
 ck "6. the 304 has no body" 0 "$(curl -sS -H "if-none-match: $E" "$B/d/$DOC.md" | wc -c | tr -d ' ')"
 ck "6. the HTML's tag does not match here" 200 "$(status "/d/$DOC.md" -H 'if-none-match: "v1"')"
@@ -177,6 +178,13 @@ ck "7. …naming the readable target" "slug_redirected $DOC" "$(echo "$RB" | jq 
 hasnt "7. …without its text" "VERSION ONE BODY" "$RB"
 hasnt "7. …nor the staged title" "Twin title two" "$RB"
 has "7. follow_redirects=true serves the target" "VERSION ONE BODY" "$(curl -sS "$B/s/$SLUG.md?follow_redirects=true")"
+# Re-pointed at another document that is also at v1: the old tag must not validate it.
+OTHER=$(publish $'# Other\n\nOTHER BODY\n')
+op POST "/admin/documents/$OTHER/visibility" '{"visibility":"public"}'
+RE=$(header etag "/s/$SLUG.md?follow_redirects=true")
+op POST "/admin/slugs/$SLUG/redirect" "{\"target_public_id\":\"$OTHER\"}"
+has "7. a re-pointed redirect serves the new target" "OTHER BODY" "$(curl -sS "$B/s/$SLUG.md?follow_redirects=true")"
+ck "7. …and the old target's ETag gets no 304" 200 "$(status "/s/$SLUG.md?follow_redirects=true" -H "if-none-match: $RE")"
 PB=$(whole "/s/$PSLUG.md")
 has "7. redirect to a PRIVATE target → 410 for anonymous" "410" "$(echo "$PB" | head -1)"
 hasnt "7. …which never names the target id" "$PRIV" "$PB"

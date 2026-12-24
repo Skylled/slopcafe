@@ -3380,8 +3380,28 @@
               }
             }
           },
+          "400": {
+            "description": "HTML card: `from` or `to` is not a positive integer.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Plain-text 'Not Found' (also for a non-operator credential), or an HTML card when the document has no such version.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "HTML card: `view=source`, and one of the versions has no retained source.",
             "content": {
               "text/html": {
                 "schema": {
@@ -3422,7 +3442,7 @@
           {
             "name": "view",
             "in": "query",
-            "description": "What to compare. Default `markdown`, or `html` when either version is scripted (Markdown cannot show script).",
+            "description": "What to compare. Default `markdown`, or `html` when either version is scripted (Markdown elides large script blocks).",
             "schema": {
               "type": "string",
               "enum": [
@@ -3450,6 +3470,16 @@
         "responses": {
           "200": {
             "description": "HTML page with the escaped text, or a sign-in card when logged out (no DB hit).",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTML card: `version` is not a positive integer.",
             "content": {
               "text/html": {
                 "schema": {

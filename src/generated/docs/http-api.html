@@ -456,7 +456,7 @@ caught up — they agree. When they don't, neither is stale: read the pair as "w
 the world sees" vs "what was last written", and don't reconcile them by
 preferring one.</p>
 <p><strong>The <a href="#get-dpublic_idmd-and-get-sslugmd" rel="noopener noreferrer">Markdown twin</a> has its own tag space</strong>
-(<code>"md1-v3-…"</code>). It never matches an HTML <code>If-None-Match</code>, and sending it as
+(<code>"md1-&lt;public_id&gt;-v3-…"</code>). It never matches an HTML <code>If-None-Match</code>, and sending it as
 <code>If-Match</code> is a <code>400</code>, never a guess at a version.</p>
 <h3>Byte-exact integrity (<code>X-Content-SHA256</code>)</h3>
 <p>Optional on <code>POST /d</code> / <code>PUT /d/:id</code>. Send the SHA-256 of the <strong>raw request
@@ -601,7 +601,9 @@ host.</li>
 </ul>
 <p>Use <code>/text</code>, <code>/source</code>, MCP, a Bearer <code>/raw</code>, or the
 <a href="#get-dpublic_idmd-and-get-sslugmd" rel="noopener noreferrer">Markdown twin</a> (<code>.md</code>, anonymous for a public
-document) for programmatic reads; none of them change in either mode. The twin
+document) for programmatic reads; none of them change in either mode. (A Bearer
+<code>/raw</code> of a <em>scripted</em> version needs <code>X-Accept-Script-Profile: scripted</code>; see
+<a href="#script-profiles" rel="noopener noreferrer">Script profiles</a>.) The twin
 is served by the app origin only: on a content host, <code>/d/:public_id.md</code> redirects
 there like every other <code>/d/*</code> path.</p>
 <h3>Script profiles</h3>
@@ -746,8 +748,10 @@ static text <strong>plus</strong> the document's logic, data and inputs (convert
 blocks with the element's <code>#id</code>, and controls as markers such as
 <code>[input number #amount min=0 default=5]</code>. A block over 32 KiB, or one that would
 take the document past 256 KiB of code, is replaced by a one-line
-<code>[js block #id elided: N bytes; …]</code> marker; fetch <code>/raw</code> with a Bearer credential
-or <code>/source</code> for the full body. Script is never run, so whatever it would draw is
+<code>[js block #id elided: N bytes; …]</code> marker; for the full body fetch <code>/source</code>, or
+<code>/raw</code> with a Bearer credential and <code>X-Accept-Script-Profile: scripted</code> (without
+that header a scripted version's <code>/raw</code> is a placeholder; and on a public document
+<code>/raw</code> is the published version, not the current one). Script is never run, so whatever it would draw is
 absent. The publishing guide's "What the text channel shows" lists every form.
 Everything shown comes from the sanitized bytes, so nothing the sanitizer removed
 can appear.</p>
@@ -1285,7 +1289,7 @@ created: "2026-08-01T09:30:00.000Z"
 is JSON-quoted on one line. <code>version</code> is the version you are reading. Nothing
 here says whether a newer, unpublished one exists, and tags, status, author and
 an unrelated slug are never included.</p>
-<p>Headers: an <code>ETag</code> of its own (<code>"md1-v&lt;n&gt;-&lt;converter&gt;"</code>; revalidate with
+<p>Headers: an <code>ETag</code> of its own (<code>"md1-&lt;public_id&gt;-v&lt;n&gt;-&lt;converter&gt;"</code>; revalidate with
 <code>If-None-Match</code> for a <code>304</code>, checked after the access gate),
 <code>X-Converter-Version</code>, <code>X-Sanitizer-Version</code>, <code>X-Script-Profile</code>,
 <code>Vary: Accept, Authorization, Cookie</code>, <code>Cache-Control: no-store</code>,
@@ -1451,7 +1455,7 @@ is an empty diff, not an error. <code>from</code> may be newer than <code>to</co
   "to": { "version": 5, "title": "Report", "description": null, "source_format": "markdown", "script_profile": "static", "sanitizer_v": "ammonia-v1.8" },
   "current_version": 5,
   "published_version": 3,
-  "converter_v": "awh-md-v3",
+  "converter_v": "awh-md-v4",
   "tags": [],
   "slug": null,
   "status": "active",
@@ -3088,8 +3092,11 @@ guards the visibility flip, the two list routes take <code>?script_profile=</cod
 config-gated (<code>ALLOW_DOCUMENT_SCRIPTS</code> on top of <code>CONTENT_ORIGIN</code>) and off by
 default; see <a href="#script-profiles" rel="noopener noreferrer">Script profiles</a>.</p>
 <p><code>4.0.0</code> (window open since 2026-12-24) is a <strong>MAJOR</strong>. Its ledger lives above
-<code>OPENAPI_INFO_VERSION</code> in <code>src/openapi.ts</code>. For scripted documents it carries
-three breaks: a credentialed byte read of a scripted version returns a
+<code>OPENAPI_INFO_VERSION</code> in <code>src/openapi.ts</code>. For every document it carries one
+break: <code>GET /d/:public_id</code> and <code>GET /s/:slug</code> answer a request that names
+<code>text/markdown</code> in <code>Accept</code> with the
+<a href="#get-dpublic_idmd-and-get-sslugmd" rel="noopener noreferrer">Markdown twin</a>, where it used to get HTML.
+For scripted documents it carries three more: a credentialed byte read of a scripted version returns a
 placeholder unless it opts in; requesting <code>scripted</code> where scripts are off is
 <code>409 scripts_disabled</code>, was <code>400 bad_request</code>; and an agent update that omits
 the profile now inherits <code>scripted</code>, where <code>3.3.0</code> stored it as <code>static</code>. It
@@ -3097,7 +3104,7 @@ also adds the agents' <code>X-Doc-Script-Profile</code> header and <code>script_
 input, and required <code>visibility</code> / <code>published_version</code> fields on every write
 response. See <a href="#script-profiles" rel="noopener noreferrer">Script profiles</a>.</p>
 <p>The first-party Dart CLI re-pinned at the landing (<code>cli/tool/CONTRACT_VERSION</code>
-is <code>3.0.1</code>).</p>
+is <code>4.0.0</code>).</p>
 <blockquote>
 <p><strong>For the earlier <code>1.x</code> → <code>2.0.0</code> migration, re-pinning was not the whole
 migration.</strong> Break 5 below changes what

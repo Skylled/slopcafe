@@ -1570,7 +1570,7 @@ async function updateDocument(
           412,
           "precondition_failed",
           `current version is v${result.current_version}` +
-            (result.expected < result.current_version
+            (result.expected >= 1 && result.expected < result.current_version
               ? `; GET /d/${publicId}/diff?from=${result.expected}&representation=source shows what changed since v${result.expected}`
               : ""),
           { current_version: result.current_version, expected: result.expected },

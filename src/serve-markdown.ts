@@ -161,7 +161,7 @@ async function renderTwin(publicId: string, pagePath: string, req: Request, env:
   const headers: Record<string, string> = {
     "content-type": "text/markdown; charset=utf-8",
     "content-security-policy": MARKDOWN_CSP,
-    etag: markdownEtag(row.version_no, converterV),
+    etag: markdownEtag(publicId, row.version_no, converterV),
     vary: NEGOTIATED_VARY,
     "x-converter-version": converterV,
     "x-sanitizer-version": row.sanitizer_v,

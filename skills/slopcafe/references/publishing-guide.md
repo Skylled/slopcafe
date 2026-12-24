@@ -853,7 +853,7 @@ const $ = (id) => document.getElementById(id), …
 | Inline `<script>` | A fenced `js` block, then `#id` if the element has one |
 | `<script type="application/json">` (or `ld+json`) | A fenced `json` block, then `#id` |
 | `<script type="text/plain">`, including any type the sanitizer neutralized (`module`, `importmap`, …) | A fenced `text` block, then `#id`. It never runs |
-| A block over **32 KiB**, or any block that would take the document past **256 KiB** of code | One line: `[js block #lib elided: 212480 bytes; full body via format:"html" or representation:"source"]` (over HTTP, a Bearer `GET /d/<id>/raw` or `/source`) |
+| A block over **32 KiB**, or any block that would take the document past **256 KiB** of code | One line: `[js block #lib elided: 212480 bytes; full body via format:"html" or representation:"source"]` (over HTTP, `GET /d/<id>/source`, or a Bearer `/raw` that sends `X-Accept-Script-Profile: scripted`) |
 | `<input>` | `[input range #rate "Interest rate" min=0 max=20 step=0.1 default=6.5]`. The quoted label is the `aria-label` or `title` |
 | Checkbox, radio | `[input radio name=plan value=pro checked]`. No `checked` means it starts off |
 | `<select>` | `[select #term options: "15 years"=15, "30 years"=30 (default)]`, as `label=value`, or just the label when both are the same. An `<optgroup>` starts a run: `; group "Fixed": …`. After 50 options you get `… +N more`, and the default always shows |
@@ -1256,7 +1256,7 @@ Scripted documents. When `script_profile` is `"scripted"`, the Markdown also car
 
 Version-pinned reads. `tags` and `slug` are document-level, so a pinned read still reports the document's **current** values, not the ones in force when that version was written. The same is true of `include_links`: the link graph reflects each linking document's current version.
 
-`include_history` fields. Each entry is `{version, created_at, size_bytes, source_format, script_profile, title, is_current, author_kind, author_id, author_name}`. `author_kind` is `"agent"` or `"operator"` (the operator authors through the browser or app, never MCP); `author_id` / `author_name` are null on an operator-written version. Restore is operator-only — an agent reads history and proposes, it does not restore.
+`include_history` fields. Each entry is `{version, created_at, size_bytes, source_format, script_profile, title, is_current, author_kind, author_id, author_name, author_client_id}`. `author_kind` is `"agent"` or `"operator"` (the operator authors through the browser or app, never MCP); `author_id` / `author_name` are null on an operator-written version. Restore is operator-only — an agent reads history and proposes, it does not restore.
 
 `diff_from: <n>` returns what changed from version `n` to the version being read, as a unified diff under `diff`, and **no `content`**. Reach for it after a `version_conflict` (with `representation:"source"`, since that is what you edit), or whenever you already hold an older version. It works in either direction and with any `representation`/`format`; a source diff quotes unsanitized bytes and is marked `unsanitized: true`.
 
