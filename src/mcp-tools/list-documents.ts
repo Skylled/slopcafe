@@ -66,9 +66,9 @@ export function registerListDocumentsTool(
           .describe(
             "Optional, default \"created\" (newest-published first). \"updated\" walks " +
             "most-recently-CHANGED first — a new version, a classification edit " +
-            "(tags/slug/visibility/status), or a revoke. Compare each " +
+            "(tags/slug/visibility/status), a note, or a revoke. Compare each " +
             "row's `updated_at` against `current_version_at` to tell a content write " +
-            "from a reclassification.",
+            "from a reclassification or a note.",
           ),
         updated_since: z
           .string()

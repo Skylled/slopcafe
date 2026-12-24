@@ -586,8 +586,9 @@ verifies the *wire*, independent of any sanitizer transformation (which the
   list surfaces ([`GET /d`](#get-d) and [`GET /admin/documents`](#get-admindocuments))
   also walk `(updated_at DESC, id DESC)` with `?order=updated` — most-recently-**changed**
   first, where a change is a new version *or* a classification edit (tags / slug /
-  visibility / status / a [publish](#post-admindocumentspublic_idpromote), none of
-  which bump a version) *or* a revoke. Combined with
+  visibility / status / a [publish](#post-admindocumentspublic_idpromote)) *or* a
+  [note](#get-dpublic_idnotes) added, resolved or deleted (none of which bump a
+  version) *or* a revoke. Combined with
   `?updated_since=<ISO-8601>` (inclusive window on `updated_at`) that turns the
   list into a **corpus change feed**: "what moved since I last looked", in the
   call a consumer was already making. An unknown `order` or an unparseable
@@ -984,7 +985,8 @@ boundary row rather than risking a skip
 at a shared millisecond. Revoked documents **do** appear (revoke is a change), so
 check `revoked_at` before treating a row as readable. Each row also carries
 `current_version_at`; an `updated_at` well ahead of it means the last change was
-classification, not content. See
+not to the content. If `last_note_at` is about as recent, it was a new note; resolving
+or deleting a note moves `updated_at` too, but not `last_note_at` forward. See
 [the pagination conventions](#identifiers-slugs-pagination) for the cursor
 ordering rule.
 
@@ -2331,7 +2333,10 @@ What restore does, and does not, do:
   written, its notes are replaced with the file's, keeping ids, timestamps and
   attribution. A skipped document keeps the notes it has, so a restore never
   brings back one you deleted. A file older than format v3 knows nothing about
-  notes and leaves them alone.
+  notes and leaves them alone. If the file has a different number of note lines than
+  its document record's `note_count`, the plan says `note_count_mismatch:<lines>/<note_count>`.
+  This doesn't set `ok: false`, and `replace` still drops the notes the file lacks, so
+  look for it in `verify` before you apply a file that may have been cut short.
 - **Fails closed.** Every line is validated against the record schema first; a
   page with **any** invalid line is rejected whole in `apply` mode
   (`aborted: "invalid_records"`, nothing written, every other record
@@ -3875,8 +3880,8 @@ by `GET /s/:slug`'s backing lookup, and (as the base of each hit) by search.
 | `public_id` | string | 22-char capability id |
 | `current_ver` | number \| null | null on a revoked doc |
 | `created_at` | string | ISO 8601 (`YYYY-MM-DDTHH:MM:SS.sssZ`) |
-| `updated_at` | string | **Never null.** When this document last changed in *any* way (migration 0017): a new version, a tags/slug/visibility/status/publish change (none of which bump a version), or a revoke. The sort key behind `?order=updated` and the column `?updated_since=` windows. Pre-0017 rows were backfilled from the current version's write time, so a *classification* change made before the migration under-reports — the first post-migration touch corrects the row for good. |
-| `current_version_at` | string \| null | When the **current version's bytes** were written; null when revoked (the version join misses, like its `current_*` siblings). Compare it to `updated_at` for **meaning, not an exact inequality** — the two are stamped by different statements of one D1 batch, so a pure content write can leave them a millisecond apart either way. An `updated_at` well *ahead* of it means the last change was classification, not content. |
+| `updated_at` | string | **Never null.** When this document last changed in *any* way (migration 0017): a new version, a tags/slug/visibility/status/publish change or a note added, resolved or deleted (none of which bump a version), or a revoke. The sort key behind `?order=updated` and the column `?updated_since=` windows. Pre-0017 rows were backfilled from the current version's write time, so a *classification* change made before the migration under-reports — the first post-migration touch corrects the row for good. |
+| `current_version_at` | string \| null | When the **current version's bytes** were written; null when revoked (the version join misses, like its `current_*` siblings). Compare it to `updated_at` for **meaning, not an exact inequality** — the two are stamped by different statements of one D1 batch, so a pure content write can leave them a millisecond apart either way. An `updated_at` well *ahead* of it means the last change was classification or a note, not content. |
 | `created_by_id` | string \| null | creator agent id; null for an operator-created doc, or if the agent was deleted |
 | `created_by_name` | string \| null | creator agent name; null for operator or if deleted |
 | `created_by_kind` | `"agent" \| "operator"` | the creator's principal kind (migration 0013). `"operator"` when the operator authored the doc (`created_by_id`/`_name` are then null); disambiguates a null `created_by_id` that means "operator" from one that means "agent since deleted" |

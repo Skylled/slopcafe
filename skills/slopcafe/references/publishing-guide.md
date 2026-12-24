@@ -1280,7 +1280,7 @@ A **scripted** version (see [Scripted documents](#scripted-documents)) is never 
 
 Cursors are opaque base64url tokens that encode both the last row's position and the ordering they were minted under. Never construct or modify one, and keep passing the same `order` — a mismatch is a hard `bad_cursor` rather than a silently skewed page.
 
-The change feed. `order:"updated"` walks most-recently-touched first, where "touched" covers a content write, any classification edit (tags, slug, visibility, status — none of which bump a version), and a revoke. `updated_since` windows it and is **inclusive**, so a consumer resuming from the newest stamp it saw re-reads one boundary row rather than risking a skip. Compare a row's `updated_at` against `current_version_at` to tell a content write from a reclassification.
+The change feed. `order:"updated"` walks most-recently-touched first, where "touched" covers a content write, any classification edit (tags, slug, visibility, status), a note added, resolved or deleted (none of these bump a version), and a revoke. `updated_since` windows it and is **inclusive**, so a consumer resuming from the newest stamp it saw re-reads one boundary row rather than risking a skip. Compare a row's `updated_at` against `current_version_at` to tell a content write from a reclassification or a note.
 
 The review queue. `visibility:"public"` with `publication:"pending"` lists public documents whose readers are still seeing older bytes. Both `publication` values exclude revoked rows — the one filter that does — because a revoked document has both pointers nulled and would otherwise satisfy `current`.
 

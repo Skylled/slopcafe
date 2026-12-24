@@ -511,8 +511,9 @@ the previous response; <code>null</code> means end-of-list). Cursors are opaque 
 list surfaces (<a href="#get-d" rel="noopener noreferrer"><code>GET /d</code></a> and <a href="#get-admindocuments" rel="noopener noreferrer"><code>GET /admin/documents</code></a>)
 also walk <code>(updated_at DESC, id DESC)</code> with <code>?order=updated</code> — most-recently-<strong>changed</strong>
 first, where a change is a new version <em>or</em> a classification edit (tags / slug /
-visibility / status / a <a href="#post-admindocumentspublic_idpromote" rel="noopener noreferrer">publish</a>, none of
-which bump a version) <em>or</em> a revoke. Combined with
+visibility / status / a <a href="#post-admindocumentspublic_idpromote" rel="noopener noreferrer">publish</a>) <em>or</em> a
+<a href="#get-dpublic_idnotes" rel="noopener noreferrer">note</a> added, resolved or deleted (none of which bump a
+version) <em>or</em> a revoke. Combined with
 <code>?updated_since=&lt;ISO-8601&gt;</code> (inclusive window on <code>updated_at</code>) that turns the
 list into a <strong>corpus change feed</strong>: "what moved since I last looked", in the
 call a consumer was already making. An unknown <code>order</code> or an unparseable
@@ -868,7 +869,8 @@ boundary row rather than risking a skip
 at a shared millisecond. Revoked documents <strong>do</strong> appear (revoke is a change), so
 check <code>revoked_at</code> before treating a row as readable. Each row also carries
 <code>current_version_at</code>; an <code>updated_at</code> well ahead of it means the last change was
-classification, not content. See
+not to the content. If <code>last_note_at</code> is about as recent, it was a new note; resolving
+or deleting a note moves <code>updated_at</code> too, but not <code>last_note_at</code> forward. See
 <a href="#identifiers-slugs-pagination" rel="noopener noreferrer">the pagination conventions</a> for the cursor
 ordering rule.</p>
 <p><strong>Script profile (QL-871, <code>3.3.0</code>).</strong> <code>?script_profile=static|scripted</code> keeps
@@ -2006,7 +2008,10 @@ vectors sync best-effort (<code>waitUntil</code>), like every write.</li>
 written, its notes are replaced with the file's, keeping ids, timestamps and
 attribution. A skipped document keeps the notes it has, so a restore never
 brings back one you deleted. A file older than format v3 knows nothing about
-notes and leaves them alone.</li>
+notes and leaves them alone. If the file has a different number of note lines than
+its document record's <code>note_count</code>, the plan says <code>note_count_mismatch:&lt;lines&gt;/&lt;note_count&gt;</code>.
+This doesn't set <code>ok: false</code>, and <code>replace</code> still drops the notes the file lacks, so
+look for it in <code>verify</code> before you apply a file that may have been cut short.</li>
 <li><strong>Fails closed.</strong> Every line is validated against the record schema first; a
 page with <strong>any</strong> invalid line is rejected whole in <code>apply</code> mode
 (<code>aborted: "invalid_records"</code>, nothing written, every other record
@@ -3294,8 +3299,8 @@ by <code>GET /s/:slug</code>'s backing lookup, and (as the base of each hit) by 
 <tr><td><code>public_id</code></td><td>string</td><td>22-char capability id</td></tr>
 <tr><td><code>current_ver</code></td><td>number | null</td><td>null on a revoked doc</td></tr>
 <tr><td><code>created_at</code></td><td>string</td><td>ISO 8601 (<code>YYYY-MM-DDTHH:MM:SS.sssZ</code>)</td></tr>
-<tr><td><code>updated_at</code></td><td>string</td><td><strong>Never null.</strong> When this document last changed in <em>any</em> way (migration 0017): a new version, a tags/slug/visibility/status/publish change (none of which bump a version), or a revoke. The sort key behind <code>?order=updated</code> and the column <code>?updated_since=</code> windows. Pre-0017 rows were backfilled from the current version's write time, so a <em>classification</em> change made before the migration under-reports — the first post-migration touch corrects the row for good.</td></tr>
-<tr><td><code>current_version_at</code></td><td>string | null</td><td>When the <strong>current version's bytes</strong> were written; null when revoked (the version join misses, like its <code>current_*</code> siblings). Compare it to <code>updated_at</code> for <strong>meaning, not an exact inequality</strong> — the two are stamped by different statements of one D1 batch, so a pure content write can leave them a millisecond apart either way. An <code>updated_at</code> well <em>ahead</em> of it means the last change was classification, not content.</td></tr>
+<tr><td><code>updated_at</code></td><td>string</td><td><strong>Never null.</strong> When this document last changed in <em>any</em> way (migration 0017): a new version, a tags/slug/visibility/status/publish change or a note added, resolved or deleted (none of which bump a version), or a revoke. The sort key behind <code>?order=updated</code> and the column <code>?updated_since=</code> windows. Pre-0017 rows were backfilled from the current version's write time, so a <em>classification</em> change made before the migration under-reports — the first post-migration touch corrects the row for good.</td></tr>
+<tr><td><code>current_version_at</code></td><td>string | null</td><td>When the <strong>current version's bytes</strong> were written; null when revoked (the version join misses, like its <code>current_*</code> siblings). Compare it to <code>updated_at</code> for <strong>meaning, not an exact inequality</strong> — the two are stamped by different statements of one D1 batch, so a pure content write can leave them a millisecond apart either way. An <code>updated_at</code> well <em>ahead</em> of it means the last change was classification or a note, not content.</td></tr>
 <tr><td><code>created_by_id</code></td><td>string | null</td><td>creator agent id; null for an operator-created doc, or if the agent was deleted</td></tr>
 <tr><td><code>created_by_name</code></td><td>string | null</td><td>creator agent name; null for operator or if deleted</td></tr>
 <tr><td><code>created_by_kind</code></td><td><code>"agent" | "operator"</code></td><td>the creator's principal kind (migration 0013). <code>"operator"</code> when the operator authored the doc (<code>created_by_id</code>/<code>_name</code> are then null); disambiguates a null <code>created_by_id</code> that means "operator" from one that means "agent since deleted"</td></tr>
