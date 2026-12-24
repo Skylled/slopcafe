@@ -168,7 +168,8 @@ function el(tag) {
     addEventListener(t, fn) { (listeners[t] ??= []).push(fn); },
     removeEventListener(t, fn) { listeners[t] = (listeners[t] ?? []).filter((x) => x !== fn); },
     dispatch(t, ev = {}) { for (const fn of listeners[t] ?? []) fn({ preventDefault() { ev.prevented = true; }, ...ev }); return ev; },
-    focus() { e.focused = true; },
+    focus() { e.focused = true; el.active = e; },
+    contains(x) { return x === e || e.children.some((c) => c.contains(x)); },
     attrs,
     listeners,
   };
@@ -193,6 +194,7 @@ function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, quer
   const docListeners = {};
   const document = {
     body,
+    get activeElement() { return el.active; },
     querySelector(sel) {
       if (sel === "iframe[data-doc-origin]") return withFrame && docOrigin !== null ? frame : null;
       if (sel === "a[data-reset]") return reset;
@@ -307,7 +309,9 @@ for (const [what, query, back] of [
   // Auto-dismiss + Cancel.
   const v = makeViewer();
   v.post(msg("doc:open-link", { url: "https://example.com/", reqId: "t1" }));
+  el.active = v.body; // the reader clicked elsewhere meanwhile
   v.runTimers(30000);
+  check("auto-dismiss leaves the keyboard where the reader put it", v.frame.focused, undefined);
   check("30 s auto-dismiss", [noBar(v), results(v).at(-1).reason], [true, "timeout"]);
 }
 {
@@ -315,6 +319,7 @@ for (const [what, query, back] of [
   v.post(msg("doc:open-link", { url: "https://example.com/", reqId: "c1" }));
   const cancel = bar(v).children.find((c) => c.className === "sc-acts").children[1];
   cancel.dispatch("click");
+  check("Cancel gives the keyboard back to the document", v.frame.focused, true);
   check("Cancel closes and reports cancelled", [noBar(v), results(v).at(-1).reason], [true, "cancelled"]);
 }
 {

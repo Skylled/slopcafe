@@ -213,7 +213,10 @@ export const VIEWER_BRIDGE_SCRIPT =
       clearTimeout(armT);
       clearTimeout(killT);
       document.removeEventListener("keydown", onKey, true);
+      // Give the keyboard back, unless the reader has already moved on.
+      var held = b.contains(document.activeElement);
       if (b.parentNode) b.parentNode.removeChild(b);
+      if (held) f.focus();
       bar = null;
       reply(reqId, ok, reason);
     }
