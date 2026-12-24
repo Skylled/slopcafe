@@ -17,7 +17,7 @@ write one, and the door is recorded as `via`:
 |---|---|---|
 | `operator` | the Manage page, or the operator's credential over HTTP | operator |
 | `agent` | an agent key over HTTP, or MCP `add_document_note` | that agent |
-| `document` | a scripted document asked, and the signed-in operator clicked **Save** in the viewer | operator |
+| `document` | a scripted document asked, and the signed-in operator clicked **Save** in the viewer and then confirmed | operator |
 
 ## 2. Model
 
@@ -80,15 +80,38 @@ authority. The page therefore never does the saving:
    request at a time and a rate limit shared with the link bar.
 3. The viewer shows a bar, outside the frame, with exactly the text and data that
    would be stored.
-4. **Save** arms after 0.7 s, and only once a long response has been scrolled to
-   its end. The keyboard focus starts on **Don't save**. Save disarms whenever
-   focus enters the document and takes the full 0.7 s again afterwards: an open
-   `<select>` list is drawn over the bar by the browser, with the document's text.
-5. A click sends it to `POST /d/:id/respond` with the CSRF nonce. The data is
-   serialized once, and that string is both displayed and sent.
+4. **Save** does not save. It hides the bar's buttons and puts **Confirm and
+   save** in the strip above the document, a place the document never occupies, at
+   the opposite corner from Save. The text stays where it was.
+5. **Confirm and save** sends it to `POST /d/:id/respond` with the CSRF nonce. The
+   data is serialized once, and that string is both displayed and sent. **Don't
+   save**, Escape or 30 seconds discard it.
+
+**When a click counts.** The document chooses when the bar appears, and may have
+the reader clicking already. So on both controls, and on the link bar's **Open**:
+
+- The control arms after 0.7 s in which nothing was pressed on the bar. Any press
+  before that starts the 0.7 s again. Save also waits until a long response has
+  been scrolled to its end.
+- Only a trusted, single click counts, and only if the press began after the
+  control armed. A key held down since before does not count.
+- The control disarms whenever focus enters the document and takes the full 0.7 s
+  again afterwards: an open `<select>` list is drawn over the viewer by the
+  browser, with the document's text.
+- The keyboard focus starts on **Don't save** (**Cancel** for a link).
+
+**Asking again.** One request at a time: a second one is answered `busy`. During
+the confirmation it also takes the reader back to step one, with the first text
+still in the bar. The bar does not close, because the document could then tell
+that Save had been clicked, and with it that the operator is there (§4.2). For the
+same reason neither step moves the frame or changes the size of the bar.
+
+**Why two places.** A delay alone protects against a click already on its way, not
+against a page that keeps the reader clicking at one spot at an even pace. No
+rhythm of clicks at one place can reach both controls.
 
 **What this proves.** A person with the operator's session clicked Save under that
-text. It does not prove they read it well, so the limits are small (2 KiB and
+text and confirmed it. It does not prove they read it well, so the limits are small (2 KiB and
 4 KiB) and `via: "document"` tells agents that the words came from script.
 
 **Why a separate route.** `via: "document"` claims that a human confirmed

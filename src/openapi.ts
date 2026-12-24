@@ -1575,7 +1575,7 @@ const ROUTES: Route[] = [
     tag: "Notes",
     summary:
       "Save a scripted document's response as a `via: \"document\"` note. Called by the viewer shell after " +
-      "the signed-in operator clicks Save; not an API door. Session cookie + X-CSRF-Token only (a Bearer " +
+      "the signed-in operator clicks Save and then confirms; not an API door. Session cookie + X-CSRF-Token only (a Bearer " +
       "credential is refused), never cross-origin, 404 unless the instance runs document scripts.",
     security: [{ CookieSession: [] }],
     requestBody: noteBody(

@@ -775,12 +775,14 @@ clicks are forwarded automatically). The viewer accepts `https:` only, at most
 on-platform targets only as `/`, `/d/<id>`, `/s/<slug>` or `/docs[/<name>]`
 (rebuilt on the app origin). It then shows a **"Leaving Slopcafe"** bar naming
 the host, path, query length and fragment. The reader opens the link with a
-real click on a new-tab link that arms after about 0.7 s. Requests need a
+real click on a new-tab link that arms after about 0.7 s without a press on the
+bar, and disarms while the document has the focus. Requests need a
 recent user gesture and are rate-limited.
 
 **Saving a response.** `window.slopcafe.respond({ body, data })` asks the viewer
 to save a [note](#post-dpublic_idrespond). The viewer shows the reader the exact
-text and data in its own bar, and only a click on **Save** there sends it. Only a
+text and data in its own bar. Nothing is sent until the reader clicks **Save**
+there and then **Confirm and save** in the strip above the document. Only a
 signed-in operator, on the document's own page, can save. The operator's shell
 for a live scripted version adds one directive to its CSP, `connect-src
 <APP_ORIGIN>/d/<id>/respond`; no other shell may fetch anything, and the
@@ -1831,8 +1833,8 @@ The MCP twin is `add_document_note`; the operator's browser form is on the
 ### `POST /d/:public_id/respond`
 
 **Not an API door.** The [document viewer](#per-document-content-origins) calls
-it when the signed-in operator clicks **Save** on a response a scripted document
-asked it to keep. It stores a `via: "document"` note and accepts only the
+it when the signed-in operator has clicked **Save** on a response a scripted
+document asked it to keep, and then confirmed. It stores a `via: "document"` note and accepts only the
 operator's **browser session** plus `X-CSRF-Token`: any `Authorization` header is
 a `401`, because a program must not be able to claim that a human confirmed
 something. It is not reachable cross-origin, and it is `404` on a deployment that

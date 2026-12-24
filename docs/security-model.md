@@ -87,7 +87,7 @@ this is a single-tenant model — see Non-guarantees.)
 | Accessibility-tree hijack (`aria-owns` & friends) | Wall 2 (four IDREF-typed `aria-*` attrs denied) |
 | Parser resource exhaustion (depth bombs) | [Input bounds](#input-bounds--size-and-nesting), *before* either wall: a byte cap plus a two-stage nesting-depth guard |
 | Agent-authored content reaching the anonymous web (the prompt-injected-agent exfiltration path) | [The publication boundary](#the-publication-boundary--what-the-anonymous-web-serves): a public document serves the version the *operator* promoted |
-| A document's script acting with the operator's authority (saving a response) | The viewer, not the document, saves; it shows the exact text and needs a real click ([below](#responses-from-a-scripted-document)) |
+| A document's script acting with the operator's authority (saving a response) | The viewer, not the document, saves; it shows the exact text and needs two real clicks in two places ([below](#responses-from-a-scripted-document)) |
 
 **Out of model:** browser 0-days, the operator's own infrastructure and
 credentials (an agent that has obtained the operator token *is* the operator),
@@ -501,8 +501,12 @@ context**, so the rules are about provenance:
 ### Responses from a scripted document
 
 A scripted document can ask for a response to be saved. It holds no credential, and
-its policy lets it call no API, so it asks the viewer, which shows the exact text and data in a bar
-outside the frame and saves only on a real click there. `POST /d/:id/respond`
+its policy lets it call no API, so it asks the viewer, which shows the exact text and data in its
+own bar. Saving takes two clicks: **Save** on that bar, then a confirmation in the
+strip above the document, which the document never occupies. On that bar and on the
+"Leaving Slopcafe" bar, a click counts only if it is a real single click that began
+after the control had been ready and undisturbed, so clicks the document already had
+the reader making do not count. `POST /d/:id/respond`
 accepts a browser session with its CSRF nonce and nothing else, so no API key can
 claim that a human confirmed something. The page is told only whether it was
 saved; a visitor's page behaves the same as an operator who declined.

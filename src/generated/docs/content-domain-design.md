@@ -3832,6 +3832,10 @@ same stored version is inert with scripts off and in single-domain mode.
   in Chromium 152+, including from an `about:blank` child frame.
 - *Reset saved data* left a private document on "Not Found" once its token had
   expired, and added two entries to the Back button.
+- Open on the "Leaving Slopcafe" bar armed after a fixed 0.7 s. Now a press on the
+  bar before that restarts the delay, only a trusted single click whose press began
+  after it counts (a middle click included), and Open is off while the document has
+  the focus (`pressGuard`, shared with the save-a-response bar).
 - The document frame had no accessible name, the link bar dropped keyboard focus
   when it closed, and the toolbar credited operator documents to a deleted agent.
 
