@@ -46,6 +46,16 @@ Map<String, dynamic> _nullable(Object type, [Map<String, dynamic>? more]) => {
 };
 
 void main() {
+  test('a property that would shadow a name freezed calls is renamed', () {
+    // `identical` arrived with the diff route; the models stopped compiling.
+    expect(
+      _generate({
+        'identical': {'type': 'boolean'},
+      }),
+      contains("(name: 'identical') required bool identicalValue"),
+    );
+  });
+
   group('type: [T, "null"] resolves like the anyOf spelling', () {
     test('every primitive', () {
       final src = _generate({
@@ -191,5 +201,13 @@ void main() {
       contains("(name: 'current_script_profile') String? currentScriptProfile"),
     );
     expect(listing, isNot(contains('dynamic')));
+    // Object-or-array by contract, so untyped on purpose; the rest of a note is
+    // not.
+    final note = src
+        .substring(src.indexOf('class DocumentNote '))
+        .split('= _DocumentNote;')
+        .first;
+    expect('dynamic'.allMatches(note), hasLength(1));
+    expect(note, contains("(name: 'data') dynamic data"));
   });
 }
