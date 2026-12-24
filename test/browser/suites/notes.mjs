@@ -71,31 +71,56 @@ async function lab({ openAs, ids, api }, who = "operator", urlPath = `/d/${ids.r
 
 const connectSrc = (res) => (/connect-src ([^;]*)/.exec(res.headers()["content-security-policy"]) ?? [])[1] ?? null;
 
+/**
+ * Really click Save before it has armed. That is a window of 700 ms after the bar
+ * opens, and a busy machine can miss it. The click is then an ordinary first
+ * click and opens the confirmation, which is not what the caller is checking: so
+ * close it, let the document ask again, and try once more.
+ *
+ * Don't call it the instant the bar appears: the frame is still taking the focus
+ * from the click that asked, and Save stays off while the document has it.
+ */
+async function earlyClick(s, askAgain) {
+  for (let attempt = 1; ; attempt++) {
+    await s.save.click({ force: true });
+    const early = await Promise.race([
+      s.armed.waitFor().then(() => true, () => null),
+      s.panel.waitFor().then(() => false, () => null),
+    ]);
+    if (early) return;
+    if (early === null || attempt === 4) throw new Error(`a click meant to land before Save armed did not (attempt ${attempt})`);
+    await s.page.keyboard.press("Escape");
+    await s.answer();
+    await sleep(1100);
+    await askAgain();
+  }
+}
+
 async function savedByTheOperator(ctx) {
   const { checks: c, ids, shot } = ctx;
   const s = await lab(ctx, "operator", `/d/${ids.decision}`);
   const before = (await s.notes(ids.decision)).length;
-  await (await s.frame()).locator("#send").click();
-  await s.bar.waitFor();
+  const send = async () => { await (await s.frame()).locator("#send").click(); await s.bar.waitFor(); };
+  await send();
   c.eq("respond: the bar shows the body, then the data", await s.box.innerText(),
     'Go with option B, Harbour.\nBudget is approved.\n\nData:\n{\n  "choice": "B",\n  "kg": 20,\n  "budget_approved": true\n}');
   const text = await s.bar.innerText();
   c.ok("respond: … says who wrote it and who will read it", text.includes("The document wrote everything in the box") && text.includes("Agents will be able to read it"), text);
   c.eq("respond: focus starts on Don't save", await s.page.evaluate(() => document.activeElement.textContent), "Don't save");
-  await s.save.click({ force: true });
-  await s.armed.waitFor();
+  await earlyClick(s, send);
   c.eq("respond: nothing is sent before Save arms, and an early click doesn't count", [s.posts.length, (await s.notes(ids.decision)).length], [0, before]);
   await shot(s.page, "respond-bar");
   const frameRect = () => s.page.evaluate(() => JSON.stringify(document.querySelector("iframe").getBoundingClientRect()));
   const [rectBefore, barBefore, savePos] = [await frameRect(), await s.bar.boundingBox(), await s.save.boundingBox()];
   await s.save.dblclick();
   await s.panel.waitFor();
+  // At once: the confirmation arms 700 ms after it opens, and this click has to land before that.
+  await s.yes.click({ force: true });
   const [yesPos, frameTop] = [await s.yes.boundingBox(), JSON.parse(rectBefore).top];
   c.ok("respond: Save asks again, on a control wholly above the document and away from Save", yesPos.y >= 0 && yesPos.y + yesPos.height <= frameTop && yesPos.x + yesPos.width < savePos.x, { yesPos, frameTop, savePos });
   c.eq("respond: … nothing moves, so the document can't tell", [await frameRect(), await s.bar.boundingBox()], [rectBefore, barBefore]);
   c.ok("respond: … the exact text stays in view", (await s.box.isVisible()) && (await s.box.innerText()).startsWith("Go with option B, Harbour."));
   c.eq("respond: … and nothing was sent", s.posts.length, 0);
-  await s.yes.click({ force: true });
   await s.yesArmed.waitFor();
   await shot(s.page, "respond-confirm");
   await s.page.mouse.click(savePos.x + savePos.width / 2, savePos.y + savePos.height / 2);
