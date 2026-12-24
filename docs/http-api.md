@@ -754,7 +754,7 @@ older Chromium ignore it, and no browser implements `webrtc 'block'`, so in
 those a hostile script can still send data out over WebRTC or a hostname. See
 [the security model](security-model.md#explicit-non-guarantees).
 
-So inline classic scripts run, with no network (`fetch`, XHR, WebSocket,
+So inline classic scripts run, with no requests (`fetch`, XHR, WebSocket,
 beacons, external images or fonts; WebRTC and connection hints only where the
 browser honours `Connection-Allowlist`), no workers, no `eval`/`new Function`, no
 WebAssembly, no modules, no forms, no popups and no top navigation. Because

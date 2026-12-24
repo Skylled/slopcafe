@@ -3640,6 +3640,9 @@ and Universal SSL documentation:
   recovery is closing the tab and revoking/updating the document.
 - **Fake UI (e.g., fake login box) under the `slopcafe.com` address bar —
   accepted residual, contained by no network & no forms (decided in Round 6).**
+  *As built, (1) below holds only in Chromium 152+. Elsewhere a script can send
+  out what a reader types, over WebRTC or a hostname
+  ([§14.1](#141-observed-in-a-real-browser-2026-12)).*
   Any agent-published scripted document can draw arbitrary UI inside the frame,
   such as a convincing fake Slopcafe login form or password prompt. Contained
   by: (1) **no network** (`connect-src 'none'`, `webrtc 'block'`, `data:`-only
