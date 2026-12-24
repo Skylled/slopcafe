@@ -164,10 +164,21 @@ for (const doc of [...map.docs].sort((a, b) => (a.name < b.name ? -1 : a.name > 
   }
 
   const raw = readFileSync(absPath, "utf8");
-  const { out: markdown, warnings } = rewriteLinks(raw, absPath);
+  const { out: rewritten, warnings } = rewriteLinks(raw, absPath);
   for (const w of warnings) allWarnings.push(`${doc.path}: unresolved link ${w}`);
 
-  const html = sanitize(markdown_to_html(markdown));
+  // `verbatim: true` — the served Markdown must be the repo file byte for byte,
+  // because a reader SAVES it rather than reads it (skills/slopcafe/SKILL.md,
+  // whose relative `references/…` links only work once it is installed). The
+  // HTML page still gets rewritten links, and shows the frontmatter as a YAML
+  // block: CommonMark would otherwise render it as a rule and a giant heading.
+  const markdown = doc.verbatim === true ? raw : rewritten;
+  const page =
+    doc.verbatim === true
+      ? rewritten.replace(/^---\n([\s\S]*?)\n---\n/, (_, yaml) => `\`\`\`yaml\n${yaml}\n\`\`\`\n`)
+      : rewritten;
+
+  const html = sanitize(markdown_to_html(page));
   const title = deriveTitle(markdown, doc.name);
 
   writeFileSync(resolve(outDocs, `${doc.name}.md`), markdown);

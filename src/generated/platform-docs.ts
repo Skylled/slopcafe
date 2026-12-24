@@ -37,6 +37,8 @@ export type PlatformDoc = {
 
 import md_action_plan_v1 from "./docs/action-plan-v1.md";
 import html_action_plan_v1 from "./docs/action-plan-v1.html";
+import md_agent_skill from "./docs/agent-skill.md";
+import html_agent_skill from "./docs/agent-skill.html";
 import md_api_contract_design from "./docs/api-contract-design.md";
 import html_api_contract_design from "./docs/api-contract-design.html";
 import md_api_contract_phase2_routes from "./docs/api-contract-phase2-routes.md";
@@ -96,6 +98,19 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     sourceSha256: "ec10f395dd22554fdffe4809d0b7d47d1491ff8f75246be3b7fc5c2755d16e5b",
     markdown: md_action_plan_v1,
     html: html_action_plan_v1,
+  },
+  {
+    name: "agent-skill",
+    path: "skills/slopcafe/SKILL.md",
+    title: "Slopcafe",
+    description: null,
+    tags: [],
+    seed: false,
+    markdownBytes: 8656,
+    htmlBytes: 11549,
+    sourceSha256: "4093b466cd917995ff333cc39dcfcd478476c3e93330d5081801ee4667e22671",
+    markdown: md_agent_skill,
+    html: html_agent_skill,
   },
   {
     name: "api-contract-design",

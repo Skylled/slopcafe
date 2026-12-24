@@ -1,10 +1,15 @@
 {
-  "_comment": "Registry of the platform documentation corpus (GitHub issue #4). Each entry maps a repo doc to its bundled route: scripts/build-docs.mjs renders it at BUILD time and the Worker serves it at /docs/<name>, so an instance's documentation always matches its own deployed build. `name` is the route segment and must be unique. `seed: true` additionally publishes the doc into the corpus as a Document under the reserved slug `slopcafe-docs-<name>`, so MCP agents can reach it with read_document / search_documents / load_context_pack; seed ONLY what a tool description or discovery document instructs an agent to read — everything else is a route. `description`/`tags` are corpus metadata and are only meaningful for seeded entries. This file replaced the old publish-and-promote mirror: there are no per-instance public_ids here any more, which is what makes the registry identical on every deployment.",
+  "_comment": "Registry of the platform documentation corpus (GitHub issue #4). Each entry maps a repo doc to its bundled route: scripts/build-docs.mjs renders it at BUILD time and the Worker serves it at /docs/<name>, so an instance's documentation always matches its own deployed build. `name` is the route segment and must be unique. `seed: true` additionally publishes the doc into the corpus as a Document under the reserved slug `slopcafe-docs-<name>`, so MCP agents can reach it with read_document / search_documents / load_context_pack; seed ONLY what a tool description or discovery document instructs an agent to read — everything else is a route. `verbatim: true` serves the Markdown exactly as it is in the repo (no link rewriting) for a file readers save rather than read. `description`/`tags` are corpus metadata and are only meaningful for seeded entries. This file replaced the old publish-and-promote mirror: there are no per-instance public_ids here any more, which is what makes the registry identical on every deployment.",
   "githubBlobBase": "https://github.com/Skylled/slopcafe/blob/main/",
   "docs": [
     {
       "path": "docs/design/action-plan-v1.md",
       "name": "action-plan-v1"
+    },
+    {
+      "path": "skills/slopcafe/SKILL.md",
+      "name": "agent-skill",
+      "verbatim": true
     },
     {
       "path": "docs/design/api-contract-design.md",
