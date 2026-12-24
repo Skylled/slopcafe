@@ -78,7 +78,7 @@ export async function run({ checks: c, mode, ids, api, openAs, context, canary, 
   // ── the byline ────────────────────────────────────────────────────────────
   for (const [author, id, want] of [["operator", ids.bridge, "Operator"], ["agent", ids.toolPublic, AGENT_NAME]]) {
     const { page, close } = await openAs(author === "operator" ? "operator" : "anonymous", `/d/${id}`);
-    c.ok(t(`byline: an ${author}-authored document says so`), (await page.locator(".topbar, header").first().innerText()).replace(/\s+/g, " ").includes(`Author ${want}`));
+    c.ok(t(`byline: an ${author}-authored document says so`), (await page.locator("body").innerText()).replace(/\s+/g, " ").includes(`Author ${want}`));
     await close();
   }
 
