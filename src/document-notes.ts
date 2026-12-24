@@ -57,8 +57,12 @@ const NOTE_SELECT = `select n.id, n.created_at, n.via, n.author_kind, n.author_a
 
 const decodeNote = (row: NoteRow): DocumentNote => ({ ...row, data: parseStoredNoteData(row.data) });
 
+/** Notes the operator's credential saved, `document` ones included: an agent is who
+ *  they wait for. */
+const FROM_OPERATOR = "n.via <> 'agent'";
+
 const RECOUNT = `open_notes_for_agent = (select count(*) from document_notes n
-             where n.document_id = documents.id and n.resolved_at is null and n.via <> 'agent'),
+             where n.document_id = documents.id and n.resolved_at is null and ${FROM_OPERATOR}),
            open_notes_for_operator = (select count(*) from document_notes n
              where n.document_id = documents.id and n.resolved_at is null and n.via = 'agent'),
            last_note_at = (select max(n.created_at) from document_notes n where n.document_id = documents.id)`;
@@ -202,23 +206,36 @@ async function refusalCause(
   return { ok: false, code: "notes_full", limit: q.limit };
 }
 
-/** Notes on a live document, newest first. `state: "open"` = unresolved only. */
+/**
+ * Notes on a live document, newest first. `state: "open"` = unresolved only.
+ * `from` narrows to one side's notes. `operatorFirst` puts the operator's OPEN notes
+ * ahead of everything else; it is for a bounded read, and has no `next_cursor`,
+ * because a cursor only knows the newest-first order.
+ */
 export async function listDocumentNotesCore(
   env: Env,
   publicId: string,
-  params: { state: "open" | "all"; limit: number; cursor?: Cursor | null },
+  params: {
+    state: "open" | "all";
+    limit: number;
+    cursor?: Cursor | null;
+    from?: "operator" | "agent";
+    operatorFirst?: boolean;
+  },
 ): Promise<({ ok: true; notes: DocumentNote[]; next_cursor: string | null } & NoteCounters) | NotFound> {
   const doc = await liveDocument(env, publicId);
   if (!doc) return { ok: false, code: "not_found" };
   const clauses = ["n.document_id = ?"];
   const binds: unknown[] = [doc.id];
   if (params.state === "open") clauses.push("n.resolved_at is null");
+  if (params.from) clauses.push(params.from === "operator" ? FROM_OPERATOR : "n.via = 'agent'");
   if (params.cursor) {
     clauses.push("(n.created_at < ? or (n.created_at = ? and n.id < ?))");
     binds.push(params.cursor.ts, params.cursor.ts, params.cursor.id);
   }
+  const priority = params.operatorFirst ? `(n.resolved_at is null and ${FROM_OPERATOR}) desc, ` : "";
   const rows = await env.META.prepare(
-    `${NOTE_SELECT} where ${clauses.join(" and ")} order by n.created_at desc, n.id desc limit ?`,
+    `${NOTE_SELECT} where ${clauses.join(" and ")} order by ${priority}n.created_at desc, n.id desc limit ?`,
   )
     .bind(...binds, params.limit + 1)
     .all<NoteRow>();
@@ -226,24 +243,27 @@ export async function listDocumentNotesCore(
     ts: r.created_at,
     id: r.id,
   }));
-  return { ok: true, notes: items, next_cursor, ...countersFrom(undefined, doc) };
+  return { ok: true, notes: items, next_cursor: params.operatorFirst ? null : next_cursor, ...countersFrom(undefined, doc) };
 }
 
 /** How much of a document's notes one `read_document` call may carry. The byte
  *  budget is what matters: at the per-note limits 20 notes could be ~480 KB of
  *  somebody else's text in an agent's context. The largest legal note is ~24 KB,
- *  so the newest always fits. */
+ *  so the first always fits. */
 const CONTEXT_MAX_NOTES = 20;
 const CONTEXT_MAX_NOTE_BYTES = 64 * 1024;
 
-/** Newest notes first until a cap binds; whole notes only, and the count of what
- *  was left out, so a reader never takes a partial list for all of it. */
+/** The operator's open notes, then the rest, each newest first, until a cap binds.
+ *  This read can't be paged, so without that order any agent could push the
+ *  operator's instruction out of every later agent's view just by writing more.
+ *  Whole notes only, and the count of what was left out, so a reader never takes a
+ *  partial list for all of it. */
 export async function readNotesForContextCore(
   env: Env,
   publicId: string,
   state: "open" | "all",
 ): Promise<{ ok: true; notes: DocumentNote[]; notes_omitted: number } | NotFound> {
-  const r = await listDocumentNotesCore(env, publicId, { state, limit: CONTEXT_MAX_NOTES });
+  const r = await listDocumentNotesCore(env, publicId, { state, limit: CONTEXT_MAX_NOTES, operatorFirst: true });
   if (!r.ok) return r;
   let left = CONTEXT_MAX_NOTE_BYTES;
   let kept = 0;
@@ -265,9 +285,11 @@ export async function readNotesForContextCore(
 
 async function findNote(env: Env, documentId: string, noteId: string) {
   if (!UUID_RE.test(noteId)) return null;
-  return env.META.prepare("select via, resolved_at from document_notes where id = ? and document_id = ?")
+  return env.META.prepare(
+    "select via, author_kind, author_agent_id, resolved_at from document_notes where id = ? and document_id = ?",
+  )
     .bind(noteId, documentId)
-    .first<{ via: NoteVia; resolved_at: string | null }>();
+    .first<Pick<DocumentNote, "via" | "author_kind" | "resolved_at"> & { author_agent_id: string | null }>();
 }
 
 /**
@@ -321,6 +343,8 @@ export async function deleteDocumentNoteCore(
     document_id: publicId,
     note_id: noteId,
     via: note.via,
+    author_kind: note.author_kind,
+    author_agent_id: note.author_agent_id ?? undefined,
   });
   return { ok: true, ...countersFrom(counted, doc) };
 }

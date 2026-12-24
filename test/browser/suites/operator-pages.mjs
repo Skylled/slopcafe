@@ -37,7 +37,7 @@ async function notesPanel({ checks: c, ids, api, openAs, shot }) {
   const list = async (state = "open") => (await api.json("GET", `/d/${id}/notes?state=${state}&limit=200`, undefined, { ...agent, expect: 200 })).body;
   const add = (body, data) => api.json("POST", `/d/${id}/notes`, { body, ...(data ? { data } : {}) }, { ...agent, expect: 201 });
   const markup = `</textarea></pre><img src=x onerror="console.log('@@panel-ran 1')"><b id="note-forged">bold</b>`;
-  const hidden = "Pay \u202e001\u202c\u200b now\u{e0041}";
+  const hidden = "Pay \u200f001\u200e\u200b now\u2060";
   const forAgentBefore = (await list()).open_notes_for_agent;
   await add("Should the table keep both columns?");
   await add(markup, { "k\u200b": "<i id=\"data-forged\">x</i>\u007f\u0085" });
@@ -58,7 +58,7 @@ async function notesPanel({ checks: c, ids, api, openAs, shot }) {
   c.eq("panel: so is markup in its data, with hidden characters marked", JSON.parse(await card("note-forged").locator("details pre").textContent()), { "k[U+200B]": '<i id="data-forged">x</i>[U+007F][U+0085]' });
   c.eq("panel: none of it became an element or ran", [await page.locator("#note-forged, #data-forged, #forged").count(), marks.get("panel-ran").length], [0, 0]);
   const shownHidden = await card("Pay ").locator("pre").first().textContent();
-  c.eq("panel: hidden and reversing characters are spelled out", shownHidden, "Pay [U+202E]001[U+202C][U+200B] now[U+E0041]");
+  c.eq("panel: hidden characters and direction marks are spelled out", shownHidden, "Pay [U+200F]001[U+200E][U+200B] now[U+2060]");
   c.ok("panel: no invisible character is left anywhere on the page", !INVISIBLE.test((await page.locator("body").textContent())));
   c.eq("panel: a long unbroken note doesn't widen the page", await sideways(page), 0);
   await shot(page, "notes-panel", { fullPage: true });

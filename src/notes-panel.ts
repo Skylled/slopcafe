@@ -24,12 +24,14 @@ import { escapeHtml, formatCreatedAt } from "./html.js";
 import { MAX_NOTE_BODY_BYTES, noteErrorText, revealHiddenChars } from "./note-input.js";
 import type { WaitUntil } from "./vector-io.js";
 
+/** Per group: open from the operator, open from agents, and everything. Separate, so
+ *  neither side's open notes can push the other's off the page. */
 const PANEL_LIMIT = 100;
 
 export type NotesPanel = NoteCounters & {
   open: DocumentNote[];
   resolved: DocumentNote[];
-  /** There are older notes this page does not show. */
+  /** There are notes this page does not show. */
   more: boolean;
 };
 
@@ -37,17 +39,18 @@ export type NotesPanel = NoteCounters & {
 export type NoteDraft = { body: string; resolves: string | null };
 
 export async function loadNotesPanel(env: Env, publicId: string): Promise<NotesPanel | null> {
-  const [open, all] = await Promise.all([
-    listDocumentNotesCore(env, publicId, { state: "open", limit: PANEL_LIMIT }),
+  const [mine, theirs, all] = await Promise.all([
+    listDocumentNotesCore(env, publicId, { state: "open", from: "operator", limit: PANEL_LIMIT }),
+    listDocumentNotesCore(env, publicId, { state: "open", from: "agent", limit: PANEL_LIMIT }),
     listDocumentNotesCore(env, publicId, { state: "all", limit: PANEL_LIMIT }),
   ]);
-  if (!open.ok || !all.ok) return null;
+  if (!mine.ok || !theirs.ok || !all.ok) return null;
   return {
-    open_notes_for_agent: open.open_notes_for_agent,
-    open_notes_for_operator: open.open_notes_for_operator,
-    open: open.notes,
+    open_notes_for_agent: mine.open_notes_for_agent,
+    open_notes_for_operator: mine.open_notes_for_operator,
+    open: [...mine.notes, ...theirs.notes],
     resolved: all.notes.filter((n) => n.resolved_at !== null),
-    more: open.next_cursor !== null || all.next_cursor !== null,
+    more: mine.next_cursor !== null || theirs.next_cursor !== null || all.next_cursor !== null,
   };
 }
 
@@ -138,7 +141,7 @@ ${data}${answer}
 ${group("Waiting for you", forYou)}${group("Waiting for an agent", forAgents)}${addForm(null, "Add a note for the next agent", "Add note")}
 <p class="hint">Plain text, up to ${MAX_NOTE_BODY_BYTES / 1024} KB.</p>
 ${panel.resolved.length === 0 ? "" : `<details${draft?.resolves && panel.resolved.some((n) => n.id === draft.resolves) ? " open" : ""}><summary>Resolved (${panel.resolved.length})</summary>\n${panel.resolved.map(card).join("\n")}\n</details>`}
-${panel.more ? `<p class="hint">Older notes are not shown. <a href="/d/${publicId}/notes?state=all&amp;limit=200">All notes as JSON</a></p>` : ""}
+${panel.more ? `<p class="hint">Some notes are not shown. <a href="/d/${publicId}/notes?state=all&amp;limit=200">All notes as JSON</a></p>` : ""}
 </section>`;
 }
 

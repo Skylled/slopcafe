@@ -93,17 +93,43 @@ function hasControlChar(s: string): boolean {
   return false;
 }
 
+/** What a body may not consist ENTIRELY of: `HIDDEN_CHARS_SRC`, the emoji selector
+ *  it excepts, whitespace, and the characters that are neither hidden nor
+ *  whitespace to Unicode but display as nothing: braille blank, the null notehead,
+ *  the Egyptian blanks, the Khitan filler. A body like that says nothing to its
+ *  reader, yet as an answer it would close the note it answers. */
+const isBlank = (s: string): boolean =>
+  s.replace(
+    new RegExp(String.raw`${HIDDEN_CHARS_SRC}|[\uFE0F\p{White_Space}\u2800\u{1D159}\u{13441}\u{13442}\u{16FE4}]`, "gu"),
+    "",
+  ) === "";
+
+/** Characters that make a note read differently from what is stored, or carry text
+ *  only a program sees. The operator's pages mark hidden characters; an agent gets
+ *  a note raw, so these never get in. Direction MARKS (U+200E, U+200F, U+061C) stay
+ *  legal: ordinary right-to-left text uses them. The cost of the tag rule is three
+ *  flag emoji (England, Scotland, Wales), which are spelled with tag characters. */
+function refusedCharClass(s: string): string | null {
+  if (/[\u202A-\u202E\u2066-\u2069]/.test(s)) {
+    return "direction-control characters (U+202A to U+202E, U+2066 to U+2069)";
+  }
+  if (/[\u{E0000}-\u{E007F}]/u.test(s)) return "Unicode tag characters (U+E0000 to U+E007F)";
+  return null;
+}
+
 export function validateNoteInput(
   input: NoteInput,
   limits: NoteLimits = NOTE_LIMITS,
 ): { ok: true; note: ValidNote } | NoteInputErr {
   if (typeof input.body !== "string") return invalid("'body' is required: the note's plain text");
   const body = input.body.replace(/\r\n?/g, "\n");
-  if (body.trim() === "") return invalid("'body' must not be blank");
   if (bytes(body) > limits.body) {
     return { ok: false, code: "too_large", limit: limits.body, message: `note body exceeds ${limits.body} bytes (UTF-8)` };
   }
   if (hasControlChar(body)) return invalid("'body' may not contain control characters other than tab and newline");
+  const inBody = refusedCharClass(body);
+  if (inBody !== null) return invalid(`'body' may not contain ${inBody}`);
+  if (isBlank(body)) return invalid("'body' must not be blank: it needs at least one visible character");
   // A lone surrogate can't be encoded: storing it would silently change it.
   if (/\p{Surrogate}/u.test(body)) return invalid("'body' is not well-formed Unicode");
 
@@ -118,6 +144,9 @@ export function validateNoteInput(
     if (bytes(data) > limits.data) {
       return { ok: false, code: "too_large", limit: limits.data, message: `note data exceeds ${limits.data} bytes serialized` };
     }
+    // JSON leaves these characters as they are, so the text covers every key and value.
+    const inData = refusedCharClass(data);
+    if (inData !== null) return invalid(`'data' may not contain ${inData}`);
   }
 
   let resolves: string | null = null;
@@ -160,8 +189,9 @@ export function parseStoredNoteData(raw: string | null): NoteData | null {
 /**
  * Make invisible characters visible as `[U+202E]`: bidi controls, zero-widths,
  * tag characters and variation selectors (the emoji presentation selector
- * U+FE0F excepted), plus DEL and the C1 controls, which a note's body can't hold
- * but a string in its data can. Unicode's own properties rather than a list, so
+ * U+FE0F excepted), plus DEL and the C1 controls. A new note can't hold some of
+ * these (`validateNoteInput`), but a document's source, which the review pages
+ * show, can hold any. Unicode's own properties rather than a list, so
  * none is missed. For the surfaces where a HUMAN judges a note's text — a
  * right-to-left override that makes a note read differently from what is stored,
  * or text hidden from the reader and not from the next agent, is an attack on

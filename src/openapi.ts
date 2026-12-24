@@ -492,7 +492,12 @@ import {
  *     Manage page's form twin is `POST /d/{public_id}/manage/notes`. On MCP: the
  *     tool `add_document_note` (in the default, `author` and `full` toolsets),
  *     `read_document`'s optional `include_notes`, and `list_documents`' optional
- *     `open_notes`.
+ *     `open_notes`. `include_notes` returns the operator's open notes first, then
+ *     the rest, each newest first; the HTTP list is newest first throughout.
+ *     `invalid_note` covers a body with no visible character, and
+ *     direction-control or Unicode tag characters in `body` or `data`. The
+ *     `document_note_deleted` event's `detail` is `note_id`, `via`, `author_kind`
+ *     and, for an agent's note, `author_agent_id`.
  *   - Keyword search indexes the first 1.5 MB of a document's text. A larger
  *     document used to fail to publish (`500`); it now stores and reads whole.
  *   - Math output (the input half is ledger entry 5). Rendered HTML may contain

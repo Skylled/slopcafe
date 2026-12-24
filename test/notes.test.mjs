@@ -17,6 +17,7 @@ import {
   countDocumentsAwaitingOperatorCore,
   deleteDocumentNoteCore,
   listDocumentNotesCore,
+  readNotesForContextCore,
   resolveDocumentNoteCore,
 } from "../src/document-notes.ts";
 import { listDocumentsCore } from "../src/document-query.ts";
@@ -54,6 +55,16 @@ const code = (input, limits) => {
 };
 check("plain body", code({ body: "Section 3 is wrong" }), "ok");
 check("missing body", code({}), "invalid_note");
+// An answer closes the note it answers, so one that displays as nothing must be refused.
+for (const cp of [
+  0x200b, 0x2060, 0x00ad, 0x034f, 0x200e, 0x2800, 0x3164, 0x115f, 0x1160, 0xffa0, 0x17b4, 0x180b, 0xfe0f, 0xe0100,
+  0xfeff, 0x3000, 0x2028, 0x1d159, 0x13441, 0x13442, 0x16fe4,
+]) {
+  const c = String.fromCodePoint(cp);
+  check(`a body of only U+${cp.toString(16).toUpperCase()} is blank`, code({ body: ` ${c}\n${c}` }), "invalid_note");
+}
+check("one visible character among them is enough, and nothing is stripped", validateNoteInput({ body: "\u200Bx\u2060" }).note?.body, "\u200Bx\u2060");
+check("a lone emoji is visible", code({ body: "\u2764\uFE0F" }), "ok");
 check("blank body", code({ body: " \n\t " }), "invalid_note");
 check("body at the byte limit", code({ body: "a".repeat(MAX_NOTE_BODY_BYTES) }), "ok");
 check("one byte over", code({ body: "a".repeat(MAX_NOTE_BODY_BYTES + 1) }), "too_large");
@@ -72,6 +83,27 @@ check("oversize data", code({ body: "x", data: ["a".repeat(MAX_NOTE_DATA_BYTES)]
 let deep = [];
 for (let i = 0; i < 50000; i++) deep = [deep];
 check("a depth bomb is refused without recursing through it", code({ body: "x", data: deep }), "invalid_note");
+// Direction controls and tag characters: refused by class, in the body and anywhere in data.
+for (const cp of [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
+  const c = String.fromCodePoint(cp);
+  const r = validateNoteInput({ body: `a${c}b` });
+  check(`U+${cp.toString(16).toUpperCase()} in a body is refused and named`, [r.code, /'body'.*direction/.test(r.message)], ["invalid_note", true]);
+}
+for (const cp of [0xe0000, 0xe0001, 0xe0041, 0xe007f]) {
+  const r = validateNoteInput({ body: `a${String.fromCodePoint(cp)}b` });
+  check(`U+${cp.toString(16).toUpperCase()} in a body is refused and named`, [r.code, /'body'.*tag character/.test(r.message)], ["invalid_note", true]);
+}
+for (const [what, data] of [
+  ["a nested string value", { a: [{ b: "x\u202Ey" }] }],
+  ["a key", { a: { "k\u2066": 1 } }],
+  ["an array item", ["\u{E0041}"]],
+]) {
+  const r = validateNoteInput({ body: "x", data });
+  check(`the same rule covers ${what} in data`, [r.code, /'data'/.test(r.message ?? "")], ["invalid_note", true]);
+}
+check("plain direction marks stay allowed", code({ body: "a\u200E\u200F\u061Cb", data: ["\u200F"] }), "ok");
+check("right-to-left text needs no control and is fine", code({ body: "\u05E9\u05DC\u05D5\u05DD" }), "ok");
+check("emoji joiners are fine", code({ body: "\u{1F469}\u200D\u{1F4BB}" }), "ok");
 check("resolves must be a note id", code({ body: "x", resolves: "nope" }), "invalid_note");
 check("version must be a positive integer", code({ body: "x", version: 0 }), "invalid_note");
 check(
@@ -194,12 +226,54 @@ await Promise.all(waited);
 check("delete recounts", [del.ok, del.open_notes_for_agent], [true, 0]);
 const event = META.db.prepare("select * from audit_events where kind = 'document_note_deleted'").get();
 check("delete is audited: which note and whose, never its text", [event.document_id, JSON.parse(event.detail)], [
-  d.publicId, { note_id: resp.note.id, via: "document" },
+  d.publicId, { note_id: resp.note.id, via: "document", author_kind: "operator" },
 ]);
 check("deleting it again", (await deleteDocumentNoteCore(env, d.publicId, resp.note.id)).code, "note_not_found");
 await deleteDocumentNoteCore(env, d.publicId, reply.note.id);
 await deleteDocumentNoteCore(env, d.publicId, fb.note.id);
 check("last_note_at clears with the last note", row(d.id).l, null);
+
+// Whose note it was outlives the note.
+const theirs = await addDocumentNoteCore(env, d.publicId, { body: "to be deleted" }, agent);
+await deleteDocumentNoteCore(env, d.publicId, theirs.note.id, (p) => waited.push(p));
+await Promise.all(waited);
+const whose = META.db.prepare("select agent_id, detail from audit_events where detail like ?").get(`%${theirs.note.id}%`);
+check("a deleted agent note's author is in the ledger, apart from the acting principal", [whose.agent_id, JSON.parse(whose.detail)], [
+  null, { note_id: theirs.note.id, via: "agent", author_kind: "agent", author_agent_id: AGENT },
+]);
+
+// A bounded read: the operator's open notes come first, whatever arrived after them.
+const busy = makeDoc();
+const at = (i) => `2026-02-01T00:00:${String(i).padStart(2, "0")}.000Z`;
+const put = META.db.prepare(
+  `insert into document_notes (id, document_id, created_at, via, author_kind, version_no, body, resolved_at) values (?, ?, ?, ?, ?, 2, ?, ?)`,
+);
+put.run("op-closed", busy.id, at(0), "operator", "operator", "x", at(1));
+put.run("op-old", busy.id, at(1), "operator", "operator", "x", null);
+put.run("op-doc", busy.id, at(2), "document", "operator", "x", null);
+for (let i = 0; i < 25; i++) put.run(`ag-${String(i).padStart(2, "0")}`, busy.id, at(10 + i), "agent", "agent", "x", null);
+META.db.prepare("update documents set open_notes_for_agent = 2, open_notes_for_operator = 25 where id = ?").run(busy.id);
+const ctx = await readNotesForContextCore(env, busy.publicId, "open");
+check("context read: the operator's open notes lead, newest first, then the rest newest first", ctx.notes.slice(0, 4).map((x) => x.id), [
+  "op-doc", "op-old", "ag-24", "ag-23",
+]);
+check("context read: still capped, and the count is honest", [ctx.notes.length, ctx.notes_omitted], [20, 7]);
+const ctxAll = await readNotesForContextCore(env, busy.publicId, "all");
+check("a closed operator note has no priority", [ctxAll.notes.slice(0, 3).map((x) => x.id), ctxAll.notes_omitted], [["op-doc", "op-old", "ag-24"], 8]);
+META.db.prepare("update document_notes set body = ? where document_id = ? and via = 'agent'").run("b".repeat(MAX_NOTE_BODY_BYTES), busy.id);
+const ctxBig = await readNotesForContextCore(env, busy.publicId, "open");
+check("large notes can't push them past the byte budget either", [ctxBig.notes.map((x) => x.id).slice(0, 2), ctxBig.notes.length + ctxBig.notes_omitted], [["op-doc", "op-old"], 27]);
+const paged = await listDocumentNotesCore(env, busy.publicId, { state: "open", limit: 2 });
+check("the paged list stays newest first", paged.notes.map((x) => x.id), ["ag-24", "ag-23"]);
+// Neither side's open notes can push the other's off the Manage page.
+for (let i = 0; i < 100; i++) put.run(`more-${i}`, busy.id, at(40), "agent", "agent", "x", null);
+const crowded = await loadNotesPanel(env, busy.publicId);
+check("panel: the operator's own open notes stay on it", ["op-doc", "op-old"].every((id) => crowded.open.some((x) => x.id === id)));
+check("panel: it says some notes are not shown", crowded.more);
+const quiet = makeDoc();
+put.run("q-agent", quiet.id, at(0), "agent", "agent", "x", null);
+for (let i = 0; i < 100; i++) put.run(`q-${i}`, quiet.id, at(1), "document", "operator", "x", null);
+check("panel: nor do the operator's push an agent's off", (await loadNotesPanel(env, quiet.publicId)).open.some((x) => x.id === "q-agent"));
 
 // The cap: an agent in a loop can't take the operator's room.
 const full = makeDoc();
@@ -319,7 +393,7 @@ const formOf = (fields) => {
   return f;
 };
 const RLO = String.fromCodePoint(0x202e);
-const evil = `</pre><script>alert(1)</script>"${RLO}txt`;
+const evil = `</pre><script>alert(1)</script>"txt`;
 const hostile = await addDocumentNoteCore(
   env,
   http.publicId,
@@ -327,6 +401,8 @@ const hostile = await addDocumentNoteCore(
   { kind: "agent", agentId: AGENT },
 );
 check("hostile note stored as written", hostile.note?.body, evil);
+// The input rule refuses an override now; the page must not depend on that.
+META.db.prepare("update document_notes set body = ? where id = ?").run(`${evil}${RLO}`, hostile.note.id);
 const panel = await loadNotesPanel(env, http.publicId);
 const html = renderNotesPanel(http.publicId, 2, "nonce", panel, { body: "</textarea><b>x", resolves: null });
 check("panel: no note text becomes markup", /<script|<img|<b>x|<\/textarea><b/.test(html), false);

@@ -264,6 +264,9 @@ export const AuditEventInputSchema = z.discriminatedUnion("kind", [
   event("document_note_deleted", "ok", OPERATOR, {
     note_id: z.string(),
     via: NoteViaSchema,
+    // The AUTHOR. The `agent_id` column names who acted, which here is the operator.
+    author_kind: z.enum(["agent", "operator"]),
+    author_agent_id: z.string().optional(),
   }),
 ]);
 
