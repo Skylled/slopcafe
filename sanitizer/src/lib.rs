@@ -824,6 +824,8 @@ pub fn md_input_version() -> String {
 /// can produce (headings, lists, tables, code, blockquotes, links, inline
 /// emphasis) plus `[Image: <alt>]` placeholders for inline SVG, where
 /// `<alt>` comes from `<title>`/`<desc>`/root `aria-label` if present.
+/// A SCRIPTED document additionally yields its script and data blocks as fenced
+/// code and its controls as bracketed markers (markdown/scripted.rs).
 ///
 /// Exposed to JS as `html_to_markdown(html: string): string`.
 #[wasm_bindgen]
@@ -867,7 +869,14 @@ pub fn converter_version() -> String {
     //      nothing (controls and pixels, not prose — a select's option labels
     //      would otherwise run together as one word). Static H never carries
     //      these elements, so no static document's text changes.
-    "awh-md-v3".to_string()
+    // v4 — the agent face of a scripted document (markdown/scripted.rs): scripts
+    //      and data blocks become fenced `js`/`json`/`text` blocks carrying the
+    //      element's id (elided to a marker past a size limit), and controls
+    //      become `[input number #rate min=0 default=5]`-style markers instead
+    //      of vanishing. `<button>` moves from a bare label to a marker, and
+    //      `<canvas>` fallback content is kept. Static output is unchanged
+    //      (tests/golden/static_v3.md, captured from the v3 build).
+    "awh-md-v4".to_string()
 }
 
 mod markdown;
@@ -1947,7 +1956,7 @@ mod scripted_tests {
         // re-version every static document's next identical re-push.
         assert_eq!(sanitizer_version(), "ammonia-v1.8");
         assert_eq!(scripted_sanitizer_version(), "ammonia-scripted-v1.0");
-        assert_eq!(converter_version(), "awh-md-v3");
+        assert_eq!(converter_version(), "awh-md-v4");
     }
 
     #[test]
@@ -2044,19 +2053,5 @@ mod scripted_tests {
         let out = sanitize_scripted("<textarea>&lt;a href=\"https://x.example\"&gt;</textarea><a href=\"https://y.example\">y</a>");
         assert!(out.contains("<a href=\"https://y.example\" rel=\"noopener noreferrer\" target=\"_blank\">y</a>") || out.contains("target=\"_blank\""), "{out}");
         assert!(!out.contains("x.example\" target"), "{out}");
-    }
-
-    #[test]
-    fn scripted_html_to_markdown_drops_script_and_controls() {
-        let h = sanitize_scripted("<h1>Calc</h1><p>Pick one</p><select><option>Alpha</option><option>Beta</option></select>\
-                                   <input value=\"7\"><textarea>draft</textarea><canvas>fallback</canvas>\
-                                   <button>Compute</button><dialog open><p>Result</p></dialog><script>var secret=1;</script>");
-        let md = crate::html_to_markdown(&h);
-        assert!(md.contains("# Calc"), "{md}");
-        assert!(md.contains("Compute"), "{md}");
-        assert!(md.contains("Result"), "{md}");
-        for bad in ["Alpha", "Beta", "7", "draft", "fallback", "secret"] {
-            assert!(!md.contains(bad), "md leaked {bad}: {md}");
-        }
     }
 }
