@@ -9,7 +9,7 @@
 // fake DOM can't prove (real user-activation propagation, Safari, the confirm
 // bar's focus behaviour) is in the PR's staging checklist.
 
-import { MAX_RESPONSE_BODY_BYTES, MAX_RESPONSE_DATA_BYTES } from "../src/note-input.ts";
+import { MAX_NOTE_DATA_DEPTH, MAX_RESPONSE_BODY_BYTES, MAX_RESPONSE_DATA_BYTES } from "../src/note-input.ts";
 import {
   LINK_VALIDATOR_SRC,
   REQUIRE_USER_ACTIVATION,
@@ -222,6 +222,7 @@ function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, resp
   const window = {
     location: loc,
     addEventListener(t, fn) { (winListeners[t] ??= []).push(fn); },
+    removeEventListener(t, fn) { winListeners[t] = (winListeners[t] ?? []).filter((x) => x !== fn); },
   };
   const ua = { isActive: activation };
   const navigator = { userActivation: ua };
@@ -391,6 +392,8 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
   const checkResponse = new Function(`${RESPONSE_CHECK_SRC}; return slopcafeCheckResponse;`)();
   const verdict = (d) => { const r = checkResponse(d); return r.ok ? "ok" : r.reason; };
   const deep = {}; deep.self = deep;
+  const nested = (n) => (n === 1 ? [] : [nested(n - 1)]);
+  const shared = (n) => (n === 0 ? [] : Array(2).fill(shared(n - 1)));
   for (const [name, d, want] of [
     ["a body", { body: "yes" }, "ok"],
     ["body + object", { body: "yes", data: { a: 1 } }, "ok"],
@@ -408,6 +411,13 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
     ["body over the limit", { body: "a".repeat(MAX_RESPONSE_BODY_BYTES + 1) }, "too_large"],
     ["body over the limit in BYTES", { body: "é".repeat(MAX_RESPONSE_BODY_BYTES / 2 + 1) }, "too_large"],
     ["data over the limit", { body: "x", data: ["a".repeat(MAX_RESPONSE_DATA_BYTES)] }, "too_large"],
+    ["data over the limit only in BYTES", { body: "x", data: ["é".repeat(MAX_RESPONSE_DATA_BYTES / 2)] }, "too_large"],
+    ["data exactly at the limit", { body: "x", data: ["a".repeat(MAX_RESPONSE_DATA_BYTES - 4)] }, "ok"],
+    ["dense data near the limit", { body: "x", data: Array(MAX_RESPONSE_DATA_BYTES / 2 - 1).fill(0) }, "ok"],
+    ["data as deep as the server takes", { body: "x", data: nested(MAX_NOTE_DATA_DEPTH) }, "ok"],
+    ["data deeper than the server takes", { body: "x", data: nested(MAX_NOTE_DATA_DEPTH + 1) }, "invalid_request"],
+    // 2^60 leaves in one small message: this must return, not hang.
+    ["one array shared exponentially", { body: "x", data: shared(60) }, "too_large"],
   ]) check(`respond check: ${name} → ${want}`, verdict(d), want);
 }
 {
@@ -438,6 +448,7 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
   await flush();
   check("respond: saved → ok, once", respondResults(v).filter((r) => r.reqId === "r1"), [{ type: "viewer:respond-result", ok: true, reqId: "r1", ns: "slopcafe.viewer", v: 1 }]);
   check("respond: says it saved", textOf(rbar(v)).includes("Saved to this document's notes"), true);
+  check("respond: Save is gone, so the keyboard is on Close", el.active === button(v, "Close"), true);
   v.runTimers(4000);
   check("respond: bar closes itself, no second answer", [rbar(v), respondResults(v).filter((r) => r.reqId === "r1").length], [null, 1]);
 }
@@ -453,6 +464,31 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
   box(v).dispatch("scroll");
   s.dispatch("click");
   check("respond: arms once the end was seen", v.fetches.length, 1);
+}
+{
+  // Focus in the frame may mean a native popup over the bar: Save needs the full delay again.
+  const v = makeViewer(OPERATOR);
+  const win = (t) => { for (const fn of [...(v.winListeners[t] ?? [])]) fn({}); };
+  v.post(msg("doc:respond", { body: "x", reqId: "b1" }));
+  v.runTimers(700);
+  const s = button(v, "Save");
+  const state = () => [s.getAttribute("aria-disabled"), s.className];
+  check("respond: armed", state(), [null, "sc-open armed"]);
+  win("blur");
+  check("respond: focus into the document disarms Save", state(), ["true", "sc-open"]);
+  s.dispatch("click");
+  check("respond: … so that click sends nothing, even with no focus event", v.fetches.length, 0);
+  v.runTimers(700);
+  check("respond: … but does start the delay again", state(), [null, "sc-open armed"]);
+  win("blur");
+  win("focus");
+  check("respond: focus coming back does not arm it at once", state(), ["true", "sc-open"]);
+  v.runTimers(700);
+  s.dispatch("click");
+  check("respond: … it does after the delay", v.fetches.length, 1);
+  await flush();
+  button(v, "Close").dispatch("click");
+  check("respond: the closed bar leaves no window listeners", [v.winListeners.blur.length, v.winListeners.focus.length], [0, 0]);
 }
 {
   // The document learns ONE thing, and only on success: every other ending is the same bytes.

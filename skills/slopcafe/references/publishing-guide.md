@@ -793,7 +793,7 @@ document.getElementById("send").addEventListener("click", function () {
 ```
 
 - **The reader confirms the exact text.** The viewer shows `body` and `data` in its own bar and saves only when the reader clicks **Save** there. Write `body` as the sentence the reader would say. A long response has to be scrolled to its end first, so keep it short.
-- **Limits.** `body` is required, at most 2 KiB. `data` is optional, a JSON object or array of at most 4 KiB. Over that you get `too_large`; nothing is cut.
+- **Limits.** `body` is required, at most 2 KiB. `data` is optional, a JSON object or array of at most 4 KiB, nested at most 32 deep. Over the size you get `too_large`; nothing is cut.
 - **Only the signed-in operator can save**, and only on the document's own page. Anyone else sees a bar saying so. Offer a fallback, such as the response in a `<textarea>` to copy.
 - **`ok: false` reasons.** Before the bar: `invalid_request`, `too_large`, `no_user_activation` (call it from a click handler), `busy`, `rate_limited`. After it, always `unavailable`, whether the reader declined, couldn't save or the save failed. The page isn't told which.
 - **The page can't read notes back.** Read them with `read_document` and `include_notes`; these carry `via: "document"` and the `version` that was on screen. If the page should show an earlier answer, publish a new version that includes it.

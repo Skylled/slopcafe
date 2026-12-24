@@ -594,7 +594,7 @@ document.getElementById("send").addEventListener("click", function () {
 </code></pre>
 <ul>
 <li><strong>The reader confirms the exact text.</strong> The viewer shows <code>body</code> and <code>data</code> in its own bar and saves only when the reader clicks <strong>Save</strong> there. Write <code>body</code> as the sentence the reader would say. A long response has to be scrolled to its end first, so keep it short.</li>
-<li><strong>Limits.</strong> <code>body</code> is required, at most 2 KiB. <code>data</code> is optional, a JSON object or array of at most 4 KiB. Over that you get <code>too_large</code>; nothing is cut.</li>
+<li><strong>Limits.</strong> <code>body</code> is required, at most 2 KiB. <code>data</code> is optional, a JSON object or array of at most 4 KiB, nested at most 32 deep. Over the size you get <code>too_large</code>; nothing is cut.</li>
 <li><strong>Only the signed-in operator can save</strong>, and only on the document's own page. Anyone else sees a bar saying so. Offer a fallback, such as the response in a <code>&lt;textarea&gt;</code> to copy.</li>
 <li><strong><code>ok: false</code> reasons.</strong> Before the bar: <code>invalid_request</code>, <code>too_large</code>, <code>no_user_activation</code> (call it from a click handler), <code>busy</code>, <code>rate_limited</code>. After it, always <code>unavailable</code>, whether the reader declined, couldn't save or the save failed. The page isn't told which.</li>
 <li><strong>The page can't read notes back.</strong> Read them with <code>read_document</code> and <code>include_notes</code>; these carry <code>via: "document"</code> and the <code>version</code> that was on screen. If the page should show an earlier answer, publish a new version that includes it.</li>

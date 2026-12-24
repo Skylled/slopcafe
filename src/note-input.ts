@@ -160,15 +160,16 @@ export function parseStoredNoteData(raw: string | null): NoteData | null {
 /**
  * Make invisible characters visible as `[U+202E]`: bidi controls, zero-widths,
  * tag characters and variation selectors (the emoji presentation selector
- * U+FE0F excepted). Unicode's own properties rather than a list, so none is
- * missed. For the surfaces where a HUMAN judges a note's text — a
+ * U+FE0F excepted), plus DEL and the C1 controls, which a note's body can't hold
+ * but a string in its data can. Unicode's own properties rather than a list, so
+ * none is missed. For the surfaces where a HUMAN judges a note's text — a
  * right-to-left override that makes a note read differently from what is stored,
  * or text hidden from the reader and not from the next agent, is an attack on
  * exactly that judgement. The viewer bridge splices the same set into its
  * confirmation bar (src/viewer-bridge.ts), and the operator's review pages build
  * on it (src/review-html.ts).
  */
-export const HIDDEN_CHARS_SRC = String.raw`(?!\uFE0F)[\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029]`;
+export const HIDDEN_CHARS_SRC = String.raw`(?!\uFE0F)[\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029\u007f-\u009f]`;
 export function revealHiddenChars(s: string): string {
   return s.replace(
     new RegExp(HIDDEN_CHARS_SRC, "gu"),

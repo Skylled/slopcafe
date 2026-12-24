@@ -79,6 +79,7 @@ check(
   revealHiddenChars("a\u202Eb\u200Bc\u{E0041}\n❤\uFE0F"),
   "a[U+202E]b[U+200B]c[U+E0041]\n❤\uFE0F",
 );
+check("DEL and C1 controls, which note data may hold, are shown too", revealHiddenChars("a\u007Fb\u0085\u009Fc\u00A0é"), "a[U+007F]b[U+0085][U+009F]c\u00A0é");
 
 const migration = readFileSync(new URL("../migrations/0023_document_notes.sql", import.meta.url), "utf8");
 const sqlVia = [.../CHECK \(via IN \(([^)]*)\)/.exec(migration)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);

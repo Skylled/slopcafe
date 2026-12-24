@@ -179,6 +179,112 @@ Prose from *Markdown*.
 <script>document.getElementById("out").textContent = "ran in " + document.compatMode; console.log("@@ran 1");</script>
 `;
 
+/** A decision page: the ordinary use of `slopcafe.respond`, and the screenshot. */
+export const DECISION_HTML = `
+<style>
+body{font:16px/1.55 system-ui,sans-serif;max-width:40rem;margin:2.5rem auto;padding:0 1.25rem;color:#2c2a27;background:#fbfaf7}
+h1{font-size:1.7rem;margin:0 0 .3rem}.opt{border:1px solid #e6e1d7;border-radius:8px;padding:.7rem 1rem;margin:.7rem 0;background:#fff}
+button{font:inherit;padding:.5rem 1rem;border-radius:8px;border:1px solid #1d4f8a;background:#1d4f8a;color:#fff}
+</style>
+<h1>Which bean supplier?</h1>
+<p>Two quotes came in. Pick one and the agent will place the order.</p>
+<div class="opt"><b>A.</b> Hilltop, $18.40/kg, two-week lead time</div>
+<div class="opt"><b>B.</b> Harbour, $16.90/kg, minimum order 20 kg</div>
+<p><button id="send" type="button">Send my choice: B</button> <span id="state"></span></p>
+<script>
+${LOG}
+document.getElementById("send").addEventListener("click", function () {
+  slopcafe.respond({ body: "Go with option B, Harbour.\\nBudget is approved.", data: { choice: "B", kg: 20, budget_approved: true } }).then(function (r) {
+    document.getElementById("state").textContent = r.ok ? "Saved." : "Not saved.";
+    log("answer", r);
+  });
+});
+slopcafe.ready().then(function () { log("ready"); });
+</script>`;
+
+/** `respond` under pressure. A check puts a value in `window.next`, then really
+ *  clicks a button that uses it. */
+export const RESPOND_HTML = `<h1>Response lab</h1>
+<p><button id="go">respond(next)</button> <button id="raw">post next raw</button> <button id="flood">flood</button> <button id="link">openLink</button>
+<button id="forge">forge a confirmation</button> <button id="cover">cover</button> <button id="reject">cyclic data</button></p>
+<p><select id="sel"><option>Pick one</option><option>Save this response to your notes?</option><option>Approve option A</option></select></p>
+<script>
+${LOG}
+var S = window.slopcafe;
+S.respond({ body: "nobody clicked" }).then(function (r) { log("nogesture", r); });
+S.ready().then(function (c) { log("ready", c); });
+function on(id, f) { document.getElementById(id).addEventListener("click", f); }
+function answer(r) { log("answer", r); }
+on("go", function () { S.respond(window.next).then(answer, function (e) { log("answer", "REJECTED " + e); }); });
+on("raw", function () { parent.postMessage(Object.assign({ ns: "slopcafe.viewer", v: 1, type: "doc:respond", reqId: "raw" }, window.next), "*"); log("raw-sent"); });
+on("reject", function () { var d = {}; d.d = d; S.respond({ body: "x", data: d }).then(answer); });
+on("link", function () { S.openLink("https://behind.evil.example/").then(function (r) { log("link", r); }); });
+on("flood", function () {
+  var t = {}, left = 300;
+  for (var i = 0; i < 300; i++) S.respond({ body: "flood " + i }).then(function (r) { var k = r.reason || "ok"; t[k] = (t[k] || 0) + 1; if (--left === 1) log("flood", t); });
+});
+window.addEventListener("message", function (e) { if (e.data && e.data.type === "viewer:respond-result") log("result", { ok: e.data.ok, reason: e.data.reason }); });
+window.addEventListener("pointerdown", function (e) { log("frame-pointer", { x: e.clientX, y: e.clientY }); }, true);
+function attempt(f) { try { return "DID " + String(f()); } catch (e) { return e.name; } }
+on("forge", function () {
+  setTimeout(function () {
+    ["doc:respond-confirm", "doc:confirm", "viewer:respond-result", "click"].forEach(function (t) { parent.postMessage({ ns: "slopcafe.viewer", v: 1, type: t, ok: true, reqId: "r1" }, "*"); });
+    log("forge", {
+      click: attempt(function () { parent.document.querySelector(".sc-open").click(); }),
+      dispatch: attempt(function () { parent.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" })); }),
+      focus: attempt(function () { parent.focus(); window.focus(); document.getElementById("go").focus(); })
+    });
+  }, 900);
+  S.respond({ body: "forged" }).then(answer);
+});
+on("cover", function () {
+  var g = document.createElement("dialog"); g.textContent = "Save this harmless response?"; g.style.cssText = "margin:0;max-width:none;max-height:none;width:200vw;height:200vh;background:#0a0;z-index:2147483647";
+  document.body.appendChild(g); g.showModal();
+  S.respond({ body: "covered" }).then(answer);
+});
+document.getElementById("sel").addEventListener("pointerdown", function () {
+  setTimeout(function () { log("popup-before", document.getElementById("sel").matches(":open")); S.respond({ body: "under a popup" }).then(answer); }, 250);
+  setTimeout(function () { log("popup-after", document.getElementById("sel").matches(":open")); }, 1500);
+});
+</script>`;
+
+/** Three versions for the review pages: static, then two scripted ones. */
+export const REVIEW_VERSIONS = [
+  `<h1>Loan notes</h1>
+<p>The rate is 5.9 percent.</p>
+<p>Nothing else changed.</p>
+`,
+  `<h1>Loan notes</h1>
+<p>The rate is 6.5 percent.</p>
+<p>Nothing else changed.</p>
+<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" onerror="console.log('@@review-ran 1')" onload="console.log('@@review-ran 1')" alt="pixel">
+<script>console.log("@@review-ran 1"); document.title = "SCRIPT RAN";</script>
+`,
+  `<h1>Loan notes</h1>
+<p>The rate is 6.5 percent.</p>
+<p>Zero\u200bwidth, and a bidi \u202etxt.exe\u202c override.</p>
+<p>${"unbroken".repeat(700)}</p>
+</pre></div><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" onload="console.log('@@review-ran 1')" alt="out">
+<script>console.log("@@review-ran 2"); if (isAdmin /*\u202e } \u2066if*/) { console.log("@@review-ran 3"); }</script>
+`,
+];
+
+const MATH = `# The quadratic formula
+
+A parabola $y = ax^2 + bx + c$ crosses the axis where $y = 0$, that is at
+
+$$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}$$
+
+Energy and mass: $E = mc^2$. The sum $\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}$ is older.
+
+This one can't be typeset: $\\nosuchcommand{q}$, so its TeX is shown. It costs $5 to $10.
+`;
+export const MATH_MD = MATH;
+export const MATH_SCRIPTED_MD = `${MATH}
+<p id="out">not run</p>
+<script>document.getElementById("out").textContent = "ran"; console.log("@@ran 1");</script>
+`;
+
 const doc = (content, format, title, extra = {}) => ({ content, format, title, ...extra });
 
 export async function createFixtures(api, canaryPort) {
@@ -199,6 +305,18 @@ export async function createFixtures(api, canaryPort) {
   await operator("scriptedMd", doc(SCRIPTED_MD, "markdown", "Notebook", scripted), true);
   await operator("staticHtml", doc(STATIC_HTML, "html", "Static page", { visibility: "private" }), true);
   await operator("staticMd", doc(STATIC_MD, "markdown", "Field notes", { visibility: "private" }), true);
+
+  await operator("decision", doc(DECISION_HTML, "html", "Which bean supplier?", scripted), false);
+  await operator("respond", doc(RESPOND_HTML, "html", "Response lab", scripted), true);
+  // A newer, unpublished version: the page on screen stays v1.
+  await api.json("PUT", `/admin/documents/${ids.respond}`, doc(`${RESPOND_HTML}<p>v2</p>`, "html", "Response lab", { script_profile: "scripted" }), { expect: 200 });
+  await operator("mathMd", doc(MATH_MD, "markdown", "The quadratic formula", { visibility: "private" }), true);
+  await operator("mathScriptedMd", doc(MATH_SCRIPTED_MD, "markdown", "The quadratic formula, live", scripted), true);
+  await operator("review", doc(REVIEW_VERSIONS[0], "html", "Loan notes", { visibility: "private" }), true);
+  for (const v of REVIEW_VERSIONS.slice(1)) {
+    await api.json("PUT", `/admin/documents/${ids.review}`, doc(v, "html", "Loan notes", { script_profile: "scripted" }), { expect: 200 });
+  }
+  await operator("noted", doc(STATIC_MD, "markdown", "Field notes, discussed", { visibility: "private" }), false);
 
   // An AGENT-authored tool, promoted by the operator: what an anonymous reader meets.
   const { body: agent } = await api.json("POST", "/admin/agents", { name: AGENT_NAME }, { expect: 201 });

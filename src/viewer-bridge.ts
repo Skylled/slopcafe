@@ -34,7 +34,7 @@
  * must never contain a template `${…}` or a backtick.
  */
 
-import { HIDDEN_CHARS_SRC, MAX_RESPONSE_BODY_BYTES, MAX_RESPONSE_DATA_BYTES } from "./note-input.js";
+import { HIDDEN_CHARS_SRC, MAX_NOTE_DATA_DEPTH, MAX_RESPONSE_BODY_BYTES, MAX_RESPONSE_DATA_BYTES } from "./note-input.js";
 
 /**
  * The link-target validator, as JavaScript source defining
@@ -154,6 +154,13 @@ export const LINK_BAR_CSS = `
  *
  * `slopcafeCheckResponse(d)` → `{ ok: true, body, data }` with `data` as the ONE
  * serialized string that is both displayed and sent, or `{ ok: false, reason }`.
+ *
+ * It runs before the gesture check, on whatever a script posts, so it must be
+ * cheap for any input: `data` is serialized under a budget, because a structured
+ * clone may share one array thousands of times over and a few hundred bytes of
+ * message would otherwise serialize to gigabytes and freeze the viewer. Depth is
+ * the server's rule, checked here so nobody confirms what will be refused (and
+ * because indenting 4 KiB of brackets makes megabytes of spaces).
  */
 export const RESPONSE_CHECK_SRC =
   String.raw`function slopcafeCheckResponse(d) {
@@ -169,11 +176,26 @@ export const RESPONSE_CHECK_SRC =
   var data = null;
   if (d.data !== undefined && d.data !== null) {
     if (typeof d.data !== "object") return { ok: false, reason: "invalid_request" };
-    try { data = JSON.stringify(d.data); } catch (e) { return { ok: false, reason: "invalid_request" }; }
-    if (typeof data !== "string" || !/^[\[{]/.test(data)) return { ok: false, reason: "invalid_request" };
-    if (bytes(data) > ` +
+    var max = ` +
   String(MAX_RESPONSE_DATA_BYTES) +
-  String.raw`) return { ok: false, reason: "too_large" };
+  String.raw`, spent = 0;
+    try {
+      // Every value costs at least a byte, and a string at least its length.
+      data = JSON.stringify(d.data, function (k, v) {
+        spent += typeof v === "string" ? v.length + 1 : 1;
+        if (spent > max) throw new Error("too large");
+        return v;
+      });
+    } catch (e) { return { ok: false, reason: spent > max ? "too_large" : "invalid_request" }; }
+    if (typeof data !== "string" || !/^[\[{]/.test(data)) return { ok: false, reason: "invalid_request" };
+    if (bytes(data) > max) return { ok: false, reason: "too_large" };
+    var within = function (v, depth) {
+      if (typeof v !== "object" || v === null) return true;
+      return depth > 0 && Object.keys(v).every(function (k) { return within(v[k], depth - 1); });
+    };
+    if (!within(JSON.parse(data), ` +
+  String(MAX_NOTE_DATA_DEPTH) +
+  String.raw`)) return { ok: false, reason: "invalid_request" };
   }
   return { ok: true, body: body, data: data };
 }`;
@@ -260,9 +282,31 @@ const RESPOND_SRC =
       clearTimeout(armT);
       clearTimeout(killT);
       document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("blur", cool);
+      window.removeEventListener("focus", warm);
+      // Give the keyboard back, unless the reader has already moved on.
+      var held = b.contains(document.activeElement);
       if (b.parentNode) b.parentNode.removeChild(b);
+      if (held) f.focus();
       bar = null;
       answer(false, "unavailable");
+    }
+    // A native popup (an open <select> list) is the one thing the document can
+    // draw over this bar, and its text is the author's. Opening one takes focus
+    // into the frame, so Save disarms on blur and only arms again after the
+    // popup is gone and the bar has been in front for the full delay.
+    function cool() {
+      if (busy || done) return;
+      clearTimeout(armT);
+      armT = 0;
+      waited = armed = false;
+      s.setAttribute("aria-disabled", "true");
+      s.className = "sc-open";
+    }
+    function warm() {
+      if (busy || done || waited) return;
+      clearTimeout(armT);
+      armT = setTimeout(function () { waited = true; arm(); }, 700);
     }
     function arm() {
       if (!can || busy || armed) return;
@@ -275,7 +319,8 @@ const RESPOND_SRC =
       s.className = "sc-open armed";
     }
     s.addEventListener("click", function () {
-      if (!armed || busy || done) return;
+      if (busy || done) return;
+      if (!armed) { if (armT === 0) warm(); return; }
       busy = true;
       clearTimeout(killT);
       s.setAttribute("aria-disabled", "true");
@@ -288,8 +333,10 @@ const RESPOND_SRC =
         msg.setAttribute("role", "status");
         msg.appendChild(node("b", null, problem === null ? "Saved to this document's notes" : "Not saved"));
         if (problem !== null) msg.appendChild(node("span", null, problem));
-        acts.removeChild(s);
         c.textContent = "Close";
+        // Save is about to go, and focus with it.
+        if (b.contains(document.activeElement)) c.focus();
+        acts.removeChild(s);
         answer(problem === null, problem === null ? null : "unavailable");
         killT = setTimeout(close, problem === null ? 4000 : 20000);
       });
@@ -297,7 +344,9 @@ const RESPOND_SRC =
     c.addEventListener("click", function () { if (!busy) close(); });
     document.addEventListener("keydown", onKey, true);
     if (box) box.addEventListener("scroll", arm);
-    armT = setTimeout(function () { waited = true; arm(); }, 700);
+    window.addEventListener("blur", cool);
+    window.addEventListener("focus", warm);
+    warm();
     killT = setTimeout(close, 120000);
     bar = b;
     document.body.appendChild(b);

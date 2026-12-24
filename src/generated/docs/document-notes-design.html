@@ -64,12 +64,14 @@ authority. The page therefore never does the saving:</p>
 <ol>
 <li>The page posts a message to the viewer. Its own CSP is unchanged
 (<code>connect-src 'none'</code>), so it still can't call the service.</li>
-<li>The viewer checks source, origin, shape, size, recent user activation, one
+<li>The viewer checks source, origin, shape, size, depth, recent user activation, one
 request at a time and a rate limit shared with the link bar.</li>
 <li>The viewer shows a bar, outside the frame, with exactly the text and data that
 would be stored.</li>
 <li><strong>Save</strong> arms after 0.7 s, and only once a long response has been scrolled to
-its end. The keyboard focus starts on <strong>Don't save</strong>.</li>
+its end. The keyboard focus starts on <strong>Don't save</strong>. Save disarms whenever
+focus enters the document and takes the full 0.7 s again afterwards: an open
+<code>&lt;select&gt;</code> list is drawn over the bar by the browser, with the document's text.</li>
 <li>A click sends it to <code>POST /d/:id/respond</code> with the CSRF nonce. The data is
 serialized once, and that string is both displayed and sent.</li>
 </ol>
