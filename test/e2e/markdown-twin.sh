@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Skylled / Kyle Bradshaw
 # SPDX-License-Identifier: Apache-2.0
 #
-# End-to-end proof of the Markdown twin (src/serve-markdown.ts).
+# End-to-end proof of the Markdown twin (src/serve-markdown.ts) and /llms.txt.
 #
 # WHY A SCRIPT. The twin puts document text on the anonymous surface, so three
 # things must hold against a real Worker with real D1/R2: it serves the PROMOTED
@@ -202,6 +202,13 @@ op POST "/admin/documents/$DOC/visibility" '{"visibility":"private"}'
 ck "9. made private: opaque 404 again" "$N404" "$(whole "/d/$DOC.md")"
 ck "9. …for the old validator too" "$N404" "$(whole "/d/$DOC.md" -H "if-none-match: $E")"
 
+# --- 10. /llms.txt -------------------------------------------------------------------
+L=$(curl -sS "$B/llms.txt")
+ck "10. /llms.txt" 200 "$(status /llms.txt)"
+ck "10. type" "text/plain; charset=utf-8" "$(header content-type /llms.txt)"
+has "10. built from the request origin" "$B/s/<slug>.md" "$L"
+ck "10. /healthz points at it" "$B/llms.txt" "$(curl -sS "$B/healthz" | jq -r .llms)"
+
 # --- 11. multi-origin: the twin is on the app origin only -------------------------------
 if [ "$MODE" = multi ]; then
   [ -n "${E2E_ORIGIN_LABEL_KEY:-}" ] || { echo "FATAL: set E2E_ORIGIN_LABEL_KEY in multi mode"; exit 1; }
@@ -215,6 +222,7 @@ if [ "$MODE" = multi ]; then
   ck "11. control: the doc host serves the framed bytes" 200 "$(status "/d/$DOC/raw" -H "Host: $HOST" -H 'sec-fetch-dest: iframe')"
   ck "11. doc host: .md redirects to the app" "302 $B/d/$DOC.md" "$(status "/d/$DOC.md" -H "Host: $HOST") $(header location "/d/$DOC.md" -H "Host: $HOST")"
   ck "11. doc host: Accept: text/markdown on /raw is refused" 404 "$(status "/d/$DOC/raw" -H "Host: $HOST" "${MD[@]}")"
+  ck "11. doc host: no /llms.txt" 404 "$(status /llms.txt -H "Host: $HOST")"
 fi
 
 echo

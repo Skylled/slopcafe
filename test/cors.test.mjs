@@ -500,6 +500,8 @@ check("GET /d/<id>.md is eligible", isCorsEligible("GET", `/d/${ID}.md`));
 check("PUT /d/<id>.md is not eligible", !isCorsEligible("PUT", `/d/${ID}.md`));
 check("DELETE /d/<id>.md is not eligible", !isCorsEligible("DELETE", `/d/${ID}.md`));
 check("GET /s/<slug>.md is eligible", isCorsEligible("GET", `/s/${SLUG}.md`));
+check("GET /llms.txt is eligible", isCorsEligible("GET", "/llms.txt"));
+check("POST /llms.txt is not eligible", !isCorsEligible("POST", "/llms.txt"));
 check(`GET /s/<slug> is eligible`, isCorsEligible("GET", `/s/${SLUG}`));
 check(`GET /s/<slug>/text is eligible`, isCorsEligible("GET", `/s/${SLUG}/text`));
 check("GET /admin/documents is eligible", isCorsEligible("GET", "/admin/documents"));

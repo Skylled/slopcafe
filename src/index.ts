@@ -8,6 +8,7 @@
  *   GET  /                              — public landing page (homepage doc, toolbar-less shell)
  *   GET  /healthz                       — health/smoke endpoint (bindings + migration check)
  *   GET  /openapi.json                  — public: generated OpenAPI 3.1 spec (assembled on demand)
+ *   GET  /llms.txt                      — public: static orientation for an agent that lands here (no DB)
  *   GET  /shell.js                      — public: toolbar enhancement script for the document shell
  *   GET  /.well-known/assetlinks.json   — public: Android App Links verification (issue #50; 404 unless APP_LINKS_ANDROID_* set)
  *   GET  /.well-known/apple-app-site-association — public: iOS Universal Links verification (404 unless APP_LINKS_APPLE_APP_ID set)
@@ -220,6 +221,7 @@ import {
 } from "./manage.js";
 import { API_DISCOVERY_HINT, coopHeaders, idShapeHint, SERVICE_DESC_LINK } from "./serve-policy.js";
 import { withContentOrigin } from "./serve-content.js";
+import { serveLlmsTxt } from "./llms-txt.js";
 import { markdownTarget } from "./markdown-twin.js";
 import { serveMarkdown, serveMarkdownBySlug, withNegotiatedVary } from "./serve-markdown.js";
 import { serveHomepage, serveShellScript, serveVersionShell } from "./serve-shell.js";
@@ -274,6 +276,7 @@ const innerHandler: ExportedHandler<Env> = {
       // Toolbar enhancement script for the document shell. Static, public,
       // cacheable; loaded under the shell's `script-src 'self'`. See serve-shell.ts.
       if (method === "GET" && path === "/shell.js") return serveShellScript();
+      if (method === "GET" && path === "/llms.txt") return serveLlmsTxt(url.origin);
 
       // App Links / Universal Links verification (issue #50): lets the
       // operator's mobile app register as the in-app handler for /d/… and
@@ -1181,6 +1184,7 @@ async function hello(
       openapi: `${origin}/openapi.json`,
       docs: `${origin}${QUICKSTART_PATH}`,
       mcp: `${origin}/mcp`,
+      llms: `${origin}/llms.txt`,
       // Cross-origin state — see the doc comment above for why this is here and
       // how to read it. Bearer-only by construction: credentials are never
       // allowed cross-origin, so there is no cookie mode to report.

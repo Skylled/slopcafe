@@ -51,6 +51,7 @@ this page is built from it at deploy time and served at <code>/docs/http-api</co
 <li><a href="#health" rel="noopener noreferrer">Health</a></li>
 <li><a href="#app-links-verification-well-known" rel="noopener noreferrer">App Links verification (<code>/.well-known/*</code>)</a></li>
 <li><a href="#machine-readable-spec-openapijson" rel="noopener noreferrer">Machine-readable spec (<code>/openapi.json</code>)</a></li>
+<li><a href="#orientation-for-agents-llmstxt" rel="noopener noreferrer">Orientation for agents (<code>/llms.txt</code>)</a></li>
 <li><a href="#bundled-documentation-docs" rel="noopener noreferrer">Bundled documentation (<code>/docs</code>)</a></li>
 <li><a href="#shared-response-shapes" rel="noopener noreferrer">Shared response shapes</a></li>
 <li><a href="#the-mcp-surface" rel="noopener noreferrer">The MCP surface</a></li>
@@ -249,7 +250,7 @@ operator token, which the browser never attaches on its own. Sending
 <code>credentials: "include"</code> from a browser will simply fail.</p>
 <p><strong>What is reachable.</strong> The machine-readable API:</p>
 <table><thead><tr><th>Reachable cross-origin</th><th>Not reachable</th></tr></thead><tbody>
-<tr><td><code>GET /healthz</code>, <code>GET /openapi.json</code></td><td><code>GET /</code> and the framed shells, <code>GET /shell.js</code></td></tr>
+<tr><td><code>GET /healthz</code>, <code>GET /openapi.json</code>, <code>GET /llms.txt</code></td><td><code>GET /</code> and the framed shells, <code>GET /shell.js</code></td></tr>
 <tr><td><code>/d</code> (list, publish), <code>/d/search</code>, <code>/d/pack</code></td><td><code>/login</code>, <code>/logout</code>, <code>/authorize</code></td></tr>
 <tr><td><code>/d/:id</code> (read / <code>PUT</code> / <code>DELETE</code>), <code>/raw</code>, <code>/text</code>, <code>/source</code>, <code>/links</code></td><td><code>/admin/console</code> and all of <code>/admin/console/*</code></td></tr>
 <tr><td><code>PUT /d/:id/tags</code>, <code>PUT /d/:id/status</code></td><td><code>POST /d/:id/tags</code>, <code>POST /d/:id/status</code> (the manage-page forms)</td></tr>
@@ -2635,6 +2636,7 @@ base URL" to "I know the calls."</p>
   "openapi": "https://slopcafe.com/openapi.json",
   "docs": "https://slopcafe.com/docs/http-api-quickstart",
   "mcp": "https://slopcafe.com/mcp",
+  "llms": "https://slopcafe.com/llms.txt",
   "cors": {
     "enabled": true,
     "allowed_origin_count": 2,
@@ -2653,7 +2655,7 @@ base URL" to "I know the calls."</p>
 }
 </code></pre>
 <ul>
-<li><code>openapi</code> / <code>docs</code> / <code>mcp</code> — absolute URLs built from the <strong>request</strong> origin,
+<li><code>openapi</code> / <code>docs</code> / <code>mcp</code> / <code>llms</code> — absolute URLs built from the <strong>request</strong> origin,
 not a baked host, so a dev or staging deploy points at itself. <code>docs</code> names
 the on-platform mirror of the <a href="/docs/http-api-quickstart" rel="noopener noreferrer" target="_blank">HTTP
 quickstart</a>; it is <em>instance-specific</em> (a fork either
@@ -2931,6 +2933,14 @@ the <code>view_document</code> envelope (the MCP Apps presentation read), the <c
 echo the write/edit/curate envelopes add to their HTTP base shapes, and
 <code>create_publish_credential</code>.</p>
 <hr>
+<h2>Orientation for agents (<code>/llms.txt</code>)</h2>
+<h3><code>GET /llms.txt</code></h3>
+<p>Public, no auth, no database read. A short plain-text page (the
+<a href="https://llmstxt.org" rel="noopener noreferrer" target="_blank">llmstxt.org</a> convention) for an agent that lands on an
+instance knowing nothing: how to read a document it was given a link to, and
+where the documentation, this API's spec and the MCP endpoint are. Every URL in
+it is built from the request origin. It lists no documents; there is no public
+index. <code>200 text/plain; charset=utf-8</code>, <code>Cache-Control: public, max-age=300</code>.</p>
 <h2>Bundled documentation (<code>/docs</code>)</h2>
 <p>Public, no auth. This reference — and the rest of the <code>docs/</code> corpus — is
 <strong>compiled into the Worker at build time</strong> and served from these routes, so the

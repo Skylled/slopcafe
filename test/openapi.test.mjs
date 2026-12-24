@@ -110,6 +110,7 @@ const EXPECTED_ROUTES = [
   "GET /",
   "GET /healthz",
   "GET /shell.js",
+  "GET /llms.txt",
   "GET /openapi.json",
   // App Links / Universal Links verification (issue #50). Both anonymous,
   // both off unless the matching APP_LINKS_* [var]s are configured.

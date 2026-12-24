@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: 2026 Skylled / Kyle Bradshaw
 // SPDX-License-Identifier: Apache-2.0
 
-// Coverage for the pure half of the Markdown twin (src/markdown-twin.ts). The gated read (canRead + SERVED_VER_SQL)
+// Coverage for the pure half of the Markdown twin (src/markdown-twin.ts) and
+// for /llms.txt (src/llms-txt.ts). The gated read (canRead + SERVED_VER_SQL)
 // needs D1/R2 and is proven by test/e2e/markdown-twin.sh; the source scan at
 // the end pins that it still routes through both.
 
 import { readFileSync } from "node:fs";
 import { parseIfMatch } from "../src/conditional.ts";
 import { PUBLIC_ID_RE } from "../src/ids.ts";
+import { llmsTxt, serveLlmsTxt } from "../src/llms-txt.ts";
 import {
   etagListMatches,
   markdownAlternateLink,
@@ -121,6 +123,28 @@ const hostile = markdownHeaderBlock({
 check("a hostile title/description adds no line", hostile.split(/\r\n|[\n\r\u0085\u2028\u2029]/).length, 9);
 check("…and closes no block", hostile.match(/^---$/gm).length, 2);
 check("bidi override is stripped", hostile.includes("\u202e"), false);
+
+// --- /llms.txt ---------------------------------------------------------------
+const txt = llmsTxt("https://x.test");
+for (const needle of [
+  "https://x.test/s/<slug>.md",
+  "https://x.test/d/<public_id>.md",
+  "https://x.test/docs)",
+  "https://x.test/openapi.json",
+  "https://x.test/mcp",
+]) {
+  check(`llms.txt names ${needle}`, txt.includes(needle), true);
+}
+check("llms.txt bakes in no other host", /https?:\/\/(?!x\.test)/.test(txt), false);
+const registry = JSON.parse(readFileSync(new URL("../scripts/platform-docs.json", import.meta.url), "utf8"));
+const names = new Set(JSON.stringify(registry).match(/"name":"[^"]+"/g).map((m) => m.slice(8, -1)));
+for (const [, name] of txt.matchAll(/\/docs\/([a-z0-9-]+)\)/g)) {
+  check(`llms.txt links a bundled doc: ${name}`, names.has(name), true);
+}
+const res = serveLlmsTxt("https://x.test");
+check("llms.txt type", res.headers.get("content-type"), "text/plain; charset=utf-8");
+check("llms.txt nosniff", res.headers.get("x-content-type-options"), "nosniff");
+check("llms.txt CSP sandbox", /default-src 'none'.*\bsandbox$/.test(res.headers.get("content-security-policy")), true);
 
 // --- the gated read keeps its two rules --------------------------------------
 const src = readFileSync(new URL("../src/serve-markdown.ts", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");

@@ -395,6 +395,8 @@ import {
  *     `Vary: Accept, Authorization, Cookie`; the shells (and `GET /`, when a
  *     homepage document is configured) send `Link: <….md>; rel="alternate";
  *     type="text/markdown"`.
+ *   - `GET /llms.txt`: static plain-text orientation for agents; and a REQUIRED
+ *     `llms` pointer to it in `HealthzResponse`.
  */
 export const OPENAPI_INFO_VERSION = "4.0.0";
 
@@ -598,6 +600,7 @@ type Resp = {
     | { markdownOrJson: z.ZodType }
     | { markdown: true }
     | { htmlOrMarkdown: true } // the document page and its negotiated Markdown twin
+    | { plain: true }
     | { javascript: true }
     // Newline-delimited JSON: a streamed page whose every line is one
     // instance of the named record component (the corpus backup).
@@ -657,6 +660,11 @@ const htmlOrMarkdown = (status: number, description: string): Resp => ({
   status,
   description,
   body: { htmlOrMarkdown: true },
+});
+const plain = (status: number, description: string): Resp => ({
+  status,
+  description,
+  body: { plain: true },
 });
 const javascript = (status: number, description: string): Resp => ({
   status,
@@ -888,7 +896,7 @@ const ROUTES: Route[] = [
     tag: "Public",
     summary:
       "Health/smoke check — confirms D1 + R2 bindings and migrations. Also the API's in-band " +
-      "DISCOVERY document: the 200 carries absolute `openapi` / `docs` / `mcp` pointers built " +
+      "DISCOVERY document: the 200 carries absolute `openapi` / `docs` / `mcp` / `llms` pointers built " +
       "from the request origin, so an agent holding only a base URL can find the contract. The " +
       "`content_origin` block reports whether per-document content origins are on.",
     security: SEC.none,
@@ -896,7 +904,7 @@ const ROUTES: Route[] = [
       ok(
         HealthzResponseSchema,
         "Bindings reachable; exact counts are safe to expose. Also carries the discovery " +
-          "pointers (`openapi`, `docs`, `mcp`) named in the summary.",
+          "pointers (`openapi`, `docs`, `mcp`, `llms`) named in the summary.",
       ),
     ],
   },
@@ -907,6 +915,17 @@ const ROUTES: Route[] = [
     summary: "Toolbar enhancement script for the document shell (progressive enhancement).",
     security: SEC.none,
     responses: [javascript(200, "text/javascript, loaded under the shell's `script-src 'self'`.")],
+  },
+  {
+    method: "get",
+    path: "/llms.txt",
+    tag: "Public",
+    summary:
+      "Plain-text (Markdown) orientation for an agent that lands on this instance: how to read a " +
+      "document it was given a link to, and where the docs, this spec and the MCP endpoint are. " +
+      "Static apart from the request origin; no principal, no database read.",
+    security: SEC.none,
+    responses: [plain(200, "The orientation text. `Cache-Control: public, max-age=300`.")],
   },
   {
     method: "get",
@@ -2579,6 +2598,7 @@ function bodyToContent(body: Resp["body"]): Json | undefined {
       "text/markdown": { schema: { type: "string" } },
     };
   }
+  if ("plain" in body) return { "text/plain": { schema: { type: "string" } } };
   if ("javascript" in body) return { "text/javascript": { schema: { type: "string" } } };
   if ("ndjson" in body) {
     return {

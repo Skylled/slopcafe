@@ -311,6 +311,8 @@ export function isCorsEligible(method: string, path: string): boolean {
 
   // --- public static + discovery ---------------------------------------------
   if (path === "/healthz" || path === "/openapi.json") return isRead;
+  // Static orientation text: no principal, no cookie, no DB read.
+  if (path === "/llms.txt") return isRead;
 
   // App Links / Universal Links verification (issue #50). Same reasoning as
   // the bundled docs below: anonymous JSON with no principal, no cookie, no

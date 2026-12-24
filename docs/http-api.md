@@ -49,6 +49,7 @@ source.
 - [Health](#health)
 - [App Links verification (`/.well-known/*`)](#app-links-verification-well-known)
 - [Machine-readable spec (`/openapi.json`)](#machine-readable-spec-openapijson)
+- [Orientation for agents (`/llms.txt`)](#orientation-for-agents-llmstxt)
 - [Bundled documentation (`/docs`)](#bundled-documentation-docs)
 - [Shared response shapes](#shared-response-shapes)
 - [The MCP surface](#the-mcp-surface)
@@ -295,7 +296,7 @@ operator token, which the browser never attaches on its own. Sending
 
 | Reachable cross-origin | Not reachable |
 |---|---|
-| `GET /healthz`, `GET /openapi.json` | `GET /` and the framed shells, `GET /shell.js` |
+| `GET /healthz`, `GET /openapi.json`, `GET /llms.txt` | `GET /` and the framed shells, `GET /shell.js` |
 | `/d` (list, publish), `/d/search`, `/d/pack` | `/login`, `/logout`, `/authorize` |
 | `/d/:id` (read / `PUT` / `DELETE`), `/raw`, `/text`, `/source`, `/links` | `/admin/console` and all of `/admin/console/*` |
 | `PUT /d/:id/tags`, `PUT /d/:id/status` | `POST /d/:id/tags`, `POST /d/:id/status` (the manage-page forms) |
@@ -3121,6 +3122,7 @@ base URL" to "I know the calls."
   "openapi": "https://slopcafe.com/openapi.json",
   "docs": "https://slopcafe.com/docs/http-api-quickstart",
   "mcp": "https://slopcafe.com/mcp",
+  "llms": "https://slopcafe.com/llms.txt",
   "cors": {
     "enabled": true,
     "allowed_origin_count": 2,
@@ -3139,7 +3141,7 @@ base URL" to "I know the calls."
 }
 ```
 
-- `openapi` / `docs` / `mcp` — absolute URLs built from the **request** origin,
+- `openapi` / `docs` / `mcp` / `llms` — absolute URLs built from the **request** origin,
   not a baked host, so a dev or staging deploy points at itself. `docs` names
   the on-platform mirror of the [HTTP
   quickstart](http-api-quickstart.md); it is *instance-specific* (a fork either
@@ -3445,6 +3447,17 @@ echo the write/edit/curate envelopes add to their HTTP base shapes, and
 `create_publish_credential`.
 
 ---
+
+## Orientation for agents (`/llms.txt`)
+
+### `GET /llms.txt`
+
+Public, no auth, no database read. A short plain-text page (the
+[llmstxt.org](https://llmstxt.org) convention) for an agent that lands on an
+instance knowing nothing: how to read a document it was given a link to, and
+where the documentation, this API's spec and the MCP endpoint are. Every URL in
+it is built from the request origin. It lists no documents; there is no public
+index. `200 text/plain; charset=utf-8`, `Cache-Control: public, max-age=300`.
 
 ## Bundled documentation (`/docs`)
 

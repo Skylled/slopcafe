@@ -91,11 +91,11 @@
         "tags": [
           "Public"
         ],
-        "summary": "Health/smoke check — confirms D1 + R2 bindings and migrations. Also the API's in-band DISCOVERY document: the 200 carries absolute `openapi` / `docs` / `mcp` pointers built from the request origin, so an agent holding only a base URL can find the contract. The `content_origin` block reports whether per-document content origins are on.",
+        "summary": "Health/smoke check — confirms D1 + R2 bindings and migrations. Also the API's in-band DISCOVERY document: the 200 carries absolute `openapi` / `docs` / `mcp` / `llms` pointers built from the request origin, so an agent holding only a base URL can find the contract. The `content_origin` block reports whether per-document content origins are on.",
         "security": [],
         "responses": {
           "200": {
-            "description": "Bindings reachable; exact counts are safe to expose. Also carries the discovery pointers (`openapi`, `docs`, `mcp`) named in the summary.",
+            "description": "Bindings reachable; exact counts are safe to expose. Also carries the discovery pointers (`openapi`, `docs`, `mcp`, `llms`) named in the summary.",
             "content": {
               "application/json": {
                 "schema": {
@@ -119,6 +119,27 @@
             "description": "text/javascript, loaded under the shell's `script-src 'self'`.",
             "content": {
               "text/javascript": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/llms.txt": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "summary": "Plain-text (Markdown) orientation for an agent that lands on this instance: how to read a document it was given a link to, and where the docs, this spec and the MCP endpoint are. Static apart from the request origin; no principal, no database read.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The orientation text. `Cache-Control: public, max-age=300`.",
+            "content": {
+              "text/plain": {
                 "schema": {
                   "type": "string"
                 }
@@ -10154,6 +10175,10 @@
             "type": "string",
             "description": "Absolute URL of the Streamable HTTP MCP endpoint."
           },
+          "llms": {
+            "type": "string",
+            "description": "Absolute URL of /llms.txt, the plain-text orientation page for agents."
+          },
           "cors": {
             "type": "object",
             "properties": {
@@ -10279,6 +10304,7 @@
           "openapi",
           "docs",
           "mcp",
+          "llms",
           "cors",
           "content_origin",
           "d1",
