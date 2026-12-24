@@ -115,6 +115,8 @@ export function reciprocalRankFusion(
  *    with a `CHUNK_OVERLAP_CHARS` tail carried into the next window so a concept
  *    straddling a boundary isn't cut mid-thought. A single block larger than the
  *    target is hard-split by characters (same overlap step).
+ *  - A scripted document's code and data blocks are left out entirely
+ *    (`withoutScriptBlocks`); its prose and control labels are embedded.
  *  - At most `MAX_CHUNKS` chunks; body past that is dropped (the I/O caller logs
  *    the drop — code only, never the body).
  *
@@ -142,7 +144,7 @@ export function chunkEmbedInputs(
     .filter((part) => part.length > 0)
     .join("\n\n");
 
-  const windows = packWindows(splitIntoBlocks(body ?? ""));
+  const windows = packWindows(splitIntoBlocks(withoutScriptBlocks(body ?? "")));
 
   if (windows.length === 0) {
     // Metadata-only doc (empty body): chunk 0 is the head, or nothing to embed.
@@ -152,6 +154,48 @@ export function chunkEmbedInputs(
   const chunks = windows.slice();
   chunks[0] = head ? `${head}\n\n${chunks[0]}` : chunks[0];
   return chunks;
+}
+
+/**
+ * Drop the fenced script/data blocks of a SCRIPTED document from embed input.
+ * Source code embeds as "some JavaScript" whatever the tool is about, and it
+ * would take up most of the `MAX_CHUNKS` budget. The FTS row keeps it, so an
+ * identifier or a data value is still found by keyword.
+ *
+ * Exact, not a guess about code in general: the converter gives an info string
+ * (`js`/`json`/`text`, then the element's id) ONLY to a `<script>` block and
+ * never to an ordinary `<pre>` (sanitizer/src/markdown/scripted.rs). So a static
+ * document's code samples stay in, and its chunks are byte-identical to before.
+ * A `<pre>` whose CONTENT looks like such a fence is skipped over as a unit. An
+ * opening line with no matching close is left alone.
+ */
+export function withoutScriptBlocks(body: string): string {
+  if (!body.includes("```")) return body;
+  const lines = body.split("\n");
+
+  // Last line on which each distinct fence closes. An opener with no close
+  // below it is rejected here, which keeps the scan linear.
+  const lastSeen = new Map<string, number>();
+  lines.forEach((line, i) => {
+    if (line.endsWith("```")) lastSeen.set(line, i);
+  });
+
+  const kept: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    // Any enclosing blockquote/list prefix, the fence, then the info string.
+    const open = /^([> ]*)(`{3,})([^`]*)$/.exec(line);
+    const close = open ? open[1]! + open[2]! : "";
+    if (!open || (lastSeen.get(close) ?? -1) <= i) {
+      kept.push(line);
+      continue;
+    }
+    const isScript = /^(?:js|json|text)(?: #.*)?$/.test(open[3]!);
+    if (!isScript) kept.push(line);
+    for (i++; lines[i] !== close; i++) if (!isScript) kept.push(lines[i]!);
+    if (!isScript) kept.push(close);
+  }
+  return kept.join("\n");
 }
 
 /** Heading/paragraph-aware block split (see `chunkEmbedInputs`). */
