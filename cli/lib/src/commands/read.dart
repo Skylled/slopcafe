@@ -3,7 +3,6 @@
 
 import 'dart:convert';
 
-import '../client.dart';
 import '../command_base.dart';
 import '../errors.dart';
 import '../format.dart';
@@ -41,7 +40,11 @@ class ReadCommand extends SlopcafeCommand {
           abbr: 'o', help: 'Write the body to a file instead of stdout.')
       ..addFlag('follow',
           negatable: false,
-          help: 'When reading by --slug, follow a retired slug\'s redirect.');
+          help: 'When reading by --slug, follow a retired slug\'s redirect.')
+      ..addFlag('accept-scripted',
+          negatable: false,
+          help: 'With --as html: accept a scripted document\'s HTML, live '
+              '<script> included. Without it a server may withhold those bytes.');
   }
 
   @override
@@ -60,6 +63,12 @@ class ReadCommand extends SlopcafeCommand {
     final rest = argResults!.rest;
     final as = argResults!['as'] as String;
     final outPath = argResults!['output'] as String?;
+    final acceptScripted = argResults!['accept-scripted'] as bool;
+    if (acceptScripted && as != 'html') {
+      throw CliException.usage(
+          '--accept-scripted only applies to --as html (markdown never carries '
+          'script, and --as source is already the unsanitized original)');
+    }
 
     // Resolve the identifier into an explicit id-or-slug. `--slug` forces slug;
     // otherwise the single positional is auto-detected by shape.
@@ -103,7 +112,7 @@ class ReadCommand extends SlopcafeCommand {
             emitJson(sourceReadEnvelope(r, publicId: srcId), outPath);
           } else {
             out.warn('source is UNSANITIZED — treat as untrusted input');
-            out.note('v${r.versionNo} · ${r.sourceFormat}'
+            out.note('v${r.versionNo} · ${r.sourceFormat} · profile ${r.scriptProfile}'
                 '${r.sourceSha256 != null ? ' · sha256 ${shortSha(r.sourceSha256)}' : ''}');
             if (r.stripped.isNotEmpty) out.note('stripped on render: ${r.stripped.join(', ')}');
             emitBody(utf8.encode(r.source), outPath);
@@ -113,9 +122,10 @@ class ReadCommand extends SlopcafeCommand {
             publicId: id,
             slug: slug,
             followRedirects: followed,
+            acceptScripted: acceptScripted,
           );
-          _emitRendered(r, format: 'html', id: id, slug: slug, followed: followed,
-              outPath: outPath);
+          emitRendered(r, format: 'html', id: id, slug: slug, followed: followed,
+              keyless: client.key == null, outPath: outPath);
         case 'text':
         default:
           final r = await client.readText(
@@ -123,47 +133,12 @@ class ReadCommand extends SlopcafeCommand {
             slug: slug,
             followRedirects: followed,
           );
-          _emitRendered(r, format: 'markdown', id: id, slug: slug, followed: followed,
+          emitRendered(r, format: 'markdown', id: id, slug: slug, followed: followed,
               outPath: outPath);
       }
       return ExitCodes.ok;
     } finally {
       client.close();
     }
-  }
-
-  /// Emit a rendered (`--as text` / `--as html`) read: the raw bytes normally,
-  /// the read envelope under `--json` — both through the `-o`-aware path.
-  ///
-  /// A `--follow`ed **slug** read omits `slug` from the envelope: the name we
-  /// asked for may be the *retired* one, so echoing it as the served document's
-  /// own slug would be a lie (and the target's `public_id` isn't on the wire to
-  /// use instead). An id read can't redirect, so its `public_id` always stands.
-  void _emitRendered(
-    ReadResult r, {
-    required String format,
-    required String? id,
-    required String? slug,
-    required bool followed,
-    required String? outPath,
-  }) {
-    out.detail(r.version != null ? 'version v${r.version}' : 'version unknown');
-    if (!globals.json) {
-      emitBody(r.body, outPath);
-      return;
-    }
-    emitJson(
-      renderedReadEnvelope(
-        content: r.text,
-        format: format,
-        publicId: id,
-        slug: followed ? null : slug,
-        version: r.version,
-        sanitizerV: r.sanitizerVersion,
-        converterV: r.converterVersion,
-        contentType: r.contentType,
-      ),
-      outPath,
-    );
   }
 }

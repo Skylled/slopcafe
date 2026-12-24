@@ -21,6 +21,7 @@ Map<String, dynamic> writeOk({
   String? title = 'Q3 report',
   String? slug,
   bool unchanged = false,
+  String scriptProfile = 'static',
 }) =>
     {
       'public_id': publicId,
@@ -29,6 +30,7 @@ Map<String, dynamic> writeOk({
       'unchanged': unchanged,
       'size_bytes': 42,
       'sanitizer_v': 'ammonia-v1.5',
+      'script_profile': scriptProfile,
       'modified': false,
       'stripped': <String>[],
       'will_not_render': <String>[],
@@ -56,6 +58,8 @@ Map<String, dynamic> listingRow({
   String updatedAt = '2026-01-01T00:00:00.000Z',
   String? currentVersionAt = '2026-01-01T00:00:00.000Z',
   String? publishedSourceSha256,
+  String? currentScriptProfile = 'static',
+  String? publishedScriptProfile,
 }) =>
     {
       'public_id': publicId,
@@ -69,6 +73,8 @@ Map<String, dynamic> listingRow({
       'current_version_at': currentVersionAt,
       'published_ver': publishedVer,
       'published_source_sha256': publishedSourceSha256,
+      'current_script_profile': currentScriptProfile,
+      'published_script_profile': publishedScriptProfile,
       'title': title,
       'slug': slug,
     };
@@ -85,11 +91,13 @@ Map<String, dynamic> sourceOk({
   String format = 'markdown',
   int version = 3,
   String? slug = 'q3-report',
+  String scriptProfile = 'static',
 }) =>
     {
       'source': source,
       'source_format': format,
       'version_no': version,
+      'script_profile': scriptProfile,
       'sanitizer_v': 'ammonia-v1.5',
       'stripped': <String>[],
       'will_not_render': <String>[],
@@ -120,6 +128,8 @@ Map<String, dynamic> packMember({
       'current_version_at': '2026-01-01T00:00:00.000Z',
       'published_ver': null,
       'published_source_sha256': null,
+      'current_script_profile': 'static',
+      'published_script_profile': null,
       'content': content,
       'format': 'markdown',
       'converter_v': 'awh-md-v1',
@@ -163,11 +173,32 @@ Map<String, dynamic> packOk({
 
 /// A `HealthzResponse` (GET /healthz) — `service` is what `whoami` checks
 /// before it will send the key anywhere.
-Map<String, dynamic> healthzOk({String service = 'slopcafe'}) => {
+Map<String, dynamic> healthzOk({
+  String service = 'slopcafe',
+  String originMode = 'single',
+  String? originReason,
+  bool documentScripts = false,
+}) => {
       'ok': true,
       'service': service,
       'sanitizer_version': 'ammonia-v1.5',
       'storage_cap_bytes': 1073741824,
+      'openapi': 'https://test.example/openapi.json',
+      'docs': 'https://test.example/docs/http-api-quickstart',
+      'mcp': 'https://test.example/mcp',
+      'cors': {
+        'enabled': false,
+        'allowed_origin_count': 0,
+        'request_origin': null,
+        'request_origin_allowed': false,
+      },
+      'content_origin': {
+        'mode': originMode,
+        'reason': originReason,
+        'app_origin': null,
+        'content_origin': null,
+        'document_scripts': documentScripts,
+      },
       'd1': {'documents': 7, 'agents': 1},
       'r2': {'bucket_reachable': true, 'sample_object_count': 7},
     };

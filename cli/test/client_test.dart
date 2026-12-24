@@ -69,6 +69,7 @@ Map<String, dynamic> _writeOk({int version = 1, bool unchanged = false}) => {
   'unchanged': unchanged,
   'size_bytes': 5,
   'sanitizer_v': 'ammonia-test',
+  'script_profile': 'static',
   'modified': false,
   'stripped': <String>[],
   'will_not_render': <String>[],

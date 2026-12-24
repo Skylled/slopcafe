@@ -97,6 +97,10 @@ class CliErrorCodes {
   /// The response was not the shape the contract promises.
   static const badResponse = 'cli_bad_response';
 
+  /// The server answered an HTML read with a placeholder because the version is
+  /// scripted and the request didn't opt in (`--accept-scripted`).
+  static const scriptWithheld = 'cli_script_withheld';
+
   /// The configured base URL is not a usable absolute http(s) origin.
   static const badBaseUrl = 'cli_bad_base_url';
 
