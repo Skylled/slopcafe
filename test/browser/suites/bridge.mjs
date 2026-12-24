@@ -90,6 +90,31 @@ export async function run({ checks: c, ids, openAs, canary, shot }) {
     await s.close();
   }
 
+  {
+    // Clicks the reader did not mean for the bar, and a document that has the focus.
+    const s = await open();
+    await click(s, "open");
+    await s.bar.waitFor();
+    const link = s.bar.getByText("Open in new tab");
+    const armed = s.page.locator(".sc-open.armed");
+    const { x, y, width, height } = await link.boundingBox();
+    for (let i = 0; i < 12; i++) { await s.page.mouse.click(x + width / 2, y + height / 2, i % 3 === 2 ? { button: "middle" } : {}); await sleep(200); }
+    c.eq("bar: rapid clicks on Open open nothing and keep it from arming", [s.popups.length, await armed.count(), await s.bar.count()], [0, 0, 1]);
+    await armed.waitFor();
+    await (await docFrame(s.page)).locator("h1").first().click({ position: { x: 5, y: 5 } });
+    await sleep(900);
+    c.eq("bar: Open is off while the document has the focus", await armed.count(), 0);
+    await link.click({ force: true, noWaitAfter: true });
+    await sleep(200);
+    c.eq("bar: … and the click that takes the focus back opens nothing", s.popups.length, 0);
+    await armed.waitFor();
+    const [popup] = await Promise.all([s.page.context().waitForEvent("page"), link.click({ button: "middle" })]);
+    c.ok("bar: … a click after the delay does, a middle click too", popup !== null);
+    c.eq("bar: … and it closes the bar like any other", await s.marks.wait("open"), { ok: true });
+    await popup.close();
+    await s.close();
+  }
+
   // ── ordinary links in the document ────────────────────────────────────────
   {
     const s = await open();

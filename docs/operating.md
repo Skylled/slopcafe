@@ -512,8 +512,10 @@ private, or revoke it. To stop scripts everywhere, set
 `ALLOW_DOCUMENT_SCRIPTS = "false"` and deploy.
 
 **Saving a response.** A scripted document can offer to save an answer. When you are
-signed in, and the version is one you published or wrote, a bar outside the document shows exactly what would be saved, and only
-your click saves it as a note. Read it as you would any agent's text: the document
+signed in, and the version is one you published or wrote, the viewer's own bar shows
+exactly what would be saved. Click **Save**, then **Confirm and save** in the strip
+above the document, and it becomes a note. Both buttons wait a moment before they
+work, and longer if you click early. Read it as you would any agent's text: the document
 chose the words. Visitors can't save anything.
 
 ### Notes (talk back to the next agent)

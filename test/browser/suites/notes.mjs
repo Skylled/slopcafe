@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /** `slopcafe.respond`: a document asks, the operator decides on the viewer's own
- *  bar, and only that click saves a note (docs/design/document-notes-design.md). */
+ *  bar, and only their second click, in the strip above the document, saves a
+ *  note (docs/design/document-notes-design.md). */
 
 import { APP, docFrame, sleep } from "../harness.mjs";
 
@@ -16,6 +17,7 @@ const reveal = (s) => s.replace(HIDDEN, (ch) => `[U+${ch.codePointAt(0).toString
 export async function run(ctx) {
   if (ctx.mode === "scripts") {
     await savedByTheOperator(ctx);
+    await unmeantClicks(ctx);
     await declined(ctx);
     await keyboard(ctx);
     await refused(ctx);
@@ -42,6 +44,12 @@ async function lab({ openAs, ids, api }, who = "operator", urlPath = `/d/${ids.r
     box: bar.locator(".sc-box"),
     save: bar.locator(".sc-open"),
     armed: s.page.locator(".sc-respond .sc-open.armed"),
+    /** Step two, in the viewer's strip above the document. */
+    panel: s.page.locator(".scbar .sc-confirm"),
+    yes: s.page.locator(".sc-confirm .sc-open"),
+    yesArmed: s.page.locator(".sc-confirm .sc-open.armed"),
+    /** Both clicks. */
+    async saveIt() { await this.armed.click(); await this.yesArmed.click(); },
     /** Put `payload` in the document and click its button for real. */
     async ask(payload, button = "go") {
       const f = await frame();
@@ -78,7 +86,22 @@ async function savedByTheOperator(ctx) {
   await s.armed.waitFor();
   c.eq("respond: nothing is sent before Save arms, and an early click doesn't count", [s.posts.length, (await s.notes(ids.decision)).length], [0, before]);
   await shot(s.page, "respond-bar");
+  const frameRect = () => s.page.evaluate(() => JSON.stringify(document.querySelector("iframe").getBoundingClientRect()));
+  const [rectBefore, barBefore, savePos] = [await frameRect(), await s.bar.boundingBox(), await s.save.boundingBox()];
   await s.save.dblclick();
+  await s.panel.waitFor();
+  const [yesPos, frameTop] = [await s.yes.boundingBox(), JSON.parse(rectBefore).top];
+  c.ok("respond: Save asks again, on a control wholly above the document and away from Save", yesPos.y >= 0 && yesPos.y + yesPos.height <= frameTop && yesPos.x + yesPos.width < savePos.x, { yesPos, frameTop, savePos });
+  c.eq("respond: … nothing moves, so the document can't tell", [await frameRect(), await s.bar.boundingBox()], [rectBefore, barBefore]);
+  c.ok("respond: … the exact text stays in view", (await s.box.isVisible()) && (await s.box.innerText()).startsWith("Go with option B, Harbour."));
+  c.eq("respond: … and nothing was sent", s.posts.length, 0);
+  await s.yes.click({ force: true });
+  await s.yesArmed.waitFor();
+  await shot(s.page, "respond-confirm");
+  await s.page.mouse.click(savePos.x + savePos.width / 2, savePos.y + savePos.height / 2);
+  await sleep(200);
+  c.eq("respond: … neither an early click nor one where Save was sends anything", s.posts.length, 0);
+  await s.yesArmed.dblclick();
   c.eq("respond: the document's promise resolves", await s.answer(), { ok: true });
   c.eq("respond: a double click sends ONE request", s.posts.map((r) => `${r.method()} ${r.url()}`), [`POST ${APP}/d/${ids.decision}/respond`]);
   const [post] = s.posts;
@@ -116,12 +139,59 @@ async function savedByTheOperator(ctx) {
   // A public document whose current version is newer: the note is about the one shown.
   await op.marks.wait("ready", { count: 2 });
   await op.ask({ body: "about what I see" });
-  await op.armed.click();
+  await op.saveIt();
   await op.answer();
   const mine = (await op.notes()).find((n) => n.body === "about what I see");
   c.eq("respond: the note names the version on screen (v1), not the newer current one", [mine?.version, mine?.data], [1, null]);
   await anon.close();
   await op.close();
+}
+
+/** A page that already has the reader clicking where Save is about to be. */
+async function unmeantClicks(ctx) {
+  const { checks: c } = ctx;
+  for (const [pace, times] of [[40, 80], [300, 12], [800, 8], [1600, 5]]) {
+    const s = await lab(ctx);
+    await s.ask({ body: "rapid" });
+    await s.armed.waitFor();
+    const { x, y, width, height } = await s.save.boundingBox();
+    await s.page.keyboard.press("Escape");
+    await sleep(1100);
+    await (await s.frame()).evaluate(() => { window.addEventListener("click", () => { window.slopcafe.respond({ body: "rapid" }); }); });
+    for (let i = 0; i < times; i++) { await s.page.mouse.click(x + width / 2, y + height / 2); await sleep(pace); }
+    await sleep(300);
+    c.eq(`respond/unmeant: ${times} clicks where Save is, about every ${pace} ms: a bar, and nothing saved`, [await s.bar.count(), s.posts.length], [1, 0]);
+    if (pace < 700) c.eq(`respond/unmeant: … at ${pace} ms Save never even armed`, await s.panel.count(), 0);
+    await s.close();
+  }
+
+  // Asking again during step two takes it back to step one.
+  const s = await lab(ctx);
+  await s.ask({ body: "first" });
+  await s.armed.click();
+  await s.yesArmed.waitFor();
+  await (await s.frame()).evaluate(() => { document.getElementById("raw").click(); });
+  await s.panel.waitFor({ state: "detached" });
+  c.eq("respond/unmeant: a document that asks again undoes Save, and the first text stays", [await s.box.innerText(), s.posts.length], ["first", 0]);
+  await s.saveIt();
+  c.eq("respond/unmeant: … both clicks then save that text", [await s.answer(), (await s.notes())[0].body], [{ ok: true }, "first"]);
+  await s.again();
+
+  // Dismissing step two.
+  for (const [how, act] of [
+    ["Don't save", () => s.panel.getByRole("button", { name: "Don't save" }).click()],
+    ["Escape", () => s.page.keyboard.press("Escape")],
+  ]) {
+    const sent = s.posts.length;
+    await s.ask({ body: "never mind" });
+    await s.armed.click();
+    await s.panel.waitFor();
+    c.eq(`respond/unmeant: the confirmation's focus starts on Don't save (${how})`, await s.page.evaluate(() => [document.activeElement.textContent, document.activeElement.closest(".sc-confirm") !== null]), ["Don't save", true]);
+    await act();
+    c.eq(`respond/unmeant: ${how} at the confirmation discards it`, [await s.answer(), await s.bar.count(), await s.panel.count(), s.posts.length], [{ ok: false, reason: "unavailable" }, 0, 0, sent]);
+    await sleep(1100);
+  }
+  await s.close();
 }
 
 async function declined(ctx) {
@@ -156,7 +226,13 @@ async function keyboard(ctx) {
   c.eq("respond/keyboard: Enter on Save before it arms sends nothing", s.posts.length, 0);
   await s.armed.waitFor();
   await s.page.keyboard.press("Enter");
-  c.eq("respond/keyboard: Enter, Shift+Tab, Enter saves", [await s.answer(), s.posts.length], [{ ok: true }, 1]);
+  await s.panel.waitFor();
+  await s.page.keyboard.press("Shift+Tab");
+  await s.page.keyboard.press("Enter");
+  c.eq("respond/keyboard: … and neither does Enter on the confirmation before it arms", s.posts.length, 0);
+  await s.yesArmed.waitFor();
+  await s.page.keyboard.press("Enter");
+  c.eq("respond/keyboard: Shift+Tab, Enter, twice, saves", [await s.answer(), s.posts.length], [{ ok: true }, 1]);
   const focused = () => s.page.evaluate(() => (document.activeElement.tagName === "IFRAME" ? "the document" : document.activeElement.textContent.trim().slice(0, 40)));
   c.eq("respond/keyboard: once saved, focus is on Close, not lost with the Save button", await focused(), "Close");
   await s.bar.waitFor({ state: "detached", timeout: 6000 });
@@ -175,7 +251,11 @@ async function keyboard(ctx) {
   await s.armed.waitFor();
   await s.page.keyboard.press("Tab");
   await s.page.keyboard.press("Enter");
-  c.eq("respond/keyboard: End in the box arms it, Tab, Enter saves", [await s.answer(), s.posts.length], [{ ok: true }, 2]);
+  await s.panel.waitFor();
+  await s.page.keyboard.press("Shift+Tab");
+  await s.yesArmed.waitFor();
+  await s.page.keyboard.press("Enter");
+  c.eq("respond/keyboard: End in the box arms it, Tab, Enter, then the confirmation saves", [await s.answer(), s.posts.length], [{ ok: true }, 2]);
   await s.close();
 }
 
@@ -227,6 +307,18 @@ async function refused(ctx) {
   await s.ask(undefined, "raw");
   await s.marks.wait("result", { count: heard + 1, timeout: 30000 });
   c.ok("respond/refused: one array shared exponentially is refused at once", s.marks.get("result").at(-1).reason === "too_large" && Date.now() - asked < 2000, `${Date.now() - asked} ms`);
+  // The same with one very long key, and values JSON would unwrap.
+  for (const [what, make, reason] of [
+    ["a long key shared many times", () => { const o = { ["k".repeat(1e6)]: 0 }; return Array(1500).fill(o); }, "too_large"],
+    ["a boxed string", () => [new String("x".repeat(1e6))], "invalid_request"],
+  ]) {
+    await (await s.frame()).evaluate(`window.next = { body: "x", data: (${make})() }`);
+    const n = s.marks.get("result").length;
+    const t0 = Date.now();
+    await s.ask(undefined, "raw");
+    const got = await s.marks.wait("result", { count: n + 1, timeout: 30000 });
+    c.ok(`respond/refused: ${what} is refused at once`, got.reason === reason && Date.now() - t0 < 2000, `${got.reason}, ${Date.now() - t0} ms`);
+  }
   c.eq("respond/refused: none of it sent anything", [s.posts.length, (await s.notes()).length], [0, before]);
   await s.again();
   await s.ask({ body: limit, data: { a: "y".repeat(4096 - 8) } });
@@ -301,7 +393,7 @@ async function honestBar(ctx) {
       c.eq(`respond/honest: ${what}: Save waits until the end has been on screen`, [await s.armed.count(), (await s.bar.innerText()).includes("Scroll to the end to save")], [0, true]);
       await s.box.evaluate((e) => { e.scrollTop = e.scrollHeight; });
     }
-    await s.armed.click();
+    await s.saveIt();
     c.eq(`respond/honest: ${what}: saved`, await s.answer(), { ok: true });
     const note = (await s.notes())[0];
     c.eq(`respond/honest: ${what}: what is stored is what was shown`, [note.body, note.data], [payload.body, payload.data ?? null]);
@@ -313,6 +405,18 @@ async function honestBar(ctx) {
     await s.bar.waitFor();
     const fits = await s.bar.evaluate((b) => [b, ...b.querySelectorAll("button, .sc-box")].every((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }));
     c.ok(`respond/honest: a long response fits a ${width}x${height} window, buttons and all`, fits);
+    await s.box.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+    await s.armed.click();
+    await s.yesArmed.waitFor();
+    const reachable = await s.page.evaluate(() => {
+      const top = document.querySelector("iframe").getBoundingClientRect().top;
+      return [...document.querySelectorAll(".sc-confirm button")].every((e) => {
+        const r = e.getBoundingClientRect();
+        return r.top >= 0 && r.left >= 0 && r.right <= innerWidth && r.bottom <= top && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === e;
+      });
+    });
+    await shot(s.page, `respond-confirm-${width}`);
+    c.ok(`respond/honest: … and so does the confirmation, above the document`, reachable);
   }
   c.eq("respond/honest: none of the markup became part of the page or ran", [await s.page.locator("#forged").count(), s.marks.get("bar-ran").length], [0, 0]);
   await s.close();
@@ -370,6 +474,16 @@ async function outOfReach(ctx) {
   await sleep(200);
   c.eq("respond/reach: … and the click that closes the list sends nothing", [await f.locator("#sel").evaluate((e) => e.matches(":open")), s.posts.length], [false, sent]);
   await s.armed.click();
+  await s.yesArmed.waitFor();
+  c.eq("respond/reach: … a click after the delay goes on to the confirmation", s.posts.length, sent);
+  // A copy without the listener that asks again: that alone would undo step two.
+  await f.evaluate(() => { const e = document.getElementById("sel"); e.replaceWith(e.cloneNode(true)); });
+  await f.locator("#sel").click();
+  c.eq("respond/reach: opening a list disarms that too", [await f.locator("#sel").evaluate((e) => e.matches(":open")), await s.yesArmed.count()], [true, 0]);
+  await s.yes.click({ force: true });
+  await sleep(200);
+  c.eq("respond/reach: … and the click that closes the list sends nothing", s.posts.length, sent);
+  await s.yesArmed.click();
   await sleep(400);
   c.eq("respond/reach: … a click after the delay does", s.posts.length, sent + 1);
   await s.close();
@@ -386,7 +500,7 @@ async function failures(ctx) {
     const before = (await s.notes()).length;
     await prepare(s);
     await s.ask({ body: "lost" });
-    await s.armed.click();
+    await s.saveIt();
     c.eq(`respond/failed: ${what}: the document hears only "unavailable"`, await s.answer(), { ok: false, reason: "unavailable" });
     const text = await s.bar.innerText();
     c.ok(`respond/failed: ${what}: the operator is told it is not saved, and why`, text.includes("Not saved") && text.includes(says), text);

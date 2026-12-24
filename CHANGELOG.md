@@ -90,10 +90,10 @@ at the same address, with notes going back the other way.
   `add_document_note` tool (the twelfth), a Manage panel, a dashboard count and an
   `open_notes` filter. Agents close a note by answering it; only the operator can
   dismiss or delete one. A scripted document can offer an answer to save, and only
-  the signed-in operator's click saves it. Backup format v3 carries notes. A capped
-  read shows the operator's open notes first. A note needs a visible character, and
-  direction-control and Unicode tag characters are refused. The audit row for a
-  deleted note names its author.
+  the signed-in operator can save it, in two steps on the viewer's own controls.
+  Backup format v3 carries notes. A capped read shows the operator's open notes
+  first. A note needs a visible character, and direction-control and Unicode tag
+  characters are refused. The audit row for a deleted note names its author.
 - **Publishing guards:** the "Make public" button names the version it publishes,
   carries the one you reviewed, and refuses if a newer one arrived. The JSON
   route takes the same guard as `expected_version`.

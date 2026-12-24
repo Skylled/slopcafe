@@ -11,7 +11,7 @@ write one, and the door is recorded as <code>via</code>:</p>
 <table><thead><tr><th><code>via</code></th><th>Door</th><th>Author</th></tr></thead><tbody>
 <tr><td><code>operator</code></td><td>the Manage page, or the operator's credential over HTTP</td><td>operator</td></tr>
 <tr><td><code>agent</code></td><td>an agent key over HTTP, or MCP <code>add_document_note</code></td><td>that agent</td></tr>
-<tr><td><code>document</code></td><td>a scripted document asked, and the signed-in operator clicked <strong>Save</strong> in the viewer</td><td>operator</td></tr>
+<tr><td><code>document</code></td><td>a scripted document asked, and the signed-in operator clicked <strong>Save</strong> in the viewer and then confirmed</td><td>operator</td></tr>
 </tbody></table>
 <h2>2. Model</h2>
 <ul>
@@ -84,15 +84,36 @@ authority. The page therefore never does the saving:</p>
 request at a time and a rate limit shared with the link bar.</li>
 <li>The viewer shows a bar, outside the frame, with exactly the text and data that
 would be stored.</li>
-<li><strong>Save</strong> arms after 0.7 s, and only once a long response has been scrolled to
-its end. The keyboard focus starts on <strong>Don't save</strong>. Save disarms whenever
-focus enters the document and takes the full 0.7 s again afterwards: an open
-<code>&lt;select&gt;</code> list is drawn over the bar by the browser, with the document's text.</li>
-<li>A click sends it to <code>POST /d/:id/respond</code> with the CSRF nonce. The data is
-serialized once, and that string is both displayed and sent.</li>
+<li><strong>Save</strong> does not save. It hides the bar's buttons and puts <strong>Confirm and
+save</strong> in the strip above the document, a place the document never occupies, at
+the opposite corner from Save. The text stays where it was.</li>
+<li><strong>Confirm and save</strong> sends it to <code>POST /d/:id/respond</code> with the CSRF nonce. The
+data is serialized once, and that string is both displayed and sent. <strong>Don't
+save</strong>, Escape or 30 seconds discard it.</li>
 </ol>
+<p><strong>When a click counts.</strong> The document chooses when the bar appears, and may have
+the reader clicking already. So on both controls, and on the link bar's <strong>Open</strong>:</p>
+<ul>
+<li>The control arms after 0.7 s in which nothing was pressed on the bar. Any press
+before that starts the 0.7 s again. Save also waits until a long response has
+been scrolled to its end.</li>
+<li>Only a trusted, single click counts, and only if the press began after the
+control armed. A key held down since before does not count.</li>
+<li>The control disarms whenever focus enters the document and takes the full 0.7 s
+again afterwards: an open <code>&lt;select&gt;</code> list is drawn over the viewer by the
+browser, with the document's text.</li>
+<li>The keyboard focus starts on <strong>Don't save</strong> (<strong>Cancel</strong> for a link).</li>
+</ul>
+<p><strong>Asking again.</strong> One request at a time: a second one is answered <code>busy</code>. During
+the confirmation it also takes the reader back to step one, with the first text
+still in the bar. The bar does not close, because the document could then tell
+that Save had been clicked, and with it that the operator is there (§4.2). For the
+same reason neither step moves the frame or changes the size of the bar.</p>
+<p><strong>Why two places.</strong> A delay alone protects against a click already on its way, not
+against a page that keeps the reader clicking at one spot at an even pace. No
+rhythm of clicks at one place can reach both controls.</p>
 <p><strong>What this proves.</strong> A person with the operator's session clicked Save under that
-text. It does not prove they read it well, so the limits are small (2 KiB and
+text and confirmed it. It does not prove they read it well, so the limits are small (2 KiB and
 4 KiB) and <code>via: "document"</code> tells agents that the words came from script.</p>
 <p><strong>Why a separate route.</strong> <code>via: "document"</code> claims that a human confirmed
 something. If the general notes route accepted it as a field, any program with a

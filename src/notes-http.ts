@@ -13,7 +13,7 @@
  *
  * `/respond` is a route of its own rather than a `via` field on POST /notes: the
  * door decides the provenance. It is what the viewer shell calls after a human
- * clicks Save on its bar, so it accepts the browser session and nothing else — a
+ * clicks Save on its bar and then confirms, so it accepts the browser session and nothing else — a
  * Bearer caller is a program, and no program may claim a human confirmed it.
  */
 
