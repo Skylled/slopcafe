@@ -88,6 +88,7 @@ import {
 } from "./serve-retired-slug.js";
 import {
   liveCapFor,
+  creatorName,
   publishNoticeFor,
   READER_THEME_PREFIX,
   renderShell,
@@ -952,7 +953,7 @@ export async function serveBySlug(slug: string, req: Request, env: Env): Promise
     {
       createdAtIso: d.created_at,
       version: servedVer,
-      agentName: d.created_by_name,
+      agentName: creatorName(d.created_by_kind, d.created_by_name),
       title: servedTitle,
       description: servedDescription,
       visibility: d.visibility,

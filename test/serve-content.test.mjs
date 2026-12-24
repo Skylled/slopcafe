@@ -36,7 +36,7 @@ import {
   SHELL_CSP,
   shellCspFor,
 } from "../src/serve-policy.ts";
-import { READER_THEME_STYLE, serveHomepage, serveShell, serveShellScript, serveVersionShell, VIEWER_HELP_PATH } from "../src/serve-shell.ts";
+import { creatorName, READER_THEME_STYLE, serveHomepage, serveShell, serveShellScript, serveVersionShell, VIEWER_HELP_PATH } from "../src/serve-shell.ts";
 import { scriptedPrelude, VIEWER_BRIDGE_SCRIPT } from "../src/viewer-bridge.ts";
 import { mintSessionCookieValue } from "../src/session.ts";
 
@@ -869,6 +869,7 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   const html = await res.text();
   check("scripted shell: 200", res.status, 200);
   check("scripted shell: the frame has an accessible name", / title="Document"/.test(html), true);
+  check("byline: an operator's document is not a deleted agent's", [creatorName("operator", null), creatorName("agent", null), creatorName("agent", "Bot")].join(), "Operator,,Bot");
   check("scripted shell: scripted sandbox", html.includes(`<iframe sandbox="${SCRIPTED_SANDBOX}"`), true);
   check("scripted shell: data-doc-origin", html.includes(`data-doc-origin="${scrOrigin}"`), true);
   check("scripted shell: data-content-host", html.includes(`data-content-host="slopcafe.tech"`), true);

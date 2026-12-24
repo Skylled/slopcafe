@@ -586,7 +586,7 @@ export async function serveShell(
   // version the visitor can't see. LEFT so a revoked doc (current_ver = null)
   // still returns a row and falls through to the 404 below.
   const row = await env.META.prepare(
-    `select d.revoked_at, d.created_at, d.current_ver, d.published_ver, d.visibility, a.name as agent_name,
+    `select d.revoked_at, d.created_at, d.current_ver, d.published_ver, d.visibility, a.name as agent_name, d.created_by_kind,
        v.title as doc_title, v.description as doc_description
      from documents d
      left join agents a on a.id = d.created_by
@@ -601,6 +601,7 @@ export async function serveShell(
       published_ver: number | null;
       visibility: Visibility;
       agent_name: string | null;
+      created_by_kind: string;
       doc_title: string | null;
       doc_description: string | null;
     }>();
@@ -635,7 +636,7 @@ export async function serveShell(
       // The version the iframe will render — `/d/:id/raw` resolves the same
       // SERVED_VER_SQL rule, so the toolbar and the bytes always agree.
       version: served,
-      agentName: row.agent_name,
+      agentName: creatorName(row.created_by_kind, row.agent_name),
       title: row.doc_title,
       description: row.doc_description,
       visibility: row.visibility,
@@ -1062,6 +1063,11 @@ export type ScriptedFrame = {
   /** `<docOrigin>/d/:id/reset` — the "Reset saved data" target. */
   resetSrc: string;
 };
+
+/** The toolbar's byline: an operator-created document has no agent to name (0013), not a deleted one. */
+export function creatorName(kind: string, agentName: string | null): string | null {
+  return kind === "operator" ? "Operator" : agentName;
+}
 
 /**
  * Who wrote a version, for the scripted badge: ALWAYS the version's own
