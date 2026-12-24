@@ -15,7 +15,7 @@
  *
  *   {kind:"header", …}          page 1 only
  *   {kind:"agent"|…}            entity records — a document travels with ALL
- *                               of its versions and links on the same page
+ *                               of its versions, links and notes on the same page
  *   {kind:"footer", counts}     last page only
  *   {kind:"page", next_cursor}  EVERY page, always last: a page missing this
  *                               trailer was cut short mid-stream
@@ -39,9 +39,11 @@ export const BACKUP_FORMAT = "slopcafe-backup" as const;
  * per-version `script_profile` (migration 0022). Restore accepts both: a v1
  * file's version records carry no profile, and every v1 version is static by
  * construction (the scripted allowlist did not exist), so an omitted profile
- * restores as `"static"` — see `BackupVersionRecordSchema`.
+ * restores as `"static"` — see `BackupVersionRecordSchema`. `3` (migration 0023)
+ * adds `document_note` records and the document's `note_count`; older files hold
+ * no notes, and restoring one leaves existing notes alone.
  */
-export const BACKUP_FORMAT_VERSION = 2 as const;
+export const BACKUP_FORMAT_VERSION = 3 as const;
 
 export const BACKUP_PHASES = [
   "agents",

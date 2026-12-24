@@ -137,8 +137,13 @@ is the document's own origin. Turn `ALLOW_DOCUMENT_SCRIPTS` off and `/respond` i
 ## 5. Backup
 
 Notes travel in the document's unit (`document_note` records, format v3). A restore
-keeps ids, timestamps and attribution, then recounts the counters. Older files hold
-no notes and restore as before.
+keeps ids, timestamps and attribution, then recounts the counters. Notes follow
+their document: a skipped document keeps its own, so a restore never brings back a
+note the operator deleted.
+
+A file from before v3 has no notes to restore. Replacing from one leaves the
+existing notes alone, because "this file knows nothing about notes" must not read
+as "delete them". The `note_count` on each document record tells the two apart.
 
 ## 6. Not built, on purpose
 

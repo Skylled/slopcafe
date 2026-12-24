@@ -398,7 +398,10 @@ import {
  *     routes. New error codes `invalid_note`, `note_already_resolved`,
  *     `note_not_found`, `notes_full` (context `limit`) and new audit kind
  *     `document_note_deleted`: an exhaustive `ErrorCode` or `AuditKind` switch
- *     adds cases. No anonymous response mentions notes.
+ *     adds cases. No anonymous response mentions notes. Backup format v3
+ *     (`document_note` records, `BackupDocumentRecord.note_count`, footer
+ *     `document_notes`, `RestoreOutcome.kind` `document_note`); v1 and v2 files
+ *     still restore.
  */
 export const OPENAPI_INFO_VERSION = "4.0.0";
 

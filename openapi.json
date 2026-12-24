@@ -8988,6 +8988,10 @@
                   {
                     "type": "number",
                     "const": 2
+                  },
+                  {
+                    "type": "number",
+                    "const": 3
                   }
                 ]
               },
@@ -9253,6 +9257,11 @@
                     "type": "null"
                   }
                 ]
+              },
+              "note_count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               }
             },
             "required": [
@@ -9492,6 +9501,133 @@
             "properties": {
               "kind": {
                 "type": "string",
+                "const": "document_note"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "document_id": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "created_at": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+              },
+              "via": {
+                "type": "string",
+                "enum": [
+                  "operator",
+                  "agent",
+                  "document"
+                ]
+              },
+              "author_kind": {
+                "type": "string",
+                "enum": [
+                  "agent",
+                  "operator"
+                ]
+              },
+              "author_agent_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "author_client_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "version_no": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "body": {
+                "type": "string"
+              },
+              "data": {
+                "anyOf": [
+                  {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "propertyNames": {
+                          "type": "string"
+                        },
+                        "additionalProperties": {}
+                      },
+                      {
+                        "type": "array",
+                        "items": {}
+                      }
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "resolves": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "resolved_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "document_id",
+              "created_at",
+              "via",
+              "author_kind",
+              "author_agent_id",
+              "author_client_id",
+              "version_no",
+              "body",
+              "data",
+              "resolves",
+              "resolved_at"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
                 "const": "slug_tombstone"
               },
               "slug": {
@@ -9576,6 +9712,12 @@
                     "maximum": 9007199254740991
                   },
                   "document_links": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "document_notes": {
+                    "description": "Format v3.",
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 9007199254740991
@@ -12430,6 +12572,7 @@
                         "oauth_client",
                         "document",
                         "version",
+                        "document_note",
                         "slug_tombstone"
                       ]
                     },
@@ -12440,7 +12583,7 @@
                   "description": "Null when the line failed schema validation (`invalid`)."
                 },
                 "key": {
-                  "description": "agent/key id, client_id, public_id, `<public_id>#v<n>`, or slug. Null for `invalid`.",
+                  "description": "agent/key/note id, client_id, public_id, `<public_id>#v<n>`, or slug. Null for `invalid`.",
                   "type": [
                     "string",
                     "null"

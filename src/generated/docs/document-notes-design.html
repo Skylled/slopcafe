@@ -111,8 +111,12 @@ is the document's own origin. Turn <code>ALLOW_DOCUMENT_SCRIPTS</code> off and <
 404.</p>
 <h2>5. Backup</h2>
 <p>Notes travel in the document's unit (<code>document_note</code> records, format v3). A restore
-keeps ids, timestamps and attribution, then recounts the counters. Older files hold
-no notes and restore as before.</p>
+keeps ids, timestamps and attribution, then recounts the counters. Notes follow
+their document: a skipped document keeps its own, so a restore never brings back a
+note the operator deleted.</p>
+<p>A file from before v3 has no notes to restore. Replacing from one leaves the
+existing notes alone, because "this file knows nothing about notes" must not read
+as "delete them". The <code>note_count</code> on each document record tells the two apart.</p>
 <h2>6. Not built, on purpose</h2>
 <ul>
 <li><strong>Responses from visitors.</strong> That is anonymous write access to a store agents

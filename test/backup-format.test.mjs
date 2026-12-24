@@ -166,10 +166,28 @@ check("a JSON scalar line → invalid", invalidFor("42") === "not a JSON object"
 check("unknown kind → invalid (names the discriminator)", (invalidFor({ kind: "settings", x: 1 }) ?? "").startsWith("kind:"));
 check("missing kind → invalid", invalidFor({ id: AG }) !== null);
 // QL-871 PR 3: format v2 adds per-version `script_profile`; v1 files still restore.
-check("this build writes format v2", BACKUP_FORMAT_VERSION === 2);
 check("a v1 header still validates (older backups restore)", invalidFor({ ...header, version: 1 }) === null);
 check("a v2 header validates", invalidFor({ ...header, version: 2 }) === null);
-check("a v3 header → invalid at the header line", (invalidFor({ ...header, version: 3 }) ?? "").includes("version"));
+check("a v3 header validates", invalidFor({ ...header, version: 3 }) === null);
+check("this build writes v3", BACKUP_FORMAT_VERSION === 3);
+{
+  // Notes (format v3, migration 0023).
+  const note = {
+    kind: "document_note", id: "11111111-1111-4111-8111-111111111111", document_id: DOC, created_at: "2026-01-01T00:00:00.000Z",
+    via: "document", author_kind: "operator", author_agent_id: null, author_client_id: null, version_no: 1,
+    body: "B", data: { pick: "B" }, resolves: null, resolved_at: null,
+  };
+  check("a note validates", invalidFor(note) === null);
+  check("a resolved agent note validates", invalidFor({ ...note, via: "agent", author_kind: "agent", author_agent_id: note.id, resolves: note.id, resolved_at: note.created_at }) === null);
+  check("a note can't claim an agent wrote it at the operator's door", invalidFor({ ...note, author_kind: "agent" }) !== null);
+  check("...or the reverse", invalidFor({ ...note, via: "agent" }) !== null);
+  check("an unknown via is refused", invalidFor({ ...note, via: "visitor" }) !== null);
+  check("scalar data is refused", invalidFor({ ...note, data: "x" }) !== null);
+  check("a document with note_count validates", invalidFor({ ...doc, note_count: 2 }) === null);
+  check("a v2 document (no note_count) validates", invalidFor(doc) === null && !("note_count" in doc));
+  check("a footer with and without document_notes validates", invalidFor(footer) === null && invalidFor({ ...footer, counts: { ...footer.counts, document_notes: 2 } }) === null);
+}
+check("a v4 (future) header → invalid at the header line", (invalidFor({ ...header, version: 4 }) ?? "").includes("version"));
 check("a v1 version record (no script_profile) validates — restores as static", invalidFor(ver) === null && !("script_profile" in ver));
 check("a version with script_profile static validates", invalidFor({ ...ver, script_profile: "static" }) === null);
 check("a version with script_profile scripted validates", invalidFor({ ...ver, script_profile: "scripted" }) === null);

@@ -848,8 +848,8 @@ one call handles the whole match.
 
 A backup is a stream of NDJSON pages from `GET /admin/backup` (issue #9): every
 agent, key (as its hash under **this** deployment's pepper), OAuth-client
-binding, document, version — **with both R2 blobs inline** — link row and slug
-tombstone. It is a **same-deployment disaster-recovery** artifact: it restores
+binding, document, version — **with both R2 blobs inline** — link row, note and
+slug tombstone. It is a **same-deployment disaster-recovery** artifact: it restores
 into the deployment that made it (same pepper, same bindings). Moving a corpus
 between deployments is a different problem, deliberately not solved here.
 
@@ -932,7 +932,8 @@ Fine for a one-off; use the loop for anything scheduled.
 reports `aborted: "invalid_records"`. `replace` on a live document also
 **drops** D1 versions the page lacks (`drops_versions:…` in the `verify` plan)
 — that is what "make it look like the backup" means; read the plan before
-applying.
+applying. It also replaces the document's notes with the file's, unless the file
+is older than format v3.
 
 **Console.** The same form: **Maintenance** → **Backup & restore** → choose the
 `.ndjson` page, **verify** or **apply**, **skip** or **replace** → **Run

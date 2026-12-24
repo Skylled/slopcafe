@@ -2044,21 +2044,22 @@ attachment`, streamed. One JSON object per line, discriminated on `kind`:
 
 | `kind` | When | Fields |
 |---|---|---|
-| `header` | first line of page 1 | `format: "slopcafe-backup"`, `version: 2` (restore also accepts `1`), `exported_at`, `instance` (origin), `contract_version`, `sanitizer_v`, `converter_v` |
+| `header` | first line of page 1 | `format: "slopcafe-backup"`, `version: 3` (restore also accepts `1` and `2`), `exported_at`, `instance` (origin), `contract_version`, `sanitizer_v`, `converter_v` |
 | `agent` | | `id`, `name`, `created_at` |
 | `agent_key` | | `id`, `agent_id`, `key_prefix`, `key_hash` (HMAC under the pepper — **treat the file like the keys table**), `revoked_at`, `expires_at`, `created_at` |
 | `oauth_client` | | `client_id`, `agent_id`, `created_at` — the D1 binding only; the provider's KV half is not exported |
-| `document` | | `id`, `public_id`, `current_ver`, `published_ver`, `created_by`, `created_by_kind`, `revoked_at`, `created_at`, `updated_at`, `slug`, `visibility`, `tags` (array), `status`, `superseded_by` |
+| `document` | | `id`, `public_id`, `current_ver`, `published_ver`, `created_by`, `created_by_kind`, `revoked_at`, `created_at`, `updated_at`, `slug`, `visibility`, `tags` (array), `status`, `superseded_by`, `note_count` (format v3; how many `document_note` records follow) |
 | `version` | after its document | `document_id`, `version_no`, `size_bytes`, `sanitizer_v`, `source_format`, `script_profile` (format v2; omitted in a v1 file and restored as `static`. Restore re-renders `S` under that profile's allowlist), `source_size_bytes`, `source_sha256`, `title`, `description`, `author_kind`, `author_agent_id`, `created_at`, `r2_key`, `source_r2_key`, **`html_b64`**, **`source_b64`** — both blobs, standard base64; `null` for a revoked document (its bytes were purged), and `source_b64` also `null` for a pre-0008 version |
 | `document_link` | after its document's versions | `src_doc_id`, `position`, `target_kind`, `target_value` |
+| `document_note` | after its document's links | format v3: `id`, `document_id`, `created_at`, `via`, `author_kind`, `author_agent_id`, `author_client_id`, `version_no`, `body`, `data`, `resolves`, `resolved_at` |
 | `slug_tombstone` | | `slug`, `document_id`, `retired_at`, `reason`, `redirect_to` |
 | `footer` | last page only | `counts` — `count(*)` per table at export end, to check a concatenated file against |
 | `page` | **last line of every page** | `next_cursor` (string, or `null` after the footer) |
 
 The walk is five phases in a fixed order — `agents → agent_keys →
 oauth_clients → documents → slug_tombstones` — each ascending by creation, so
-a restore replays in FK order. **A document travels with all of its versions
-and links on one page.** A response whose last line is not a `page` record was
+a restore replays in FK order. **A document travels with all of its versions,
+links and notes on one page.** A response whose last line is not a `page` record was
 cut short (the stream errors out rather than pretending completeness) —
 re-request that page from the same cursor.
 
@@ -2106,6 +2107,11 @@ What restore does, and does not, do:
   [`POST /admin/documents/:id/slug`](#post-admindocumentspublic_idslug).
 - **FTS is rebuilt and links re-extracted** from the re-rendered render;
   vectors sync best-effort (`waitUntil`), like every write.
+- **[Notes](#post-dpublic_idnotes) follow their document.** When a document is
+  written, its notes are replaced with the file's, keeping ids, timestamps and
+  attribution. A skipped document keeps the notes it has, so a restore never
+  brings back one you deleted. A file older than format v3 knows nothing about
+  notes and leaves them alone.
 - **Fails closed.** Every line is validated against the record schema first; a
   page with **any** invalid line is rejected whole in `apply` mode
   (`aborted: "invalid_records"`, nothing written, every other record

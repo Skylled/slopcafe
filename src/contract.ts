@@ -1816,8 +1816,10 @@ export const BackupHeaderRecordSchema = z.object({
   kind: z.literal("header"),
   format: z.literal("slopcafe-backup"),
   // 2 since QL-871 PR 3 (per-version `script_profile`); 1 still restores, its
-  // versions read as static. Anything else is a format this build can't vouch for.
-  version: z.union([z.literal(1), z.literal(2)]),
+  // versions read as static. 3 since migration 0023 (`document_note` records and a
+  // document's `note_count`); 1 and 2 hold no notes. Anything else is a format
+  // this build can't vouch for.
+  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   exported_at: z.string(),
   instance: z.string().describe("The exporting deployment's origin."),
   contract_version: z.string().describe("`info.version` of the exporting build's openapi.json."),
@@ -1872,6 +1874,11 @@ export const BackupDocumentRecordSchema = z
     tags: z.array(z.string().max(64)).max(64),
     status: DocumentStatusSchema,
     superseded_by: BackupPublicId.nullable(),
+    // Format v3. How many `document_note` records follow. Its ABSENCE is what
+    // tells a restore the file predates notes, so replacing a document from an
+    // old backup leaves its notes alone instead of reading "no notes" as "delete
+    // them". Per document, because the header is only on page 1.
+    note_count: z.number().int().nonnegative().optional(),
   })
   // The two invariants the write path holds at every edge (CLAUDE.md, Storage
   // model): a live document has a current version, and a PUBLIC live document
@@ -1923,6 +1930,31 @@ export const BackupVersionRecordSchema = z.object({
   source_b64: BackupBase64.nullable(),
 });
 
+/** One note (migration 0023, format v3), after its document's versions and links.
+ *  Restored with id, timestamps and attribution as recorded; the size limits are
+ *  applied by restore through the writer's own validator. */
+export const BackupDocumentNoteRecordSchema = z
+  .object({
+    kind: z.literal("document_note"),
+    id: BackupUuid,
+    document_id: BackupUuid,
+    created_at: BackupTimestamp,
+    via: NoteViaSchema,
+    author_kind: BackupAuthorKind,
+    author_agent_id: BackupUuid.nullable(),
+    author_client_id: z.string().min(1).max(200).nullable(),
+    version_no: z.number().int().positive(),
+    body: z.string(),
+    data: NoteDataSchema.nullable(),
+    resolves: BackupUuid.nullable(),
+    resolved_at: BackupTimestamp.nullable(),
+  })
+  // The table's own CHECK: `via` and `author_kind` can't disagree.
+  .refine((n) => (n.via === "agent") === (n.author_kind === "agent"), {
+    message: "via and author_kind disagree",
+    path: ["via"],
+  });
+
 /** Exported for completeness/audit; restore RE-EXTRACTS links from the
  *  re-rendered H (migration 0016's write-path rule) and ignores these rows. */
 export const BackupDocumentLinkRecordSchema = z.object({
@@ -1953,6 +1985,7 @@ export const BackupFooterRecordSchema = z.object({
     documents: z.number().int().nonnegative(),
     versions: z.number().int().nonnegative(),
     document_links: z.number().int().nonnegative(),
+    document_notes: z.number().int().nonnegative().optional().describe("Format v3."),
     slug_tombstones: z.number().int().nonnegative(),
   }),
 });
@@ -1972,6 +2005,7 @@ export const BackupRecordSchema = z.discriminatedUnion("kind", [
   BackupDocumentRecordSchema,
   BackupVersionRecordSchema,
   BackupDocumentLinkRecordSchema,
+  BackupDocumentNoteRecordSchema,
   BackupSlugTombstoneRecordSchema,
   BackupFooterRecordSchema,
   BackupPageRecordSchema,
@@ -1984,6 +2018,7 @@ export type BackupOAuthClientRecord = z.infer<typeof BackupOAuthClientRecordSche
 export type BackupDocumentRecord = z.infer<typeof BackupDocumentRecordSchema>;
 export type BackupVersionRecord = z.infer<typeof BackupVersionRecordSchema>;
 export type BackupDocumentLinkRecord = z.infer<typeof BackupDocumentLinkRecordSchema>;
+export type BackupDocumentNoteRecord = z.infer<typeof BackupDocumentNoteRecordSchema>;
 export type BackupSlugTombstoneRecord = z.infer<typeof BackupSlugTombstoneRecordSchema>;
 export type BackupFooterRecord = z.infer<typeof BackupFooterRecordSchema>;
 
@@ -2004,13 +2039,13 @@ export type RestoreAction = z.infer<typeof RestoreActionSchema>;
 export const RestoreOutcomeSchema = z.object({
   line: z.number().int().positive().describe("1-based line in the submitted body."),
   kind: z
-    .enum(["agent", "agent_key", "oauth_client", "document", "version", "slug_tombstone"])
+    .enum(["agent", "agent_key", "oauth_client", "document", "version", "document_note", "slug_tombstone"])
     .nullable()
     .describe("Null when the line failed schema validation (`invalid`)."),
   key: z
     .string()
     .nullable()
-    .describe("agent/key id, client_id, public_id, `<public_id>#v<n>`, or slug. Null for `invalid`."),
+    .describe("agent/key/note id, client_id, public_id, `<public_id>#v<n>`, or slug. Null for `invalid`."),
   action: RestoreActionSchema.describe(
     "create/replace/skip: the plan (verify) or the result (apply). corrupt: source bytes do not hash to " +
       "the recorded source_sha256. source_unavailable: a live document's version has no source (pre-0008). " +

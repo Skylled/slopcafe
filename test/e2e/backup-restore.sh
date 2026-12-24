@@ -72,6 +72,14 @@ C=$(curl -sS -X POST "$B/d" -H "authorization: Bearer $KEY" -H 'content-type: te
 curl -sS -X PUT "$B/d/$C" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'If-Match: "v1"' \
   --data-binary '<h1>E2E backup charlie</h1><p>version two</p>' >/dev/null
 echo "== docs A=$A B=$BPUB C=$C published =="
+# Notes on B: an operator question the agent answered, and one left open.
+note() { curl -sS -X POST "$B/d/$BPUB/notes" -H "authorization: Bearer $1" -H 'content-type: application/json' -d "$2" | jq -r '.note.id'; }
+notes_of() { curl -sS "$B/d/$BPUB/notes?state=all" -H "authorization: Bearer $KEY" | jq -S -c '.notes'; }
+N1=$(note "$OP" '{"body":"Is the bun toasted?","data":{"q":1}}')
+N2=$(note "$KEY" "{\"body\":\"Yes, since v1.\",\"resolves\":\"$N1\"}")
+N3=$(note "$OP" '{"body":"Add a photo."}')
+[ -n "$N3" ] && [ "$N3" != null ] || { echo "FATAL: notes failed"; exit 1; }
+B_NOTES_BEFORE=$(notes_of)
 
 B_TEXT_BEFORE=$(curl -sS "$B/d/$BPUB/text" -H "authorization: Bearer $KEY")
 A_TEXT_BEFORE=$(curl -sS "$B/d/$A/text" -H "authorization: Bearer $KEY")
@@ -98,7 +106,7 @@ while :; do
     ck "export: content-type is application/x-ndjson" "true" "$(grep -qi '^content-type: application/x-ndjson' "$WORK/hdr" && echo true || echo false)"
     ck "export: served as an attachment" "true" "$(grep -qi '^content-disposition: attachment; filename="slopcafe-backup-' "$WORK/hdr" && echo true || echo false)"
     ck "export: page 1 opens with the header record" "header" "$(head -n1 "$WORK/page.ndjson" | jq -r '.kind')"
-    ck "  ...format + version pinned (v2 since QL-871 PR 3)" "slopcafe-backup/2" "$(head -n1 "$WORK/page.ndjson" | jq -r '"\(.format)/\(.version)"')"
+    ck "  ...format + version pinned (v3 since migration 0023)" "slopcafe-backup/3" "$(head -n1 "$WORK/page.ndjson" | jq -r '"\(.format)/\(.version)"')"
     ck "  ...instance is this deployment's origin" "$ORIGIN" "$(head -n1 "$WORK/page.ndjson" | jq -r '.instance')"
     ck "  ...sanitizer_v is the live one" "$SAN_V" "$(head -n1 "$WORK/page.ndjson" | jq -r '.sanitizer_v')"
   fi
@@ -157,9 +165,9 @@ ck "verify (whole file): C's two versions each report skip" "skip,skip" "$(echo 
 # 3. Revoke B, then restore it from the file
 # =============================================================================
 jq -c --arg b "$BPUB" --arg id "$BID" \
-  'select((.kind=="document" and .public_id==$b) or (.kind=="version" and .document_id==$id) or (.kind=="document_link" and .src_doc_id==$id))' \
+  'select((.kind=="document" and .public_id==$b) or (.kind=="version" and .document_id==$id) or (.kind=="document_link" and .src_doc_id==$id) or (.kind=="document_note" and .document_id==$id))' \
   "$WORK/all.ndjson" > "$WORK/b.ndjson"
-ck "B's unit extracted (doc + version + link)" "3" "$(wc -l < "$WORK/b.ndjson" | tr -d ' ')"
+ck "B's unit extracted (doc + version + link + 3 notes)" "6" "$(wc -l < "$WORK/b.ndjson" | tr -d ' ')"
 
 curl -sS -X DELETE "$B/d/$BPUB" -H "authorization: Bearer $OP" >/dev/null
 ck "revoke: B is gone (/text -> 404)" "404" "$(curl -sS -o /dev/null -w '%{http_code}' "$B/d/$BPUB/text" -H "authorization: Bearer $KEY")"
@@ -199,6 +207,27 @@ ck "restored: source_sha256 recomputed equals the recorded one" \
 ck "restored: updated_at stamped now (a restore is a change on this instance)" "fresh" \
   "$(q "select case when updated_at > created_at then 'fresh' else 'stale' end as v from documents where public_id = '$BPUB'")"
 
+ck "restored: notes identical (ids, times, authors, answers)" "$B_NOTES_BEFORE" "$(notes_of)"
+ck "restored: note counters recounted" "1/1" "$(q "select open_notes_for_agent || '/' || open_notes_for_operator as v from documents where public_id = '$BPUB'")"
+
+# =============================================================================
+# 3b. Notes follow their document
+# =============================================================================
+ck "notes: footer counts them" "$(jq -r 'select(.kind=="document_note") | .id' "$WORK/all.ndjson" | wc -l | tr -d ' ')" "$(jq -r 'select(.kind=="footer") | .counts.document_notes' "$WORK/all.ndjson")"
+restore() { curl -sS -X POST "$B/admin/restore?mode=$1&on_conflict=$2" -H "authorization: Bearer $OP" --data-binary @"$3"; }
+curl -sS -X DELETE "$B/admin/documents/$BPUB/notes/$N3" -H "authorization: Bearer $OP" >/dev/null
+ck "notes: a skipped document does not bring back a deleted note" "true/2" "$(restore apply skip "$WORK/b.ndjson" | jq -r '.ok')/$(notes_of | jq length)"
+jq -c 'select(.kind!="document_note") | if .kind=="document" then del(.note_count) else . end' "$WORK/b.ndjson" > "$WORK/b_v2.ndjson"
+ck "notes: replacing from a pre-v3 file leaves them alone" "true/2" "$(restore apply replace "$WORK/b_v2.ndjson" | jq -r '.ok')/$(notes_of | jq length)"
+jq -c 'select(.kind!="document_note") | if .kind=="document" then .note_count=0 else . end' "$WORK/b.ndjson" > "$WORK/b_none.ndjson"
+ck "notes: replacing from a v3 file with none removes them" "true/0" "$(restore apply replace "$WORK/b_none.ndjson" | jq -r '.ok')/$(notes_of | jq length)"
+jq -c --arg n "$N3" 'if .kind=="document_note" and .id==$n then .body=("x"*9000) else . end' "$WORK/b.ndjson" > "$WORK/b_big.ndjson"
+ck "notes: an oversized note is rejected by name" "rejected" "$(restore verify replace "$WORK/b_big.ndjson" | jq -r --arg n "$N3" '.outcomes[] | select(.key==$n) | .action')"
+jq -c 'select(.kind=="document_note")' "$WORK/b.ndjson" > "$WORK/b_notes.ndjson"
+ck "notes: never without their document" "missing_dependency" "$(restore apply replace "$WORK/b_notes.ndjson" | jq -r '[.outcomes[].action] | unique | join(",")')"
+ck "notes: the full file puts them back" "$B_NOTES_BEFORE" "$(restore apply replace "$WORK/b.ndjson" >/dev/null; notes_of)"
+B_KEY_AFTER=$(r2key "$BPUB" 1)
+
 # =============================================================================
 # 4. The render rule: a tampered H in the file never reaches the render
 # =============================================================================
@@ -232,7 +261,7 @@ ck "corrupt sha: apply changed nothing (same R2 key)" "$B_KEY_TAMPERED" "$(r2key
 AI=$(curl -sS -o "$WORK/invalid.json" -w '%{http_code}' -X POST "$B/admin/restore?mode=apply&on_conflict=replace" -H "authorization: Bearer $OP" --data-binary @"$WORK/b_invalid.ndjson")
 ck "invalid line: 207" "207" "$AI"
 ck "invalid line: aborted=invalid_records" "invalid_records" "$(jq -r '.aborted' "$WORK/invalid.json")"
-ck "invalid line: the bad line is reported by number" "4/invalid" "$(jq -r '.outcomes[] | select(.action=="invalid") | "\(.line)/\(.action)"' "$WORK/invalid.json")"
+ck "invalid line: the bad line is reported by number" "7/invalid" "$(jq -r '.outcomes[] | select(.action=="invalid") | "\(.line)/\(.action)"' "$WORK/invalid.json")"
 ck "invalid line: every other record is skip/page_rejected" "0" "$(jq -r '[.outcomes[] | select(.action != "invalid" and (.action != "skip" or .reason != "page_rejected"))] | length' "$WORK/invalid.json")"
 ck "invalid line: NOTHING applied (same R2 key)" "$B_KEY_TAMPERED" "$(r2key "$BPUB" 1)"
 VI=$(curl -sS -X POST "$B/admin/restore?mode=verify&on_conflict=replace" -H "authorization: Bearer $OP" --data-binary @"$WORK/b_invalid.ndjson")
