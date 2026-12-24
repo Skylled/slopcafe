@@ -417,15 +417,20 @@ export function deriveTitleFromHtml(cleanedHtml: string): string | null {
 }
 
 const MATH_RE = /<math\b[\s\S]*?<\/math>/g;
-const TEX_ANNOTATION_RE = /<annotation encoding="application\/x-tex">([\s\S]*?)<\/annotation>/;
+const ANNOTATION_RE = /<annotation\b((?:"[^"]*"|[^">])*)>([\s\S]*?)<\/annotation>/g;
+const TEX_ENCODING_RE = /\sencoding="application\/x-tex"/i;
 
 /**
  * A formula in a heading becomes `$tex$`, as in the text channel. Without this
- * the tag strip would print it twice: once as loose tokens, once as TeX.
+ * the tag strip would print it twice: once as loose tokens, once as TeX. Any
+ * other annotation is invisible on the page, so it stays out of the title.
  */
 function mathToText(math: string): string {
-  const tex = TEX_ANNOTATION_RE.exec(math)?.[1]?.trim();
-  return tex ? `$${tex}$` : math;
+  for (const [, attrs, body] of math.matchAll(ANNOTATION_RE)) {
+    const tex = TEX_ENCODING_RE.test(attrs!) ? body!.trim() : "";
+    if (tex) return `$${tex}$`;
+  }
+  return math.replace(ANNOTATION_RE, " ");
 }
 
 /**

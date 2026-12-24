@@ -60,6 +60,11 @@ for (const [name, sanitize] of [["static", m.sanitize], ["scripted", m.sanitize_
 }
 check("prose dollars: no advisory", write("costs $5 to $10, or $5–$10").adv, { stripped: [], will_not_render: [] });
 check("a hand-written <code> isn't a formula", detectAdvisories("", '<code class="x">$x$</code>').will_not_render, []);
+{
+  // A scripted document may hold that markup in a string; nothing is untypeset.
+  const html = m.sanitize_scripted(`<p>k</p><script>const s = '<code class="math-unrendered" title="math not typeset: x">';</script>`);
+  check("the fallback's markup in a script isn't a formula", detectAdvisories(html, html, { profile: "scripted" }).will_not_render, []);
+}
 
 // --- hand-written MathML -----------------------------------------------------
 {
@@ -77,6 +82,13 @@ check("a hand-written <code> isn't a formula", detectAdvisories("", '<code class
 check("H1 with math → TeX once, no loose tokens", deriveTitleFromHtml(write("# On $x^2$ and $a<b$").cleaned), "On $x^2$ and $a<b$");
 check("title fallback (no H1)", deriveTitleFromHtml(write("Let $n$ be").cleaned), "Let $n$ be");
 check("H1 with bare MathML keeps its tokens", deriveTitleFromHtml("<h1>A <math><mi>x</mi></math></h1>"), "A x");
+{
+  const title = (attrs) => deriveTitleFromHtml(
+    m.sanitize(`<h1>A <math><semantics><mi>x</mi><annotation ${attrs}>hidden</annotation></semantics></math></h1>`),
+  );
+  check("title: the annotation may carry other attributes", title('id="t" encoding="Application/X-TeX"'), "A $hidden$");
+  check("title: an annotation nobody sees stays out", title('encoding="text/plain"'), "A x");
+}
 
 // --- depth guards ------------------------------------------------------------
 {
@@ -85,6 +97,7 @@ check("H1 with bare MathML keeps its tokens", deriveTitleFromHtml("<h1>A <math><
   check("heavy formula: typeset", heavy.cleaned.includes("<mtable"), true);
   check("heavy formula: far under the 512 depth limit", maxNestingDepth(heavy.html) < 40, true);
   const deep = `$${"\\sqrt{".repeat(45)}x${"}".repeat(45)}$`;
+  check("deep formula: typeset", m.markdown_to_html(deep).includes("<msqrt>"), true);
   check("deep formula: pre-screen depth is bounded", maxNestingDepth(m.markdown_to_html(deep)) < 120, true);
   check("deep formula: precise depth agrees", m.max_dom_depth(m.sanitize(m.markdown_to_html(deep))) < 120, true);
 

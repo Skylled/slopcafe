@@ -74,9 +74,18 @@ so it does detect them. Firefox and Safari were not tested.</p>
 <p><strong>The agent face.</strong> Hand-written MathML can show a human one formula and carry
 different TeX for an agent. This is hidden text, which HTML already allows in
 other ways, and agents must treat document text as untrusted regardless. What we
-do guarantee is that the annotation can't escape its delimiters: TeX containing a
-bare <code>$</code>, unbalanced braces or a blank line is emitted as a code span, and <code>&lt;</code>
-before a letter gets a space after it so that it can't read as a tag.</p>
+do guarantee is that the annotation can't escape its delimiters or imitate the
+text channel's own notation:</p>
+<ul>
+<li>TeX with a bare <code>$</code>, unbalanced braces, a blank line, a backtick, or something
+that reads as a control marker (<code>[input …]</code>) is emitted as a code span.</li>
+<li>When a line of it would start a fence, heading, list or quote, or the formula
+sits in a heading, link or table cell, its lines are joined. If a <code>%</code> comment
+makes that impossible, it is emitted as a code span.</li>
+<li><code>&lt;</code> before a letter gets a space after it so that it can't read as a tag.</li>
+</ul>
+<p>A dollar sign in prose is <em>not</em> escaped, so <code>$…$</code> in the text channel is a
+reading aid and no proof that the page shows a formula.</p>
 <h2>Limits, and why they exist</h2>
 <p><code>math-core</code> is recursive and unbounded. In WASM a stack overflow is a trap, and
 a trapped module fails <strong>every</strong> later call in that isolate, so one bad formula
