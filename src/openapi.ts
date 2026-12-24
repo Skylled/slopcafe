@@ -1411,7 +1411,7 @@ const ROUTES: Route[] = [
       "publishing this change?\": `to` = the current version; `from` = the published version when it is older than " +
       "`to`, else the version before `to`. A version compared with itself is an empty diff, not an error. " +
       "`representation` / `format` mean what they mean on MCP `read_document`; a source comparison carries " +
-      "`unsanitized: true`. Markdown omits styling and script: check `markup_only` and the sides' `script_profile`. " +
+      "`unsanitized: true`. Markdown omits styling and elides large script blocks: check `markup_only` and the sides' `script_profile`. " +
       "Requires a credential — an agent key OR operator (token/session); operator ≥ agent.",
     security: SEC.reader,
     params: [
@@ -1553,13 +1553,15 @@ const ROUTES: Route[] = [
       {
         name: "view",
         in: "query",
-        description: "What to compare. Default `markdown`, or `html` when either version is scripted (Markdown cannot show script).",
+        description: "What to compare. Default `markdown`, or `html` when either version is scripted (Markdown elides large script blocks).",
         schema: { type: "string", enum: ["markdown", "html", "source"] },
       },
     ],
     responses: [
       html(200, "HTML review page, or a sign-in card when logged out (no DB hit)."),
+      html(400, "HTML card: `from` or `to` is not a positive integer."),
       html(404, "Plain-text 'Not Found' (also for a non-operator credential), or an HTML card when the document has no such version."),
+      html(409, "HTML card: `view=source`, and one of the versions has no retained source."),
     ],
   },
   {
@@ -1579,6 +1581,7 @@ const ROUTES: Route[] = [
     ],
     responses: [
       html(200, "HTML page with the escaped text, or a sign-in card when logged out (no DB hit)."),
+      html(400, "HTML card: `version` is not a positive integer."),
       html(404, "Plain-text 'Not Found' (also for a non-operator credential), or an HTML card when the document has no such version."),
       html(409, "HTML card: that version has no retained source."),
     ],

@@ -534,7 +534,7 @@ the world sees" vs "what was last written", and don't reconcile them by
 preferring one.
 
 **The [Markdown twin](#get-dpublic_idmd-and-get-sslugmd) has its own tag space**
-(`"md1-v3-…"`). It never matches an HTML `If-None-Match`, and sending it as
+(`"md1-<public_id>-v3-…"`). It never matches an HTML `If-None-Match`, and sending it as
 `If-Match` is a `400`, never a guess at a version.
 
 ### Byte-exact integrity (`X-Content-SHA256`)
@@ -673,7 +673,9 @@ the API and MCP. What changes for an API client:
 
 Use `/text`, `/source`, MCP, a Bearer `/raw`, or the
 [Markdown twin](#get-dpublic_idmd-and-get-sslugmd) (`.md`, anonymous for a public
-document) for programmatic reads; none of them change in either mode. The twin
+document) for programmatic reads; none of them change in either mode. (A Bearer
+`/raw` of a *scripted* version needs `X-Accept-Script-Profile: scripted`; see
+[Script profiles](#script-profiles).) The twin
 is served by the app origin only: on a content host, `/d/:public_id.md` redirects
 there like every other `/d/*` path.
 
@@ -828,8 +830,10 @@ static text **plus** the document's logic, data and inputs (converter
 blocks with the element's `#id`, and controls as markers such as
 `[input number #amount min=0 default=5]`. A block over 32 KiB, or one that would
 take the document past 256 KiB of code, is replaced by a one-line
-`[js block #id elided: N bytes; …]` marker; fetch `/raw` with a Bearer credential
-or `/source` for the full body. Script is never run, so whatever it would draw is
+`[js block #id elided: N bytes; …]` marker; for the full body fetch `/source`, or
+`/raw` with a Bearer credential and `X-Accept-Script-Profile: scripted` (without
+that header a scripted version's `/raw` is a placeholder; and on a public document
+`/raw` is the published version, not the current one). Script is never run, so whatever it would draw is
 absent. The publishing guide's "What the text channel shows" lists every form.
 Everything shown comes from the sanitized bytes, so nothing the sanitizer removed
 can appear.
@@ -1454,7 +1458,7 @@ is JSON-quoted on one line. `version` is the version you are reading. Nothing
 here says whether a newer, unpublished one exists, and tags, status, author and
 an unrelated slug are never included.
 
-Headers: an `ETag` of its own (`"md1-v<n>-<converter>"`; revalidate with
+Headers: an `ETag` of its own (`"md1-<public_id>-v<n>-<converter>"`; revalidate with
 `If-None-Match` for a `304`, checked after the access gate),
 `X-Converter-Version`, `X-Sanitizer-Version`, `X-Script-Profile`,
 `Vary: Accept, Authorization, Cookie`, `Cache-Control: no-store`,
@@ -1645,7 +1649,7 @@ is an empty diff, not an error. `from` may be newer than `to`.
   "to": { "version": 5, "title": "Report", "description": null, "source_format": "markdown", "script_profile": "static", "sanitizer_v": "ammonia-v1.8" },
   "current_version": 5,
   "published_version": 3,
-  "converter_v": "awh-md-v3",
+  "converter_v": "awh-md-v4",
   "tags": [],
   "slug": null,
   "status": "active",
@@ -3477,8 +3481,11 @@ config-gated (`ALLOW_DOCUMENT_SCRIPTS` on top of `CONTENT_ORIGIN`) and off by
 default; see [Script profiles](#script-profiles).
 
 `4.0.0` (window open since 2026-12-24) is a **MAJOR**. Its ledger lives above
-`OPENAPI_INFO_VERSION` in `src/openapi.ts`. For scripted documents it carries
-three breaks: a credentialed byte read of a scripted version returns a
+`OPENAPI_INFO_VERSION` in `src/openapi.ts`. For every document it carries one
+break: `GET /d/:public_id` and `GET /s/:slug` answer a request that names
+`text/markdown` in `Accept` with the
+[Markdown twin](#get-dpublic_idmd-and-get-sslugmd), where it used to get HTML.
+For scripted documents it carries three more: a credentialed byte read of a scripted version returns a
 placeholder unless it opts in; requesting `scripted` where scripts are off is
 `409 scripts_disabled`, was `400 bad_request`; and an agent update that omits
 the profile now inherits `scripted`, where `3.3.0` stored it as `static`. It
@@ -3487,7 +3494,7 @@ input, and required `visibility` / `published_version` fields on every write
 response. See [Script profiles](#script-profiles).
 
 The first-party Dart CLI re-pinned at the landing (`cli/tool/CONTRACT_VERSION`
-is `3.0.1`).
+is `4.0.0`).
 
 > **For the earlier `1.x` → `2.0.0` migration, re-pinning was not the whole
 > migration.** Break 5 below changes what

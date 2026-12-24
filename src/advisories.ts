@@ -75,8 +75,7 @@ export type AdvisoryOptions = {
    * Whether a NEW write on this instance could ask for the scripted profile
    * (`allowDocumentScripts`, decided by the caller — this module stays pure).
    * When true, the "script stripped" entry of a static write says how. Set only
-   * by the live write path: a source read or a restore is not a moment at which
-   * anyone can opt in.
+   * by the write cores; a source read is not a moment at which anyone can opt in.
    */
   scriptsAvailable?: boolean;
 };
