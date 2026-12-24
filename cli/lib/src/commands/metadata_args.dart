@@ -72,3 +72,24 @@ void reportWriteProfile(
   if (report.warning != null) out.warn(report.warning!);
   if (report.note != null) out.note(report.note!);
 }
+
+/// Say so when a write landed behind the publication gate.
+///
+/// `✓ updated → v7` followed by the document's URL reads as "that URL now shows
+/// v7". On a public document it doesn't until an operator promotes v7, and the
+/// response states both halves (`visibility`, `published_version`).
+///
+/// It names no promote verb on purpose: promotion is operator-only at every
+/// door, so the CLI points at where an operator does it instead of implying a
+/// flag it will never have.
+void reportPublication(Output out, WriteResponse r) {
+  if (r.visibility != 'public' || r.publishedVersion == r.version) return;
+  final served = r.publishedVersion != null
+      ? 'readers still see v${r.publishedVersion}'
+      : 'nothing is published yet';
+  out.warn(
+    'stored as v${r.version}, but $served at ${r.url} — publishing a stored '
+    'version is operator-only (an operator promotes it on the document\'s '
+    '/manage page)',
+  );
+}

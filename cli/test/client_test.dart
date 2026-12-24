@@ -70,6 +70,8 @@ Map<String, dynamic> _writeOk({int version = 1, bool unchanged = false}) => {
   'size_bytes': 5,
   'sanitizer_v': 'ammonia-test',
   'script_profile': 'static',
+  'visibility': 'private',
+  'published_version': null,
   'modified': false,
   'stripped': <String>[],
   'will_not_render': <String>[],
@@ -159,16 +161,14 @@ void main() {
     });
   });
 
-  group('versionPointers', () {
+  group('currentVersion', () {
     test('falls back to the ETag when no current-version header is sent', () async {
       // The fallback is the correct answer twice over — for a private document
       // (which always serves its current version) and for any server predating
       // the published/current split — so it must never become an error path.
       final cap = _Capture(status: 200, headers: {'etag': ['"v5"']});
-      final p = await _client(cap).versionPointers('abcdefghijklmnopqrstuv');
+      final p = await _client(cap).currentVersion('abcdefghijklmnopqrstuv');
       expect(p.current, 5);
-      // No header, so there is nothing to compare the ETag against.
-      expect(p.served, isNull);
       expect(cap.last!.method, 'HEAD');
       expect(cap.last!.path, '/d/abcdefghijklmnopqrstuv/raw');
     });
@@ -182,17 +182,14 @@ void main() {
         'etag': ['"v4"'],
         'x-doc-current-version': ['7'],
       });
-      final p = await _client(cap).versionPointers('abcdefghijklmnopqrstuv');
+      final p = await _client(cap).currentVersion('abcdefghijklmnopqrstuv');
       expect(p.current, 7);
-      // And it KEEPS the served number rather than discarding it — that is
-      // what lets a write say "stored v7, readers still see v4".
-      expect(p.served, 4);
     });
 
     test('names both version sources when neither is present', () async {
       final cap = _Capture(status: 200);
       expect(
-        () => _client(cap).versionPointers('abcdefghijklmnopqrstuv'),
+        () => _client(cap).currentVersion('abcdefghijklmnopqrstuv'),
         throwsA(isA<CliException>().having(
           (e) => e.message,
           'message',
@@ -205,7 +202,7 @@ void main() {
       // With Accept: */* present Cloudflare returns the tag but weakened to
       // `W/"v<n>"` when it gzips — parseVersionTag must still read it.
       final cap = _Capture(status: 200, headers: {'etag': ['W/"v7"']});
-      expect((await _client(cap).versionPointers('abcdefghijklmnopqrstuv')).current, 7);
+      expect((await _client(cap).currentVersion('abcdefghijklmnopqrstuv')).current, 7);
     });
   });
 
@@ -216,7 +213,7 @@ void main() {
     // */* on every request (exactly what curl/browsers send) to keep the tag.
     test('sends Accept: */* so Cloudflare keeps the ETag', () async {
       final cap = _Capture(status: 200, headers: {'etag': ['"v5"']});
-      await _client(cap).versionPointers('abcdefghijklmnopqrstuv');
+      await _client(cap).currentVersion('abcdefghijklmnopqrstuv');
       expect(cap.last!.headers['Accept'], '*/*');
     });
   });

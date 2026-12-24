@@ -4,6 +4,7 @@
 import '../../api/api.dart';
 import '../command_base.dart';
 import '../errors.dart';
+import '../script_profile.dart';
 import 'doc_render.dart';
 
 /// `slopcafe list [filters]` — `GET /d`, the HTTP twin of MCP `list_documents`.
@@ -19,6 +20,13 @@ class ListCommand extends SlopcafeCommand {
       ..addOption('status',
           allowed: ['active', 'deprecated'],
           help: 'Lifecycle filter (omit to include everything).')
+      ..addOption('open-notes',
+          allowed: ['agent', 'operator'],
+          help: 'Only documents with an open note waiting for that side. '
+              '`agent` is what the operator has asked for.')
+      ..addOption('script-profile',
+          allowed: ScriptProfiles.values,
+          help: 'Only documents whose current version has this script profile.')
       ..addOption('order',
           allowed: ['created', 'updated'],
           help: 'created (default) walks publication time; updated walks last '
@@ -42,7 +50,7 @@ class ListCommand extends SlopcafeCommand {
 
   @override
   String get invocation =>
-      'slopcafe list [--slug s] [--tag t] [--status active|deprecated] [--limit n] [--cursor c]';
+      'slopcafe list [--slug s] [--tag t] [--status active|deprecated] [--open-notes agent] [--limit n] [--cursor c]';
 
   @override
   Future<int> run() async {
@@ -69,6 +77,8 @@ class ListCommand extends SlopcafeCommand {
         cursor: argResults!['cursor'] as String?,
         order: order,
         updatedSince: since,
+        openNotes: openNotesParam(argResults!),
+        scriptProfile: argResults!['script-profile'] as String?,
       );
       out.result(res.toJson(), () => _human(res, order));
       return ExitCodes.ok;

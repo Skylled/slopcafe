@@ -346,7 +346,7 @@ follow bytes into a file. So `read --as html` and `get`:
 ```sh
 slopcafe read loan --as html -o loan.html                    # may be withheld
 slopcafe read loan --as html --accept-scripted -o loan.html  # live <script> included
-slopcafe read loan                                           # markdown: never carries script
+slopcafe read loan                                           # markdown: scripts shown as code, never run
 ```
 
 A server that doesn't withhold returns the bytes either way, with the warning.

@@ -78,26 +78,12 @@ class UpdateCommand extends SlopcafeCommand {
       out.result(res.toJson(), () => _human(res));
       reportWriteProfile(out, argResults!, res,
           previous: _profileAtPreflight);
-      _warnIfReadersLag(res);
+      reportPublication(out, res);
       return ExitCodes.ok;
     } finally {
       client.close();
     }
   }
-
-  /// The version readers were being served at preflight time, when the server
-  /// proved it differs from the current one — i.e. this document is public and
-  /// already has work nobody has published. Null when there was no preflight,
-  /// the server didn't say, or the two agreed.
-  ///
-  /// Note what this deliberately does NOT claim: when the two AGREE we cannot
-  /// tell a private document from a fully-published public one (both serve
-  /// `current_ver`, so both report `etag == header`), and writing to the latter
-  /// does open a gap. Warning on that ambiguity would fire on every ordinary
-  /// private update — the common case — and a warning that cries wolf is one
-  /// people stop reading. So this reports only what the server has PROVEN, and
-  /// `slopcafe list`/`find` carry `published_ver` on every row for the rest.
-  int? _servedAtPreflight;
 
   /// The replaced version's script profile, when the preflight reported one.
   /// Null under `--force` or an explicit `--if-match` (no preflight runs).
@@ -107,10 +93,9 @@ class UpdateCommand extends SlopcafeCommand {
     if (argResults!['force'] as bool) return '*';
     final value = (argResults!['if-match'] as String).trim();
     if (value.toLowerCase() == 'auto') {
-      final p = await client.versionPointers(id);
+      final p = await client.currentVersion(id);
       final v = p.current;
       _profileAtPreflight = p.scriptProfile;
-      if (p.served != null && p.served != v) _servedAtPreflight = p.served;
       out.detail('--if-match auto resolved to "v$v"');
       return '"v$v"';
     }
@@ -121,27 +106,6 @@ class UpdateCommand extends SlopcafeCommand {
       );
     }
     return normalized;
-  }
-
-  /// Say so when the write landed behind a publication gate.
-  ///
-  /// `✓ updated → v7` followed by the document's URL reads as "that URL now
-  /// shows v7". On a public document with unpublished work it does not, and
-  /// the CLI knew both numbers a moment ago. It goes to STDERR via `warn`, so
-  /// it reaches a human without corrupting the `--json` object on stdout.
-  ///
-  /// It names no promote verb on purpose: promotion is operator-only at every
-  /// door and no agent-reachable one may ever exist, so the CLI — which holds
-  /// an agent key — points at where an operator does it instead of implying a
-  /// flag it will never have.
-  void _warnIfReadersLag(WriteResponse r) {
-    final served = _servedAtPreflight;
-    if (served == null || served == r.version) return;
-    out.warn(
-      'stored as v${r.version}, but readers still see v$served at ${r.url} — '
-      'publishing a stored version is operator-only '
-      '(an operator promotes it on the document\'s /manage page)',
-    );
   }
 
   String _human(WriteResponse r) {
@@ -159,7 +123,7 @@ class UpdateCommand extends SlopcafeCommand {
       )
       ..writeln('  ${r.url}')
       ..write('  ${r.sizeBytes} bytes · sanitizer ${r.sanitizerV}'
-          ' · profile ${r.scriptProfile}');
+          ' · profile ${r.scriptProfile} · ${r.visibility}');
     if (r.sourceSha256 != null) b.write(' · sha256 ${shortSha(r.sourceSha256)}');
     if (r.modified) b.write('\n  ⚠ sanitizer modified your input');
     if (r.stripped.isNotEmpty) b.write('\n  stripped: ${r.stripped.join(', ')}');
