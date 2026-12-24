@@ -154,7 +154,8 @@ check("twin: a hit reads one row and one blob", spent(ok), [200, 1, 1]);
 const etag = ok.res.headers.get("etag");
 const text = await ok.res.text();
 check("twin: serves the promoted version only", [text.includes("first"), text.includes("STAGED")], [true, false]);
-check("twin: no header mentions the newer version", [...ok.res.headers].filter(([k, v]) => /current|v2|note/i.test(`${k}: ${v}`)), []);
+// The ETag carries the public id, which is random and can spell any of these.
+check("twin: no header mentions the newer version", [...ok.res.headers].filter(([k, v]) => /current|v2|note/i.test(`${k}: ${v}`.replaceAll(PUB, ""))), []);
 check("twin: a 304 reads one row, no blob", spent(await twin(PUB, { "if-none-match": etag })), [304, 1, 0]);
 check("twin: a private document reads one row, no blob", spent(await twin(PRIV)), [404, 1, 0]);
 check("twin: a private document is not a 304 either", spent(await twin(PRIV, { "if-none-match": "*" })), [404, 1, 0]);
