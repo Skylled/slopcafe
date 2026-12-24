@@ -16,7 +16,9 @@
  *     pre-filter, cooldown + sliding-window rate limits, a single in-flight
  *     confirm bar, and every open performed by a REAL user click on an
  *     `<a target="_blank" rel="noopener noreferrer">` in a fixed chrome slot —
- *     never `window.open()`. It registers NO `message` listener unless the
+ *     never `window.open()`. A click on either bar counts only if it began
+ *     after its control was ready (`PRESS_GUARD_SRC`), and saving a response
+ *     takes two of them in two places. It registers NO `message` listener unless the
  *     iframe carries `data-doc-origin`, which only a live scripted shell at
  *     rung 3 emits (static shells and opaque `/d/:id/v/:n` previews never do).
  *
@@ -133,7 +135,17 @@ export const LINK_BAR_CSS = `
 .sc-respond .sc-msg{flex-basis:100%;gap:6px}
 .sc-respond .sc-box{box-sizing:border-box;max-height:38vh;overflow:auto;padding:8px 10px;border:1px solid #c9b27a;border-radius:5px;background:#fff;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
 .sc-respond .sc-acts{margin-left:auto}
+.sc-respond .sc-held{visibility:hidden}
+.scbar{position:relative}
+.sc-confirm{position:absolute;inset:0;z-index:60;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 14px;overflow:hidden;background:#fffaf0;color:#2c2a27;font:13px/1.4 system-ui,sans-serif}
+.sc-confirm b{min-width:0;margin-left:6px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-confirm .sc-open,.sc-confirm .sc-cancel{flex:0 0 auto;padding:3px 12px;border-radius:5px;font:12px/1.4 system-ui,sans-serif;cursor:pointer;border:1px solid #6b655c}
+.sc-confirm .sc-open{background:#d8d4cd;color:#6b655c;cursor:default}
+.sc-confirm .sc-open.armed{background:#1d4f8a;border-color:#1d4f8a;color:#fff;cursor:pointer}
+.sc-confirm .sc-cancel{background:#fff;color:#2c2a27}
 @media (prefers-color-scheme:dark){
+.sc-confirm{background:#2e2715;color:#ededea}
+.sc-confirm .sc-cancel{background:#201f1c;color:#ededea}
 .sc-respond .sc-box{background:#201f1c;border-color:#5a4a1e}
 .sc-linkbar{background:#2e2715;border-color:#5a4a1e;color:#ededea}
 .sc-linkbar .sc-warn{color:#e0a850}
@@ -142,10 +154,78 @@ export const LINK_BAR_CSS = `
 `;
 
 /**
+ * `pressGuard(ctl, zones, ready)`: the one rule for when a click on a bar
+ * counts. A document chooses when a bar appears and may have the reader clicking
+ * already, so a click has to have clearly BEGUN once the control was ready:
+ *
+ *   - the control arms after 700 ms in which nothing was pressed or released in
+ *     any of `zones` and the document did not have the focus (a native popup, the
+ *     one thing a document can draw over a bar, needs the focus to open), and
+ *     only once `ready()` agrees;
+ *   - `counts(event)` accepts a trusted, single click whose press started after
+ *     that. A press that did not count starts the delay again.
+ *
+ * A click with `detail` 0 is a key press or assistive technology. A key held down
+ * since before the control was ready does not count either.
+ */
+const PRESS_GUARD_SRC = String.raw`function pressGuard(ctl, zones, ready) {
+    var armed = false, waited = false, timer = 0, press = "none", over = false, undo = [];
+    function on(target, type, fn) {
+      // Not capturing on window: that would hear every element's focus and blur.
+      var capture = target !== window;
+      target.addEventListener(type, fn, capture);
+      undo.push(function () { target.removeEventListener(type, fn, capture); });
+    }
+    function show(yes) {
+      armed = yes;
+      if (yes) ctl.removeAttribute("aria-disabled"); else ctl.setAttribute("aria-disabled", "true");
+      ctl.className = yes ? "sc-open armed" : "sc-open";
+    }
+    function cool() { clearTimeout(timer); timer = 0; waited = false; show(false); }
+    function warm() {
+      cool();
+      timer = setTimeout(function () {
+        timer = 0;
+        if (document.activeElement === f) return;
+        waited = true;
+        settle();
+      }, 700);
+    }
+    function settle() { if (!over && waited && !armed && ready()) show(true); }
+    function early() { if (!armed) warm(); }
+    function pressed(e) {
+      if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+      press = armed && !e.repeat ? "fair" : "early";
+    }
+    on(ctl, "pointerdown", pressed);
+    on(ctl, "keydown", pressed);
+    zones.forEach(function (z) {
+      ["pointerdown", "pointerup", "keydown", "keyup"].forEach(function (t) { on(z, t, early); });
+    });
+    on(window, "blur", cool);
+    on(window, "focus", function () { if (!waited) warm(); });
+    warm();
+    return {
+      settle: settle,
+      counts: function (e) {
+        var how = press;
+        press = "none";
+        if (over) return false;
+        if (armed && e.isTrusted === true && (e.detail === 0 ? how !== "early" : e.detail === 1 && how === "fair")) return true;
+        warm();
+        return false;
+      },
+      end: function () { cool(); over = true; undo.forEach(function (u) { u(); }); }
+    };
+  }`;
+
+/**
  * The response half of the viewer bridge (migration 0023,
  * docs/design/document-notes-design.md): a scripted document asks for something
  * to be saved as a note, the viewer SHOWS a person exactly what would be saved,
- * and only their click on the viewer's own button saves it.
+ * and only two separate clicks on the viewer's own buttons save it: Save on the
+ * bar, then a confirmation in the strip above the document, a place the document
+ * never occupies and nowhere near the first.
  *
  * What the document may learn is deliberately one bit, and only on success. The
  * bar appears for every viewer and everything after it that isn't a save answers
@@ -251,7 +331,10 @@ const RESPOND_SRC =
   function showRespondBar(r, reqId) {
     var path = f.getAttribute("data-respond") || "";
     var version = f.getAttribute("data-version") || "";
-    var can = /^\/d\/[A-Za-z0-9_-]{22}\/respond$/.test(path) && /^[1-9]\d*$/.test(version);
+    // The viewer's own strip above the frame (serve-shell.ts), where the
+    // confirmation goes. Nothing can be saved on a page without one.
+    var strip = document.querySelector(".scbar");
+    var can = strip !== null && /^\/d\/[A-Za-z0-9_-]{22}\/respond$/.test(path) && /^[1-9]\d*$/.test(version);
     var b = node("div", "sc-linkbar sc-respond", null);
     b.setAttribute("role", "alertdialog");
     b.setAttribute("aria-label", can ? "Save a response from this document" : "Response not saved");
@@ -266,6 +349,7 @@ const RESPOND_SRC =
       box.setAttribute("role", "region");
       box.setAttribute("aria-label", "What will be saved");
       box.setAttribute("dir", "auto");
+      box.id = "sc-response";
       box.tabIndex = 0;
       msg.appendChild(box);
       hint = node("span", "sc-warn", shown.length + " characters, " + shown.split("\n").length + " lines.");
@@ -284,85 +368,115 @@ const RESPOND_SRC =
     if (can) acts.appendChild(s);
     acts.appendChild(c);
     b.appendChild(acts);
-    var waited = false, read = false, armed = false, busy = false, done = false, armT = 0, killT = 0;
+    var read = false, busy = false, done = false, killT = 0, guard = null, panel = null;
     function onKey(e) { if (e.key === "Escape" && !busy) close(); }
     function answer(ok, reason) { if (done) return; done = true; respondReply(reqId, ok, reason); }
+    function drop(n) { if (n && n.parentNode) n.parentNode.removeChild(n); }
+    function holds(n) { return n !== null && n.contains(document.activeElement); }
     function close() {
-      clearTimeout(armT);
       clearTimeout(killT);
+      if (guard) guard.end();
       document.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("blur", cool);
-      window.removeEventListener("focus", warm);
       // Give the keyboard back, unless the reader has already moved on.
-      var held = b.contains(document.activeElement);
-      if (b.parentNode) b.parentNode.removeChild(b);
+      var held = holds(b) || holds(panel);
+      drop(panel);
+      drop(b);
       if (held) f.focus();
       bar = null;
+      again = null;
       answer(false, "unavailable");
     }
-    // A native popup (an open <select> list) is the one thing the document can
-    // draw over this bar, and its text is the author's. Opening one takes focus
-    // into the frame, so Save disarms on blur and only arms again after the
-    // popup is gone and the bar has been in front for the full delay.
-    function cool() {
-      if (busy || done) return;
-      clearTimeout(armT);
-      armT = 0;
-      waited = armed = false;
-      s.setAttribute("aria-disabled", "true");
-      s.className = "sc-open";
-    }
-    function warm() {
-      if (busy || done || waited) return;
-      clearTimeout(armT);
-      armT = setTimeout(function () { waited = true; arm(); }, 700);
-    }
-    function arm() {
-      if (!can || busy || armed) return;
+    // A long response has to have been scrolled to its end once.
+    function wasRead() {
+      if (read) return true;
       if (box.scrollHeight - box.clientHeight - box.scrollTop > 4) {
-        if (!read) hint.textContent = shown.length + " characters, " + shown.split("\n").length + " lines. Scroll to the end to save.";
-      } else read = true;
-      if (!waited || !read) return;
-      armed = true;
-      s.removeAttribute("aria-disabled");
-      s.className = "sc-open armed";
+        hint.textContent = shown.length + " characters, " + shown.split("\n").length + " lines. Scroll to the end to save.";
+        return false;
+      }
+      read = true;
+      return true;
     }
-    s.addEventListener("click", function () {
-      if (busy || done) return;
-      if (!armed) { if (armT === 0) warm(); return; }
-      busy = true;
+    // Step two. The bar keeps its size and its text; only its buttons go, so a
+    // second click where Save was lands on nothing, and the document can't tell
+    // that anything happened.
+    function confirmStep() {
+      guard.end();
       clearTimeout(killT);
-      s.setAttribute("aria-disabled", "true");
-      s.className = "sc-open";
-      s.textContent = "Saving…";
-      save(path, version, r).then(function (problem) {
-        busy = false;
-        armed = false;
-        while (msg.children.length) msg.removeChild(msg.children[0]);
-        msg.setAttribute("role", "status");
-        msg.appendChild(node("b", null, problem === null ? "Saved to this document's notes" : "Not saved"));
-        if (problem !== null) msg.appendChild(node("span", null, problem));
-        c.textContent = "Close";
-        // Save is about to go, and focus with it.
-        if (b.contains(document.activeElement)) c.focus();
-        acts.removeChild(s);
-        answer(problem === null, problem === null ? null : "unavailable");
-        killT = setTimeout(close, problem === null ? 4000 : 20000);
+      acts.className = "sc-acts sc-held";
+      hint.textContent = "Now confirm at the top of this page.";
+      panel = node("div", "sc-confirm", null);
+      panel.setAttribute("role", "alertdialog");
+      panel.setAttribute("aria-label", "Confirm saving this response");
+      panel.setAttribute("aria-describedby", "sc-response");
+      var yes = node("button", "sc-open", "Confirm and save");
+      yes.type = "button";
+      var no = node("button", "sc-cancel", "Don't save");
+      no.type = "button";
+      panel.appendChild(yes);
+      panel.appendChild(no);
+      panel.appendChild(node("b", null, "Save the response shown below?"));
+      strip.appendChild(panel);
+      guard = pressGuard(yes, [panel, b], function () { return true; });
+      yes.addEventListener("click", function (e) {
+        if (busy || !guard.counts(e)) return;
+        busy = true;
+        guard.end();
+        clearTimeout(killT);
+        yes.textContent = "Saving…";
+        save(path, version, r).then(finished);
       });
-    });
+      no.addEventListener("click", function () { if (!busy) close(); });
+      killT = setTimeout(close, 30000);
+      no.focus();
+    }
+    // The document asked for something else during step two: back to step one. The
+    // bar stays, because its going would tell the document that Save was clicked.
+    function restart() {
+      if (panel === null || busy) return;
+      var held = holds(panel);
+      guard.end();
+      clearTimeout(killT);
+      drop(panel);
+      panel = null;
+      acts.className = "sc-acts";
+      hint.textContent = "The document asked again. Nothing was saved.";
+      guard = pressGuard(s, [b], wasRead);
+      killT = setTimeout(close, 60000);
+      if (held) c.focus();
+    }
+    function finished(problem) {
+      busy = false;
+      var held = holds(b) || holds(panel);
+      drop(panel);
+      panel = null;
+      while (msg.children.length) msg.removeChild(msg.children[0]);
+      msg.setAttribute("role", "status");
+      msg.appendChild(node("b", null, problem === null ? "Saved to this document's notes" : "Not saved"));
+      if (problem !== null) msg.appendChild(node("span", null, problem));
+      c.textContent = "Close";
+      acts.removeChild(s);
+      acts.className = "sc-acts";
+      // The button that had the focus is gone.
+      if (held) c.focus();
+      answer(problem === null, problem === null ? null : "unavailable");
+      killT = setTimeout(close, problem === null ? 4000 : 20000);
+    }
+    s.addEventListener("click", function (e) { if (panel === null && guard.counts(e)) confirmStep(); });
     c.addEventListener("click", function () { if (!busy) close(); });
     document.addEventListener("keydown", onKey, true);
-    if (box) box.addEventListener("scroll", arm);
-    window.addEventListener("blur", cool);
-    window.addEventListener("focus", warm);
-    warm();
     killT = setTimeout(close, 120000);
     bar = b;
     document.body.appendChild(b);
-    arm();
+    if (can) {
+      again = restart;
+      box.addEventListener("scroll", function () { wasRead(); guard.settle(); });
+      wasRead();
+      guard = pressGuard(s, [b], wasRead);
+    }
     c.focus();
   }
   function onRespond(d) {
+    if (again) again();
     var reqId = typeof d.reqId === "string" && REQ.test(d.reqId) ? d.reqId : null;
     var r = slopcafeCheckResponse(d);
     if (!r.ok) { respondReply(reqId, false, r.reason); return; }
@@ -393,9 +507,11 @@ export const VIEWER_BRIDGE_SCRIPT =
   var NEED_ACTIVATION = ` +
   String(REQUIRE_USER_ACTIVATION) +
   String.raw`;
-  var lastOpen = 0, opens = [], lastFrag = 0, frags = [], bar = null;
+  var lastOpen = 0, opens = [], lastFrag = 0, frags = [], bar = null, again = null;
   ` +
   LINK_VALIDATOR_SRC +
+  "\n  " +
+  PRESS_GUARD_SRC +
   "\n  " +
   RESPOND_SRC +
   String.raw`
@@ -439,19 +555,18 @@ export const VIEWER_BRIDGE_SCRIPT =
     a.href = r.href;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
-    a.setAttribute("aria-disabled", "true");
-    a.tabIndex = -1;
     var c = node("button", "sc-cancel", "Cancel");
     c.type = "button";
     acts.appendChild(a);
     acts.appendChild(c);
     b.appendChild(acts);
-    var armed = false, done = false, armT = 0, killT = 0;
+    var opened = false, done = false, killT = 0;
+    var guard = pressGuard(a, [b], function () { return true; });
     function onKey(e) { if (e.key === "Escape") finish(false, "cancelled"); }
     function finish(ok, reason) {
       if (done) return;
       done = true;
-      clearTimeout(armT);
+      guard.end();
       clearTimeout(killT);
       document.removeEventListener("keydown", onKey, true);
       // Give the keyboard back, unless the reader has already moved on.
@@ -461,21 +576,16 @@ export const VIEWER_BRIDGE_SCRIPT =
       bar = null;
       reply(reqId, ok, reason);
     }
-    a.addEventListener("click", function (e) {
-      if (!armed) { e.preventDefault(); return; }
+    function onOpenClick(e) {
+      if (opened || !guard.counts(e)) { e.preventDefault(); return; }
+      opened = true;
       setTimeout(function () { finish(true, null); }, 0);
-    });
-    a.addEventListener("keydown", function (e) {
-      if (!armed && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-    });
+    }
+    a.addEventListener("click", onOpenClick);
+    // A middle click opens an anchor without ever firing "click".
+    a.addEventListener("auxclick", function (e) { if (e.button === 1) onOpenClick(e); });
     c.addEventListener("click", function () { finish(false, "cancelled"); });
     document.addEventListener("keydown", onKey, true);
-    armT = setTimeout(function () {
-      armed = true;
-      a.removeAttribute("aria-disabled");
-      a.tabIndex = 0;
-      a.className = "sc-open armed";
-    }, 700);
     killT = setTimeout(function () { finish(false, "timeout"); }, 30000);
     bar = b;
     document.body.appendChild(b);
@@ -604,7 +714,7 @@ function respond(input) {
       var id = "r" + (++seq);
       pending[id] = res;
       post({ type: "doc:respond", body: input.body, data: data, reqId: id });
-      setTimeout(function () { if (pending[id]) { delete pending[id]; res({ ok: false, reason: "unavailable" }); } }, 150000);
+      setTimeout(function () { if (pending[id]) { delete pending[id]; res({ ok: false, reason: "unavailable" }); } }, 180000);
     });
   });
 }

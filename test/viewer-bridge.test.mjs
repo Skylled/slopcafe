@@ -178,7 +178,7 @@ function el(tag) {
   return e;
 }
 
-function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, respond = null, cookie = "", status = 201, overflow = false, query = "" } = {}) {
+function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, respond = null, cookie = "", status = 201, overflow = false, query = "", hasStrip = true } = {}) {
   const sent = [];
   const navigations = [];
   const contentWindow = {
@@ -203,6 +203,7 @@ function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, resp
   const reset = el("a");
   reset.setAttribute("href", `${docOrigin}/d/${ID}/reset`);
   const body = el("body");
+  const strip = hasStrip ? el("div") : null;
   const docListeners = {};
   const document = {
     body,
@@ -210,6 +211,7 @@ function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, resp
     querySelector(sel) {
       if (sel === "iframe[data-doc-origin]") return withFrame && docOrigin !== null ? frame : null;
       if (sel === "a[data-reset]") return reset;
+      if (sel === ".scbar") return strip;
       return null;
     },
     cookie,
@@ -230,9 +232,11 @@ function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, resp
     replaceState(_s, _t, url) { loc.hash = url.slice(url.indexOf("#") === -1 ? url.length : url.indexOf("#")); history.calls.push(url); },
     calls: [],
   };
-  const timers = [];
-  const setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
-  const clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1].fn = () => {}; };
+  // A clock that only moves when a check says so.
+  const timers = new Map();
+  let clock = 0, lastId = 0;
+  const setTimeout = (fn, ms) => { timers.set(++lastId, { fn, at: clock + ms }); return lastId; };
+  const clearTimeout = (id) => { timers.delete(id); };
   new Function("window", "document", "navigator", "history", "setTimeout", "clearTimeout", "fetch", VIEWER_BRIDGE_SCRIPT)(
     window, document, navigator, history, setTimeout, clearTimeout, fetch,
   );
@@ -240,11 +244,30 @@ function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, resp
     for (const fn of winListeners.message ?? []) fn({ source, origin, data });
   };
   const runTimers = (ms) => {
-    for (const t of timers.splice(0)) if (t.ms <= ms) t.fn(); else timers.push(t);
+    const end = clock + ms;
+    for (;;) {
+      const [id, t] = [...timers].sort((x, y) => x[1].at - y[1].at)[0] ?? [];
+      if (!t || t.at > end) break;
+      timers.delete(id);
+      clock = t.at;
+      t.fn();
+    }
+    clock = end;
   };
   const key = (k) => { for (const fn of docListeners.keydown ?? []) fn({ key: k }); };
-  return { key, fetches, sent, post, body, frame, winListeners, ua, history, loc, runTimers, timers, reset, navigations };
+  return { key, fetches, sent, post, body, strip, frame, winListeners, ua, history, loc, runTimers, timers, reset, navigations };
 }
+/** What a browser fires for one press: bubbling, trusted, in order. */
+function fire(n, type, ev = {}) {
+  const e = { type, isTrusted: true, prevented: false, preventDefault() { e.prevented = true; }, ...ev };
+  for (let at = n; at; at = at.parentNode) for (const fn of [...(at.listeners[type] ?? [])]) fn(e);
+  return e;
+}
+const down = (n) => fire(n, "pointerdown");
+const up = (n, detail = 1, ev = {}) => { fire(n, "pointerup"); return fire(n, "click", { detail, ...ev }); };
+const tap = (n, detail = 1, ev = {}) => { down(n); return up(n, detail, ev); };
+const type = (n, key, ev = {}) => { fire(n, "keydown", { key, ...ev }); return fire(n, "click", { detail: 0 }); };
+
 const msg = (type, extra = {}) => ({ ns: "slopcafe.viewer", v: 1, type, ...extra });
 const results = (v) => v.sent.filter((s) => s.m.type === "viewer:open-link-result").map((s) => s.m);
 const bar = (v) => v.body.children.find((c) => c.className === "sc-linkbar") ?? null;
@@ -289,7 +312,7 @@ const textOf = (n) => [n.textContent, ...n.children.map(textOf)].join(" ");
   check("bar: open is a real anchor", [open.tagName, open.target, open.rel, open.href], ["A", "_blank", "noopener noreferrer", "https://example.com/path?secret=1#frag"]);
   check("bar: Cancel has initial focus", cancel.focused === true, true);
   check("bar: open starts disarmed", open.getAttribute("aria-disabled"), "true");
-  const early = open.dispatch("click", {});
+  const early = tap(open);
   check("bar: a click before arming is swallowed", early.prevented === true, true);
 
   // Second request while the bar is up → busy.
@@ -299,8 +322,9 @@ const textOf = (n) => [n.textContent, ...n.children.map(textOf)].join(" ");
   // Arm, click → the bar closes and reports ok.
   v.runTimers(700);
   check("bar: armed after 700 ms", [open.getAttribute("aria-disabled"), open.className], [null, "sc-open armed"]);
-  const late = open.dispatch("click", {});
-  check("bar: an armed click is NOT prevented (the browser opens the anchor)", late.prevented === undefined, true);
+  const late = tap(open);
+  check("bar: an armed click is NOT prevented (the browser opens the anchor)", late.prevented, false);
+  check("bar: … a second one is", tap(open).prevented, true);
   v.runTimers(0);
   check("bar: closes after the open", noBar(v), true);
   check("bar: reports ok", results(v).at(-1), { type: "viewer:open-link-result", ok: true, reqId: "r2", ns: "slopcafe.viewer", v: 1 });
@@ -319,6 +343,65 @@ for (const [what, query, back] of [
   v.frame.dispatch("load");
   v.frame.dispatch("load");
   check(`reset, ${what}: goes and comes back without the src attribute`, [v.navigations, v.frame.getAttribute("src")], [[`${DOC}/d/${ID}/reset`, back], `${DOC}/d/${ID}/raw${query}`]);
+}
+{
+  // A click on Open counts only if it clearly began once Open was ready.
+  const open = () => {
+    const v = makeViewer();
+    v.post(msg("doc:open-link", { url: "https://example.com/", reqId: "g" }));
+    const a = bar(v).children.find((c) => c.className === "sc-acts").children[0];
+    return { v, a, armed: () => a.className === "sc-open armed", win: (t) => { for (const fn of [...(v.winListeners[t] ?? [])]) fn({ type: t }); } };
+  };
+  {
+    const { v, a, armed } = open();
+    for (let i = 0; i < 6; i++) { v.runTimers(400); check(`link guard: rapid click ${i + 1} opens nothing`, tap(a).prevented, true); }
+    v.runTimers(699);
+    check("link guard: … and each one restarted the delay", armed(), false);
+    v.runTimers(1);
+    check("link guard: … which then runs in full", [armed(), tap(a).prevented], [true, false]);
+  }
+  {
+    const { v, a, armed } = open();
+    down(a);
+    v.runTimers(700);
+    check("link guard: a press that began too early does not count when released", [armed(), up(a).prevented, armed()], [true, true, false]);
+    v.runTimers(700);
+    check("link guard: a scripted click does not count", tap(a, 1, { isTrusted: false }).prevented, true);
+    v.runTimers(700);
+    check("link guard: the second click of a double click does not count", tap(a, 2).prevented, true);
+    v.runTimers(700);
+    check("link guard: a click with no press does not count", fire(a, "click", { detail: 1 }).prevented, true);
+    v.runTimers(700);
+    check("link guard: a middle click after the delay does, like any other", (down(a), fire(a, "auxclick", { button: 1, detail: 1 })).prevented, false);
+  }
+  {
+    const { v, a } = open();
+    check("link guard: an early middle click does not count", (down(a), fire(a, "auxclick", { button: 1, detail: 1 })).prevented, true);
+    check("link guard: Enter before it arms does not count", type(a, "Enter").prevented, true);
+    fire(a, "keydown", { key: "Enter" });
+    v.runTimers(700);
+    check("link guard: … nor does a key held down since then", type(a, "Enter", { repeat: true }).prevented, true);
+    v.runTimers(700);
+    check("link guard: a fresh Enter does", type(a, "Enter").prevented, false);
+  }
+  {
+    const { v, a, armed, win } = open();
+    v.runTimers(700);
+    win("blur");
+    check("link guard: focus into the document disarms Open", [armed(), a.getAttribute("aria-disabled")], [false, "true"]);
+    v.frame.focus();
+    down(a);
+    v.runTimers(700);
+    check("link guard: … and it stays so while the document has the focus", armed(), false);
+    a.focus();
+    win("focus");
+    v.runTimers(699);
+    check("link guard: … then takes the full delay", armed(), false);
+    v.runTimers(1);
+    check("link guard: … and arms", armed(), true);
+    v.key("Escape");
+    check("link guard: the closed bar leaves no window listeners", [v.winListeners.blur.length, v.winListeners.focus.length], [0, 0]);
+  }
 }
 {
   // Auto-dismiss + Cancel.
@@ -385,6 +468,11 @@ const respondResults = (v) => v.sent.filter((s) => s.m.type === "viewer:respond-
 const rbar = (v) => v.body.children.find((c) => c.className.includes("sc-respond")) ?? null;
 const all = (n) => [n, ...n.children.flatMap(all)];
 const button = (v, label) => all(rbar(v)).find((n) => n.tagName === "BUTTON" && n.textContent === label) ?? null;
+/** The confirmation, in the viewer's own strip above the frame. */
+const step2 = (v) => v.strip.children[0] ?? null;
+const inStep2 = (v, label) => all(step2(v)).find((n) => n.tagName === "BUTTON" && n.textContent === label) ?? null;
+/** Both clicks, each after its own delay. */
+const saveTwice = (v) => { v.runTimers(700); tap(button(v, "Save")); v.runTimers(700); tap(inStep2(v, "Confirm and save")); };
 const box = (v) => all(rbar(v)).find((n) => n.className === "sc-box") ?? null;
 const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: "a=b; awh_csrf=nonce123" };
 
@@ -449,16 +537,27 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
   check("respond: the data is shown", [shown.includes('"pick"'), shown.includes('"n": 2')], [true, true]);
   check("respond: the safe button has focus", button(v, "Don't save").focused === true, true);
   const s = button(v, "Save");
-  s.dispatch("click");
-  check("respond: Save is inert before it arms", v.fetches.length, 0);
+  tap(s);
+  check("respond: Save is inert before it arms", [v.fetches.length, step2(v)], [0, null]);
   v.post(msg("doc:respond", { body: "second", reqId: "r2" }));
   check("respond: one at a time", respondResults(v).at(-1), { type: "viewer:respond-result", ok: false, reqId: "r2", reason: "busy", ns: "slopcafe.viewer", v: 1 });
   v.post(msg("doc:open-link", { url: "https://example.com/", reqId: "l1" }));
   check("respond: a link can't cover the bar", results(v).at(-1).reason, "busy");
   v.runTimers(700);
-  s.dispatch("click");
-  s.dispatch("click");
-  check("respond: one click, one request", v.fetches.length, 1);
+  const acts = s.parentNode;
+  tap(s);
+  tap(s, 2);
+  check("respond: Save sends nothing, it asks again in the strip above the document", [v.fetches.length, step2(v).getAttribute("role"), rbar(v).contains(step2(v))], [0, "alertdialog", false]);
+  check("respond: … the text stays, the bar's buttons are out of reach, the safe button has focus", [box(v).textContent, acts.className, el.active === inStep2(v, "Don't save")], [shown, "sc-acts sc-held", true]);
+  const yes = inStep2(v, "Confirm and save");
+  tap(yes);
+  check("respond: the confirmation has a delay of its own", v.fetches.length, 0);
+  v.runTimers(700);
+  tap(s);
+  check("respond: a click where Save was never saves", v.fetches.length, 0);
+  tap(yes);
+  tap(yes);
+  check("respond: one confirmation, one request", v.fetches.length, 1);
   const { url, init } = v.fetches[0];
   check("respond: the request", [url, init.method, init.credentials, init.redirect, init.headers["x-csrf-token"], init.headers["content-type"]],
     [`/d/${ID}/respond`, "POST", "same-origin", "error", "nonce123", "application/json"]);
@@ -466,7 +565,8 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
   await flush();
   check("respond: saved → ok, once", respondResults(v).filter((r) => r.reqId === "r1"), [{ type: "viewer:respond-result", ok: true, reqId: "r1", ns: "slopcafe.viewer", v: 1 }]);
   check("respond: says it saved", textOf(rbar(v)).includes("Saved to this document's notes"), true);
-  check("respond: Save is gone, so the keyboard is on Close", el.active === button(v, "Close"), true);
+  check("respond: the confirmation is gone", step2(v), null);
+  check("respond: … so the keyboard is on Close", el.active === button(v, "Close"), true);
   v.runTimers(4000);
   check("respond: bar closes itself, no second answer", [rbar(v), respondResults(v).filter((r) => r.reqId === "r1").length], [null, 1]);
 }
@@ -476,12 +576,13 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
   v.post(msg("doc:respond", { body: "x\n".repeat(400), reqId: "s1" }));
   v.runTimers(700);
   const s = button(v, "Save");
-  s.dispatch("click");
-  check("respond: unread overflow keeps Save disarmed", [v.fetches.length, s.getAttribute("aria-disabled"), textOf(rbar(v)).includes("Scroll to the end")], [0, "true", true]);
+  tap(s);
+  check("respond: unread overflow keeps Save disarmed", [step2(v), s.getAttribute("aria-disabled"), textOf(rbar(v)).includes("Scroll to the end")], [null, "true", true]);
+  v.runTimers(700);
   box(v).scrollTop = 800;
   box(v).dispatch("scroll");
-  s.dispatch("click");
-  check("respond: arms once the end was seen", v.fetches.length, 1);
+  tap(s);
+  check("respond: arms once the end was seen", step2(v) !== null, true);
 }
 {
   // Focus in the frame may mean a native popup over the bar: Save needs the full delay again.
@@ -494,19 +595,83 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
   check("respond: armed", state(), [null, "sc-open armed"]);
   win("blur");
   check("respond: focus into the document disarms Save", state(), ["true", "sc-open"]);
-  s.dispatch("click");
-  check("respond: … so that click sends nothing, even with no focus event", v.fetches.length, 0);
+  tap(s);
+  check("respond: … so that click does nothing, even with no focus event", step2(v), null);
   v.runTimers(700);
   check("respond: … but does start the delay again", state(), [null, "sc-open armed"]);
   win("blur");
   win("focus");
   check("respond: focus coming back does not arm it at once", state(), ["true", "sc-open"]);
   v.runTimers(700);
-  s.dispatch("click");
-  check("respond: … it does after the delay", v.fetches.length, 1);
+  tap(s);
+  check("respond: … it does after the delay", step2(v) !== null, true);
+  v.runTimers(700);
+  win("blur");
+  tap(inStep2(v, "Confirm and save"));
+  check("respond: the confirmation follows the same rule", v.fetches.length, 0);
+  v.runTimers(700);
+  tap(inStep2(v, "Confirm and save"));
+  check("respond: … and works after its delay", v.fetches.length, 1);
   await flush();
   button(v, "Close").dispatch("click");
   check("respond: the closed bar leaves no window listeners", [v.winListeners.blur.length, v.winListeners.focus.length], [0, 0]);
+}
+{
+  // Clicks the reader did not mean for the bar never save, at any pace.
+  for (const pace of [50, 200, 699, 700, 1500]) {
+    const v = makeViewer(OPERATOR);
+    v.post(msg("doc:respond", { body: "x", reqId: "p" }));
+    const s = button(v, "Save");
+    for (let i = 0; i < 30; i++) { tap(s); v.runTimers(pace); }
+    check(`respond: 30 clicks on Save, one every ${pace} ms, save nothing`, v.fetches.length, 0);
+  }
+  const v = makeViewer(OPERATOR);
+  v.post(msg("doc:respond", { body: "x", reqId: "p" }));
+  v.runTimers(699);
+  fire(rbar(v), "pointerdown");
+  v.runTimers(699);
+  check("respond: a press anywhere on the bar restarts the delay", button(v, "Save").className, "sc-open");
+  v.runTimers(1);
+  check("respond: … and then it arms", button(v, "Save").className, "sc-open armed");
+}
+{
+  // Everything but the confirmation discards what Save asked for.
+  const upTo = () => {
+    const v = makeViewer(OPERATOR);
+    v.post(msg("doc:respond", { body: "first", reqId: "d" }));
+    v.runTimers(700);
+    tap(button(v, "Save"));
+    v.runTimers(700);
+    return v;
+  };
+  for (const [name, act] of [
+    ["Don't save", (v) => tap(inStep2(v, "Don't save"))],
+    ["Escape", (v) => v.key("Escape")],
+    ["30 s", (v) => v.runTimers(30000)],
+  ]) {
+    const v = upTo();
+    act(v);
+    check(`respond: ${name} at the confirmation discards it`, [rbar(v), step2(v), v.fetches.length, respondResults(v).at(-1).reason], [null, null, 0, "unavailable"]);
+  }
+  // Asking again takes the reader back to step one. The document hears what it
+  // would have heard before Save was clicked, valid request or not.
+  for (const [name, d, activation] of [["again", { body: "second", reqId: "n" }, true], ["again, badly", { body: 5, reqId: "n" }, true], ["again, without a gesture", { body: "second", reqId: "n" }, false]]) {
+    const heard = (v) => { v.ua.isActive = activation; v.post(msg("doc:respond", d)); return respondResults(v); };
+    const before = makeViewer(OPERATOR);
+    before.post(msg("doc:respond", { body: "first", reqId: "d" }));
+    const v = upTo();
+    const yes = inStep2(v, "Confirm and save");
+    check(`respond: asking ${name}: the answer does not tell that Save was clicked`, heard(v), heard(before));
+    tap(yes);
+    check(`respond: asking ${name}: the confirmation is gone, the first text stays`, [step2(v), v.fetches.length, box(v).textContent, el.active === button(v, "Don't save")], [null, 0, "first", true]);
+    tap(button(v, "Save"));
+    check(`respond: asking ${name}: Save needs its delay again`, step2(v), null);
+    saveTwice(v);
+    check(`respond: asking ${name}: both clicks again save the text shown`, v.fetches.map((r) => JSON.parse(r.init.body).body), ["first"]);
+  }
+  const v = makeViewer({ ...OPERATOR, hasStrip: false });
+  v.post(msg("doc:respond", { body: "x", reqId: "d" }));
+  check("respond: a page with nowhere to confirm has no Save", button(v, "Save"), null);
 }
 {
   // The document learns ONE thing, and only on success: every other ending is the same bytes.
@@ -520,7 +685,7 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
     return v;
   };
   const click = (label) => (v) => button(v, label).dispatch("click");
-  const save = (v) => { v.runTimers(700); button(v, "Save").dispatch("click"); };
+  const save = saveTwice;
   const visitor = await run("visitor dismisses", {}, click("Dismiss"));
   check("respond: a visitor's page has no Save and never fetches", visitor.fetches.length, 0);
   await run("operator declines", OPERATOR, click("Don't save"));
