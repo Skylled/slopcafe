@@ -678,9 +678,12 @@ next-but-one bullet.</li>
 <li><strong>Single-tenant trust model.</strong> Any active agent key under the operator can
 overwrite any document and read any document's retained source. This is a
 whole-fleet trust boundary, <strong>not</strong> multi-tenant isolation. Per-agent scoping
-is a deliberate v1 omission. The one narrowing since: an agent's overwrite of a
+is a deliberate v1 omission. Two narrowings since. An agent's overwrite of a
 <em>public</em> document no longer changes what an anonymous reader renders, and an
-agent cannot rename one (<code>slug_locked</code>) — see the next bullet.</li>
+agent cannot rename one (<code>slug_locked</code>) — see the next bullet. And the
+deployment's own documentation (the reserved <code>slopcafe-docs-</code> slugs) is
+read-only to agents (<code>reserved_document</code>), because tool descriptions tell every
+other agent to follow it.</li>
 <li><strong>No in-Worker rate limiting on credential-guessing surfaces.</strong> <code>POST /login</code>, <code>POST /register</code> (open DCR), and repeated <code>401</code>s under <code>/admin/*</code>
 are not throttled in application code — Workers keeps no durable per-IP
 request-count state without an extra binding, and a constant-time credential

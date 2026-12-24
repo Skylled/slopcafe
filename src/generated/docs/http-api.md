@@ -412,7 +412,7 @@ the same values as named fields):
 | `X-Doc-Title` | Title (≤300 chars). **Omitted** → derive from the first `<h1>` (or first ~80 chars of text). **Empty** → re-derive. Shown as `{title} \| Slopcafe` in the browser tab. |
 | `X-Doc-Description` | Short description (≤500 chars). Omitted → null. Empty → null. Surfaces in `<meta name=description>` and link previews. |
 | `X-Doc-Tags` | Comma-separated tags. Charset restricted to `[A-Za-z0-9_-]` — invalid chars are **silently stripped**. Max 10 tags × 32 chars; deduped. **Document-level** (like `slug`): on `PUT`, **omitting** the header leaves the document's tags untouched (no version bump, no `ETag` churn); an explicit value **replaces** them; an empty value **clears** them. |
-| `X-Doc-Script-Profile` | `static` or `scripted`, the version's [script profile](#script-profiles). **Omitted** → `static` on `POST`, **inherited** from the current version on `PUT`. Any other value, including an empty one → **`400 bad_request`**. `scripted` on a deployment that doesn't run scripts → **`409 scripts_disabled`**. |
+| `X-Doc-Script-Profile` | `static` or `scripted`, the version's [script profile](#script-profiles). **Omitted** → `static` on `POST`, **inherited** from the current version on `PUT`. Any other value, including an empty one → **`400 bad_request`**. `scripted`, sent or inherited, on a deployment that doesn't run scripts → **`409 scripts_disabled`**. |
 | `X-Doc-Slug` | Optional unique handle, charset `/^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/`. Invalid → **`422 invalid_slug`**; in use by a live doc → **`409 slug_taken`**; previously used and retired → **`409 slug_retired`** (slugs are **not reusable** — see [slugs](#identifiers-slugs-pagination)). On an update to a **`public`** document an agent key **may not change it at all** → **`403 slug_locked`** (see [`PUT /d/:id`](#put-dpublic_id)); the operator write doors are unaffected. |
 
 **Inheritance on update** (`PUT`): an *omitted* `X-Doc-Title` /
@@ -548,6 +548,14 @@ preferring one.
 **The [Markdown twin](#get-dpublic_idmd-and-get-sslugmd) has its own tag space**
 (`"md1-<public_id>-v3-…"`). It never matches an HTML `If-None-Match`, and sending it as
 `If-Match` is a `400`, never a guess at a version.
+
+**Neither is a withheld read's `ETag`.** `"v<n>-withheld"` names the
+[placeholder](#script-profiles) a credentialed
+caller got instead of a scripted version's HTML, so it can't show that the caller
+has seen what it would replace. As `If-Match` it is a **`400 bad_request`** whose
+message says so. Read the real bytes with `X-Accept-Script-Profile: scripted`
+(or `/source`), or take the number from `x-doc-current-version`. As
+`If-None-Match` it still works.
 
 ### Byte-exact integrity (`X-Content-SHA256`)
 
@@ -728,8 +736,9 @@ apply:
   (`CONTENT_ORIGIN`, [mode `multi`](#per-document-content-origins)) **and**
   `ALLOW_DOCUMENT_SCRIPTS=true`; `/healthz` reports it as
   `content_origin.document_scripts`. Otherwise every door answers
-  **`409 scripts_disabled`** and stores nothing. Before `4.0.0` the operator
-  door answered `400 bad_request`.
+  **`409 scripts_disabled`** and stores nothing, whether `scripted` was sent or
+  inherited (see *Inheritance* below). Before `4.0.0` the operator door answered
+  `400 bad_request` to a sent one and accepted an inherited one.
 - **An agent's scripted document is always born `private`** with nothing
   published, whatever `DEFAULT_DOCUMENT_VISIBILITY` says. On a document that is
   already public, an agent's scripted version is stored but not served. In both
@@ -809,8 +818,15 @@ alike. That applies to updates and edits; `edit_document` has no profile input,
 so it always inherits. A restore re-publishes the old version's own profile
 along with its source. A profile change counts as a real change, so an
 otherwise identical re-write that changes the profile writes a new version
-instead of being collapsed to `unchanged: true`. An inherited or restored
-scripted profile is accepted even while scripts are off, and renders static.
+instead of being collapsed to `unchanged: true`.
+
+**While scripts are off, no update stores a new scripted version.** An update or
+edit that would inherit `scripted` is `409 scripts_disabled`, for agents and the
+operator alike, even if it repeats the current content. To change such a document,
+send `static` (over MCP, `update_document` with `script_profile: "static"`), or ask
+the operator to turn scripts on. Tags, status and notes are unaffected. The
+operator can still [restore](#post-admindocumentspublic_idrestore) an old scripted
+version, which re-publishes bytes already accepted here; it renders static.
 
 > **Pipelines: send `static` explicitly.** Because omission inherits, a job that
 > writes content derived from input you don't control (scraped pages, tickets,
@@ -843,7 +859,8 @@ small static **placeholder** page instead of the stored bytes. It covers
 
 - `X-Script-Profile: scripted`, `X-Doc-Current-Version` and
   `X-Doc-Current-Script-Profile` are identical on both, so a writer's preflight
-  is unaffected. `If-Match: "v<n>-withheld"` is also accepted as version `n`.
+  is unaffected. The placeholder's own `ETag` is not a base for a write:
+  `If-Match: "v<n>-withheld"` is a [`400`](#optimistic-concurrency-if-match--etag).
 - The two `ETag`s differ on purpose. A `304` for one representation never
   validates the other, so a client that cached real bytes can't have them
   revalidated by a request that no longer opts in. Both also send
@@ -1103,7 +1120,8 @@ Self-references are dropped; member resolution caps at 200 refs.
 
 Append a new version to an existing document. The body **replaces** the prior
 version (no merge/patch). **Auth: agent key.** Any active key under the operator
-may update any document (single-tenant trust model).
+may update any document (single-tenant trust model), except the ones the
+deployment maintains itself (`reserved_document`, below).
 
 **Request** — same as `POST /d`, plus a **required** `If-Match`:
 
@@ -1162,12 +1180,22 @@ rename it via
 `private` document's slug stays agent-writable, and the operator write doors
 never hit this.
 
+**The deployment's own documents are read-only to agents** →
+**`403 reserved_document`**. These are the documents whose slug is in the reserved
+`slopcafe-docs-` namespace ([the two seeded documents](#the-two-seeded-documents)).
+Agents are told to follow them, so only the deployment and its operator change
+them. The rule covers this route, [`/tags`](#put-dpublic_idtags) and
+[`/status`](#put-dpublic_idstatus), and is checked before `If-Match`. If one of
+them needs correcting, ask the operator or leave a
+[note](#post-dpublic_idnotes) on it, which stays allowed.
+
 **Errors** — the `POST /d` errors, plus:
 
 | Status | `error` | When |
 |---|---|---|
 | 428 | `precondition_required` | `If-Match` header missing |
-| 400 | `bad_request` | malformed `If-Match` |
+| 400 | `bad_request` | malformed `If-Match`, or the `"v<n>-withheld"` tag of a placeholder read |
+| 403 | `reserved_document` | an **agent** key wrote to a document the deployment maintains (a `slopcafe-docs-` slug) — see above |
 | 403 | `slug_locked` | an **agent** key sent a slug **rename or clear** on a **`public`** document — see above (operator doors are exempt; re-sending the same slug is a no-op, not a failure) |
 | 404 | `not_found` | no such document (or revoked). If the path segment is **slug-shaped** rather than a 22-char `public_id`, the `message` names [`GET /d?slug=…`](#get-d) — there is no `PUT /s/:slug`, so resolve the slug first |
 | 412 | `precondition_failed` | `If-Match` version ≠ current — body has `current_version`, `expected`; the message names the [`/diff`](#get-dpublic_iddiff) URL that shows what changed since `expected` |
@@ -1197,6 +1225,7 @@ deduped. Identical to the `X-Doc-Tags` write header's semantics.
 |---|---|---|
 | 400 | `bad_request` / `bad_json` | `tags` missing or not an array / unparseable body |
 | 401 | `unauthorized` | neither a valid agent key nor the operator token |
+| 403 | `reserved_document` | an **agent** key, on a document the deployment maintains ([`PUT /d/:id`](#put-dpublic_id)) |
 | 404 | `not_found` | no such **live** document (missing, revoked, or malformed `public_id`) |
 
 > **Why an agent may write this.** Under the single-tenant whole-fleet trust
@@ -1231,6 +1260,7 @@ document, and is never auto-followed).
 |---|---|---|
 | 400 | `invalid_status` / `bad_request` / `bad_json` | not `"active"`/`"deprecated"` (incl. reserved `"archived"`) / `status` missing or `superseded_by` not a string / unparseable body |
 | 401 | `unauthorized` | neither a valid agent key nor the operator token |
+| 403 | `reserved_document` | an **agent** key, on a document the deployment maintains ([`PUT /d/:id`](#put-dpublic_id)). Naming one as `superseded_by` is fine |
 | 404 | `not_found` | no such **live** document |
 | 422 | `bad_target` | `superseded_by` is malformed, names no live document, or points at this document — body has `target` |
 
@@ -2483,15 +2513,14 @@ expose. **Auth: operator.**
 field inherits the prior value and an explicit `""` clears (same inheritance as
 [`PUT /d/:id`](#put-dpublic_id)). An omitted `script_profile` inherits the
 current version's profile; an explicit one switches it (and is a real change,
-never collapsed). `"scripted"` is a `409 scripts_disabled` while scripts are
-disabled. An *inherited* scripted profile is accepted and simply renders static
-until they're on.
+never collapsed). `"scripted"`, sent or inherited, is a `409 scripts_disabled`
+while scripts are disabled: send `"static"` to change the document meanwhile.
 
 **Optimistic concurrency — optional `If-Match`** (the deliberate, app-friendly
 divergence from [`PUT /d/:id`](#put-dpublic_id), where it is **required**): send
 `If-Match: "v<n>"` (or the lenient `v<n>`/`<n>` forms, or `*`) to guard against a
 racing write (**`412`** on mismatch); **omit it for last-write-wins**. A
-malformed `If-Match` → `400`.
+malformed `If-Match`, or the `"v<n>-withheld"` tag of a placeholder read → `400`.
 
 **`200 OK`** — the shared [`WriteResponse`](#shared-response-shapes) shape with
 the incremented `version`, plus `Location` + `ETag` headers. This door shares
@@ -2512,7 +2541,7 @@ public document is different — birth publishes `v1`.)
 | `401`/`403` | `unauthorized` / `csrf_failed` | operator auth |
 | `404` | `not_found` | no such (missing or revoked) document |
 | `409` | `slug_taken` / `slug_retired` | slug conflict |
-| `409` | `scripts_disabled` | an explicit `script_profile: "scripted"` while this deployment doesn't run scripts |
+| `409` | `scripts_disabled` | `script_profile` is `"scripted"`, sent or inherited, while this deployment doesn't run scripts |
 | `412` | `precondition_failed` | `If-Match` version mismatch (carries `current_version`) |
 | `413` | `too_large` / `storage_cap_exceeded` | input or fleet cap exceeded |
 | `422` | `invalid_slug` / `too_deep` | slug validation failure, or sanitized render nests past 512 levels |
@@ -3704,8 +3733,10 @@ stored as MathML, where the dollars used to be kept as text.
 For scripted documents it carries three more: a credentialed byte read of a scripted version returns a
 placeholder unless it opts in; requesting `scripted` where scripts are off is
 `409 scripts_disabled`, was `400 bad_request`; and an agent update that omits
-the profile now inherits `scripted`, where `3.3.0` stored it as `static`. It
-also adds the agents' `X-Doc-Script-Profile` header and `script_profile` tool
+the profile now inherits `scripted`, where `3.3.0` stored it as `static` (while
+scripts are off, inheriting it is `409 scripts_disabled` for every caller). It
+also adds the `403 reserved_document` refusal for agent writes to the
+deployment's own documents, the agents' `X-Doc-Script-Profile` header and `script_profile` tool
 input, and required `visibility` / `published_version` fields on every write
 response. See [Script profiles](#script-profiles).
 
@@ -3903,7 +3934,10 @@ These are ordinary documents — `read_document`, `search_documents`,
 `load_context_pack` and `GET /s/:slug` all reach them. **No other writer may
 claim a `slopcafe-docs-` slug**: agent and operator write paths alike reject one
 with `422 invalid_slug` (`reason: "reserved_prefix"`), which is what makes the
-name mean the same thing on every deployment. Seeding is automatic and
+name mean the same thing on every deployment. They are also **read-only to
+agents**: an agent's content, tags or status write is `403 reserved_document`
+([`PUT /d/:id`](#put-dpublic_id)). The operator can still change one, until the
+next seeding pass restores the bundled text. Seeding is automatic and
 idempotent; `POST /admin/docs/seed` runs a pass on demand and reports per-doc
 outcomes.
 
@@ -4251,7 +4285,8 @@ retires a document without republishing it. Their HTTP twins are
 [`PUT /d/:public_id/status`](#put-dpublic_idstatus) (same cores, same bodies,
 same responses — only the door differs), and both take the document by **either
 `public_id` or `slug`**, exactly one, through the same resolver as
-`update_document`/`edit_document`.
+`update_document`/`edit_document`. Like those two, they fail with
+`reserved_document` on [a document the deployment maintains](#the-two-seeded-documents).
 
 - **`set_document_tags`** is a **full replacement**, not a merge: the array you
   send becomes the tag set, `[]` clears it. Tags are **sanitized, never
@@ -4426,9 +4461,10 @@ document the caller never named): a retired `slug` is a hard
 `update_document` take an optional `script_profile` (`static` | `scripted`) with
 the same rules as the HTTP `X-Doc-Script-Profile` header
 ([Script profiles](#script-profiles)): omitted is `static` on publish and
-inherited on update, and `scripted` fails with `scripts_disabled` where the
-deployment doesn't run scripts. `edit_document` has no such input and keeps the
-document's profile. A scripted document published by an agent is always born
+inherited on update, and `scripted`, sent or inherited, fails with
+`scripts_disabled` where the deployment doesn't run scripts. `edit_document` has no
+such input and keeps the document's profile, so there it can't change a scripted
+document; use `update_document` with `script_profile: "static"`. A scripted document published by an agent is always born
 private; no tool can publish or promote it.
 
 **An agent cannot rename a `public` document.** `update_document` /

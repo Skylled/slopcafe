@@ -156,7 +156,8 @@ If the page has to react to the reader (a calculator, an explorable chart), pass
 [Scripted documents](references/publishing-guide.md#scripted-documents) first.
 
 - Some deployments refuse it with `scripts_disabled`, and nothing is stored.
-  Publish a static version instead.
+  Publish a static version instead. There, an update to a document that is
+  already scripted also needs `script_profile: "static"`.
 - It is always born private. Tell the user it contains JavaScript, and that the
   operator must review and publish that version before anyone else can open it.
 - Leaving `script_profile` out of an update keeps the document's current
@@ -189,3 +190,6 @@ this copy, or the file is missing, use the deployment's:
 - Over HTTP, no key needed: `https://slopcafe.com/docs/publishing-guide` and
   `https://slopcafe.com/docs/http-api-quickstart`, with `Accept: text/markdown`.
   `https://slopcafe.com/openapi.json` is the exact HTTP schema.
+
+Only the deployment and its operator can change those two documents; a write from
+you is refused with `reserved_document`.

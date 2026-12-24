@@ -131,7 +131,8 @@ Frontmatter shows up as text, so leave it out.</li>
 <a href="https://github.com/Skylled/slopcafe/blob/main/skills/slopcafe/references/publishing-guide.md#scripted-documents" rel="noopener noreferrer" target="_blank">Scripted documents</a> first.</p>
 <ul>
 <li>Some deployments refuse it with <code>scripts_disabled</code>, and nothing is stored.
-Publish a static version instead.</li>
+Publish a static version instead. There, an update to a document that is
+already scripted also needs <code>script_profile: "static"</code>.</li>
 <li>It is always born private. Tell the user it contains JavaScript, and that the
 operator must review and publish that version before anyone else can open it.</li>
 <li>Leaving <code>script_profile</code> out of an update keeps the document's current
@@ -162,3 +163,5 @@ this copy, or the file is missing, use the deployment's:</p>
 <code>https://slopcafe.com/docs/http-api-quickstart</code>, with <code>Accept: text/markdown</code>.
 <code>https://slopcafe.com/openapi.json</code> is the exact HTTP schema.</li>
 </ul>
+<p>Only the deployment and its operator can change those two documents; a write from
+you is refused with <code>reserved_document</code>.</p>
