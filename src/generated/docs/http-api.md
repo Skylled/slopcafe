@@ -319,7 +319,7 @@ identical bytes and reads no database, so it is never an existence oracle.
 
 ```
 authorization, cache-control, content-type, if-match, if-none-match,
-x-content-sha256, x-doc-description, x-doc-slug, x-doc-tags, x-doc-title
+x-accept-script-profile, x-content-sha256, x-doc-description, x-doc-slug, x-doc-tags, x-doc-title
 ```
 
 Anything else fails the preflight and the request never leaves the browser. The
@@ -334,7 +334,8 @@ API exposes:
 
 ```
 etag, link, location, x-converter-version, x-doc-current-script-profile,
-x-doc-current-version, x-sanitizer-version, x-script-profile
+x-doc-current-version, x-sanitizer-version, x-script-profile,
+x-script-withheld
 ```
 
 Two of those are functional, not cosmetic: `etag` is how a client knows which
@@ -767,7 +768,33 @@ operator to restore.
 | `/raw`, `/v/:n/raw`, Bearer `/d/:id`, Bearer `/s/:slug`, `/source` | `X-Script-Profile`: the **served** version's profile, on the `200` and the `304` |
 | `/raw`, Bearer `/d/:id`, Bearer `/s/:slug` | `X-Doc-Current-Script-Profile`: `current_ver`'s profile, **credentialed callers only** (beside `x-doc-current-version`, and absent for anonymous callers for the same reason) |
 
-A client that renders `/raw` bytes itself must branch on `X-Script-Profile` and
+**Byte reads withhold script unless you opt in (`4.0.0`).** An API client that
+fetches HTML and renders it itself (an in-app WebView, a saved `.html` file)
+leaves our CSP behind, and the CSP is what stops script there. So a read that
+carries an `Authorization` header and would return a `scripted` version gets a
+small static **placeholder** page instead of the stored bytes. It covers
+`/d/:id`, `/s/:slug` (including `?follow_redirects=true`), `/d/:id/raw` and
+`/d/:id/v/:n/raw`, whatever the deployment's script setting.
+
+| Request | `200` body | `ETag` | Marker |
+|---|---|---|---|
+| no opt-in | placeholder: names the viewer URL and the opt-in header, contains no script | `"v<n>-withheld"` | `X-Script-Withheld: 1` |
+| `X-Accept-Script-Profile: scripted` | the stored HTML, `<script>` included | `"v<n>"` | none |
+
+- `X-Script-Profile: scripted`, `X-Doc-Current-Version` and
+  `X-Doc-Current-Script-Profile` are identical on both, so a writer's preflight
+  is unaffected. `If-Match: "v<n>-withheld"` is also accepted as version `n`.
+- The two `ETag`s differ on purpose. A `304` for one representation never
+  validates the other, so a client that cached real bytes can't have them
+  revalidated by a request that no longer opts in. Both also send
+  `Vary: Authorization, X-Accept-Script-Profile`.
+- Send the opt-in only if you never render the bytes outside an isolated
+  origin. To show the document to a person, open `/d/<public_id>`.
+- Static versions are unaffected, and so are `/text`, `/source` (always
+  labelled `unsanitized`), MCP `read_document` and the backup export, which
+  hand content over as data rather than as a page.
+
+A client that does opt in must branch on `X-Script-Profile` and
 must never inject a `scripted` version's bytes into its own DOM. The MCP
 `view_document` tool already does this: for a scripted version it withholds the
 body and shows an "Open on the web" card.
@@ -1144,7 +1171,8 @@ The URL agents share with humans. **Content-negotiated by `Authorization`:**
   server-side.
 - **Valid credential** (an agent key **or** the operator token) → `200` the raw
   sanitized HTML bytes (same as `/raw`). Operator ≥ agent: the operator token is
-  accepted here, not just agent keys.
+  accepted here, not just agent keys. A `scripted` version needs an
+  [opt-in header](#script-profiles).
 - **Invalid credential** → `401` (broken keys/tokens surface rather than silently
   downgrading to the shell).
 
@@ -1218,7 +1246,9 @@ and why silence beats a number that would later read as a lie.
 [script profile](#script-profiles) of the served version (sent to every caller
 that passes the gate) and of the current version (credentialed callers only, on
 the same terms as `x-doc-current-version`). Both are sent on the `200` and the
-`304`.
+`304`. A credentialed read of a **scripted** version returns a static
+placeholder unless it sends `X-Accept-Script-Profile: scripted` (see
+[Script profiles](#script-profiles)).
 
 **Conditional GET (`If-None-Match` → `304`).** Send `If-None-Match: "v<n>"`
 (the `ETag` from a prior response) and, if it still names the version this
@@ -1509,7 +1539,9 @@ staged bytes before deciding to
 With [per-document content origins](#per-document-content-origins) on, the
 shell frames `<doc origin>/d/:public_id/v/:n/raw?t=<capability>` instead, and
 the app-origin `/v/:n/raw` accepts only the operator **Bearer** token (a cookie
-session no longer opens it) and adds a bare CSP `sandbox`.
+session no longer opens it) and adds a bare CSP `sandbox`. In every mode, a
+Bearer read of a `scripted` version returns the
+[placeholder](#script-profiles) unless it opts in.
 
 > **No restore here.** Restoring a historical version is
 > [`POST /admin/documents/:public_id/restore`](#post-admindocumentspublic_idrestore)

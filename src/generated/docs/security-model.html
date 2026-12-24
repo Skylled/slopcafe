@@ -83,6 +83,20 @@ capability-URL and single-tenant boundaries.</p>
 <li><code>GET /d/:public_id</code> — a tiny first-party HTML <strong>shell</strong> (toolbar) that embeds…</li>
 <li><code>GET /d/:public_id/raw</code> — the sanitized document bytes, under the lockdown CSP.</li>
 </ul>
+<p><strong>The wall is a response header, so it ends where the response does.</strong> An API
+client that fetches the bytes with its key and renders them itself, in an in-app
+WebView or a saved file, has left both the CSP and the sandbox behind. For
+<code>static</code> documents wall 2 still holds: the stored bytes contain no script. A
+<code>scripted</code> version's bytes do, so a read that sends <code>Authorization</code> and would
+return one gets a script-free placeholder instead, unless it says
+<code>X-Accept-Script-Profile: scripted</code>
+(<a href="https://github.com/Skylled/slopcafe/blob/main/src/script-withhold.ts" rel="noopener noreferrer" target="_blank"><code>../src/script-withhold.ts</code></a>; contract in
+<a href="/docs/http-api#script-profiles" rel="noopener noreferrer" target="_blank"><code>http-api.md</code></a>). This is a safe default for clients that
+never heard of scripted documents, not an access control: the caller may read
+the document either way. One read is outside it. A tool that fetches a <em>public</em>
+scripted document's <code>/raw</code> with <strong>no</strong> credential in single-domain mode makes
+the same request as the viewer's own frame, and gets the stored bytes. In
+multi-origin mode, the only mode that runs scripts, that request is a <code>404</code>.</p>
 <p>The platform's <strong>own documentation</strong> (<code>GET /docs/&lt;name&gt;</code> + <code>/docs/&lt;name&gt;/raw</code>,
 <a href="https://github.com/Skylled/slopcafe/blob/main/src/platform-docs.ts" rel="noopener noreferrer" target="_blank"><code>../src/platform-docs.ts</code></a>) is a third render context
 built to the same shape: the same two-URL split, a byte-identical sandbox

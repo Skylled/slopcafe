@@ -120,7 +120,8 @@ ck "restore: apply reported no failure" "0" "$(echo "$AR" | jq -r '[.outcomes[] 
 ck "scripted: D1 v3 script_profile" "scripted" "$(q "select v.script_profile as v from versions v join documents d on d.id = v.document_id where d.public_id = '$D' and v.version_no = 3")"
 ck "scripted: D1 v3 sanitizer_v is the scripted stamp" "ammonia-scripted-v1.0" "$(q "select v.sanitizer_v as v from versions v join documents d on d.id = v.document_id where d.public_id = '$D' and v.version_no = 3")"
 ck "scripted: D1 v1/v2 untouched (static)" "static,static" "$(q "select group_concat(v.script_profile) as v from versions v join documents d on d.id = v.document_id where d.public_id = '$D' and v.version_no < 3")"
-curl -sS -D "$WORK/h_raw3" "$B/d/$D/raw" -H "authorization: Bearer $KEY" > "$WORK/raw3.html"
+OPT='x-accept-script-profile: scripted'
+curl -sS -D "$WORK/h_raw3" "$B/d/$D/raw" -H "authorization: Bearer $KEY" -H "$OPT" > "$WORK/raw3.html"
 ck "scripted: inline <script> survives the scripted re-render" "true" "$(grep -q '<script>window.zzScriptedMarker = 1;</script>' "$WORK/raw3.html" && echo true || echo false)"
 ck "scripted: <button> survives" "true" "$(grep -q '<button>Go</button>' "$WORK/raw3.html" && echo true || echo false)"
 ck "scripted: on*= is still stripped" "false" "$(grep -q 'onclick' "$WORK/raw3.html" && echo true || echo false)"
@@ -129,6 +130,35 @@ ck "scripted: Bearer /raw x-doc-current-script-profile" "scripted" "$(hdr x-doc-
 CSP=$(hdr content-security-policy "$WORK/h_raw3")
 ck "render wall unchanged: /raw CSP grants no script" "false" "$(echo "$CSP" | grep -qiE "script-src|allow-scripts" && echo true || echo false)"
 ck "render wall unchanged: /raw CSP is still default-src 'none'" "true" "$(echo "$CSP" | grep -q "default-src 'none'" && echo true || echo false)"
+
+# The Bearer byte fail-safe (src/script-withhold.ts): no opt-in → placeholder.
+ck "opt-in: no withheld marker, plain ETag" '/"v3"' "$(hdr x-script-withheld "$WORK/h_raw3")/$(hdr etag "$WORK/h_raw3")"
+for P in "/d/$D/raw" "/d/$D"; do
+  curl -sS -D "$WORK/h_wh" "$B$P" -H "authorization: Bearer $KEY" > "$WORK/wh.html"
+  ck "withheld $P: marker + profile + ETag" '1/scripted/"v3-withheld"' "$(hdr x-script-withheld "$WORK/h_wh")/$(hdr x-script-profile "$WORK/h_wh")/$(hdr etag "$WORK/h_wh")"
+  ck "withheld $P: no <script>, no document bytes" "0" "$(grep -ciE '<script|zzScriptedMarker|pangolin' "$WORK/wh.html")"
+  ck "withheld $P: names the viewer URL" "1" "$(grep -c "href=\"$B/d/$D\"" "$WORK/wh.html")"
+  ck "withheld $P: writer preflight intact" "3/scripted" "$(hdr x-doc-current-version "$WORK/h_wh")/$(hdr x-doc-current-script-profile "$WORK/h_wh")"
+done
+ck "withheld: Vary names the opt-in header" "true" "$(grep -i '^vary:' "$WORK/h_wh" | grep -qi 'x-accept-script-profile' && echo true || echo false)"
+ck "withheld: CSP is still the byte wall" "$CSP" "$(hdr content-security-policy "$WORK/h_wh")"
+c304() { curl -sS -o /dev/null -w '%{http_code}' "$B/d/$D/raw" -H "authorization: Bearer $KEY" "$@"; }
+ck "304: a cached REAL copy is not validated without the opt-in" "200" "$(c304 -H 'If-None-Match: "v3"')"
+ck "304: the placeholder validates against its own tag" "304" "$(c304 -H 'If-None-Match: "v3-withheld"')"
+ck "304: real bytes validate with the opt-in" "304" "$(c304 -H "$OPT" -H 'If-None-Match: "v3"')"
+ck "304: a cached placeholder is not validated once opted in" "200" "$(c304 -H "$OPT" -H 'If-None-Match: "v3-withheld"')"
+curl -sS -D "$WORK/h_vw" "$B/d/$D/v/3/raw" -H "authorization: Bearer $OP" > "$WORK/vw.html"
+ck "/v/3/raw withheld from a Bearer read too" "1/0" "$(hdr x-script-withheld "$WORK/h_vw")/$(grep -c '<script' "$WORK/vw.html")"
+ck "/v/3/raw placeholder names its own viewer" "1" "$(grep -c "href=\"$B/d/$D/v/3\"" "$WORK/vw.html")"
+ck "/v/3/raw with the opt-in → real bytes" "1" "$(curl -sS "$B/d/$D/v/3/raw" -H "authorization: Bearer $OP" -H "$OPT" | grep -c '<script>window.zzScriptedMarker')"
+curl -sS -D "$WORK/h_v1" "$B/d/$D/v/1/raw" -H "authorization: Bearer $OP" > "$WORK/v1.html"
+ck "static version: real bytes, no marker, plain ETag" '1//"v1"' "$(grep -c pangolin "$WORK/v1.html")/$(hdr x-script-withheld "$WORK/h_v1")/$(hdr etag "$WORK/h_v1")"
+ck "static version: no Vary on the opt-in header" "0" "$(grep -ci 'x-accept-script-profile' "$WORK/h_v1")"
+PRE=$(curl -sS -D - -o /dev/null -X OPTIONS "$B/d/$D/raw" -H 'origin: https://app.example' -H 'access-control-request-method: GET' -H 'access-control-request-headers: authorization,x-accept-script-profile')
+if echo "$PRE" | grep -qi '^access-control-allow-origin:'; then
+  ck "CORS: preflight allows the opt-in header" "true" "$(echo "$PRE" | grep -i '^access-control-allow-headers:' | grep -qi 'x-accept-script-profile' && echo true || echo false)"
+  ck "CORS: the marker is readable cross-origin" "true" "$(curl -sS -D - -o /dev/null "$B/d/$D/raw" -H "authorization: Bearer $KEY" -H 'origin: https://app.example' | grep -i '^access-control-expose-headers:' | grep -qi 'x-script-withheld' && echo true || echo false)"
+fi
 TXT=$(curl -sS "$B/d/$D/text" -H "authorization: Bearer $KEY" -H 'accept: application/json')
 ck "scripted: /text JSON reports the profile" "scripted" "$(echo "$TXT" | jq -r '.script_profile')"
 ck "scripted: the text channel drops script content" "false" "$(echo "$TXT" | jq -r '.text' | grep -q 'zzScriptedMarker' && echo true || echo false)"
@@ -178,6 +208,7 @@ curl -sS -D "$WORK/h_pub" -o /dev/null "$B/d/$D/raw" -H "authorization: Bearer $
 ck "served vs current: x-script-profile names the PUBLISHED v3" "scripted" "$(hdr x-script-profile "$WORK/h_pub")"
 ck "served vs current: x-doc-current-script-profile names current v4" "static" "$(hdr x-doc-current-script-profile "$WORK/h_pub")"
 curl -sS -D "$WORK/h_anon" -o /dev/null "$B/d/$D/raw"
+ck "anonymous: /raw (the single-domain iframe's load) is never withheld" "" "$(hdr x-script-withheld "$WORK/h_anon")"
 ck "anonymous: /raw serves the published version's profile" "scripted" "$(hdr x-script-profile "$WORK/h_anon")"
 ck "anonymous: no x-doc-current-script-profile (staged work isn't disclosed)" "" "$(hdr x-doc-current-script-profile "$WORK/h_anon")"
 ck "anonymous: no x-doc-current-version either" "" "$(hdr x-doc-current-version "$WORK/h_anon")"

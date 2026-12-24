@@ -31,6 +31,42 @@ export function etagForVersion(versionNo: number): string {
 }
 
 /**
+ * The strong entity-tag of the PLACEHOLDER served in place of a scripted
+ * version's bytes to a credentialed client that did not opt in
+ * (src/script-withhold.ts).
+ *
+ * It must differ from `etagForVersion`. A strong tag promises byte equality,
+ * and here the two representations differ in exactly the way that matters: were
+ * they to share `"v3"`, a client that cached the real bytes while opted in and
+ * later revalidated WITHOUT the header would get a 304 — "what you hold is what
+ * I would send" — and render the live script the placeholder exists to withhold.
+ * (The other direction strands an opted-in client on a cached placeholder.)
+ * `Vary` alone does not cover this: app-level caches key on URL + ETag and
+ * rarely implement it.
+ *
+ * It still NAMES the version, and `parseIfMatch` reads it as version n, so a
+ * writer that preflights with the ETag keeps working.
+ */
+export function etagForWithheldVersion(versionNo: number): string {
+  return `"v${versionNo}-withheld"`;
+}
+
+/**
+ * `If-None-Match` for the placeholder: ONLY its own tag (or `*`) matches. The
+ * bare `v<n>` / `<n>` tolerances of `ifNoneMatchSatisfied` are deliberately not
+ * extended here — they mean "I hold version n's bytes", which is the case that
+ * must get a fresh 200.
+ */
+export function ifNoneMatchWithheld(headerValue: string | null, versionNo: number): boolean {
+  if (!headerValue) return false;
+  const own = etagForWithheldVersion(versionNo);
+  return headerValue.split(",").some((candidate) => {
+    const tag = candidate.trim().replace(/^W\//, "").trim();
+    return tag === "*" || tag === own;
+  });
+}
+
+/**
  * Whether an `If-None-Match` request-header value means "I already hold the
  * current version" for `versionNo` — i.e. the server may answer 304.
  *
@@ -60,7 +96,9 @@ export function ifNoneMatchSatisfied(headerValue: string | null, versionNo: numb
  *   { kind: "version", v } - a specific version the caller expects to replace
  *   { kind: "invalid" }    - anything else (multi-tag list, weak tag, garbage)
  *
- * We only ever ISSUE the strong tag `"v<n>"`, so that's the canonical form. But
+ * We ISSUE the strong tag `"v<n>"`, so that's the canonical form (plus
+ * `"v<n>-withheld"` on a scripted version's placeholder, which names the same
+ * version and is accepted as such — see `etagForWithheldVersion`). But
  * we ACCEPT four equivalent spellings of "version n", because a hand-built
  * header (the byte-exact `curl PUT` path) commonly carries one of the looser
  * forms: the quoted strong tag `"v<n>"`, the unquoted `v<n>`, the bare integer
@@ -81,7 +119,7 @@ export function parseIfMatch(
   if (tag.length >= 2 && tag.startsWith('"') && tag.endsWith('"')) {
     tag = tag.slice(1, -1).trim();
   }
-  const m = /^v?(\d+)$/.exec(tag);
+  const m = /^(?:v?(\d+)|v(\d+)-withheld)$/.exec(tag);
   if (!m) return { kind: "invalid" };
-  return { kind: "version", v: parseInt(m[1]!, 10) };
+  return { kind: "version", v: parseInt((m[1] ?? m[2])!, 10) };
 }

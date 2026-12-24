@@ -192,6 +192,16 @@ ARAW=$(c "$H" "/d/$D/raw" "${FR[@]}")
 has "8. anonymous framed render serves the promoted v4" "SCRIPTED FOUR" "$ARAW"
 ck "8. anonymous framed render runs scripted" "<!doctype html>" "$(echo "$ARAW" | head -1)"
 
+# The Bearer byte fail-safe in the mode that actually runs scripts: the app
+# origin withholds from a credential, by id and by slug, and the content origin
+# (above) does not.
+BR=$(curl -sS -D "$TMP/h" "$B/d/$D" -H "authorization: Bearer $KEY")
+lacks "8. Bearer read of the live scripted doc → no <script>" "<script" "$BR"
+has "8. … it names the viewer" "href=\"$APP/d/$D\"" "$BR"
+has "8. … and is marked" "x-script-withheld: 1" "$(tr -d '\r' < "$TMP/h" | tr A-Z a-z)"
+has "8. … under the bare CSP sandbox" "sandbox" "$(grep -i '^content-security-policy:' "$TMP/h")"
+has "8. Bearer read that opts in → the stored bytes" 'addEventListener("click"' "$(curl -sS "$B/d/$D" -H "authorization: Bearer $KEY" -H 'x-accept-script-profile: scripted')"
+
 # --- 9. the opaque history preview ------------------------------------------------------------
 VSH=$(curl -sS -b "$TMP/jar" "$B/d/$D/v/1")
 has "9. /v/1 iframe is opaque (allow-scripts only)" 'sandbox="allow-scripts" src=' "$VSH"

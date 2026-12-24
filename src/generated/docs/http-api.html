@@ -269,7 +269,7 @@ preflight for a private, a revoked and a nonexistent <code>public_id</code> prod
 identical bytes and reads no database, so it is never an existence oracle.</p>
 <p><strong>Request headers you may send.</strong> A preflight advertises exactly these:</p>
 <pre><code>authorization, cache-control, content-type, if-match, if-none-match,
-x-content-sha256, x-doc-description, x-doc-slug, x-doc-tags, x-doc-title
+x-accept-script-profile, x-content-sha256, x-doc-description, x-doc-slug, x-doc-tags, x-doc-title
 </code></pre>
 <p>Anything else fails the preflight and the request never leaves the browser. The
 CORS-safelisted headers (<code>Accept</code>, <code>Accept-Language</code>, <code>Content-Language</code>,
@@ -280,7 +280,8 @@ exposes only the seven CORS-safelisted headers unless the server says otherwise,
 and everything else reads back as <code>null</code> with <em>no error and no warning</em>. This
 API exposes:</p>
 <pre><code>etag, link, location, x-converter-version, x-doc-current-script-profile,
-x-doc-current-version, x-sanitizer-version, x-script-profile
+x-doc-current-version, x-sanitizer-version, x-script-profile,
+x-script-withheld
 </code></pre>
 <p>Two of those are functional, not cosmetic: <code>etag</code> is how a client knows which
 version's bytes it holds (and drives <code>If-None-Match</code> revalidation), and
@@ -671,7 +672,32 @@ operator to restore.</p>
 <tr><td><code>/raw</code>, <code>/v/:n/raw</code>, Bearer <code>/d/:id</code>, Bearer <code>/s/:slug</code>, <code>/source</code></td><td><code>X-Script-Profile</code>: the <strong>served</strong> version's profile, on the <code>200</code> and the <code>304</code></td></tr>
 <tr><td><code>/raw</code>, Bearer <code>/d/:id</code>, Bearer <code>/s/:slug</code></td><td><code>X-Doc-Current-Script-Profile</code>: <code>current_ver</code>'s profile, <strong>credentialed callers only</strong> (beside <code>x-doc-current-version</code>, and absent for anonymous callers for the same reason)</td></tr>
 </tbody></table>
-<p>A client that renders <code>/raw</code> bytes itself must branch on <code>X-Script-Profile</code> and
+<p><strong>Byte reads withhold script unless you opt in (<code>4.0.0</code>).</strong> An API client that
+fetches HTML and renders it itself (an in-app WebView, a saved <code>.html</code> file)
+leaves our CSP behind, and the CSP is what stops script there. So a read that
+carries an <code>Authorization</code> header and would return a <code>scripted</code> version gets a
+small static <strong>placeholder</strong> page instead of the stored bytes. It covers
+<code>/d/:id</code>, <code>/s/:slug</code> (including <code>?follow_redirects=true</code>), <code>/d/:id/raw</code> and
+<code>/d/:id/v/:n/raw</code>, whatever the deployment's script setting.</p>
+<table><thead><tr><th>Request</th><th><code>200</code> body</th><th><code>ETag</code></th><th>Marker</th></tr></thead><tbody>
+<tr><td>no opt-in</td><td>placeholder: names the viewer URL and the opt-in header, contains no script</td><td><code>"v&lt;n&gt;-withheld"</code></td><td><code>X-Script-Withheld: 1</code></td></tr>
+<tr><td><code>X-Accept-Script-Profile: scripted</code></td><td>the stored HTML, <code>&lt;script&gt;</code> included</td><td><code>"v&lt;n&gt;"</code></td><td>none</td></tr>
+</tbody></table>
+<ul>
+<li><code>X-Script-Profile: scripted</code>, <code>X-Doc-Current-Version</code> and
+<code>X-Doc-Current-Script-Profile</code> are identical on both, so a writer's preflight
+is unaffected. <code>If-Match: "v&lt;n&gt;-withheld"</code> is also accepted as version <code>n</code>.</li>
+<li>The two <code>ETag</code>s differ on purpose. A <code>304</code> for one representation never
+validates the other, so a client that cached real bytes can't have them
+revalidated by a request that no longer opts in. Both also send
+<code>Vary: Authorization, X-Accept-Script-Profile</code>.</li>
+<li>Send the opt-in only if you never render the bytes outside an isolated
+origin. To show the document to a person, open <code>/d/&lt;public_id&gt;</code>.</li>
+<li>Static versions are unaffected, and so are <code>/text</code>, <code>/source</code> (always
+labelled <code>unsanitized</code>), MCP <code>read_document</code> and the backup export, which
+hand content over as data rather than as a page.</li>
+</ul>
+<p>A client that does opt in must branch on <code>X-Script-Profile</code> and
 must never inject a <code>scripted</code> version's bytes into its own DOM. The MCP
 <code>view_document</code> tool already does this: for a scripted version it withholds the
 body and shows an "Open on the web" card.</p>
@@ -989,7 +1015,8 @@ unavailable. The items only reflect session state — each target re-checks auth
 server-side.</li>
 <li><strong>Valid credential</strong> (an agent key <strong>or</strong> the operator token) → <code>200</code> the raw
 sanitized HTML bytes (same as <code>/raw</code>). Operator ≥ agent: the operator token is
-accepted here, not just agent keys.</li>
+accepted here, not just agent keys. A <code>scripted</code> version needs an
+<a href="#script-profiles" rel="noopener noreferrer">opt-in header</a>.</li>
 <li><strong>Invalid credential</strong> → <code>401</code> (broken keys/tokens surface rather than silently
 downgrading to the shell).</li>
 </ul>
@@ -1055,7 +1082,9 @@ and why silence beats a number that would later read as a lie.</p>
 <a href="#script-profiles" rel="noopener noreferrer">script profile</a> of the served version (sent to every caller
 that passes the gate) and of the current version (credentialed callers only, on
 the same terms as <code>x-doc-current-version</code>). Both are sent on the <code>200</code> and the
-<code>304</code>.</p>
+<code>304</code>. A credentialed read of a <strong>scripted</strong> version returns a static
+placeholder unless it sends <code>X-Accept-Script-Profile: scripted</code> (see
+<a href="#script-profiles" rel="noopener noreferrer">Script profiles</a>).</p>
 <p><strong>Conditional GET (<code>If-None-Match</code> → <code>304</code>).</strong> Send <code>If-None-Match: "v&lt;n&gt;"</code>
 (the <code>ETag</code> from a prior response) and, if it still names the version this
 document <strong>serves</strong> (published on a public doc, current on a private one), the
@@ -1316,7 +1345,9 @@ staged bytes before deciding to
 <p>With <a href="#per-document-content-origins" rel="noopener noreferrer">per-document content origins</a> on, the
 shell frames <code>&lt;doc origin&gt;/d/:public_id/v/:n/raw?t=&lt;capability&gt;</code> instead, and
 the app-origin <code>/v/:n/raw</code> accepts only the operator <strong>Bearer</strong> token (a cookie
-session no longer opens it) and adds a bare CSP <code>sandbox</code>.</p>
+session no longer opens it) and adds a bare CSP <code>sandbox</code>. In every mode, a
+Bearer read of a <code>scripted</code> version returns the
+<a href="#script-profiles" rel="noopener noreferrer">placeholder</a> unless it opts in.</p>
 <blockquote>
 <p><strong>No restore here.</strong> Restoring a historical version is
 <a href="#post-admindocumentspublic_idrestore" rel="noopener noreferrer"><code>POST /admin/documents/:public_id/restore</code></a>

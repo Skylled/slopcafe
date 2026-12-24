@@ -989,6 +989,31 @@ shared Worker request budget.)*
    `list_documents` or search. The viewer's validator, confirm bar and prelude
    are executed against a fake DOM in `test/viewer-bridge.test.mjs`. What only
    a real browser can show is in the staging checklist above.
+   *As built (the Bearer byte fail-safe, landed between 4a and 4b):* the
+   Flutter audit (`docs/audits/ql-871-flutter-audit.md`) found the hard gate
+   below unmet in shipped apps and proposed fixing it on the server ("Path A"),
+   which protects every client, not just ours. `src/script-withhold.ts` now
+   answers a credentialed app-origin byte read (`/d/:id`, `/s/:slug`, `/raw`,
+   `/v/:n/raw`) of a `scripted` version with a static placeholder unless the
+   request sends `X-Accept-Script-Profile: scripted`. Four decisions:
+   **(1) Keyed on the `Authorization` header, not the principal.** In
+   single-domain mode the viewer's own iframe loads the same URL with a cookie
+   or nothing, and must get the document. The residual is a keyless fetch of a
+   public scripted document in single-domain mode; multi mode 404s it.
+   **(2) A separate strong `ETag`, `"v<n>-withheld"`.** A strong tag promises
+   identical bytes. With one tag for both, a client that cached the real bytes
+   and later stopped opting in would be told `304`, and would render the script
+   the placeholder withholds. `Vary` is sent too but can't carry this alone,
+   because app-level caches rarely honour it. `If-Match` reads the tag as
+   version `n`, so ETag-based writers still work.
+   **(3) Independent of the kill switch**, which governs our own frames and
+   can't reach bytes that have already left.
+   **(4) No guard on the other places H travels as a string.** MCP
+   `read_document format:"html"` hands content to a model and carries
+   `script_profile` in the same envelope; `view_document`, the MCP read that
+   does render, already sends no body for scripted versions; `/source` is
+   labelled `unsanitized` by contract; the backup export must be byte-faithful,
+   and restore never trusts its H.
 5. **PR 4b — Agent HTTP & MCP scripted write doors (gated on Flutter mobile app
    audit)**
    (*Hard pre-PR-4b gate:* audit the **Flutter mobile app's HTML renderer** —

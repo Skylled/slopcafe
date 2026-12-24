@@ -58,7 +58,7 @@ import {
   resolvePrincipal,
   type Visibility,
 } from "./access.js";
-import { etagForVersion, ifNoneMatchSatisfied } from "./conditional.js";
+import { ifNoneMatchSatisfied, ifNoneMatchWithheld } from "./conditional.js";
 import { isMultiOrigin, rawSrc } from "./content-origin.js";
 import { findDocumentBySlugCore, resolvePublicIdBySlug } from "./document-query.js";
 import { readDocumentSourceCore, readDocumentTextCore } from "./document-read.js";
@@ -96,6 +96,7 @@ import {
   serveShell,
   streamWithPrefix,
 } from "./serve-shell.js";
+import { byteRepresentation, withheldPlaceholder } from "./script-withhold.js";
 import { SERVED_VER_SQL, servedVersion } from "./served-version.js";
 import { authenticateOperatorRequest } from "./session.js";
 
@@ -312,7 +313,13 @@ export async function serveRaw(publicId: string, req: Request, env: Env): Promis
   // principal that passed the gate: it describes the bytes this URL returns,
   // which that caller can read anyway. A consumer that renders H itself (the
   // mobile app, a CORS web client) branches on it before trusting the bytes.
-  const profileHeaders: Record<string, string> = { "x-script-profile": row.script_profile };
+  //
+  // Fail-safe (src/script-withhold.ts): a scripted version read with an
+  // `Authorization` header is WITHHELD — a static placeholder under its own
+  // ETag — unless the request opts in. `x-script-profile` still names the
+  // stored profile, and the writer headers above are unaffected.
+  const rep = byteRepresentation(req.headers, row.script_profile, row.version_no);
+  const profileHeaders: Record<string, string> = { "x-script-profile": row.script_profile, ...rep.headers };
 
   // Conditional GET: if the client already holds this version, answer a bodyless
   // 304 and skip the R2 GET + body transfer. MUST stay AFTER the revoke +
@@ -327,24 +334,30 @@ export async function serveRaw(publicId: string, req: Request, env: Env): Promis
   // most likely to carry `If-None-Match`, and withholding it there would break
   // the caller it exists for (the 304 already discloses the served version via
   // the ETag, so this adds nothing beyond what the 200 does).
-  if (ifNoneMatchSatisfied(req.headers.get("if-none-match"), row.version_no)) {
+  const inm = req.headers.get("if-none-match");
+  if (rep.withheld ? ifNoneMatchWithheld(inm, row.version_no) : ifNoneMatchSatisfied(inm, row.version_no)) {
     return new Response(null, {
       status: 304,
-      headers: { etag: etagForVersion(row.version_no), ...profileHeaders, ...writerHeaders, ...COMMON_HEADERS },
+      headers: { etag: rep.etag, ...profileHeaders, ...writerHeaders, ...COMMON_HEADERS },
     });
   }
-
-  const obj = await env.DOCS.get(row.r2_key);
-  if (!obj) return notFound(); // shouldn't happen — D1 says it should exist
 
   const headers = {
     "content-type": "text/html; charset=utf-8",
     "content-security-policy": multi ? BEARER_RAW_CSP : RAW_CSP,
-    etag: etagForVersion(row.version_no),
+    etag: rep.etag,
     ...profileHeaders,
     ...writerHeaders,
     ...COMMON_HEADERS,
   };
+
+  if (rep.withheld) {
+    const viewerUrl = `${new URL(req.url).origin}/d/${publicId}`;
+    return new Response(withheldPlaceholder(viewerUrl), { status: 200, headers });
+  }
+
+  const obj = await env.DOCS.get(row.r2_key);
+  if (!obj) return notFound(); // shouldn't happen — D1 says it should exist
 
   // Markdown docs get the reading theme + doctype spliced ahead of their bytes
   // (presentation only — never stored, never seen by the sanitizer or the
@@ -409,28 +422,39 @@ export async function serveVersionRaw(
   // Conditional GET (see serveRaw). Operator-gated + row-resolved above, so a
   // non-operator or an absent version still 404s opaquely before this point.
   // Historical versions are immutable, so a cached client always 304s here.
-  if (ifNoneMatchSatisfied(req.headers.get("if-none-match"), row.version_no)) {
+  // A scripted version is withheld from a Bearer read that did not opt in,
+  // exactly as in serveRaw.
+  const rep = byteRepresentation(req.headers, row.script_profile, row.version_no);
+  const inm = req.headers.get("if-none-match");
+  if (rep.withheld ? ifNoneMatchWithheld(inm, row.version_no) : ifNoneMatchSatisfied(inm, row.version_no)) {
     return new Response(null, {
       status: 304,
       headers: {
-        etag: etagForVersion(row.version_no),
+        etag: rep.etag,
         "x-script-profile": row.script_profile,
+        ...rep.headers,
         ...COMMON_HEADERS,
       },
     });
   }
 
-  const obj = await env.DOCS.get(row.r2_key);
-  if (!obj) return notFound();
-
   const headers = {
     "content-type": "text/html; charset=utf-8",
     "content-security-policy": multi ? BEARER_RAW_CSP : RAW_CSP,
-    etag: etagForVersion(row.version_no),
+    etag: rep.etag,
     // THIS historical version's profile (QL-871 PR 3).
     "x-script-profile": row.script_profile,
+    ...rep.headers,
     ...COMMON_HEADERS,
   };
+  if (rep.withheld) {
+    const viewerUrl = `${new URL(req.url).origin}/d/${publicId}/v/${versionNo}`;
+    return new Response(withheldPlaceholder(viewerUrl), { status: 200, headers });
+  }
+
+  const obj = await env.DOCS.get(row.r2_key);
+  if (!obj) return notFound();
+
   // Same reader-theme injection as serveRaw, keyed on THIS version's format.
   const body =
     row.source_format === "markdown"

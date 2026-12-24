@@ -378,11 +378,21 @@ import {
  * THE LEDGER — what `4.0.0` means to a consumer moving up from `3.x`. Breaks,
  * in the order they were made:
  *
- *   (none recorded yet)
+ *   A1. A credentialed byte read of a SCRIPTED version returns a static
+ *     placeholder by default (QL-871 fail-safe). `GET /d/{public_id}` and
+ *     `GET /s/{slug}` with `Authorization`, `GET /d/{public_id}/raw` with
+ *     `Authorization`, and `GET /d/{public_id}/v/{n}/raw` with `Authorization`
+ *     used to return the stored HTML, `<script>` included. They now do so only
+ *     when the request sends `X-Accept-Script-Profile: scripted`; otherwise the
+ *     200 is a small script-free page naming the viewer URL, marked
+ *     `X-Script-Withheld: 1`, under its own `ETag: "v<n>-withheld"`. Static
+ *     versions, `/text`, `/source` and MCP reads are unchanged.
  *
  * ADDITIVE SINCE 3.3.0 (no ledger entry needed):
  *
- *   (none recorded yet)
+ *   - Request header `X-Accept-Script-Profile` and response header
+ *     `X-Script-Withheld` on the byte reads in ledger entry A1 (both in the CORS
+ *     lists). `If-Match` accepts `"v<n>-withheld"` as version n.
  */
 export const OPENAPI_INFO_VERSION = "4.0.0";
 
@@ -720,6 +730,17 @@ const WRITE_METADATA_HEADERS: RouteParam[] = [
   { name: "X-Content-SHA256", in: "header", description: "Optional byte-exact integrity check (64-hex, optional `sha256:` prefix) over the raw body.", schema: { type: "string" } },
 ];
 
+/** The scripted-bytes opt-in (src/script-withhold.ts) on the Bearer byte reads. */
+const ACCEPT_SCRIPT_PROFILE_PARAM: RouteParam = {
+  name: "X-Accept-Script-Profile",
+  in: "header",
+  description:
+    "Send `scripted` to receive a scripted version's stored HTML, `<script>` included. Without it a " +
+    "credentialed read of a scripted version returns a static placeholder (`x-script-withheld: 1`). " +
+    "Send it only if you never render the bytes outside an isolated origin.",
+  schema: { type: "string", enum: ["scripted"] },
+};
+
 const STATUS_FILTER_PARAM: RouteParam = {
   name: "status",
   in: "query",
@@ -1053,8 +1074,10 @@ const ROUTES: Route[] = [
       "`published_ver` to every caller alike — anonymous, agent and operator — while a private one " +
       "serves `current_ver`. The shell's title, description and version banner describe those same " +
       "bytes, so they too can trail `current_ver`; the bytes branch delegates to /raw and inherits " +
-      "its ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers.",
+      "its ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers, " +
+      "and its scripted-bytes opt-in (`X-Accept-Script-Profile`).",
     security: SEC.agentOptional,
+    params: [ACCEPT_SCRIPT_PROFILE_PARAM],
     responses: [
       html(200, "HTML shell (no auth) or sanitized bytes (agent key or operator token) — the served version in both cases."),
       err(401, "unauthorized (a malformed/invalid credential — not downgraded to the shell)."),
@@ -1173,12 +1196,14 @@ const ROUTES: Route[] = [
       "SCRIPT PROFILE (3.2.0): `x-script-profile` (`static` | `scripted`) names the SERVED version's " +
       "profile on the 200 and 304 — a client that renders these bytes itself must branch on it; " +
       "`x-doc-current-script-profile` is its credentialed-only preflight sibling, naming `current_ver`'s " +
-      "profile (what an omitted profile on the next write inherits). No version is `scripted` until a " +
-      "write door for it exists, and no surface runs script yet.",
+      "profile (what an omitted profile on the next write inherits). SCRIPTED BYTES ARE OPT-IN: a request " +
+      "with an Authorization header whose served version is `scripted` gets a static placeholder page " +
+      "(`x-script-withheld: 1`, `ETag: \"v<n>-withheld\"`) unless it sends " +
+      "`X-Accept-Script-Profile: scripted`. Nothing runs script on this app-origin route.",
     security: SEC.agentOptional,
-    params: [{ name: "If-None-Match", in: "header", description: 'Send `"v<n>"` — the SERVED version, i.e. whatever the last ETag said; a match returns a bodyless 304.', schema: { type: "string" } }],
+    params: [ACCEPT_SCRIPT_PROFILE_PARAM, { name: "If-None-Match", in: "header", description: 'Send `"v<n>"` — the SERVED version, i.e. whatever the last ETag said; a match returns a bodyless 304.', schema: { type: "string" } }],
     responses: [
-      html(200, "Sanitized HTML of the served version (Markdown docs get a reading-theme prefix). `ETag` + `x-script-profile` set; `x-doc-current-version` + `x-doc-current-script-profile` set for a credentialed caller."),
+      html(200, "Sanitized HTML of the served version (Markdown docs get a reading-theme prefix), or the scripted-document placeholder (`x-script-withheld: 1`). `ETag` + `x-script-profile` set; `x-doc-current-version` + `x-doc-current-script-profile` set for a credentialed caller."),
       empty(304, "If-None-Match satisfied (checked AFTER the visibility gate — never an oracle). Carries `ETag` + `x-script-profile`, plus `x-doc-current-version` + `x-doc-current-script-profile` (credentialed only), so a preflight need not fetch the body."),
       html(404, "Plain-text 'Not Found' (opaque for missing/revoked/private)."),
     ],
@@ -1251,9 +1276,9 @@ const ROUTES: Route[] = [
       "SERVED version like every byte surface (migration 0018): a public document shows `published_ver`, and " +
       "the shell's title/description come from that same version. The bytes branch delegates to " +
       "/d/{public_id}/raw, so it inherits that route's served-version ETag, `x-script-profile`, and " +
-      "`x-doc-current-version` / `x-doc-current-script-profile` headers.",
+      "`x-doc-current-version` / `x-doc-current-script-profile` headers and scripted-bytes opt-in.",
     security: SEC.agentOptional,
-    params: [FOLLOW_REDIRECTS_PARAM],
+    params: [ACCEPT_SCRIPT_PROFILE_PARAM, FOLLOW_REDIRECTS_PARAM],
     responses: [
       html(200, "HTML shell (no auth) or sanitized bytes (agent key or operator token) — the served version in both cases."),
       err(401, "unauthorized"),
@@ -1300,9 +1325,10 @@ const ROUTES: Route[] = [
     summary:
       "Operator-only: sanitized bytes of historical version n. Honors If-None-Match → 304. With " +
       "per-document content origins on (CONTENT_ORIGIN set), only the operator Bearer token is " +
-      "accepted (not the session cookie) and the 200 adds a bare CSP `sandbox`.",
+      "accepted (not the session cookie) and the 200 adds a bare CSP `sandbox`. A Bearer read of a " +
+      "`scripted` version gets the placeholder page unless it sends `X-Accept-Script-Profile: scripted`.",
     security: SEC.operatorOptional,
-    params: [{ name: "If-None-Match", in: "header", description: 'Send `"v<n>"` for a 304.', schema: { type: "string" } }],
+    params: [ACCEPT_SCRIPT_PROFILE_PARAM, { name: "If-None-Match", in: "header", description: 'Send `"v<n>"` for a 304.', schema: { type: "string" } }],
     responses: [
       html(200, "Sanitized HTML of version n. `ETag` + `x-script-profile` (THIS version's profile) set."),
       empty(304, "If-None-Match satisfied. Carries `ETag` + `x-script-profile`."),

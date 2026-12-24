@@ -217,6 +217,8 @@ for (const h of [
   "x-doc-description",
   "x-doc-tags",
   "x-doc-slug",
+  // The scripted-bytes opt-in (src/script-withhold.ts).
+  "x-accept-script-profile",
 ]) {
   check(`allowed request header: ${h}`, CORS_ALLOWED_REQUEST_HEADERS.includes(h));
 }
@@ -237,6 +239,9 @@ for (const h of [
   // QL-871 PR 3: a cross-origin renderer must see a version's script profile.
   "x-script-profile",
   "x-doc-current-script-profile",
+  // "This body is the placeholder" — unexposed, a web client would cache and
+  // show it as the document.
+  "x-script-withheld",
 ]) {
   check(`exposed response header: ${h}`, CORS_EXPOSED_RESPONSE_HEADERS.includes(h));
 }

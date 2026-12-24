@@ -977,7 +977,32 @@ to static). <code>/healthz</code> gains <code>content_origin.document_scripts</c
 filter is HTTP-only (<code>GET /d</code>, <code>GET /admin/documents</code>, console), not MCP
 <code>list_documents</code> or search. The viewer's validator, confirm bar and prelude
 are executed against a fake DOM in <code>test/viewer-bridge.test.mjs</code>. What only
-a real browser can show is in the staging checklist above.</li>
+a real browser can show is in the staging checklist above.
+<em>As built (the Bearer byte fail-safe, landed between 4a and 4b):</em> the
+Flutter audit (<code>docs/audits/ql-871-flutter-audit.md</code>) found the hard gate
+below unmet in shipped apps and proposed fixing it on the server ("Path A"),
+which protects every client, not just ours. <code>src/script-withhold.ts</code> now
+answers a credentialed app-origin byte read (<code>/d/:id</code>, <code>/s/:slug</code>, <code>/raw</code>,
+<code>/v/:n/raw</code>) of a <code>scripted</code> version with a static placeholder unless the
+request sends <code>X-Accept-Script-Profile: scripted</code>. Four decisions:
+<strong>(1) Keyed on the <code>Authorization</code> header, not the principal.</strong> In
+single-domain mode the viewer's own iframe loads the same URL with a cookie
+or nothing, and must get the document. The residual is a keyless fetch of a
+public scripted document in single-domain mode; multi mode 404s it.
+<strong>(2) A separate strong <code>ETag</code>, <code>"v&lt;n&gt;-withheld"</code>.</strong> A strong tag promises
+identical bytes. With one tag for both, a client that cached the real bytes
+and later stopped opting in would be told <code>304</code>, and would render the script
+the placeholder withholds. <code>Vary</code> is sent too but can't carry this alone,
+because app-level caches rarely honour it. <code>If-Match</code> reads the tag as
+version <code>n</code>, so ETag-based writers still work.
+<strong>(3) Independent of the kill switch</strong>, which governs our own frames and
+can't reach bytes that have already left.
+<strong>(4) No guard on the other places H travels as a string.</strong> MCP
+<code>read_document format:"html"</code> hands content to a model and carries
+<code>script_profile</code> in the same envelope; <code>view_document</code>, the MCP read that
+does render, already sends no body for scripted versions; <code>/source</code> is
+labelled <code>unsanitized</code> by contract; the backup export must be byte-faithful,
+and restore never trusts its H.</li>
 </ul>
 </li>
 <li><strong>PR 4b — Agent HTTP &amp; MCP scripted write doors (gated on Flutter mobile app
