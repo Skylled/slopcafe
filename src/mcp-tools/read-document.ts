@@ -100,8 +100,8 @@ export function registerReadDocumentTool(
         "reserved, never resolves again); source_unavailable (no retained source — read " +
         "representation:\"rendered\" instead); invalid_slug; bad_request (both or " +
         "neither of public_id/slug). " +
-        "To SHOW a document to the user, use view_document; this tool INGESTS content " +
-        "into your context.",
+        "This tool INGESTS content into your context; to SHOW a document to the user, " +
+        "give them its URL, or use view_document if this connection offers it.",
       inputSchema: {
         public_id: z
           .string()

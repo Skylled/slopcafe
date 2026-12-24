@@ -71,9 +71,7 @@ export function registerEditDocumentTool(
         "→ update_document format:\"html\") and `slug_locked` (only " +
         "the operator may change a PUBLIC doc's slug — re-send without `new_slug`). " +
         "MCP-ONLY: no HTTP PATCH exists — over HTTP, read, edit locally, PUT with " +
-        "If-Match. " +
-        "On an MCP Apps host the result renders inline for the user; no " +
-        "view_document call needed.",
+        "If-Match.",
       // See update_document: strict parsing makes stale `document_slug`
       // payloads fail closed instead of being reinterpreted under 3.0.
       inputSchema: z.strictObject({

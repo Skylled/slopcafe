@@ -56,8 +56,8 @@
  *                                          /d uses). Optional ?tools=a,b or
  *                                          ?toolset=reader|author|full narrows
  *                                          the toolset for that connection
- *                                          (absent = all twelve; bad or
- *                                          conflicting selector → 400). See
+ *                                          (absent = all but view_document; bad
+ *                                          or conflicting selector → 400). See
  *                                          src/mcp.ts + src/mcp-toolset.ts.
  *   GET|POST /authorize                 — consent UI for Door A (src/authorize.ts).
  *                                          /token and /.well-known/* are handled
@@ -378,7 +378,8 @@ const innerHandler: ExportedHandler<Env> = {
         maybeSeedPlatformDocs(env, url.origin, ctx.waitUntil.bind(ctx));
         // Optional toolset gating (issues #59/#65): `?tools=a,b` names an exact
         // subset, while `?toolset=reader|author|full` selects a stable preset;
-        // absent = all twelve. Combining the knobs or misspelling either is
+        // absent = DEFAULT_MCP_TOOLS (all but
+        // `view_document`). Combining the knobs or misspelling either is
         // rejected HERE, before the MCP transport, so a typo in a
         // host's configured URL fails at connect time with a message naming
         // the bad name — a silently narrowed toolset would surface months
@@ -1199,7 +1200,7 @@ async function hello(
   // the mode, a misconfiguration CODE, the two public origins (both already
   // visible in every rung-2 shell's CSP and iframe URL). Never the
   // ORIGIN_LABEL_KEY or anything derived from it. (Whether document scripts run
-  // is reported once they exist — implementation PR 4a.)
+  // is reported beside it, as `document_scripts`.)
   const contentConfig = contentOriginConfig(env);
 
   // Normalized through cors.ts's single reader, so a misconfigured
