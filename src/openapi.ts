@@ -378,11 +378,23 @@ import {
  * THE LEDGER — what `4.0.0` means to a consumer moving up from `3.x`. Breaks,
  * in the order they were made:
  *
- *   (none recorded yet)
+ *   1. `GET /d/{public_id}` and `GET /s/{slug}` negotiate on `Accept`. A request
+ *      that NAMES `text/markdown` (or `text/x-markdown`) at a quality no lower
+ *      than HTML's now gets `text/markdown` (the Markdown twin, see below),
+ *      where it used to get the `text/html` shell or, with a credential, the
+ *      `text/html` bytes; that request's 404/410 is the JSON envelope instead
+ *      of an HTML card or plain text. Wildcards, `text/html` and an absent
+ *      `Accept` are unchanged. Remedy: don't ask for Markdown if you want HTML.
  *
  * ADDITIVE SINCE 3.3.0 (no ledger entry needed):
  *
- *   (none recorded yet)
+ *   - `GET /d/{public_id}.md` and `GET /s/{slug}.md`: the anonymous-readable
+ *     Markdown twin of the document page. Same access rule and same SERVED
+ *     version as `/raw`, its own ETag space, YAML front matter on top.
+ *   - `GET /d/{public_id}` and `GET /s/{slug}` non-404 responses send
+ *     `Vary: Accept, Authorization, Cookie`; the shells (and `GET /`, when a
+ *     homepage document is configured) send `Link: <….md>; rel="alternate";
+ *     type="text/markdown"`.
  */
 export const OPENAPI_INFO_VERSION = "4.0.0";
 
@@ -581,10 +593,11 @@ type Resp = {
     | { error: true } // application/json ErrorBody
     | { html: true }
     // ONE status, TWO content types, chosen by the request's `Accept` — the
-    // /text routes' content negotiation (there is no markdown-only response
-    // left; both /text routes negotiate). This is exactly what OpenAPI's
+    // /text routes' content negotiation. This is exactly what OpenAPI's
     // per-response `content` map is for, so it needs no second status entry.
     | { markdownOrJson: z.ZodType }
+    | { markdown: true }
+    | { htmlOrMarkdown: true } // the document page and its negotiated Markdown twin
     | { javascript: true }
     // Newline-delimited JSON: a streamed page whose every line is one
     // instance of the named record component (the corpus backup).
@@ -634,6 +647,16 @@ const markdownOrJson = (status: number, description: string, schema: z.ZodType):
   status,
   description,
   body: { markdownOrJson: schema },
+});
+const markdown = (status: number, description: string): Resp => ({
+  status,
+  description,
+  body: { markdown: true },
+});
+const htmlOrMarkdown = (status: number, description: string): Resp => ({
+  status,
+  description,
+  body: { htmlOrMarkdown: true },
 });
 const javascript = (status: number, description: string): Resp => ({
   status,
@@ -809,6 +832,25 @@ const ACCEPT_JSON_PARAM: RouteParam = {
   schema: { type: "string" },
 };
 
+const ACCEPT_MARKDOWN_PARAM: RouteParam = {
+  name: "Accept",
+  in: "header",
+  description:
+    "Naming `text/markdown` at a quality no lower than HTML's switches the response to the Markdown " +
+    "twin (the `.md` route's exact response, errors included). A wildcard, `text/html` or no header " +
+    "keeps the HTML.",
+  schema: { type: "string" },
+};
+
+const MARKDOWN_TWIN_200 =
+  "Markdown of the SERVED version, opened by a YAML front-matter block (`title`, `description`, `url`, " +
+  "`version`, `created`). `ETag` is this representation's own (never the HTML's `\"v<n>\"`, and never a " +
+  "valid `If-Match`); also `x-converter-version`, `x-sanitizer-version`, `x-script-profile`, " +
+  "`Vary: Accept, Authorization, Cookie`, `Cache-Control: no-store`, `nosniff` and a CSP of " +
+  "`default-src 'none'` + bare `sandbox`.";
+const MARKDOWN_TWIN_404 =
+  "not_found — one constant body for missing, revoked, private-to-this-caller and malformed.";
+
 const FOLLOW_REDIRECTS_PARAM: RouteParam = {
   name: "follow_redirects",
   in: "query",
@@ -853,7 +895,7 @@ const ROUTES: Route[] = [
     responses: [
       ok(
         HealthzResponseSchema,
-        "Bindings reachable; exact counts are safe to expose. Also carries the three discovery " +
+        "Bindings reachable; exact counts are safe to expose. Also carries the discovery " +
           "pointers (`openapi`, `docs`, `mcp`) named in the summary.",
       ),
     ],
@@ -1053,12 +1095,34 @@ const ROUTES: Route[] = [
       "`published_ver` to every caller alike — anonymous, agent and operator — while a private one " +
       "serves `current_ver`. The shell's title, description and version banner describe those same " +
       "bytes, so they too can trail `current_ver`; the bytes branch delegates to /raw and inherits " +
-      "its ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers.",
+      "its ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers. " +
+      "ALSO negotiated on `Accept`: `text/markdown` returns the Markdown twin, exactly as " +
+      "GET /d/{public_id}.md. The shell advertises it with `Link: <….md>; rel=\"alternate\"`.",
     security: SEC.agentOptional,
+    params: [ACCEPT_MARKDOWN_PARAM],
     responses: [
-      html(200, "HTML shell (no auth) or sanitized bytes (agent key or operator token) — the served version in both cases."),
+      htmlOrMarkdown(200, "HTML shell (no auth) or sanitized bytes (agent key or operator token), or the Markdown twin (`Accept: text/markdown`) — the served version in every case. `Vary: Accept, Authorization, Cookie`."),
       err(401, "unauthorized (a malformed/invalid credential — not downgraded to the shell)."),
-      html(404, "HTML 404 card (browser) or plain text (credential present) — same opaque 404 for missing/revoked/private."),
+      html(404, "HTML 404 card (browser) or plain text (credential present) — same opaque 404 for missing/revoked/private. The JSON envelope when Markdown was negotiated."),
+    ],
+  },
+  {
+    method: "get",
+    path: "/d/{public_id}.md",
+    tag: "Documents",
+    summary:
+      "The Markdown twin of the document page: what an agent handed the link reads. ANONYMOUS for a public " +
+      "document. Same access rule and same version as /raw — a PUBLIC document yields `published_ver` to " +
+      "every caller, a private one `current_ver` to a credentialed caller (agent key, operator token or " +
+      "session) and the opaque 404 to anyone else. Differs from /d/{public_id}/text, which always needs a " +
+      "credential and always reads `current_ver`, staged edits included.",
+    security: SEC.agentOptional,
+    params: [{ name: "If-None-Match", in: "header", description: "The `ETag` of a previous Markdown response; a match returns a bodyless 304. The HTML's `\"v<n>\"` never matches.", schema: { type: "string" } }],
+    responses: [
+      markdown(200, MARKDOWN_TWIN_200),
+      empty(304, "If-None-Match satisfied (checked AFTER the access gate — never an oracle)."),
+      err(401, "unauthorized (a credential was sent and is invalid; decided before the document is looked up)."),
+      err(404, MARKDOWN_TWIN_404),
     ],
   },
   {
@@ -1251,15 +1315,35 @@ const ROUTES: Route[] = [
       "SERVED version like every byte surface (migration 0018): a public document shows `published_ver`, and " +
       "the shell's title/description come from that same version. The bytes branch delegates to " +
       "/d/{public_id}/raw, so it inherits that route's served-version ETag, `x-script-profile`, and " +
-      "`x-doc-current-version` / `x-doc-current-script-profile` headers.",
+      "`x-doc-current-version` / `x-doc-current-script-profile` headers. `Accept: text/markdown` returns " +
+      "the Markdown twin, exactly as GET /s/{slug}.md.",
+    security: SEC.agentOptional,
+    params: [ACCEPT_MARKDOWN_PARAM, FOLLOW_REDIRECTS_PARAM],
+    responses: [
+      htmlOrMarkdown(200, "HTML shell (no auth) or sanitized bytes (agent key or operator token), or the Markdown twin (`Accept: text/markdown`) — the served version in every case. `Vary: Accept, Authorization, Cookie`."),
+      err(401, "unauthorized"),
+      html(404, "HTML 404 (browser) or plain text (credential present) — never-claimed slug, opaque."),
+      err(409, "slug_redirected (credentialed caller or negotiated Markdown, retired slug with a redirect, no follow_redirects)."),
+      html(410, "HTML Gone (browser) or JSON (credentialed caller, or negotiated Markdown) — retired slug, no redirect."),
+    ],
+  },
+  {
+    method: "get",
+    path: "/s/{slug}.md",
+    tag: "Slugs",
+    summary:
+      "Slug-addressed twin of GET /d/{public_id}.md: the page's Markdown, anonymous for a public document, " +
+      "served version. A retired slug never auto-follows; a redirect target this caller cannot read is " +
+      "answered as a plain 410 and never named.",
     security: SEC.agentOptional,
     params: [FOLLOW_REDIRECTS_PARAM],
     responses: [
-      html(200, "HTML shell (no auth) or sanitized bytes (agent key or operator token) — the served version in both cases."),
-      err(401, "unauthorized"),
-      html(404, "HTML 404 (browser) or plain text (credential present) — never-claimed slug, opaque."),
-      err(409, "slug_redirected (credentialed caller, retired slug with a redirect, no follow_redirects)."),
-      html(410, "HTML Gone (browser) or JSON (credentialed caller) — retired slug, no redirect."),
+      markdown(200, MARKDOWN_TWIN_200),
+      empty(304, "If-None-Match satisfied (checked AFTER the access gate)."),
+      err(401, "unauthorized (a credential was sent and is invalid)."),
+      err(404, MARKDOWN_TWIN_404 + " A live slug on a private document answers this, not 410."),
+      err(409, "slug_redirected (retired slug with a readable target, no follow_redirects)."),
+      err(410, "gone (retired slug with no redirect, or a target that is dead or unreadable to this caller)."),
     ],
   },
   {
@@ -2486,6 +2570,13 @@ function bodyToContent(body: Resp["body"]): Json | undefined {
     return {
       "text/markdown": { schema: { type: "string" } },
       "application/json": { schema: refFor(body.markdownOrJson) },
+    };
+  }
+  if ("markdown" in body) return { "text/markdown": { schema: { type: "string" } } };
+  if ("htmlOrMarkdown" in body) {
+    return {
+      "text/html": { schema: { type: "string" } },
+      "text/markdown": { schema: { type: "string" } },
     };
   }
   if ("javascript" in body) return { "text/javascript": { schema: { type: "string" } } };

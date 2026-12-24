@@ -95,7 +95,7 @@
         "security": [],
         "responses": {
           "200": {
-            "description": "Bindings reachable; exact counts are safe to expose. Also carries the three discovery pointers (`openapi`, `docs`, `mcp`) named in the summary.",
+            "description": "Bindings reachable; exact counts are safe to expose. Also carries the discovery pointers (`openapi`, `docs`, `mcp`) named in the summary.",
             "content": {
               "application/json": {
                 "schema": {
@@ -927,7 +927,7 @@
         "tags": [
           "Documents"
         ],
-        "summary": "Read a document. Content-negotiated on the Authorization header: no header → HTML shell; valid credential (agent key OR operator token) → raw sanitized bytes; bad credential → 401. Private docs 404 to anonymous callers (no existence oracle). The shell branch does NOT honor If-None-Match. BOTH branches render the SERVED version (migration 0018): a PUBLIC document serves its `published_ver` to every caller alike — anonymous, agent and operator — while a private one serves `current_ver`. The shell's title, description and version banner describe those same bytes, so they too can trail `current_ver`; the bytes branch delegates to /raw and inherits its ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers.",
+        "summary": "Read a document. Content-negotiated on the Authorization header: no header → HTML shell; valid credential (agent key OR operator token) → raw sanitized bytes; bad credential → 401. Private docs 404 to anonymous callers (no existence oracle). The shell branch does NOT honor If-None-Match. BOTH branches render the SERVED version (migration 0018): a PUBLIC document serves its `published_ver` to every caller alike — anonymous, agent and operator — while a private one serves `current_ver`. The shell's title, description and version banner describe those same bytes, so they too can trail `current_ver`; the bytes branch delegates to /raw and inherits its ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers. ALSO negotiated on `Accept`: `text/markdown` returns the Markdown twin, exactly as GET /d/{public_id}.md. The shell advertises it with `Link: <….md>; rel=\"alternate\"`.",
         "security": [
           {},
           {
@@ -936,9 +936,14 @@
         ],
         "responses": {
           "200": {
-            "description": "HTML shell (no auth) or sanitized bytes (agent key or operator token) — the served version in both cases.",
+            "description": "HTML shell (no auth) or sanitized bytes (agent key or operator token), or the Markdown twin (`Accept: text/markdown`) — the served version in every case. `Vary: Accept, Authorization, Cookie`.",
             "content": {
               "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/markdown": {
                 "schema": {
                   "type": "string"
                 }
@@ -956,7 +961,7 @@
             }
           },
           "404": {
-            "description": "HTML 404 card (browser) or plain text (credential present) — same opaque 404 for missing/revoked/private.",
+            "description": "HTML 404 card (browser) or plain text (credential present) — same opaque 404 for missing/revoked/private. The JSON envelope when Markdown was negotiated.",
             "content": {
               "text/html": {
                 "schema": {
@@ -972,6 +977,14 @@
             "in": "path",
             "required": true,
             "description": "Path parameter `public_id`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "description": "Naming `text/markdown` at a quality no lower than HTML's switches the response to the Markdown twin (the `.md` route's exact response, errors included). A wildcard, `text/html` or no header keeps the HTML.",
             "schema": {
               "type": "string"
             }
@@ -1246,6 +1259,74 @@
             "name": "X-CSRF-Token",
             "in": "header",
             "description": "Required when authed via session cookie.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/d/{public_id}.md": {
+      "get": {
+        "tags": [
+          "Documents"
+        ],
+        "summary": "The Markdown twin of the document page: what an agent handed the link reads. ANONYMOUS for a public document. Same access rule and same version as /raw — a PUBLIC document yields `published_ver` to every caller, a private one `current_ver` to a credentialed caller (agent key, operator token or session) and the opaque 404 to anyone else. Differs from /d/{public_id}/text, which always needs a credential and always reads `current_ver`, staged edits included.",
+        "security": [
+          {},
+          {
+            "ApiKeyBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Markdown of the SERVED version, opened by a YAML front-matter block (`title`, `description`, `url`, `version`, `created`). `ETag` is this representation's own (never the HTML's `\"v<n>\"`, and never a valid `If-Match`); also `x-converter-version`, `x-sanitizer-version`, `x-script-profile`, `Vary: Accept, Authorization, Cookie`, `Cache-Control: no-store`, `nosniff` and a CSP of `default-src 'none'` + bare `sandbox`.",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "If-None-Match satisfied (checked AFTER the access gate — never an oracle)."
+          },
+          "401": {
+            "description": "unauthorized (a credential was sent and is invalid; decided before the document is looked up).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found — one constant body for missing, revoked, private-to-this-caller and malformed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "public_id",
+            "in": "path",
+            "required": true,
+            "description": "Path parameter `public_id`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "The `ETag` of a previous Markdown response; a match returns a bodyless 304. The HTML's `\"v<n>\"` never matches.",
             "schema": {
               "type": "string"
             }
@@ -1924,7 +2005,7 @@
         "tags": [
           "Slugs"
         ],
-        "summary": "Slug-addressed twin of GET /d/{public_id} — content-negotiated identically (shell vs bytes vs 401), keeping the pretty slug in the address bar (no 302). Retired slugs forward loudly or 410. Renders the SERVED version like every byte surface (migration 0018): a public document shows `published_ver`, and the shell's title/description come from that same version. The bytes branch delegates to /d/{public_id}/raw, so it inherits that route's served-version ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers.",
+        "summary": "Slug-addressed twin of GET /d/{public_id} — content-negotiated identically (shell vs bytes vs 401), keeping the pretty slug in the address bar (no 302). Retired slugs forward loudly or 410. Renders the SERVED version like every byte surface (migration 0018): a public document shows `published_ver`, and the shell's title/description come from that same version. The bytes branch delegates to /d/{public_id}/raw, so it inherits that route's served-version ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers. `Accept: text/markdown` returns the Markdown twin, exactly as GET /s/{slug}.md.",
         "security": [
           {},
           {
@@ -1933,9 +2014,14 @@
         ],
         "responses": {
           "200": {
-            "description": "HTML shell (no auth) or sanitized bytes (agent key or operator token) — the served version in both cases.",
+            "description": "HTML shell (no auth) or sanitized bytes (agent key or operator token), or the Markdown twin (`Accept: text/markdown`) — the served version in every case. `Vary: Accept, Authorization, Cookie`.",
             "content": {
               "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "text/markdown": {
                 "schema": {
                   "type": "string"
                 }
@@ -1963,7 +2049,7 @@
             }
           },
           "409": {
-            "description": "slug_redirected (credentialed caller, retired slug with a redirect, no follow_redirects).",
+            "description": "slug_redirected (credentialed caller or negotiated Markdown, retired slug with a redirect, no follow_redirects).",
             "content": {
               "application/json": {
                 "schema": {
@@ -1973,11 +2059,111 @@
             }
           },
           "410": {
-            "description": "HTML Gone (browser) or JSON (credentialed caller) — retired slug, no redirect.",
+            "description": "HTML Gone (browser) or JSON (credentialed caller, or negotiated Markdown) — retired slug, no redirect.",
             "content": {
               "text/html": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "description": "Path parameter `slug`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept",
+            "in": "header",
+            "description": "Naming `text/markdown` at a quality no lower than HTML's switches the response to the Markdown twin (the `.md` route's exact response, errors included). A wildcard, `text/html` or no header keeps the HTML.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "follow_redirects",
+            "in": "query",
+            "description": "On a retired slug with a redirect target, `true` serves the target instead of 409/410.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "/s/{slug}.md": {
+      "get": {
+        "tags": [
+          "Slugs"
+        ],
+        "summary": "Slug-addressed twin of GET /d/{public_id}.md: the page's Markdown, anonymous for a public document, served version. A retired slug never auto-follows; a redirect target this caller cannot read is answered as a plain 410 and never named.",
+        "security": [
+          {},
+          {
+            "ApiKeyBearer": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Markdown of the SERVED version, opened by a YAML front-matter block (`title`, `description`, `url`, `version`, `created`). `ETag` is this representation's own (never the HTML's `\"v<n>\"`, and never a valid `If-Match`); also `x-converter-version`, `x-sanitizer-version`, `x-script-profile`, `Vary: Accept, Authorization, Cookie`, `Cache-Control: no-store`, `nosniff` and a CSP of `default-src 'none'` + bare `sandbox`.",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "If-None-Match satisfied (checked AFTER the access gate)."
+          },
+          "401": {
+            "description": "unauthorized (a credential was sent and is invalid).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found — one constant body for missing, revoked, private-to-this-caller and malformed. A live slug on a private document answers this, not 410.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "slug_redirected (retired slug with a readable target, no follow_redirects).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "gone (retired slug with no redirect, or a target that is dead or unreadable to this caller).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }

@@ -350,6 +350,8 @@ export function isCorsEligible(method: string, path: string): boolean {
   if (path.startsWith("/d/")) {
     const tail = path.slice("/d/".length);
     const slash = tail.indexOf("/");
+    // /d/:public_id.md — the Markdown twin, a read-only address.
+    if (slash === -1 && tail.endsWith(".md")) return isRead;
     // /d/:public_id — read the bytes, append a version, revoke.
     if (slash === -1) return isRead || m === "PUT" || m === "DELETE";
 
@@ -381,7 +383,7 @@ export function isCorsEligible(method: string, path: string): boolean {
   if (path.startsWith("/s/")) {
     const tail = path.slice("/s/".length);
     const slash = tail.indexOf("/");
-    if (slash === -1) return isRead;
+    if (slash === -1) return isRead; // the page/bytes and the `.md` twin
     return isRead && tail.slice(slash) === "/text";
   }
 

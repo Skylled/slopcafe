@@ -23,6 +23,7 @@
  *   PUT  /d/:public_id/status           — agent/operator-auth: set lifecycle status active|deprecated (JSON; no version bump)
  *   DELETE /d/:public_id                — operator-auth (Bearer, or session cookie + X-CSRF-Token): revoke + purge (JSON)
  *   GET  /d/:public_id                  — shell or raw; public only if visibility=public, else operator/agent only (404 to anon)
+ *   GET  /d/:public_id.md               — Markdown twin of the page: same visibility gate, same SERVED version (also Accept: text/markdown on /d/:public_id)
  *   GET  /d/:public_id/raw              — sanitized bytes (iframe src); same visibility gate as above (Bearer-only when CONTENT_ORIGIN is set)
  *   GET  /d/:public_id/v/:n             — operator-only: framed shell for historical version n
  *   GET  /d/:public_id/v/:n/raw         — operator-only: sanitized bytes of historical version n (iframe src; Bearer-only when CONTENT_ORIGIN is set)
@@ -30,6 +31,7 @@
  *   GET  /d/:public_id/source           — agent-auth: retained unsanitized source S (for read-source → edit → republish)
  *   GET  /d/:public_id/links            — agent/operator-auth: link-graph neighborhood — backlinks + outbound link health (issue #40)
  *   GET  /s/:slug                       — shell page direct (slug stays in the bar) or raw bytes — same content negotiation + visibility gate as /d/:public_id (private → 404 to anon, slug stays claimed)
+ *   GET  /s/:slug.md                    — Markdown twin by slug (also Accept: text/markdown on /s/:slug)
  *   GET  /s/:slug/text                  — agent-auth: Markdown derivation by slug (gated, same as /d/:public_id/text)
  *   GET  /d/:public_id/manage           — operator browser page: visibility toggle + slug editor + version history + revoke (cookie session required for the controls)
  *   POST /d/:public_id/visibility       — operator-auth via form field: set public/private (no version bump)
@@ -218,6 +220,8 @@ import {
 } from "./manage.js";
 import { API_DISCOVERY_HINT, coopHeaders, idShapeHint, SERVICE_DESC_LINK } from "./serve-policy.js";
 import { withContentOrigin } from "./serve-content.js";
+import { markdownTarget } from "./markdown-twin.js";
+import { serveMarkdown, serveMarkdownBySlug, withNegotiatedVary } from "./serve-markdown.js";
 import { serveHomepage, serveShellScript, serveVersionShell } from "./serve-shell.js";
 import {
   serveBySlug,
@@ -672,7 +676,7 @@ const innerHandler: ExportedHandler<Env> = {
       //   GET /s/:slug/text  → Markdown derivation, twin of /d/:public_id/text;
       //                        agent-key-gated (both /text endpoints are — they're
       //                        agent ingestion channels, not public). On the slug
-      //                        surface only the no-auth shell at /s/:slug is public.
+      //                        surface the no-auth shell and its .md twin are public.
       // The slug is a deliberate, lower-entropy lookup handle — opt-in
       // discoverability and the cross-document link target (see
       // skills/publishing.md + SOLO spec §3-4), distinct from the unguessable
@@ -684,7 +688,12 @@ const innerHandler: ExportedHandler<Env> = {
         const tail = path.slice(3);
         const slash = tail.indexOf("/");
         if (slash === -1) {
-          if (method === "GET") return await serveBySlug(tail, request, env);
+          if (method === "GET") {
+            // The Markdown twin (`<slug>.md` or `Accept: text/markdown`), else the page.
+            const md = markdownTarget(tail, request.headers.get("accept"));
+            if (md !== null) return await serveMarkdownBySlug(md, request, env);
+            return withNegotiatedVary(await serveBySlug(tail, request, env));
+          }
         } else if (method === "GET" && tail.slice(slash) === "/text") {
           return await serveTextBySlug(tail.slice(0, slash), request, env);
         }
@@ -695,7 +704,13 @@ const innerHandler: ExportedHandler<Env> = {
         const tail = path.slice(3);
         const slash = tail.indexOf("/");
         if (slash === -1) {
-          if (method === "GET") return await serveDocument(tail, request, env);
+          if (method === "GET") {
+            // The Markdown twin (`<public_id>.md` or `Accept: text/markdown`),
+            // peeled off here so a `.md` never reaches the shell as part of an id.
+            const md = markdownTarget(tail, request.headers.get("accept"));
+            if (md !== null) return await serveMarkdown(md, request, env);
+            return withNegotiatedVary(await serveDocument(tail, request, env));
+          }
           if (method === "PUT") return await updateDocument(tail, request, env, ctx);
           if (method === "DELETE") return await revokeDocument(tail, request, env, ctx);
         } else if (method === "GET" && tail.slice(slash) === "/raw") {
@@ -1102,7 +1117,7 @@ const QUICKSTART_PATH = "/docs/http-api-quickstart";
  * ALSO the API's in-band discovery document. `/healthz` is the path an agent
  * probes unprompted, and it used to answer with counts and nothing else — so an
  * agent holding a base URL and a key had no path to the routes at all (the root
- * is HTML, and the error bodies pointed nowhere). The three pointers below are
+ * is HTML, and the error bodies pointed nowhere). The pointers below are
  * absolute, built from the REQUEST origin rather than a baked host, so a
  * dev/staging deploy points at itself.
  *

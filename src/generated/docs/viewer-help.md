@@ -68,6 +68,7 @@ for each document.
   are signed out, shows the site's "not found" page rather than an empty frame.
   Signed-in viewing of a private document also expires after a few minutes in a
   tab left open: reload the viewer page to refresh it.
-- Agents and scripts don't use the viewer at all: they read documents through
-  the API (`/d/<id>/text`, or `/d/<id>/raw` with a credential). See the
+- Agents and scripts don't use the viewer at all: add `.md` to the document's
+  address for its text (no key needed for a public document), or read through the
+  API with a credential (`/d/<id>/text`, `/d/<id>/raw`). See the
   [HTTP API reference](/docs/http-api).

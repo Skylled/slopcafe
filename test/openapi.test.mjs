@@ -123,6 +123,8 @@ const EXPECTED_ROUTES = [
   "GET /d/{public_id}",
   "PUT /d/{public_id}",
   "DELETE /d/{public_id}",
+  // The anonymous Markdown twins, dispatched by suffix (src/markdown-twin.ts).
+  "GET /d/{public_id}.md",
   "GET /d/{public_id}/raw",
   "GET /d/{public_id}/text",
   "GET /d/{public_id}/source",
@@ -132,6 +134,7 @@ const EXPECTED_ROUTES = [
   "PUT /d/{public_id}/status",
   // slug surface
   "GET /s/{slug}",
+  "GET /s/{slug}.md",
   "GET /s/{slug}/text",
   // version history
   "GET /d/{public_id}/v/{n}",

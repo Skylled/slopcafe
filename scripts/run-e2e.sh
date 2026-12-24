@@ -161,6 +161,7 @@ echo "== wrangler dev is ready =="
 # 6. Execute all E2E test suites in order
 SCRIPTS=(
   test/e2e/published-version.sh
+  test/e2e/markdown-twin.sh
   test/e2e/no-op-collapse.sh
   test/e2e/mcp-apps.sh
   test/e2e/mcp-toolset.sh
@@ -211,6 +212,9 @@ echo "==========================================================================
 echo "== RUNNING: test/e2e/content-domain.sh (multi-origin) =="
 echo "================================================================================"
 PORT="$PORT" bash test/e2e/content-domain.sh
+echo
+echo "== RUNNING: test/e2e/markdown-twin.sh (multi-origin) =="
+PORT="$PORT" bash test/e2e/markdown-twin.sh
 echo
 echo "== RUNNING: test/e2e/scripted-docs.sh (multi-origin, scripts OFF) =="
 PORT="$PORT" bash test/e2e/scripted-docs.sh

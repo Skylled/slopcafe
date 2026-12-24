@@ -548,11 +548,11 @@ async function renderTextResponse(publicId: string, env: Env, asJson: boolean): 
  * **Requires a credential — an agent key OR operator (token/session)** (401 to
  * anonymous). The two `/text` endpoints are credentialed ingestion channels, not
  * public surfaces — both this and `/s/:slug/text` are gated identically, and
- * both honor the operator ≥ agent hierarchy (see `requireReader`). (Note: the
- * rendered bytes themselves stay publicly reachable at `/d/:public_id/raw`,
- * which the sandboxed iframe loads uncredentialed, so this gate keeps a clean
- * public Markdown API from existing rather than enforcing confidentiality of the
- * content.) The auth check runs before the id-shape check, matching
+ * both honor the operator ≥ agent hierarchy (see `requireReader`). The gate is
+ * about WHICH version this reads: `current_ver`, the fleet's working copy,
+ * which on a public document can be ahead of anything an operator promoted. The
+ * anonymous Markdown of the PUBLISHED version is the page's own twin,
+ * `/d/:public_id.md` (src/serve-markdown.ts). The auth check runs before the id-shape check, matching
  * `/s/:slug/text`.
  *
  * Response carries the sanitizer + converter version tags as headers so a
@@ -580,10 +580,10 @@ export async function serveText(publicId: string, req: Request, env: Env): Promi
  * Markdown derivation + headers are produced by exactly one code path.
  *
  * **Requires a credential — an agent key OR operator (token/session)** (401 to
- * anonymous), identical to `/d/:public_id/text`. On the slug surface the only
- * public variant is the browser-friendly shell at `/s/:slug`; every
- * machine-readable form by slug (the raw bytes via content negotiation on
- * `/s/:slug`, and this Markdown form) is gated. The auth check runs FIRST, before
+ * anonymous), identical to `/d/:public_id/text`. On the slug surface the public
+ * variants are the shell at `/s/:slug` and its Markdown twin `/s/:slug.md`,
+ * both of the served version; the raw bytes via content negotiation on
+ * `/s/:slug` and this current-version Markdown are gated. The auth check runs FIRST, before
  * slug validation or any DB hit, so an unauthenticated caller can't use this as a
  * slug-existence oracle.
  *
@@ -807,7 +807,8 @@ export async function serveLinks(publicId: string, req: Request, env: Env): Prom
  * here instead — same contract, one fewer hop, slug stays in the bar for
  * browsers. (For the Markdown derivation by slug use `GET /s/:slug/text` — same
  * credential gate as the bytes branch here; or the MCP `read_document` slug+format
- * route. Only the no-auth shell above is public on the slug surface.)
+ * route. The no-auth shell above and its `.md` twin are what the slug surface
+ * makes public.)
  *
  * Slugs are agent/human-typeable handles, distinct from the unguessable
  * `public_id` capability. The endpoint is intentionally public: a slug is a
