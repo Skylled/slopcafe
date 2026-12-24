@@ -70,6 +70,14 @@ export type AdvisoryOptions = {
    * scripted version.
    */
   extractedTextLength?: number;
+  /**
+   * Whether a NEW write on this instance could ask for the scripted profile
+   * (`allowDocumentScripts`, decided by the caller — this module stays pure).
+   * When true, the "script stripped" entry of a static write says how. Set only
+   * by the live write path: a source read or a restore is not a moment at which
+   * anyone can opt in.
+   */
+  scriptsAvailable?: boolean;
 };
 
 /**
@@ -94,7 +102,8 @@ export function detectAdvisories(
     const outCount = countMatches(cleaned, rule.match);
     if (outCount >= inCount) continue; // not stripped (or matches text that survived)
     const removed = inCount - outCount;
-    stripped.push(rule.message(removed));
+    const hint = rule === SCRIPT_RULE && opts.scriptsAvailable && opts.profile !== "scripted";
+    stripped.push(rule.message(removed) + (hint ? SCRIPTED_OPT_IN_HINT : ""));
   }
 
   // Generic catch-all: any element present in the input but gone from the
@@ -121,6 +130,11 @@ export function detectAdvisories(
 }
 
 // --- scripted profile (QL-871 PR 3) -----------------------------------------
+
+/** Appended to the stripped-`<script>` entry when the instance runs scripts. */
+const SCRIPTED_OPT_IN_HINT =
+  " — to keep it, re-send as a scripted document: script_profile \"scripted\" (MCP) or " +
+  "the X-Doc-Script-Profile: scripted header (HTTP); see the publishing guide, §Scripted documents";
 
 /** A `<script …>` start tag carrying a `src` attribute. */
 const SCRIPT_SRC = /<script\b[^>]*\bsrc\s*=/gi;
@@ -277,13 +291,16 @@ type Rule = {
 // "What gets stripped silently" table so an agent reading both gets a
 // consistent picture.
 // ---------------------------------------------------------------------------
+/** Named so `detectAdvisories` can append the opt-in hint to exactly this entry. */
+const SCRIPT_RULE: Rule = {
+  // The opening tag — closing tags survive as text in the regex sense
+  // because html5ever can normalize, so anchor on `<script` opener.
+  match: /<script[\s>/]/i,
+  message: (n) => `${n} <script> (no JavaScript executes; CSP also blocks)`,
+};
+
 const STRIPPED_RULES: Rule[] = [
-  {
-    // The opening tag — closing tags survive as text in the regex sense
-    // because html5ever can normalize, so anchor on `<script` opener.
-    match: /<script[\s>/]/i,
-    message: (n) => `${n} <script> (no JavaScript executes; CSP also blocks)`,
-  },
+  SCRIPT_RULE,
   {
     // <style> is allowed (sanitizer v1.4) — a class-based inline stylesheet
     // survives, so there is no stripped[] advisory for it. External CSS loads

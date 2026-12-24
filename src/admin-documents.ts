@@ -50,7 +50,7 @@ import type { Visibility } from "./access.js";
 import { documentNotFound, jsonError } from "./admin-response.js";
 import { parseIfMatch } from "./conditional.js";
 import type { ScriptProfile, SourceFormat } from "./contract.js";
-import { allowDocumentScripts } from "./content-origin.js";
+import { SCRIPTS_DISABLED_MESSAGE } from "./content-origin.js";
 import {
   promoteVersionCore,
   setDocumentStatusCore,
@@ -958,7 +958,6 @@ export async function restoreDocumentVersion(
 function parseOperatorWriteBody(
   body: unknown,
   allowVisibility: boolean,
-  env: Env,
 ):
   | {
       ok: true;
@@ -1005,23 +1004,14 @@ function parseOperatorWriteBody(
     visibility = b.visibility;
   }
 
-  // QL-871 PR 4a: the operator door is the ONLY write door that may select a
-  // profile in this release (the agent doors are PR 4b). Omitted → undefined:
-  // `"static"` on create (publishDocumentCore's default), INHERITED from the
-  // current version on update (updateDocumentCore). An explicit `"scripted"` is
-  // refused unless rung 3 is on (ALLOW_DOCUMENT_SCRIPTS=true on a valid
-  // multi-origin config) — a single-domain deploy has no isolated origin to run
-  // it on. An inherited scripted profile is not re-checked here: with rung 3
-  // off it simply renders static (the kill switch is at render time too).
+  // QL-871. Omitted → undefined: `"static"` on create (publishDocumentCore's
+  // default), INHERITED from the current version on update. Shape only: whether
+  // this instance accepts `"scripted"` is the cores' `scripts_disabled`, one
+  // check for all three write doors.
   let scriptProfile: ScriptProfile | undefined;
   if (b.script_profile !== undefined) {
     if (b.script_profile !== "static" && b.script_profile !== "scripted") {
       return bad(`'script_profile' must be "static" or "scripted"`);
-    }
-    if (b.script_profile === "scripted" && !allowDocumentScripts(env)) {
-      return bad(
-        `'script_profile' "scripted" is disabled on this deployment — it needs CONTENT_ORIGIN (per-document origins) and ALLOW_DOCUMENT_SCRIPTS=true`,
-      );
     }
     scriptProfile = b.script_profile;
   }
@@ -1041,7 +1031,8 @@ function parseOperatorWriteBody(
  *   201  created
  *   400  bad JSON / invalid body (content, format, title, description, tags, slug, visibility)
  *   401  bad/missing operator auth        403  csrf_failed (cookie + missing X-CSRF-Token)
- *   409  slug_taken / slug_retired        413  too_large / storage_cap_exceeded
+ *   409  slug_taken / slug_retired / scripts_disabled
+ *   413  too_large / storage_cap_exceeded
  *   422  invalid_slug
  */
 export async function createDocumentAsOperator(
@@ -1058,7 +1049,7 @@ export async function createDocumentAsOperator(
   } catch {
     return jsonError(400, "bad_json", "invalid JSON body");
   }
-  const parsed = parseOperatorWriteBody(raw, true, env);
+  const parsed = parseOperatorWriteBody(raw, true);
   if (!parsed.ok) return parsed.response;
 
   const origin = new URL(req.url).origin;
@@ -1101,7 +1092,8 @@ export async function createDocumentAsOperator(
  *   400  bad JSON / invalid body / malformed If-Match
  *   401  bad/missing operator auth        403  csrf_failed
  *   404  no such (missing or revoked) document
- *   409  slug_taken / slug_retired        412  If-Match version mismatch
+ *   409  slug_taken / slug_retired / scripts_disabled
+ *   412  If-Match version mismatch
  *   413  too_large / storage_cap_exceeded 422  invalid_slug
  */
 export async function updateDocumentAsOperator(
@@ -1135,7 +1127,7 @@ export async function updateDocumentAsOperator(
   } catch {
     return jsonError(400, "bad_json", "invalid JSON body");
   }
-  const parsed = parseOperatorWriteBody(raw, false, env);
+  const parsed = parseOperatorWriteBody(raw, false);
   if (!parsed.ok) return parsed.response;
 
   const origin = new URL(req.url).origin;
@@ -1221,6 +1213,8 @@ function mapWriteError(
         `slug "${result.slug}" was previously used and is retired; slugs are not reusable`,
         { slug: result.slug },
       );
+    case "scripts_disabled":
+      return jsonError(409, "scripts_disabled", SCRIPTS_DISABLED_MESSAGE);
     // Migration 0018 / issue #43. UNREACHABLE through this mapper in practice —
     // its only callers are the operator authoring handlers, which pass
     // `{kind:"operator"}`, and the lock fires only for `author.kind === "agent"`.

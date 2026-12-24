@@ -359,7 +359,7 @@
             }
           },
           "409": {
-            "description": "slug_taken | slug_retired",
+            "description": "slug_taken | slug_retired | scripts_disabled",
             "content": {
               "application/json": {
                 "schema": {
@@ -430,6 +430,18 @@
             "description": "Unique slug /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/. Invalid→422, in use→409.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "X-Doc-Script-Profile",
+            "in": "header",
+            "description": "Script profile of the version being written. Omitted: `static` on create, INHERITED from the current version on update (send `static` explicitly for content derived from input you don't control). `scripted` keeps inline classic <script> + interactive controls; a scripted create is always born private. Unknown value → 400; `scripted` while the deployment has document scripts off → 409 scripts_disabled.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "static",
+                "scripted"
+              ]
             }
           },
           {
@@ -1051,7 +1063,7 @@
             }
           },
           "409": {
-            "description": "slug_taken | slug_retired",
+            "description": "slug_taken | slug_retired | scripts_disabled",
             "content": {
               "application/json": {
                 "schema": {
@@ -1160,6 +1172,18 @@
             "description": "Unique slug /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/. Invalid→422, in use→409.",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "X-Doc-Script-Profile",
+            "in": "header",
+            "description": "Script profile of the version being written. Omitted: `static` on create, INHERITED from the current version on update (send `static` explicitly for content derived from input you don't control). `scripted` keeps inline classic <script> + interactive controls; a scripted create is always born private. Unknown value → 400; `scripted` while the deployment has document scripts off → 409 scripts_disabled.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "static",
+                "scripted"
+              ]
             }
           },
           {
@@ -5596,7 +5620,7 @@
             }
           },
           "409": {
-            "description": "slug_taken | slug_retired",
+            "description": "slug_taken | slug_retired | scripts_disabled",
             "content": {
               "application/json": {
                 "schema": {
@@ -5675,7 +5699,7 @@
                       "static",
                       "scripted"
                     ],
-                    "description": "QL-871: the version's script profile (default static). `scripted` keeps inline classic <script> + interactive controls and renders with scripts on the document's own origin; 400 bad_request unless ALLOW_DOCUMENT_SCRIPTS is on (multi-origin only)."
+                    "description": "QL-871: the version's script profile (default static). `scripted` keeps inline classic <script> + interactive controls and renders with scripts on the document's own origin; 409 scripts_disabled unless ALLOW_DOCUMENT_SCRIPTS is on (multi-origin only)."
                   }
                 },
                 "required": [
@@ -6014,7 +6038,7 @@
             }
           },
           "409": {
-            "description": "slug_taken | slug_retired",
+            "description": "slug_taken | slug_retired | scripts_disabled",
             "content": {
               "application/json": {
                 "schema": {
@@ -6115,7 +6139,7 @@
                       "static",
                       "scripted"
                     ],
-                    "description": "QL-871: omit to INHERIT the current version's profile; an explicit value switches it (a content write). `scripted` → 400 bad_request unless ALLOW_DOCUMENT_SCRIPTS is on."
+                    "description": "QL-871: omit to INHERIT the current version's profile; an explicit value switches it (a content write). `scripted` → 409 scripts_disabled unless ALLOW_DOCUMENT_SCRIPTS is on."
                   }
                 },
                 "required": [
@@ -9749,6 +9773,23 @@
             "properties": {
               "error": {
                 "type": "string",
+                "const": "scripts_disabled"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "error",
+              "message"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string",
                 "const": "slug_locked"
               },
               "message": {
@@ -11580,6 +11621,17 @@
             ],
             "description": "The profile the version you just wrote (or, when `unchanged`, the version already there) was sanitized under. Omitted on an update/edit it is INHERITED from the current version, so check it rather than assuming static (QL-871)."
           },
+          "visibility": {
+            "description": "Whether an ANONYMOUS visitor can open the URL. New documents are born private unless the deployment says otherwise, and an agent's scripted document is ALWAYS born private. Only the operator can change it; no agent door takes it as an input.",
+            "$ref": "#/components/schemas/Visibility"
+          },
+          "published_version": {
+            "description": "The version a PUBLIC document renders (null = nothing published). Lower than `version` on a public document means this write is stored but not live: only the operator can promote it. A private document always renders its newest version.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "title": {
             "type": [
               "string",
@@ -11620,6 +11672,8 @@
           "stripped",
           "will_not_render",
           "script_profile",
+          "visibility",
+          "published_version",
           "title",
           "description",
           "tags",
@@ -12299,6 +12353,17 @@
             ],
             "description": "The profile the version you just wrote (or, when `unchanged`, the version already there) was sanitized under. Omitted on an update/edit it is INHERITED from the current version, so check it rather than assuming static (QL-871)."
           },
+          "visibility": {
+            "description": "Whether an ANONYMOUS visitor can open the URL. New documents are born private unless the deployment says otherwise, and an agent's scripted document is ALWAYS born private. Only the operator can change it; no agent door takes it as an input.",
+            "$ref": "#/components/schemas/Visibility"
+          },
+          "published_version": {
+            "description": "The version a PUBLIC document renders (null = nothing published). Lower than `version` on a public document means this write is stored but not live: only the operator can promote it. A private document always renders its newest version.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "title": {
             "type": [
               "string",
@@ -12336,6 +12401,8 @@
           "stripped",
           "will_not_render",
           "script_profile",
+          "visibility",
+          "published_version",
           "title",
           "description",
           "tags",

@@ -106,6 +106,7 @@ export const CORS_ALLOWED_REQUEST_HEADERS: readonly string[] = [
   "x-accept-script-profile",
   "x-content-sha256",
   "x-doc-description",
+  "x-doc-script-profile",
   "x-doc-slug",
   "x-doc-tags",
   "x-doc-title",

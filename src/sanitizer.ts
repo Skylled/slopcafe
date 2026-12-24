@@ -70,8 +70,9 @@ export function sanitizerVersion(): string {
  * Sanitize `html` under the SCRIPTED allowlist (QL-871 PR 3). Admits inline
  * `<script>` and the six interactive elements on top of the static allowlist;
  * `on*=`, `<form>`, external/module scripts stay out (sanitizer/src/lib.rs).
- * Only versions whose `script_profile` is `"scripted"` go through here, and no
- * render surface lets their script run until PR 4a's gate exists.
+ * Only versions whose `script_profile` is `"scripted"` go through here, and
+ * their script runs only behind the render gate (`scriptsActiveFor`,
+ * src/content-origin.ts), on the document's own origin.
  */
 export function sanitizeScripted(html: string): string {
   ensureReady();

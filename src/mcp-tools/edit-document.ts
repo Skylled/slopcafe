@@ -47,7 +47,8 @@ export function registerEditDocumentTool(
         "the doc's SOURCE (an old_string taken from a rendered read, or from your " +
         "original input, can fail to match). Read with representation:\"source\" first " +
         "(the publishing guide §edit_document has the sha256 shortcut that skips the " +
-        "re-read). An edit keeps the doc's format: a Markdown doc stays Markdown. " +
+        "re-read). An edit keeps the doc's format AND its script profile: a Markdown doc stays " +
+        "Markdown, and an edited scripted document stays scripted. " +
         "UNIQUENESS: each old_string must match EXACTLY ONCE — multiple matches → " +
         "`edit_not_unique` with the count (add surrounding context, or set " +
         "replace_all:true); zero matches → `edit_no_match`, never a silent no-op. " +

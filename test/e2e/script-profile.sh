@@ -3,11 +3,12 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # End-to-end proof of the per-version script profile (QL-871 PR 3, migration
-# 0022). The profile is INERT in this release: no write door can select
-# "scripted" (operator door is PR 4a, agent doors PR 4b). The ONE path that can
-# produce a scripted version today is a format-v2 backup restore, which
-# re-renders the record's source under the record's profile. That's enough to
-# prove, against live D1 + R2 + the WASM sanitizer:
+# 0022) on a deployment with document scripts OFF, where every write door
+# refuses an explicit "scripted" (scripted-docs.sh / scripted-agents.sh pin
+# that). The one path that can still produce a scripted version there is a
+# format-v2 backup restore, which re-renders the record's source under the
+# record's profile. That's enough to prove, against live D1 + R2 + the WASM
+# sanitizer:
 #
 #   - every read surface reports the profile (listing, history, /text JSON,
 #     /source, x-script-profile / x-doc-current-script-profile headers);
@@ -172,12 +173,11 @@ ck "scripted: history mixes profiles" "scripted,static,static" \
 # =============================================================================
 # 4. Inheritance + the collapse key
 # =============================================================================
-# An OPERATOR re-push of byte-identical source, no profile anywhere on the
-# wire: it inherits "scripted", so every identity field matches — a no-op.
-# (QL-871 PR 4a: an AGENT re-push no longer inherits `scripted` — agent writes
-# are stored static until 4b; test/e2e/scripted-docs.sh pins that.)
-R=$(curl -sS -X PUT "$B/admin/documents/$D" -H "authorization: Bearer $OP" -H 'content-type: application/json' -H 'If-Match: "v3"' \
-  -d "$(jq -n --arg c "$X" '{content:$c,format:"html"}')")
+# An AGENT re-push of byte-identical source, no profile anywhere on the wire: it
+# inherits "scripted", so every identity field matches — a no-op. Accepted with
+# scripts OFF: only an EXPLICIT "scripted" is refused, never an inherited one.
+# The If-Match is the tag a non-opted-in read just handed back.
+R=$(curl -sS -X PUT "$B/d/$D" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'If-Match: "v3-withheld"' --data-binary "$X")
 ck "inherit: identical re-push of a scripted version collapses" "3/true" "$(echo "$R" | jq -r '"\(.version)/\(.unchanged)"')"
 ck "inherit: ...and reports the scripted stamp" "ammonia-scripted-v1.0" "$(echo "$R" | jq -r '.sanitizer_v')"
 

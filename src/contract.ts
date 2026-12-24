@@ -90,6 +90,12 @@ export const ErrorCodeSchema = z.enum([
   // promote a version explicitly first (POST /admin/documents/:id/promote),
   // then flip. Carries the scripted `version` that would have gone live.
   "scripted_version_requires_promote",
+  // A write asked for `script_profile: "scripted"` on an instance where document
+  // scripts are off (no per-document content origins, or ALLOW_DOCUMENT_SCRIPTS
+  // unset). One code on all three write doors, 409: the request is well-formed
+  // and nothing about it needs fixing — the deployment's state refuses it.
+  // INHERITING an existing scripted profile is never refused (it renders static).
+  "scripts_disabled",
   "slug_locked",
   "slug_redirected",
   "slug_retired",
@@ -142,9 +148,9 @@ export type SourceFormat = z.infer<typeof SourceFormatSchema>;
  * scriptless allowlist every document has always had; `scripted` = the
  * `sanitize_scripted` allowlist (inline `<script>` + interactive elements),
  * stamped `ammonia-scripted-v…`. Per version like `source_format`, so a
- * document's history can mix both. As of 3.2.0 no door can select `scripted`
- * (an operator door arrives in 4a, agent doors in 4b) and no render surface
- * runs script: every version still renders under the scriptless CSP.
+ * document's history can mix both. Every write door can select it (agents
+ * included, since 4.0.0) while the instance has document scripts enabled; a
+ * scripted version RUNS only on its own content origin (src/content-origin.ts).
  */
 export const ScriptProfileSchema = z.enum(["static", "scripted"]);
 export type ScriptProfile = z.infer<typeof ScriptProfileSchema>;
@@ -524,6 +530,19 @@ export const WriteOkSchema = z.object({
       "there) was sanitized under. Omitted on an update/edit it is INHERITED from the " +
       "current version, so check it rather than assuming static (QL-871).",
   ),
+  visibility: VisibilitySchema.describe(
+    "Whether an ANONYMOUS visitor can open the URL. New documents are born private unless " +
+      "the deployment says otherwise, and an agent's scripted document is ALWAYS born " +
+      "private. Only the operator can change it; no agent door takes it as an input.",
+  ),
+  published_version: z
+    .number()
+    .nullable()
+    .describe(
+      "The version a PUBLIC document renders (null = nothing published). Lower than " +
+        "`version` on a public document means this write is stored but not live: only the " +
+        "operator can promote it. A private document always renders its newest version.",
+    ),
   ...metadataEcho,
 });
 export type WriteOk = z.infer<typeof WriteOkSchema>;
@@ -864,9 +883,10 @@ const mcpPublishedVersionEcho = z
   );
 
 /** MCP `publish_document` / `update_document` envelope — the HTTP write
- * response plus the `visibility` + `published_version` echoes. MCP-only: the
- * HTTP door's caller is a script that already knows the deployment's default,
- * while a connected agent is the one about to paste the URL into a chat.
+ * response with agent-worded `visibility` + `published_version` echoes. The HTTP
+ * envelope carries both since 4.0.0 (an agent publishing over HTTP has to report
+ * "private" / "pending" just the same); these override the prose, and the values
+ * are re-read AFTER the write (`currentEcho`) rather than taken from the core.
  *
  * Note `published_version`, not `published_ver`: MCP envelopes spell version
  * numbers in full (`version`, `current_version`, McpHistoryEntry's `version`) —

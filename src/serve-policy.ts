@@ -136,7 +136,8 @@ export function shellCspFor(frameOrigin: string | null): string {
  *     `SANDBOX` flags restated as a header: the effective sandbox is the
  *     intersection of the two, so the byte surface stays opaque-origin and
  *     scriptless even if a shell ever drops or loosens its attribute.
- * Scripted variants are PR 4a; nothing here ever emits `script-src`.
+ * The scripted variant is `contentScriptedRawCsp`; this one never emits
+ * `script-src`.
  */
 export function contentRawCsp(appOrigin: string): string {
   return [

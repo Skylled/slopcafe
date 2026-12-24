@@ -7,12 +7,12 @@
 #
 # MODE-AWARE. It reads /healthz first:
 #   - rung 3 OFF (single-domain, or multi without ALLOW_DOCUMENT_SCRIPTS): the
-#     operator door REFUSES `script_profile: "scripted"` (400), static writes
+#     operator door REFUSES `script_profile: "scripted"` (409), static writes
 #     echo `script_profile: "static"`, the `?script_profile=` filter validates,
 #     and no COOP is sent — then it stops. scripts/run-e2e.sh runs it this way
 #     in phases 1 and 2.
 #   - rung 3 ON (multi + ALLOW_DOCUMENT_SCRIPTS=true, phase 3): the full flow —
-#     operator scripted create/update/inherit, the agent-write downgrade, the
+#     operator scripted create/update/inherit, an agent switch to static, the
 #     409 → promote → public sequence, the scripted shell (sandbox, bridge
 #     attributes, badge, reset item, COOP), the framed scripted render (CSP,
 #     doctype-first prelude, stored script kept), the opaque /v/:n preview, the
@@ -59,14 +59,14 @@ ck "0. /healthz reports document_scripts as a boolean" yes "$( [ "$SCRIPTS" = tr
 # ------------------------------------------------------------------------------
 if [ "$SCRIPTS" != true ]; then
   R=$(opjson POST /admin/documents '{"content":"<p>x</p><script>1</script>","format":"html","script_profile":"scripted"}')
-  ck "off. operator scripted create → 400" 400 "$(st)"
-  ck "off. error code bad_request" bad_request "$(echo "$R" | jq -r '.error')"
+  ck "off. operator scripted create → 409" 409 "$(st)"
+  ck "off. error code scripts_disabled" scripts_disabled "$(echo "$R" | jq -r '.error')"
   R=$(opjson POST /admin/documents '{"content":"<p>static e2e</p><script>1</script>","format":"html"}')
   ck "off. static create → 201" 201 "$(st)"
   ck "off. write echoes script_profile static" static "$(echo "$R" | jq -r '.script_profile')"
   SID=$(echo "$R" | jq -r '.public_id')
   R=$(opjson PUT "/admin/documents/$SID" '{"content":"<p>static e2e 2</p>","format":"html","script_profile":"scripted"}')
-  ck "off. operator update to scripted → 400" 400 "$(st)"
+  ck "off. operator update to scripted → 409" 409 "$(st)"
   R=$(opjson PUT "/admin/documents/$SID" '{"content":"<p>static e2e 2</p>","format":"html","script_profile":"module"}')
   ck "off. unknown profile → 400" 400 "$(st)"
   ck "off. ?script_profile=bogus → 400" 400 "$(curl -sS -o /dev/null -w '%{http_code}' -H "authorization: Bearer $OP" "$B/admin/documents?script_profile=bogus")"
@@ -169,12 +169,12 @@ ck "6. top-level reset → 404" 404 "$(curl -sS -o /dev/null -w '%{http_code}' -
 OTHER=$(dochost "AAAAAAAAAAAAAAAAAAAAAA")
 ck "6. reset on another doc's host → 404" 404 "$(curl -sS -o /dev/null -w '%{http_code}' -H "Host: $OTHER" "${FR[@]}" "http://127.0.0.1:$PORT/d/$D/reset")"
 
-# --- 7. inheritance + the agent downgrade ---------------------------------------------------
+# --- 7. inheritance + an agent switching to static (agent doors: scripted-agents.sh) --------
 R=$(opjson PUT "/admin/documents/$D" "$(jq -n --arg c "${BODY1/ONE/TWO}" '{content:$c,format:"html"}')")
 ck "7. operator update, profile omitted → inherits scripted" scripted "$(echo "$R" | jq -r '.script_profile')"
 ck "7. … as v2" 2 "$(echo "$R" | jq -r '.version')"
-R=$(curl -sS -X PUT "$B/d/$D" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'if-match: *' --data-binary "${BODY1/ONE/THREE}")
-ck "7. agent update of a scripted doc → stored static (4a)" static "$(echo "$R" | jq -r '.script_profile')"
+R=$(curl -sS -X PUT "$B/d/$D" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'if-match: *' -H 'x-doc-script-profile: static' --data-binary "${BODY1/ONE/THREE}")
+ck "7. agent update sending static explicitly → stored static" static "$(echo "$R" | jq -r '.script_profile')"
 ck "7. … as v3" 3 "$(echo "$R" | jq -r '.version')"
 has "7. … and the stripped script is reported" "script" "$(echo "$R" | jq -c '.stripped')"
 R=$(opjson PUT "/admin/documents/$D" "$(jq -n --arg c "${BODY1/ONE/FOUR}" '{content:$c,format:"html",script_profile:"scripted"}')")

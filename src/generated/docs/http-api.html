@@ -40,7 +40,7 @@ this page is built from it at deploy time and served at <code>/docs/http-api</co
 <li><a href="#byte-exact-integrity-x-content-sha256" rel="noopener noreferrer">Byte-exact integrity (<code>X-Content-SHA256</code>)</a></li>
 <li><a href="#identifiers-slugs-pagination" rel="noopener noreferrer">Identifiers, slugs, pagination</a></li>
 <li><a href="#per-document-content-origins" rel="noopener noreferrer">Per-document content origins</a> (off by default)</li>
-<li><a href="#script-profiles" rel="noopener noreferrer">Script profiles</a> (every document is <code>static</code> today)</li>
+<li><a href="#script-profiles" rel="noopener noreferrer">Script profiles</a> (static by default; opt in to inline JavaScript)</li>
 </ul>
 </li>
 <li><a href="#document-endpoints" rel="noopener noreferrer">Document endpoints</a> — publish, list, search, packs, update, read, source, links, curate (tags/status), revoke</li>
@@ -269,7 +269,8 @@ preflight for a private, a revoked and a nonexistent <code>public_id</code> prod
 identical bytes and reads no database, so it is never an existence oracle.</p>
 <p><strong>Request headers you may send.</strong> A preflight advertises exactly these:</p>
 <pre><code>authorization, cache-control, content-type, if-match, if-none-match,
-x-accept-script-profile, x-content-sha256, x-doc-description, x-doc-slug, x-doc-tags, x-doc-title
+x-accept-script-profile, x-content-sha256, x-doc-description,
+x-doc-script-profile, x-doc-slug, x-doc-tags, x-doc-title
 </code></pre>
 <p>Anything else fails the preflight and the request never leaves the browser. The
 CORS-safelisted headers (<code>Accept</code>, <code>Accept-Language</code>, <code>Content-Language</code>,
@@ -330,6 +331,7 @@ the same values as named fields):</p>
 <tr><td><code>X-Doc-Title</code></td><td>Title (≤300 chars). <strong>Omitted</strong> → derive from the first <code>&lt;h1&gt;</code> (or first ~80 chars of text). <strong>Empty</strong> → re-derive. Shown as <code>{title} | Slopcafe</code> in the browser tab.</td></tr>
 <tr><td><code>X-Doc-Description</code></td><td>Short description (≤500 chars). Omitted → null. Empty → null. Surfaces in <code>&lt;meta name=description&gt;</code> and link previews.</td></tr>
 <tr><td><code>X-Doc-Tags</code></td><td>Comma-separated tags. Charset restricted to <code>[A-Za-z0-9_-]</code> — invalid chars are <strong>silently stripped</strong>. Max 10 tags × 32 chars; deduped. <strong>Document-level</strong> (like <code>slug</code>): on <code>PUT</code>, <strong>omitting</strong> the header leaves the document's tags untouched (no version bump, no <code>ETag</code> churn); an explicit value <strong>replaces</strong> them; an empty value <strong>clears</strong> them.</td></tr>
+<tr><td><code>X-Doc-Script-Profile</code></td><td><code>static</code> or <code>scripted</code>, the version's <a href="#script-profiles" rel="noopener noreferrer">script profile</a>. <strong>Omitted</strong> → <code>static</code> on <code>POST</code>, <strong>inherited</strong> from the current version on <code>PUT</code>. Any other value, including an empty one → <strong><code>400 bad_request</code></strong>. <code>scripted</code> on a deployment that doesn't run scripts → <strong><code>409 scripts_disabled</code></strong>.</td></tr>
 <tr><td><code>X-Doc-Slug</code></td><td>Optional unique handle, charset <code>/^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/</code>. Invalid → <strong><code>422 invalid_slug</code></strong>; in use by a live doc → <strong><code>409 slug_taken</code></strong>; previously used and retired → <strong><code>409 slug_retired</code></strong> (slugs are <strong>not reusable</strong> — see <a href="#identifiers-slugs-pagination" rel="noopener noreferrer">slugs</a>). On an update to a <strong><code>public</code></strong> document an agent key <strong>may not change it at all</strong> → <strong><code>403 slug_locked</code></strong> (see <a href="#put-dpublic_id" rel="noopener noreferrer"><code>PUT /d/:id</code></a>); the operator write doors are unaffected.</td></tr>
 </tbody></table>
 <p><strong>Inheritance on update</strong> (<code>PUT</code>): an <em>omitted</em> <code>X-Doc-Title</code> /
@@ -591,7 +593,7 @@ version's bytes were produced under, and it decides whether a document may run
 script (contract <code>3.3.0</code>).</p>
 <ul>
 <li><strong><code>static</code></strong> — the allowlist this API has always enforced. Every existing
-version is <code>static</code>, and every agent write is <code>static</code> today.</li>
+version is <code>static</code> unless a writer asked for <code>scripted</code>.</li>
 <li><strong><code>scripted</code></strong> — a separate allowlist (sanitizer stamp
 <code>ammonia-scripted-v1.0</code>): the static set plus <strong>inline</strong> <code>&lt;script&gt;</code> and the
 interactive elements <code>button</code>, <code>input</code>, <code>select</code>/<code>option</code>/<code>optgroup</code>,
@@ -601,15 +603,25 @@ ever loads), and any <code>type</code> that isn't classic JavaScript or a data b
 <code>text/plain</code>, so module scripts and import maps never run. <code>on*=</code> handlers,
 <code>&lt;form&gt;</code>, and every URL-scheme rule stay exactly as strict as <code>static</code>.</li>
 </ul>
-<p><strong>Who can write <code>scripted</code> (<code>3.3.0</code>).</strong> Only the <strong>operator</strong>, through
-<a href="#post-admindocuments" rel="noopener noreferrer"><code>POST /admin/documents</code></a> and
-<a href="#put-admindocumentspublic_id" rel="noopener noreferrer"><code>PUT /admin/documents/:id</code></a> with
-<code>"script_profile": "scripted"</code>. That value is a <code>400 bad_request</code> unless the
-deployment's third rung is on: per-document content origins
+<p><strong>Who can write <code>scripted</code>.</strong> Every write door: an agent with the
+<code>X-Doc-Script-Profile</code> header on <a href="#post-d" rel="noopener noreferrer"><code>POST /d</code></a> and
+<a href="#put-dpublic_id" rel="noopener noreferrer"><code>PUT /d/:id</code></a> or the <code>script_profile</code> input of the MCP tools
+<code>publish_document</code> and <code>update_document</code> (<code>4.0.0</code>), and the operator with
+<code>"script_profile"</code> on <a href="#post-admindocuments" rel="noopener noreferrer"><code>POST /admin/documents</code></a> and
+<a href="#put-admindocumentspublic_id" rel="noopener noreferrer"><code>PUT /admin/documents/:id</code></a> (<code>3.3.0</code>). Two rules
+apply:</p>
+<ul>
+<li><strong>The deployment must run scripts.</strong> That needs per-document content origins
 (<code>CONTENT_ORIGIN</code>, <a href="#per-document-content-origins" rel="noopener noreferrer">mode <code>multi</code></a>) <strong>and</strong>
-<code>ALLOW_DOCUMENT_SCRIPTS=true</code> (<code>/healthz</code> reports it as
-<code>content_origin.document_scripts</code>). The agent doors (<code>POST</code>/<code>PUT /d</code>, the MCP
-write tools) stay static-only in this release.</p>
+<code>ALLOW_DOCUMENT_SCRIPTS=true</code>; <code>/healthz</code> reports it as
+<code>content_origin.document_scripts</code>. Otherwise every door answers
+<strong><code>409 scripts_disabled</code></strong> and stores nothing. Before <code>4.0.0</code> the operator
+door answered <code>400 bad_request</code>.</li>
+<li><strong>An agent's scripted document is always born <code>private</code></strong> with nothing
+published, whatever <code>DEFAULT_DOCUMENT_VISIBILITY</code> says. On a document that is
+already public, an agent's scripted version is stored but not served. In both
+cases a reader gets it only after the operator promotes that version.</li>
+</ul>
 <p><strong>When a scripted version runs.</strong> Only at rung 3, and only on the document's
 <strong>own origin</strong>. The iframe's <code>/raw</code> response there carries:</p>
 <pre><code>content-security-policy: default-src 'none'; script-src 'unsafe-inline';
@@ -653,17 +665,20 @@ cover it.</p>
 <p><strong>Filtering.</strong> <code>GET /d</code> and <code>GET /admin/documents</code> accept
 <code>?script_profile=static|scripted</code> (the current version's profile).</p>
 <p><strong>Inheritance.</strong> The profile is per version, not per document. A write that
-omits it inherits the current version's profile, which applies to updates,
-edits and restores (a restore re-publishes the old version's profile along with
-its source). A profile change counts as a real change, so an otherwise
-identical re-write that changes the profile writes a new version instead of
-being collapsed to <code>unchanged: true</code>.</p>
-<p><strong>Agents can't inherit <code>scripted</code> (<code>3.3.0</code>).</strong> Until the agent doors open, an
-agent write (<code>PUT /d/:id</code>, <code>update_document</code>, <code>edit_document</code>) to a document
-whose current version is scripted is stored <strong><code>static</code></strong>. Its scripts are
-stripped and reported in <code>stripped[]</code>, the envelope says
-<code>script_profile: "static"</code>, and the scripted versions stay in history for the
-operator to restore.</p>
+omits it inherits the current version's profile, for agents and the operator
+alike. That applies to updates and edits; <code>edit_document</code> has no profile input,
+so it always inherits. A restore re-publishes the old version's own profile
+along with its source. A profile change counts as a real change, so an
+otherwise identical re-write that changes the profile writes a new version
+instead of being collapsed to <code>unchanged: true</code>. An inherited or restored
+scripted profile is accepted even while scripts are off, and renders static.</p>
+<blockquote>
+<p><strong>Pipelines: send <code>static</code> explicitly.</strong> Because omission inherits, a job that
+writes content derived from input you don't control (scraped pages, tickets,
+user text) into a document that is or becomes scripted would store any
+<code>&lt;script&gt;</code> in that input. Send <code>X-Doc-Script-Profile: static</code> on every such
+write.</p>
+</blockquote>
 <p><strong>Where it shows up.</strong></p>
 <table><thead><tr><th>Surface</th><th>Field / header</th></tr></thead><tbody>
 <tr><td><a href="#documentlisting" rel="noopener noreferrer"><code>DocumentListing</code></a> (list, search, packs, backlinks, detail)</td><td><code>current_script_profile</code>, <code>published_script_profile</code></td></tr>
@@ -717,6 +732,7 @@ Content-Type: text/html        # or text/markdown
 [X-Doc-Description: ...]
 [X-Doc-Tags: foo,bar]
 [X-Doc-Slug: my-doc]
+[X-Doc-Script-Profile: static] # or scripted; see Script profiles
 [X-Content-SHA256: &lt;64-hex&gt;]   # optional integrity check
 
 &lt;body bytes&gt;
@@ -737,7 +753,9 @@ Content-Type: text/html        # or text/markdown
   "description": null,
   "tags": [],
   "slug": null,
-  "script_profile": "static"
+  "script_profile": "static",
+  "visibility": "private",
+  "published_version": null
 }
 </code></pre>
 <ul>
@@ -745,7 +763,13 @@ Content-Type: text/html        # or text/markdown
 <a href="#put-dpublic_id" rel="noopener noreferrer"><code>PUT /d/:public_id</code></a> for the case where it is <code>true</code>.</li>
 <li><code>modified</code> — <code>true</code> if the sanitizer changed your input.</li>
 <li><code>script_profile</code> — the stored version's <a href="#script-profiles" rel="noopener noreferrer">script profile</a>
-(<code>3.3.0</code>). Always <code>static</code> on the agent doors.</li>
+(<code>3.3.0</code>).</li>
+<li><code>visibility</code> — whether a logged-out visitor can open <code>url</code> (<code>4.0.0</code>). On
+<code>private</code>, tell the human the link won't open for them until the operator
+makes the document public.</li>
+<li><code>published_version</code> — the version a public document renders, or <code>null</code> when
+nothing is published (<code>4.0.0</code>). Lower than <code>version</code> on a <code>public</code> document
+means this write is stored but <strong>awaiting the operator's promote</strong>.</li>
 <li><code>stripped[]</code> — best-effort summary of removed constructs.</li>
 <li><code>will_not_render[]</code> — constructs that survived the sanitizer but the render
 CSP will block (most importantly <strong>external <code>&lt;img src&gt;</code></strong> — it would otherwise
@@ -774,6 +798,8 @@ just costs a re-read.)</li>
 <tr><td>422</td><td><code>too_deep</code></td><td>sanitized render nests past 512 levels — body has <code>limit</code>/<code>depth</code>. Flatten the markup (fewer wrapper elements). <code>depth</code> is exact when the post-sanitize check rejects, but <strong>saturates at <code>513</code></strong> ("at least this deep") when the cheap pre-parse screen rejects first — treat it as a floor, not a measurement.</td></tr>
 <tr><td>409</td><td><code>slug_taken</code></td><td>slug in use by another <strong>live</strong> doc — body has <code>slug</code></td></tr>
 <tr><td>409</td><td><code>slug_retired</code></td><td>slug was used before and is permanently reserved — body has <code>slug</code> (slugs are not reusable)</td></tr>
+<tr><td>400</td><td><code>bad_request</code></td><td><code>X-Doc-Script-Profile</code> is neither <code>static</code> nor <code>scripted</code></td></tr>
+<tr><td>409</td><td><code>scripts_disabled</code></td><td><code>scripted</code> was requested, but this deployment doesn't run <a href="#script-profiles" rel="noopener noreferrer">scripted documents</a>. Nothing was stored. Re-send as <code>static</code>, or omit the header on a create</td></tr>
 </tbody></table>
 <h3><code>GET /d</code></h3>
 <p>List documents (including revoked, with <code>revoked_at</code> set), newest first.
@@ -896,8 +922,8 @@ If-Match: "v1"                 # required — current version ("v1", or bare v1/
 <p><strong><code>200 OK</code></strong> — same response shape as <code>POST /d</code> (with the incremented
 <code>version</code>), <code>Location</code> + <code>ETag: "v&lt;n&gt;"</code> headers.</p>
 <p><strong>An identical re-write is collapsed to a no-op.</strong> If your source bytes,
-<code>title</code>, <code>description</code>, <code>tags</code> <strong>and</strong> <code>slug</code> all match what the document
-already holds, nothing is stored — no version row, no new blobs, no search or
+<code>title</code>, <code>description</code>, <code>tags</code>, <code>slug</code> <strong>and</strong> script profile all match what the
+document already holds, nothing is stored — no version row, no new blobs, no search or
 link-graph churn, and <code>updated_at</code> is left alone. You still get a <code>200</code>, but
 with <strong><code>"unchanged": true</code></strong> and <code>version</code> naming the version that was <em>already</em>
 there. Consequences worth designing around:</p>
@@ -921,9 +947,9 @@ advances <code>current_ver</code>; the rendered page keeps serving <code>publish
 operator promotes it (see <a href="#published-vs-current-version" rel="noopener noreferrer">published vs
 current</a>). Nothing about the write itself differs
 — the <code>200</code>, the <code>ETag</code>, and every machine-readable read reflect the new version
-at once — but don't report "the page is updated" off the response alone. The
-row's <code>published_ver</code> (via <a href="#get-d" rel="noopener noreferrer"><code>GET /d?slug=…</code></a>, or the <code>published_version</code>
-echo on the MCP write tools) is what tells you whether it went live.</p>
+at once — but don't report "the page is updated" off the status alone. Compare
+<code>published_version</code> to <code>version</code> in the response: equal means readers have your
+bytes, lower means the write is awaiting the operator's promote.</p>
 <p><strong>An agent may not change a <code>public</code> document's slug</strong> → <strong><code>403 slug_locked</code></strong>.
 Re-sending the document's <em>existing</em> slug is still a clean no-op; a <strong>rename</strong> or
 an explicit <strong>clear</strong> is refused, because shedding a name retires it forever
@@ -1782,15 +1808,16 @@ and consistent with the rest of <code>/admin/*</code>).</p>
 <tr><td><code>tags</code></td><td>string[]</td><td>optional. Charset-sanitized like every write surface (<code>[A-Za-z0-9_-]</code>).</td></tr>
 <tr><td><code>slug</code></td><td>string</td><td>optional. Unique handle <code>/^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/</code>.</td></tr>
 <tr><td><code>visibility</code></td><td><code>"public" | "private"</code></td><td>optional. <strong>Birth</strong> visibility (atomic), else the deploy default (<code>DEFAULT_DOCUMENT_VISIBILITY</code>, normally <code>private</code>). A document born <code>public</code> also <strong>publishes <code>v1</code> at birth</strong>, so it is never public with nothing to serve (<a href="#published-vs-current-version" rel="noopener noreferrer">published vs current</a>).</td></tr>
-<tr><td><code>script_profile</code></td><td><code>"static" | "scripted"</code></td><td>optional, default <code>static</code>. <code>scripted</code> keeps inline <code>&lt;script&gt;</code> and form controls and runs them on the document's own origin (<a href="#script-profiles" rel="noopener noreferrer">Script profiles</a>). <code>400 bad_request</code> unless <code>ALLOW_DOCUMENT_SCRIPTS</code> is on with per-document origins. A scripted document is born <strong><code>private</code></strong> whatever the deploy default says, unless this same request sends <code>"visibility": "public"</code>. The operator is the only writer of scripted versions in <code>3.3.0</code>.</td></tr>
+<tr><td><code>script_profile</code></td><td><code>"static" | "scripted"</code></td><td>optional, default <code>static</code>. <code>scripted</code> keeps inline <code>&lt;script&gt;</code> and form controls and runs them on the document's own origin (<a href="#script-profiles" rel="noopener noreferrer">Script profiles</a>). <code>409 scripts_disabled</code> unless <code>ALLOW_DOCUMENT_SCRIPTS</code> is on with per-document origins. A scripted document is born <strong><code>private</code></strong> whatever the deploy default says, unless this same request sends <code>"visibility": "public"</code>.</td></tr>
 </tbody></table>
 <p><strong><code>201 Created</code></strong> — the shared <a href="#shared-response-shapes" rel="noopener noreferrer"><code>WriteResponse</code></a> shape
-(<code>{ public_id, url, version, size_bytes, sanitizer_v, modified, stripped, will_not_render, title, description, tags, slug, script_profile }</code>), with
+(<code>{ public_id, url, version, size_bytes, sanitizer_v, modified, stripped, will_not_render, title, description, tags, slug, script_profile, visibility, published_version }</code>), with
 <code>Location</code> + <code>ETag: "v1"</code> headers — identical to <a href="#post-d" rel="noopener noreferrer"><code>POST /d</code></a>.</p>
 <table><thead><tr><th>Status</th><th><code>error</code></th><th>When</th></tr></thead><tbody>
-<tr><td><code>400</code></td><td><code>bad_json</code> / <code>bad_request</code> / <code>empty_body</code></td><td>unparseable JSON, invalid/missing field (incl. an unknown <code>script_profile</code>, or <code>scripted</code> with scripts disabled), or empty <code>content</code></td></tr>
+<tr><td><code>400</code></td><td><code>bad_json</code> / <code>bad_request</code> / <code>empty_body</code></td><td>unparseable JSON, invalid/missing field (incl. an unknown <code>script_profile</code>), or empty <code>content</code></td></tr>
 <tr><td><code>401</code>/<code>403</code></td><td><code>unauthorized</code> / <code>csrf_failed</code></td><td>operator auth (cookie-authed mutations need <code>X-CSRF-Token</code>)</td></tr>
 <tr><td><code>409</code></td><td><code>slug_taken</code> / <code>slug_retired</code></td><td>slug in use by a live doc, or previously used and retired</td></tr>
+<tr><td><code>409</code></td><td><code>scripts_disabled</code></td><td><code>script_profile: "scripted"</code> while this deployment doesn't run scripts</td></tr>
 <tr><td><code>413</code></td><td><code>too_large</code> / <code>storage_cap_exceeded</code></td><td>input or fleet cap exceeded</td></tr>
 <tr><td><code>422</code></td><td><code>invalid_slug</code> / <code>too_deep</code></td><td>slug validation failure (carries <code>reason</code>), or sanitized render nests past 512 levels (carries <code>limit</code>/<code>depth</code>)</td></tr>
 </tbody></table>
@@ -1806,7 +1833,7 @@ expose. <strong>Auth: operator.</strong>
 field inherits the prior value and an explicit <code>""</code> clears (same inheritance as
 <a href="#put-dpublic_id" rel="noopener noreferrer"><code>PUT /d/:id</code></a>). An omitted <code>script_profile</code> inherits the
 current version's profile; an explicit one switches it (and is a real change,
-never collapsed). <code>"scripted"</code> is a <code>400 bad_request</code> while scripts are
+never collapsed). <code>"scripted"</code> is a <code>409 scripts_disabled</code> while scripts are
 disabled. An <em>inherited</em> scripted profile is accepted and simply renders static
 until they're on.</p>
 <p><strong>Optimistic concurrency — optional <code>If-Match</code></strong> (the deliberate, app-friendly
@@ -1830,6 +1857,7 @@ public document is different — birth publishes <code>v1</code>.)</p>
 <tr><td><code>401</code>/<code>403</code></td><td><code>unauthorized</code> / <code>csrf_failed</code></td><td>operator auth</td></tr>
 <tr><td><code>404</code></td><td><code>not_found</code></td><td>no such (missing or revoked) document</td></tr>
 <tr><td><code>409</code></td><td><code>slug_taken</code> / <code>slug_retired</code></td><td>slug conflict</td></tr>
+<tr><td><code>409</code></td><td><code>scripts_disabled</code></td><td>an explicit <code>script_profile: "scripted"</code> while this deployment doesn't run scripts</td></tr>
 <tr><td><code>412</code></td><td><code>precondition_failed</code></td><td><code>If-Match</code> version mismatch (carries <code>current_version</code>)</td></tr>
 <tr><td><code>413</code></td><td><code>too_large</code> / <code>storage_cap_exceeded</code></td><td>input or fleet cap exceeded</td></tr>
 <tr><td><code>422</code></td><td><code>invalid_slug</code> / <code>too_deep</code></td><td>slug validation failure, or sanitized render nests past 512 levels</td></tr>
@@ -1975,7 +2003,10 @@ copy — see <a href="#put-dpublic_id" rel="noopener noreferrer"><code>PUT /d/:p
   "title": "My document",
   "description": null,
   "tags": ["metrics"],
-  "slug": "north-island-report"
+  "slug": "north-island-report",
+  "script_profile": "static",
+  "visibility": "private",
+  "published_version": null
 }
 </code></pre>
 <p><strong>What is and isn't restored:</strong> the body and the version's <code>title</code>/<code>description</code>.
@@ -2787,6 +2818,15 @@ guards the visibility flip, the two list routes take <code>?script_profile=</cod
 <code>/healthz</code> reports <code>content_origin.document_scripts</code>. Running scripts is
 config-gated (<code>ALLOW_DOCUMENT_SCRIPTS</code> on top of <code>CONTENT_ORIGIN</code>) and off by
 default; see <a href="#script-profiles" rel="noopener noreferrer">Script profiles</a>.</p>
+<p><code>4.0.0</code> (window open since 2026-12-24) is a <strong>MAJOR</strong>. Its ledger lives above
+<code>OPENAPI_INFO_VERSION</code> in <code>src/openapi.ts</code>. For scripted documents it carries
+three breaks: a credentialed byte read of a scripted version returns a
+placeholder unless it opts in; requesting <code>scripted</code> where scripts are off is
+<code>409 scripts_disabled</code>, was <code>400 bad_request</code>; and an agent update that omits
+the profile now inherits <code>scripted</code>, where <code>3.3.0</code> stored it as <code>static</code>. It
+also adds the agents' <code>X-Doc-Script-Profile</code> header and <code>script_profile</code> tool
+input, and required <code>visibility</code> / <code>published_version</code> fields on every write
+response. See <a href="#script-profiles" rel="noopener noreferrer">Script profiles</a>.</p>
 <p>The first-party Dart CLI re-pinned at the landing (<code>cli/tool/CONTRACT_VERSION</code>
 is <code>3.0.1</code>).</p>
 <blockquote>
@@ -3359,6 +3399,14 @@ the document to mutate.</p>
 <p>A write is never routed through a retired slug's redirect (that would patch a
 document the caller never named): a retired <code>slug</code> is a hard
 <code>slug_retired</code>, naming the forward target for reads only.</p>
+<p><strong>Agents can write scripted documents.</strong> <code>publish_document</code> and
+<code>update_document</code> take an optional <code>script_profile</code> (<code>static</code> | <code>scripted</code>) with
+the same rules as the HTTP <code>X-Doc-Script-Profile</code> header
+(<a href="#script-profiles" rel="noopener noreferrer">Script profiles</a>): omitted is <code>static</code> on publish and
+inherited on update, and <code>scripted</code> fails with <code>scripts_disabled</code> where the
+deployment doesn't run scripts. <code>edit_document</code> has no such input and keeps the
+document's profile. A scripted document published by an agent is always born
+private; no tool can publish or promote it.</p>
 <p><strong>An agent cannot rename a <code>public</code> document.</strong> <code>update_document</code> /
 <code>edit_document</code> fail <strong><code>slug_locked</code></strong> when the <code>new_slug</code> field would change or clear
 a public document's slug (re-sending the same value stays a no-op) — the same

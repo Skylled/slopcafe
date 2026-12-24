@@ -70,6 +70,11 @@ export function computeAdvisories(
    * the pipeline that really produced the render.
    */
   profile: ScriptProfile = "static",
+  /**
+   * Live writes only: this instance accepts scripted writes, so a stripped
+   * `<script>` advisory should say how to opt in (AdvisoryOptions).
+   */
+  scriptsAvailable = false,
 ): {
   asHtml: string;
   cleanedHtml: string;
@@ -87,7 +92,7 @@ export function computeAdvisories(
           profile,
           extractedTextLength: htmlToMarkdown(cleanedHtml).replace(/\s+/g, "").length,
         })
-      : detectAdvisories(asHtml, cleanedHtml);
+      : detectAdvisories(asHtml, cleanedHtml, { scriptsAvailable });
   return {
     asHtml,
     cleanedHtml,

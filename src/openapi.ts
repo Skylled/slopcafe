@@ -388,11 +388,31 @@ import {
  *     `X-Script-Withheld: 1`, under its own `ETag: "v<n>-withheld"`. Static
  *     versions, `/text`, `/source` and MCP reads are unchanged.
  *
+ *   A2. Asking for `"script_profile": "scripted"` on `POST /admin/documents` or
+ *     `PUT /admin/documents/{public_id}` while the deployment has document
+ *     scripts off is now `409 scripts_disabled`, was `400 bad_request`. An
+ *     unknown `script_profile` value is still `400 bad_request`.
+ *
+ *   A3. An AGENT write that omits the profile now INHERITS `scripted` (`PUT
+ *     /d/{public_id}`, MCP `update_document` / `edit_document`). In 3.3.0 it was
+ *     silently stored `static`, with the scripts stripped. A pipeline that
+ *     writes content derived from untrusted input should send
+ *     `X-Doc-Script-Profile: static` explicitly.
+ *
  * ADDITIVE SINCE 3.3.0 (no ledger entry needed):
  *
  *   - Request header `X-Accept-Script-Profile` and response header
  *     `X-Script-Withheld` on the byte reads in ledger entry A1 (both in the CORS
  *     lists). `If-Match` accepts `"v<n>-withheld"` as version n.
+ *   - Agents can write scripted documents: request header `X-Doc-Script-Profile`
+ *     on `POST /d` and `PUT /d/{public_id}` (in the CORS request list), and an
+ *     optional `script_profile` input on MCP `publish_document` and
+ *     `update_document`. An agent's scripted document is always born private.
+ *   - New error code `scripts_disabled` (409, no context fields) on every write
+ *     door. An exhaustive `ErrorCode` switch adds a case.
+ *   - `WriteResponse` gains REQUIRED `visibility` and `published_version`
+ *     (nullable), hence so does every HTTP write and restore envelope. The MCP
+ *     write envelopes already had both.
  */
 export const OPENAPI_INFO_VERSION = "4.0.0";
 
@@ -727,6 +747,16 @@ const WRITE_METADATA_HEADERS: RouteParam[] = [
   { name: "X-Doc-Description", in: "header", description: "Short description. Omit/empty for none.", schema: { type: "string" } },
   { name: "X-Doc-Tags", in: "header", description: "Comma-separated tags ([A-Za-z0-9_-]; invalid chars stripped).", schema: { type: "string" } },
   { name: "X-Doc-Slug", in: "header", description: "Unique slug /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/. Invalid→422, in use→409.", schema: { type: "string" } },
+  {
+    name: "X-Doc-Script-Profile",
+    in: "header",
+    description:
+      "Script profile of the version being written. Omitted: `static` on create, INHERITED from the current " +
+      "version on update (send `static` explicitly for content derived from input you don't control). " +
+      "`scripted` keeps inline classic <script> + interactive controls; a scripted create is always born " +
+      "private. Unknown value → 400; `scripted` while the deployment has document scripts off → 409 scripts_disabled.",
+    schema: { type: "string", enum: ["static", "scripted"] },
+  },
   { name: "X-Content-SHA256", in: "header", description: "Optional byte-exact integrity check (64-hex, optional `sha256:` prefix) over the raw body.", schema: { type: "string" } },
 ];
 
@@ -975,7 +1005,7 @@ const ROUTES: Route[] = [
       created(WriteResponseSchema, "Stored. `Location` + `ETag` headers set."),
       err(400, "empty_body | bad_integrity_header | bad_request"),
       err(401, "unauthorized"),
-      err(409, "slug_taken | slug_retired"),
+      err(409, "slug_taken | slug_retired | scripts_disabled"),
       err(413, "too_large | storage_cap_exceeded"),
       err(415, "unsupported_media_type"),
       err(422, "invalid_slug | integrity_mismatch | too_deep"),
@@ -1108,7 +1138,7 @@ const ROUTES: Route[] = [
       err(401, "unauthorized"),
       err(403, "slug_locked (an agent sending a slug change/clear for a PUBLIC document — re-send without the slug field, or ask the operator to rename it)"),
       err(404, "not_found"),
-      err(409, "slug_taken | slug_retired"),
+      err(409, "slug_taken | slug_retired | scripts_disabled"),
       err(412, "precondition_failed (If-Match version mismatch)"),
       err(413, "too_large | storage_cap_exceeded"),
       err(415, "unsupported_media_type"),
@@ -1981,7 +2011,7 @@ const ROUTES: Route[] = [
           description:
             "QL-871: the version's script profile (default static). `scripted` keeps inline classic " +
             "<script> + interactive controls and renders with scripts on the document's own origin; " +
-            "400 bad_request unless ALLOW_DOCUMENT_SCRIPTS is on (multi-origin only).",
+            "409 scripts_disabled unless ALLOW_DOCUMENT_SCRIPTS is on (multi-origin only).",
         },
       },
       required: ["content", "format"],
@@ -1991,7 +2021,7 @@ const ROUTES: Route[] = [
       err(400, "bad_json | bad_request | empty_body"),
       err(401, "unauthorized"),
       err(403, "csrf_failed"),
-      err(409, "slug_taken | slug_retired"),
+      err(409, "slug_taken | slug_retired | scripts_disabled"),
       err(413, "too_large | storage_cap_exceeded"),
       err(422, "invalid_slug | too_deep"),
     ],
@@ -2068,7 +2098,7 @@ const ROUTES: Route[] = [
           enum: ["static", "scripted"],
           description:
             "QL-871: omit to INHERIT the current version's profile; an explicit value switches it " +
-            "(a content write). `scripted` → 400 bad_request unless ALLOW_DOCUMENT_SCRIPTS is on.",
+            "(a content write). `scripted` → 409 scripts_disabled unless ALLOW_DOCUMENT_SCRIPTS is on.",
         },
       },
       required: ["content", "format"],
@@ -2079,7 +2109,7 @@ const ROUTES: Route[] = [
       err(401, "unauthorized"),
       err(403, "csrf_failed"),
       err(404, "not_found"),
-      err(409, "slug_taken | slug_retired"),
+      err(409, "slug_taken | slug_retired | scripts_disabled"),
       err(412, "precondition_failed (If-Match version mismatch)"),
       err(413, "too_large | storage_cap_exceeded"),
       err(422, "invalid_slug | too_deep"),

@@ -245,8 +245,8 @@ export const AuditEventInputSchema = z.discriminatedUnion("kind", [
   // The one CONTENT write the ledger does record: a version written under the
   // scripted allowlist, or a write that changes a document's profile (either
   // direction). Ordinary static writes stay out — `versions` already attributes
-  // them — but a scripted version is the write that, once PR 4a's render gate
-  // exists, runs code in a reader's browser, so "who introduced script here,
+  // them — but a scripted version is the write that can run
+  // code in a reader's browser, so "who introduced script here,
   // and when" must be answerable from the operator's ledger alone. Emitted
   // after the batch commits, by publishDocumentCore / updateDocumentCore (and
   // so by edit and restore, which delegate there). Never on a collapsed no-op.

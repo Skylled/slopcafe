@@ -26,6 +26,7 @@ import {
   normalizeTitleForDisplay,
   normalizeDescriptionForDisplay,
   parseMetadataHeaders,
+  parseScriptProfileHeader,
   sanitizeTagsInput,
   SITE_BRAND,
   validateDescriptionInput,
@@ -413,6 +414,22 @@ check("slug: mixed case + hyphen", slug("Foo-Bar").slug, "foo-bar");
 {
   const opts = parseMetadataHeaders(makeReq({}));
   check("headers: slug absent → undefined", opts.slug, undefined);
+}
+
+// ----- parseScriptProfileHeader (QL-871 PR 4b) ------------------------------
+// Rejects rather than ignores: a typo silently stored as static would strip the
+// caller's scripts, and one silently inherited could keep script the caller
+// meant to drop. `null` = reject, `undefined` = header absent.
+{
+  const p = (v) => parseScriptProfileHeader(makeReq(v === undefined ? {} : { "x-doc-script-profile": v }));
+  check("profile header: absent → undefined", p(undefined), undefined);
+  check("profile header: static", p("static"), "static");
+  check("profile header: scripted", p("scripted"), "scripted");
+  check("profile header: case + space tolerated", p(" Scripted "), "scripted");
+  for (const bad of ["", "script", "true", "scripted, static", "module"]) {
+    check(`profile header: ${JSON.stringify(bad)} → rejected`, p(bad), null);
+  }
+  check("profile header is not document metadata", "script_profile" in parseMetadataHeaders(makeReq({ "x-doc-script-profile": "scripted" })), false);
 }
 
 process.exit(fails === 0 ? 0 : 1);

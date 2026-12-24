@@ -174,7 +174,14 @@ const writeOk = {
   slug: null,
   // QL-871 PR 4a: every write echoes the stored version's profile.
   script_profile: "static",
+  // 4.0.0: every write also says who can see it and what readers are served.
+  visibility: "public",
+  published_version: 2,
 };
+for (const field of ["visibility", "published_version"]) {
+  rejects(`WriteOk: ${field} is required`, WriteOkSchema, (({ [field]: _drop, ...rest }) => rest)(writeOk));
+}
+parses("WriteOk (private, never published)", WriteOkSchema, { ...writeOk, visibility: "private", published_version: null });
 rejects("WriteOk: script_profile is required", WriteOkSchema, (({ script_profile: _drop, ...rest }) => rest)(writeOk));
 
 const versionRow = {
@@ -878,6 +885,7 @@ const EXPECTED_CODES = [
   "precondition_failed",
   "precondition_required",
   "scripted_version_requires_promote",
+  "scripts_disabled",
   "slug_locked",
   "slug_redirected",
   "slug_retired",

@@ -1063,6 +1063,26 @@ shared Worker request budget.)*
    when `current_ver !== published_ver`; and (e) anonymous public reads stay
    pinned to operator-promoted `published_ver` while unpromoted private agent
    scripts get immediate `localStorage`/`IndexedDB` and link-bridge support.
+   *As built (PR 4b), where the code differed from this plan:* it lands inside
+   the **`4.0` window** (version frozen at `4.0.0`), not as a minor bump. **One
+   code for "scripts are off", on all three doors: `409 scripts_disabled`.** The
+   refusal lives in `publishDocumentCore` / `updateDocumentCore`, so no door can
+   forget it, and it replaces the operator door's `400 bad_request`: the request
+   is well-formed and the deployment's state refuses it. An unknown profile
+   value stays `400 bad_request`, in `parseScriptProfileHeader`, because a typo
+   silently stored as static would strip the caller's scripts. An **inherited**
+   or **restored** scripted profile is still accepted with scripts off (restore
+   passes `allowInactiveScripted`), so the kill switch never blocks editing or
+   history. `AGENT_SCRIPTED_WRITES` is gone; agents inherit like the operator.
+   The HTTP write envelope gains `visibility` and `published_version`, which MCP
+   already had. Without them an agent publishing over HTTP couldn't say
+   "private" or "awaiting promote" without a second request. **The advisory
+   hint**: a static write that loses a `<script>` on a deployment that runs
+   scripts is told how to opt in; elsewhere the advisory is unchanged.
+   `src/advisories.ts` stays pure and takes a boolean. The agent door has its own
+   mode-aware suite, `test/e2e/scripted-agents.sh`, run in all three phases of
+   `scripts/run-e2e.sh`. The Flutter gate is met on the server by the Bearer
+   byte fail-safe above, which also covers app versions already installed.
 6. **PR 5 — Final docs polish, security model, roadmap & status flip**
    *(Each implementation PR 2–4b already lands its own contract docs —
    `docs/http-api.md`, `skills/publishing.md`, MCP tool descriptions,
@@ -3036,6 +3056,11 @@ writes:
     does not execute inside an unisolated/credentialed WebView, and checking
     `X-Script-Profile: scripted` to either degrade safely or hand off to the
     system browser / Chrome Custom Tabs / `SFSafariViewController`).
+    *Outcome:* the audit found the gate unmet in shipped apps, so the server
+    now withholds scripted bytes from any `Authorization`-carrying read that
+    doesn't opt in with `X-Accept-Script-Profile: scripted`
+    (`src/script-withhold.ts`). The app needs no change to be safe; it needs one
+    to show the document.
 - Write/curation/admin surfaces: `POST /d`, `PUT /d/:id`, `DELETE /d/:id`,
   `PUT /d/:id/{tags,status}`, `/admin/*`, `/d/:id/manage`, `/mcp`.
 - **Text derivation, FTS5, and Vectorize (`sanitizer/src/markdown.rs`):**

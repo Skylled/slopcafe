@@ -71,7 +71,10 @@ const KEEP = {
     "everything is stored as sanitized STATIC HTML: no JavaScript runs",
     "For any visual use INLINE SVG — <img> does not work in v1.",
     "claiming a `slug` is PERMANENT",
-    "ERRORS are code-prefixed (\"<code>: <message>\"): invalid_slug, slug_taken, slug_retired, too_large, too_deep, storage_cap_exceeded.",
+    "ERRORS are code-prefixed (\"<code>: <message>\"): invalid_slug, slug_taken, slug_retired, too_large, too_deep, storage_cap_exceeded, scripts_disabled.",
+    // QL-871 PR 4b: what an agent must know before it writes a script.
+    "unless you ask for a scripted document, everything is stored as sanitized STATIC HTML",
+    "A scripted document is ALWAYS born private; only the operator can make it public, after reviewing and promoting a version — tell the user so.",
   ],
   "update_document": [
     "Identify it by EITHER `public_id` OR `slug` — exactly one.",
@@ -80,6 +83,8 @@ const KEEP = {
     "documents are born PRIVATE — a \"private\" doc's URL 404s for a logged-out human. Updating it does not publish it; only the OPERATOR can (Manage page at /d/<public_id>/manage, or POST /admin/documents/:id/visibility).",
     "a PUBLIC document renders the version the operator PROMOTED — not automatically your newest one. Compare the response's `published_version` to `version`: equal means readers have your bytes; LOWER means the write landed but the page a logged-out human opens is still the older version, and only the OPERATOR can promote it.",
     "never say a URL is live without checking those two match",
+    "omitting `script_profile` INHERITS the current version's, so a scripted document stays scripted — pass \"static\" explicitly when the content comes from input you don't control.",
+    "A scripted version on a PUBLIC document is stored, but readers keep the promoted version until the operator promotes yours.",
     "CONCURRENCY: pass the version you last saw as `expected_version` to get a version conflict (with the actual current version) instead of clobbering a doc that changed under you; omit or pass null for last-write-wins.",
     "METADATA INHERITANCE (where update differs from publish): `title`/`description` are PER-VERSION — omitted = inherited from the prior version unchanged; \"\" clears (title \"\" re-derives from the new content's first <h1>). `tags`/`new_slug` are DOCUMENT-LEVEL — omitted = left untouched; an explicit value REPLACES (tags) or atomically RENAMES (new_slug: claims the new, retires the old FOREVER — retired slugs are never freed); \"\" / [] clears.",
     "slug_locked (a PUBLIC document's slug is a reader-facing address, so only the operator may change or clear it; the whole update is refused, content included — re-send without `new_slug`)",
@@ -92,6 +97,7 @@ const KEEP = {
     "CONCURRENCY DIFFERS FROM update_document: an explicit `expected_version` behaves the same, but OMITTING it is NOT a clobber here — the edit is guarded against the version whose source it matched, so a concurrent write surfaces as `version_conflict` instead of silently reverting it.",
     "`published_version` echoes which version a PUBLIC doc RENDERS — below `version` means the patch landed on bytes readers are not seeing yet, pending an operator promote",
     "`slug_locked` (only the operator may change a PUBLIC doc's slug — re-send without `new_slug`).",
+    "an edited scripted document stays scripted",
     "MCP-ONLY: no HTTP PATCH exists",
   ],
   "set_document_tags": [
@@ -155,6 +161,8 @@ const KEEP = {
     "ADDRESSES ONLY: it never changes the document's slug",
     "INHERITS the prior version's title when omitted",
     "OMITTING this leaves the document's current tags UNCHANGED.",
+    "A scripted document is ALWAYS born private and only the operator can make it public",
+    "INHERITS the current version's script profile when omitted",
     "This filter narrows what you see and cannot set the field — flipping a doc public is operator-only.",
     "You cannot move the pointer — promotion is operator-only.",
     "Exact text to find in the RETAINED SOURCE",
@@ -185,6 +193,7 @@ for (const section of [
   "### update_document",
   "### edit_document",
   "### load_context_pack",
+  "## Scripted documents",
 ]) {
   check(
     `publishing.md carries ${section}`,

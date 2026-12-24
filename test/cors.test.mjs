@@ -219,6 +219,8 @@ for (const h of [
   "x-doc-slug",
   // The scripted-bytes opt-in (src/script-withhold.ts).
   "x-accept-script-profile",
+  // The profile a write asks for (QL-871 PR 4b).
+  "x-doc-script-profile",
 ]) {
   check(`allowed request header: ${h}`, CORS_ALLOWED_REQUEST_HEADERS.includes(h));
 }

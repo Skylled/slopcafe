@@ -169,6 +169,7 @@ SCRIPTS=(
   test/e2e/backup-restore.sh
   test/e2e/script-profile.sh
   test/e2e/scripted-docs.sh
+  test/e2e/scripted-agents.sh
   test/e2e/audit.sh
   test/e2e/oauth.sh
 )
@@ -214,6 +215,8 @@ PORT="$PORT" bash test/e2e/content-domain.sh
 echo
 echo "== RUNNING: test/e2e/scripted-docs.sh (multi-origin, scripts OFF) =="
 PORT="$PORT" bash test/e2e/scripted-docs.sh
+echo "== RUNNING: test/e2e/scripted-agents.sh (multi-origin, scripts OFF) =="
+PORT="$PORT" bash test/e2e/scripted-agents.sh
 
 # 8. Phase 3 — scripted documents (QL-871 PR 4a). Same multi-origin pair plus
 # ALLOW_DOCUMENT_SCRIPTS=true (rung 3). content-domain.sh runs again first: its
@@ -238,10 +241,11 @@ done
 [ "$READY" -eq 1 ] || { echo "FATAL: timed out waiting for rung-3 wrangler dev"; exit 1; }
 echo
 echo "================================================================================"
-echo "== RUNNING: test/e2e/content-domain.sh + scripted-docs.sh (rung 3) =="
+echo "== RUNNING: test/e2e/content-domain.sh + scripted-docs.sh + scripted-agents.sh (rung 3) =="
 echo "================================================================================"
 PORT="$PORT" bash test/e2e/content-domain.sh
 PORT="$PORT" bash test/e2e/scripted-docs.sh
+PORT="$PORT" bash test/e2e/scripted-agents.sh
 
 echo
 echo "================================================================================"

@@ -1051,7 +1051,27 @@ switches profile and writes a new version; (d) credentialed preflight reads
 carry <code>X-Doc-Current-Script-Profile</code> matching <code>current_ver</code>'s profile even
 when <code>current_ver !== published_ver</code>; and (e) anonymous public reads stay
 pinned to operator-promoted <code>published_ver</code> while unpromoted private agent
-scripts get immediate <code>localStorage</code>/<code>IndexedDB</code> and link-bridge support.</li>
+scripts get immediate <code>localStorage</code>/<code>IndexedDB</code> and link-bridge support.
+<em>As built (PR 4b), where the code differed from this plan:</em> it lands inside
+the <strong><code>4.0</code> window</strong> (version frozen at <code>4.0.0</code>), not as a minor bump. <strong>One
+code for "scripts are off", on all three doors: <code>409 scripts_disabled</code>.</strong> The
+refusal lives in <code>publishDocumentCore</code> / <code>updateDocumentCore</code>, so no door can
+forget it, and it replaces the operator door's <code>400 bad_request</code>: the request
+is well-formed and the deployment's state refuses it. An unknown profile
+value stays <code>400 bad_request</code>, in <code>parseScriptProfileHeader</code>, because a typo
+silently stored as static would strip the caller's scripts. An <strong>inherited</strong>
+or <strong>restored</strong> scripted profile is still accepted with scripts off (restore
+passes <code>allowInactiveScripted</code>), so the kill switch never blocks editing or
+history. <code>AGENT_SCRIPTED_WRITES</code> is gone; agents inherit like the operator.
+The HTTP write envelope gains <code>visibility</code> and <code>published_version</code>, which MCP
+already had. Without them an agent publishing over HTTP couldn't say
+"private" or "awaiting promote" without a second request. <strong>The advisory
+hint</strong>: a static write that loses a <code>&lt;script&gt;</code> on a deployment that runs
+scripts is told how to opt in; elsewhere the advisory is unchanged.
+<code>src/advisories.ts</code> stays pure and takes a boolean. The agent door has its own
+mode-aware suite, <code>test/e2e/scripted-agents.sh</code>, run in all three phases of
+<code>scripts/run-e2e.sh</code>. The Flutter gate is met on the server by the Bearer
+byte fail-safe above, which also covers app versions already installed.</li>
 <li><strong>PR 5 — Final docs polish, security model, roadmap &amp; status flip</strong>
 <em>(Each implementation PR 2–4b already lands its own contract docs —
 <code>docs/http-api.md</code>, <code>skills/publishing.md</code>, MCP tool descriptions,
@@ -3008,7 +3028,12 @@ app fetches <code>H</code> over authenticated <code>GET /s/:slug</code> / <code>
 renderer</strong> to verify how it handles <code>&lt;script&gt;</code>-bearing <code>H</code> (confirming JS
 does not execute inside an unisolated/credentialed WebView, and checking
 <code>X-Script-Profile: scripted</code> to either degrade safely or hand off to the
-system browser / Chrome Custom Tabs / <code>SFSafariViewController</code>).</li>
+system browser / Chrome Custom Tabs / <code>SFSafariViewController</code>).
+<em>Outcome:</em> the audit found the gate unmet in shipped apps, so the server
+now withholds scripted bytes from any <code>Authorization</code>-carrying read that
+doesn't opt in with <code>X-Accept-Script-Profile: scripted</code>
+(<code>src/script-withhold.ts</code>). The app needs no change to be safe; it needs one
+to show the document.</li>
 </ul>
 </li>
 <li>Write/curation/admin surfaces: <code>POST /d</code>, <code>PUT /d/:id</code>, <code>DELETE /d/:id</code>,
