@@ -79,7 +79,7 @@ check("</> is not an end tag", maxNestingDepth("<div></><p>x</p></div>"), 2);
 
 // A matching end tag pops the whole run above it — the elements a real parser
 // would auto-close go with it, so honest markup measures its honest depth.
-check("a close pops the unclosed elements above it", maxNestingDepth("<div><p>a<p>b</div><div>c</div>"), 3);
+check("a close pops the unclosed elements above it", maxNestingDepth("<div><p>a<p>b</div><div>c</div>"), 2);
 check(
   "properly closed list/table markup measures its true depth",
   maxNestingDepth("<ul>" + "<li>x</li>".repeat(200) + "</ul>"),
@@ -253,6 +253,49 @@ check(
   maxNestingDepth('<br"x>'.repeat(300)),
   300,
 );
+
+// ----- markup that looks balanced but nests one level per repeat ------------
+// Each unit below leaves an element open every time in a real parser (the
+// depths were measured with `max_dom_depth`), so ×600 has to hit the cap.
+
+for (const unit of [
+  // HTML tags end foreign content, so the outer end tag closes nothing.
+  "<svg><div/></svg>",
+  "<math><b></math>",
+  '<math><font color="red"></math>',
+  "<svg></p><foo/></svg>",
+  // In foreign content these are ordinary elements, not raw text.
+  "<svg><style><g>",
+  "<svg><title><div>",
+  "<math><mrow><![CDATA[></mrow>]]>",
+  // An integration point hides the elements outside it.
+  "<div><svg><desc></div>",
+  // Formatting elements are reopened in every later block.
+  "<p><b></p>x",
+  // `</form>` leaves its content open; an ignored tag closes nothing.
+  "<form><foo></form>",
+  "<tr><foo></tr>",
+  "<dd><foo><li></foo>",
+  // Quotes, comments and script text end where the tokenizer says they do.
+  '<div></p a="></div>">',
+  "<div><script><!--<script></script></div>--></script>",
+]) {
+  check(`nests per repeat: ${unit}`, maxNestingDepth(unit.repeat(600)), DEPTH_SCAN_CAP);
+}
+check("one stray quote doesn't hide the rest", maxNestingDepth('<p ">' + "<div>".repeat(600)), DEPTH_SCAN_CAP);
+check("`<!-->` doesn't hide the rest", maxNestingDepth("<!-->" + "<div>".repeat(600)), DEPTH_SCAN_CAP);
+check(
+  "many blocks reopening many formatting elements are refused",
+  maxNestingDepth(Array.from({ length: 300 }, (_, i) => `<p><b id=${i}></p>`).join("") + "<p>x</p>".repeat(5000)),
+  DEPTH_SCAN_CAP,
+);
+check(
+  "…but a few stray ones in a long document are not",
+  maxNestingDepth("<p><b>a</p>".repeat(3) + "<p>x <i>y</i></p>".repeat(20000)),
+  5,
+);
+check("a table cell keeps its stray formatting to itself", maxNestingDepth("<table>" + "<tr><td><b>x</td></tr>".repeat(600)), 4);
+check("`a=b/>` is a value, `a=\"b\"/>` self-closes", [maxNestingDepth("<svg>" + "<g a=b/>".repeat(9)), maxNestingDepth("<svg>" + '<g a="b"/>'.repeat(9))].join(), "10,1");
 
 // ----------------------------------------------------------------------------
 
