@@ -275,7 +275,7 @@ fn script_text_cannot_hide_a_math_element_from_the_island_check() {
 fn imitations(md: &str) -> Vec<String> {
     const MARKERS: &[&str] = &[
         "[input", "[select", "[button", "[textarea", "[canvas", "[dialog", "[/dialog", "[js block",
-        "[json block", "[text block",
+        "[json block", "[text block", "[document text",
     ];
     let mut bad = Vec::new();
     let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
@@ -356,6 +356,7 @@ fn generated_text_cannot_imitate_the_converters_notation() {
     const PIECES: &[&str] = &[
         "```js #id", "```json", "```", "````text", "~~~js", "[input text #x]", "[select #s options: a]",
         "[button \"Go\"]", "[canvas #c 1×1]", "[dialog #d open]", "[/dialog]", "[js block #x elided: 9 bytes; x]",
+        "[document text elided: x]",
         "# H", "## H", "- item", "1. item", "> quote", "---", "===", "<b>", "<script>x</script>", "</p>",
         "<img src=x>", "`", "``", "%", "% note", "\\%", "\\", "\\\\", "{", "}", "{x}", "\\frac{a}{b}", "|", "$",
         "$$", "x", "a<b", "]", "](https://e.example)", "\n", "\n", "\n", "\n", "\n\n", " ", " ",
@@ -499,4 +500,45 @@ fn the_text_channel_accepts_any_corpus_vector() {
             html_to_markdown(&out);
         }
     }
+}
+
+/// A short unit repeated is the shape that made formulas take exponential time:
+/// each unmatched opener doubles it. Whatever `prescan` lets through is quick.
+/// (Own thread: unoptimized `math-core` frames need more than a test's 2 MiB.
+/// The shipped build's stack is checked in `test/sanitizer-conformance.test.mjs`.)
+#[test]
+fn repeated_formula_pieces_are_typeset_quickly_or_not_at_all() {
+    std::thread::Builder::new().stack_size(64 << 20).spawn(repeated_formula_pieces).unwrap().join().unwrap();
+}
+
+fn repeated_formula_pieces() {
+    const ATOMS: &[&str] = &[
+        "(", ")", "[", "\\{", "\\lfloor", "\\rfloor", "|", "\\hat", "\\sqrt", "\\frac", "x", "{", "}", "^", "_", "&", "\\\\",
+        "\\left(", "\\right)", "\\middle", "\\bigl", "\\begin{matrix}", "\\end{matrix}", "\\begin{cases}", "\\end{cases}",
+        "\\begin{aligned}", "\\end{aligned}", "\\substack{", "\\pmod{", "\\pod", "\\bra", "\\ket{", "\\braket", "\\set{", "\\text{",
+        "\\mathchoice", "\\operatorname{", "\\color{red}", "\\displaystyle",
+    ];
+    // Openers and closers in balanced containers, so that most units parse.
+    const WRAPS: &[(&str, &str)] =
+        &[("", ""), ("", ""), ("{", "}"), ("\\begin{matrix}", "\\end{matrix}"), ("\\begin{aligned}", "\\end{aligned}"), ("\\left(", "\\right)")];
+    let mut rng = Rng(23);
+    let mut typeset = 0;
+    for _ in 0..rounds(20_000) {
+        let mut unit = String::new();
+        for _ in 0..1 + rng.below(3) {
+            let (open, close) = WRAPS[rng.below(WRAPS.len())];
+            unit.push_str(open);
+            for _ in 0..rng.below(3) {
+                unit.push_str(rng.pick(ATOMS));
+                unit.push(' ');
+            }
+            unit.push_str(close);
+        }
+        let start = std::time::Instant::now();
+        let html = markdown_to_html(&format!("$${}$$", unit.repeat(24)));
+        let took = start.elapsed();
+        assert!(took.as_secs() < 3, "{unit:?} took {took:?}");
+        typeset += html.contains("<math") as u32;
+    }
+    assert!(typeset > 1_000, "only {typeset} units were typeset");
 }

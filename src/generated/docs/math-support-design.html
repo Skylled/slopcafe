@@ -100,18 +100,26 @@ before it runs.</p>
 <tr><td>Output per formula / document</td><td>128 KB / 2 MB</td><td><code>$x$</code> is 3 bytes in, about 110 out</td></tr>
 <tr><td>Element nesting of the result</td><td>100</td><td>One formula using up the document's 512</td></tr>
 <tr><td><code>\newcommand</code>, <code>\def</code>, <code>\let</code>, …</td><td>refused</td><td>Macro expansion multiplying all of the above</td></tr>
+<tr><td><code>\mathchoice</code></td><td>refused</td><td>It drops three of its four arguments, so the count below would be of the wrong text</td></tr>
 </tbody></table>
 <p><strong>The exponential case.</strong> When <code>math-core</code> finds an opening delimiter with no
 partner it parses everything after it twice, so <code>\lfloor</code> repeated 20 times takes
 a second and each further one doubles that. <code>prescan</code> counts how many
 delimiters are open at once. A closing delimiter only counts when it can't be
 some command's argument (<code>\hat)</code>), so its errors are overestimates, which at
-worst show a formula as TeX.</p>
+worst show a formula as TeX. A closer also has to be in the same group, and the
+same table cell, as its opener: <code>math-core</code> parses each cell on its own, so in
+<code>(\begin{matrix})\end{matrix}</code> neither parenthesis has a partner. What a group or
+cell leaves open stays counted for the rest of the formula. Commands that bring
+their own pair (<code>\bra</code>, <code>\ket</code>, <code>\braket</code>, <code>\pod</code>, <code>\pmod</code>, <code>\set</code>) count as an
+opener, matched only when their argument is self-contained.</p>
 <p>The prescan's command lists were read from version 0.9.1. <strong>Upgrading the crate
 means re-deriving them</strong> and repeating the stack and timing fuzz (every command,
 in several nesting patterns, against the release WASM), as well as bumping both
-sanitizer stamps. The last run was about 279,000 formulas
-with no trap, the slowest taking 21 ms. A 5 MB document built to be
+sanitizer stamps. The last full run was about 279,000 formulas
+with no trap, the slowest taking 21 ms. Later ones repeated several million random
+short units, looking only for growth; the shapes they turned up are in the tests of
+<code>math.rs</code>, and <code>conformance.rs</code> keeps a small version of the run. A 5 MB document built to be
 slow converts in under 2 seconds.</p>
 <h2>Known gaps</h2>
 <ul>

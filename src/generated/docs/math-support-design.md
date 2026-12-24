@@ -124,19 +124,27 @@ before it runs.
 | Output per formula / document | 128 KB / 2 MB | `$x$` is 3 bytes in, about 110 out |
 | Element nesting of the result | 100 | One formula using up the document's 512 |
 | `\newcommand`, `\def`, `\let`, … | refused | Macro expansion multiplying all of the above |
+| `\mathchoice` | refused | It drops three of its four arguments, so the count below would be of the wrong text |
 
 **The exponential case.** When `math-core` finds an opening delimiter with no
 partner it parses everything after it twice, so `\lfloor` repeated 20 times takes
 a second and each further one doubles that. `prescan` counts how many
 delimiters are open at once. A closing delimiter only counts when it can't be
 some command's argument (`\hat)`), so its errors are overestimates, which at
-worst show a formula as TeX.
+worst show a formula as TeX. A closer also has to be in the same group, and the
+same table cell, as its opener: `math-core` parses each cell on its own, so in
+`(\begin{matrix})\end{matrix}` neither parenthesis has a partner. What a group or
+cell leaves open stays counted for the rest of the formula. Commands that bring
+their own pair (`\bra`, `\ket`, `\braket`, `\pod`, `\pmod`, `\set`) count as an
+opener, matched only when their argument is self-contained.
 
 The prescan's command lists were read from version 0.9.1. **Upgrading the crate
 means re-deriving them** and repeating the stack and timing fuzz (every command,
 in several nesting patterns, against the release WASM), as well as bumping both
-sanitizer stamps. The last run was about 279,000 formulas
-with no trap, the slowest taking 21 ms. A 5 MB document built to be
+sanitizer stamps. The last full run was about 279,000 formulas
+with no trap, the slowest taking 21 ms. Later ones repeated several million random
+short units, looking only for growth; the shapes they turned up are in the tests of
+`math.rs`, and `conformance.rs` keeps a small version of the run. A 5 MB document built to be
 slow converts in under 2 seconds.
 
 ## Known gaps
