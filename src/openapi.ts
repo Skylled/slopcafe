@@ -412,7 +412,12 @@ import {
  *     /d/{public_id}`, MCP `update_document` / `edit_document`). In 3.3.0 it was
  *     silently stored `static`, with the scripts stripped. A pipeline that
  *     writes content derived from untrusted input should send
- *     `X-Doc-Script-Profile: static` explicitly.
+ *     `X-Doc-Script-Profile: static` explicitly. Inheritance holds only while
+ *     the deployment runs scripts: with them off, an update or edit whose
+ *     profile RESOLVES to `scripted`, sent or inherited, is `409
+ *     scripts_disabled`, on the agent and the operator doors alike (3.3.0
+ *     accepted an inherited one from the operator). Remedy: send `static`, or
+ *     have the operator turn scripts on. Restoring an old version still works.
  *
  *   5. `$…$` / `$$…$$` IN MARKDOWN IS MATH. No route, field or status changes,
  *      but the meaning of a `text/markdown` body does: a dollar-delimited span
@@ -869,7 +874,7 @@ const WRITE_METADATA_HEADERS: RouteParam[] = [
       "Script profile of the version being written. Omitted: `static` on create, INHERITED from the current " +
       "version on update (send `static` explicitly for content derived from input you don't control). " +
       "`scripted` keeps inline classic <script> + interactive controls; a scripted create is always born " +
-      "private. Unknown value → 400; `scripted` while the deployment has document scripts off → 409 scripts_disabled.",
+      "private. Unknown value → 400; `scripted`, sent or inherited, while the deployment has document scripts off → 409 scripts_disabled.",
     schema: { type: "string", enum: ["static", "scripted"] },
   },
   { name: "X-Content-SHA256", in: "header", description: "Optional byte-exact integrity check (64-hex, optional `sha256:` prefix) over the raw body.", schema: { type: "string" } },
@@ -2506,7 +2511,7 @@ const ROUTES: Route[] = [
           enum: ["static", "scripted"],
           description:
             "QL-871: omit to INHERIT the current version's profile; an explicit value switches it " +
-            "(a content write). `scripted` → 409 scripts_disabled unless ALLOW_DOCUMENT_SCRIPTS is on.",
+            "(a content write). `scripted`, sent or inherited, → 409 scripts_disabled unless ALLOW_DOCUMENT_SCRIPTS is on.",
         },
       },
       required: ["content", "format"],

@@ -1457,7 +1457,8 @@ function parseInputFormat(contentTypeHeader: string | null): SourceFormat | null
  *     - HEADER VALUE  → use after validation (tags charset-stripped; slug
  *                       rejected on invalid charset → 422, on collision → 409)
  *   optional X-Doc-Script-Profile: static|scripted — ABSENT inherits the current
- *     version's profile; unknown → 400; `scripted` with scripts off → 409
+ *     version's profile; unknown → 400; `scripted`, sent or inherited, with
+ *     scripts off → 409
  *
  * Thin HTTP wrapper around updateDocumentCore. The HTTP-specific bits
  * (auth, content-type, If-Match parsing, header parsing) live here; the

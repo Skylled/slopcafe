@@ -4,8 +4,7 @@
 #
 # End-to-end proof of the per-version script profile (QL-871 PR 3, migration
 # 0022) on a deployment with document scripts OFF, where every write door
-# refuses an explicit "scripted" (scripted-docs.sh / scripted-agents.sh pin
-# that). The one path that can still produce a scripted version there is a
+# refuses to store a new "scripted" version. The one path that can still produce a scripted version there is a
 # format-v2 backup restore, which re-renders the record's source under the
 # record's profile. That's enough to prove, against live D1 + R2 + the WASM
 # sanitizer:
@@ -14,8 +13,10 @@
 #     /source, x-script-profile / x-doc-current-script-profile headers);
 #   - a scripted re-render really uses the scripted allowlist (inline <script>
 #     + <button> kept, on*= still stripped, the text channel shows both);
-#   - an omitted profile on update INHERITS (an identical agent re-push of a
-#     scripted version collapses to `unchanged: true`);
+#   - an update that would INHERIT "scripted" is refused too, for an agent and
+#     the operator, over HTTP and MCP, and writes nothing (scripted-agents.sh
+#     proves inheritance itself, with scripts on);
+#   - the ETag of a withheld read is refused as an `If-Match`;
 #   - the profile is part of the no-op collapse key (restoring a static version
 #     whose source is byte-identical to the scripted current one WRITES a new
 #     version rather than collapsing);
@@ -179,13 +180,43 @@ ck "scripted: history mixes profiles" "scripted,static,static" \
 # =============================================================================
 # 4. Inheritance + the collapse key
 # =============================================================================
-# An AGENT re-push of byte-identical source, no profile anywhere on the wire: it
-# inherits "scripted", so every identity field matches — a no-op. Accepted with
-# scripts OFF: only an EXPLICIT "scripted" is refused, never an inherited one.
-# The If-Match is the tag a non-opted-in read just handed back.
-R=$(curl -sS -X PUT "$B/d/$D" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'If-Match: "v3-withheld"' --data-binary "$X")
-ck "inherit: identical re-push of a scripted version collapses" "3/true" "$(echo "$R" | jq -r '"\(.version)/\(.unchanged)"')"
-ck "inherit: ...and reports the scripted stamp" "ammonia-scripted-v1.1" "$(echo "$R" | jq -r '.sanitizer_v')"
+# Scripts are OFF, so nothing may store a new scripted version, whether the
+# profile is sent or inherited, and whoever sends it.
+put_agent() { # put_agent <if-match> <body> [curl args…] → "<status> <error>"
+  local m="$1" b="$2"; shift 2
+  curl -sS -o "$WORK/put" -w '%{http_code}' -X PUT "$B/d/$D" -H "authorization: Bearer $KEY" \
+    -H 'content-type: text/html' -H "If-Match: $m" "$@" --data-binary "$b" > "$WORK/put_st"
+  echo "$(cat "$WORK/put_st") $(jq -r '.error' "$WORK/put")"
+}
+put_op() { # put_op <if-match> → "<status> <error>"
+  curl -sS -o "$WORK/put" -w '%{http_code}' -X PUT "$B/admin/documents/$D" -H "authorization: Bearer $OP" \
+    -H 'content-type: application/json' -H "If-Match: $1" \
+    --data-binary '{"content":"<p>operator edit</p>","format":"html"}' > "$WORK/put_st"
+  echo "$(cat "$WORK/put_st") $(jq -r '.error' "$WORK/put")"
+}
+tool_error() { # tool_error <tool> <arguments-json> → the structured error code
+  local body out
+  body=$(jq -nc --arg n "$1" --argjson a "$2" '{jsonrpc:"2.0",id:1,method:"tools/call",
+    params:{name:$n,arguments:$a,"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}')
+  out=$(curl -sS -X POST "$B/mcp" -H "authorization: Bearer $KEY" -H 'content-type: application/json' \
+    -H 'accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2026-07-28' \
+    -H 'Mcp-Method: tools/call' -H "Mcp-Name: $1" --data-binary "$body")
+  case "$out" in "{"*) echo "$out" ;; *) echo "$out" | sed -n 's/^data: //p' | tail -n1 ;; esac \
+    | jq -r '"\(.result.isError) \(.result.structuredContent.error)"'
+}
+# The tag a withheld read handed back is no base for a write, on either PUT door.
+ck "withheld tag as If-Match: refused on PUT /d/:id" "400 bad_request" "$(put_agent '"v3-withheld"' "$X")"
+ck "withheld tag: the message names the two ways out" "true" \
+  "$(jq -r '.message | (contains("X-Accept-Script-Profile") or contains("x-accept-script-profile")) and (ascii_downcase | contains("x-doc-current-version"))' "$WORK/put")"
+ck "withheld tag as If-Match: refused on the operator door" "400 bad_request" "$(put_op '"v3-withheld"')"
+ck "scripts off: an agent update inheriting scripted is refused" "409 scripts_disabled" "$(put_agent '"v3"' '<p>agent edit</p>')"
+ck "scripts off: … even with identical content" "409 scripts_disabled" "$(put_agent '"v3"' "$X")"
+ck "scripts off: … and the operator's" "409 scripts_disabled" "$(put_op '"v3"')"
+ck "scripts off: … and MCP update_document" "true scripts_disabled" \
+  "$(tool_error update_document "$(jq -nc --arg d "$D" '{public_id:$d,content:"<p>agent edit</p>",format:"html"}')")"
+ck "scripts off: … and MCP edit_document" "true scripts_disabled" \
+  "$(tool_error edit_document "$(jq -nc --arg d "$D" '{public_id:$d,edits:[{old_string:"pangolin",new_string:"aardvark"}]}')")"
+ck "scripts off: none of them stored a version" "3" "$(q "select current_ver as v from documents where public_id = '$D'")"
 
 # Make it public: published_ver := v3 (scripted). Since QL-871 PR 4a the flip
 # alone is refused (409 scripted_version_requires_promote — nothing published,
@@ -237,7 +268,7 @@ for i in $(seq 1 20); do
 done
 ck "audit: script_profile_written for the scripted→static restore" "4/static/scripted" \
   "$(echo "$EV" | jq -r '[.events[] | select(.detail.version==4)][0] | "\(.detail.version)/\(.detail.script_profile)/\(.detail.previous_script_profile)"')"
-ck "audit: the collapsed re-pushes wrote no event" "1" "$(echo "$EV" | jq '.events | length')"
+ck "audit: the refused and collapsed re-pushes wrote no event" "1" "$(echo "$EV" | jq '.events | length')"
 
 curl -sS -X DELETE "$B/d/$D" -H "authorization: Bearer $OP" >/dev/null
 

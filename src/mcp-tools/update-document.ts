@@ -62,8 +62,9 @@ export function registerUpdateDocumentTool(
         "public. " +
         "SCRIPT PROFILE: omitting `script_profile` INHERITS the current version's, so a " +
         "scripted document stays scripted — pass \"static\" explicitly when the content " +
-        "comes from input you don't control. A scripted version on a PUBLIC document is " +
-        "stored, but readers keep the promoted version until the operator promotes yours. " +
+        "comes from input you don't control. A deployment with scripts off refuses an " +
+        "inherited \"scripted\" too (`scripts_disabled`): pass \"static\". " +
+        "A scripted version on a PUBLIC document is stored, but readers keep the promoted version until the operator promotes yours. " +
         "CONCURRENCY: pass the version you last saw as " +
         "`expected_version` to get a version conflict (with the actual current " +
         "version) instead of clobbering a doc that changed under you; omit or pass " +

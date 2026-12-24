@@ -238,8 +238,8 @@ export const SCRIPT_PROFILE_FIELD_UPDATE = z
   .describe(
     "Optional. INHERITS the current version's script profile when omitted, so an update " +
     "to a scripted document stays scripted. When the new content is derived from input " +
-    "you don't control, pass \"static\" explicitly. \"scripted\" on an instance that " +
-    "doesn't run scripts → `scripts_disabled`.",
+    "you don't control, pass \"static\" explicitly. \"scripted\", inherited or explicit, " +
+    "on an instance that doesn't run scripts → `scripts_disabled`; pass \"static\" there.",
   );
 
 /**

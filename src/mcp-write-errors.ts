@@ -167,6 +167,15 @@ export function translateEditError(
       return "the edit would leave the document empty — check the new_string values";
     case "too_large":
       return `document too large after edit: ${err.size} bytes exceeds limit of ${err.limit}`;
+    // An edit has no profile input: it always inherits. So the shared message's
+    // advice ("send the profile as static") needs the tool that can do it.
+    case "scripts_disabled":
+      return (
+        "this document is scripted and this deployment has document scripts off, so an edit, which " +
+        "keeps the profile, was refused and nothing was stored. To store a static version, send the " +
+        "whole body with update_document and script_profile:\"static\"; only the operator can turn " +
+        "document scripts on"
+      );
     case "too_deep":
       return `document nesting too deep after edit: ${err.depth} levels exceeds limit of ${err.limit} — flatten the markup and close every element`;
     default:

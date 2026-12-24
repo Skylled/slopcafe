@@ -98,11 +98,12 @@ export const ErrorCodeSchema = z.enum([
   // promote a version explicitly first (POST /admin/documents/:id/promote),
   // then flip. Carries the scripted `version` that would have gone live.
   "scripted_version_requires_promote",
-  // A write asked for `script_profile: "scripted"` on an instance where document
+  // A write would store a `scripted` version on an instance where document
   // scripts are off (no per-document content origins, or ALLOW_DOCUMENT_SCRIPTS
   // unset). One code on all three write doors, 409: the request is well-formed
   // and nothing about it needs fixing — the deployment's state refuses it.
-  // INHERITING an existing scripted profile is never refused (it renders static).
+  // Covers a profile INHERITED on update as well as one asked for. A restore is
+  // the exception: it re-stores what history already holds.
   "scripts_disabled",
   "slug_locked",
   "slug_redirected",

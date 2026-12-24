@@ -129,8 +129,9 @@ export type PublishErr =
   // migration 0009 / slug_tombstones. Distinct from `slug_taken` (a *live*
   // collision) so the caller can tell "permanently spent" from "in use now."
   | { ok: false; code: "slug_retired"; slug: string }
-  // The caller asked for the `scripted` profile on an instance with document
-  // scripts off (QL-871). Never raised for an INHERITED scripted profile.
+  // The version would be `scripted` on an instance with document scripts off
+  // (QL-871), whether the caller asked for that profile or, on an update,
+  // inherited it. Only a restore may still store one.
   | { ok: false; code: "scripts_disabled" };
 
 export type UpdateErr =
@@ -688,7 +689,10 @@ export async function updateDocumentCore(
    * The new version's script profile (migration 0022, QL-871). `undefined`
    * INHERITS the current version's profile — the update/edit rule for every
    * author, so an ordinary content edit can never silently strip a scripted
-   * document back to static (or the reverse). An explicit value switches it, and
+   * document back to static (or the reverse). While document scripts are off,
+   * a RESOLVED profile of `scripted` is refused either way, so nobody stores a
+   * version that would start running when scripts come back on without having
+   * been seen running. An explicit value switches the profile, and
    * a switch is a content write (it joins the no-op collapse key below).
    * restoreVersionCore passes the restored version's OWN profile.
    */
@@ -696,16 +700,12 @@ export async function updateDocumentCore(
   /**
    * restoreVersionCore only — accept `scripted` even with document scripts off.
    * A restore re-stores what history already holds, and must not become
-   * impossible because the kill switch was thrown; the result renders static,
-   * exactly like an inherited scripted profile.
+   * impossible because the kill switch was thrown; the result renders static
+   * until scripts are back on.
    */
   allowInactiveScripted = false,
 ): Promise<WriteOk | UpdateErr> {
   if (!PUBLIC_ID_RE.test(publicId)) return { ok: false, code: "not_found" };
-  const scriptsAvailable = allowDocumentScripts(env);
-  if (scriptProfile === "scripted" && !scriptsAvailable && !allowInactiveScripted) {
-    return { ok: false, code: "scripts_disabled" };
-  }
   if (body.length === 0) return { ok: false, code: "empty_body" };
 
   // Look up document + current version + revoked state + prior metadata in
@@ -788,6 +788,13 @@ export async function updateDocumentCore(
   // document this write leaves `published_ver` alone, and a private one goes
   // public only by an explicit operator promote (`scripted_version_requires_promote`).
   const profile: ScriptProfile = scriptProfile ?? row.prior_script_profile ?? "static";
+
+  // The kill switch covers writes, not just renders: keyed on the RESOLVED
+  // profile, so an inherited `scripted` is refused like a requested one.
+  const scriptsAvailable = allowDocumentScripts(env);
+  if (profile === "scripted" && !scriptsAvailable && !allowInactiveScripted) {
+    return { ok: false, code: "scripts_disabled" };
+  }
 
   // Same shared screen + prepare as publish (edit/restore/backup-restore all
   // reach this core or the same helper, so a deep or oversize version can't be

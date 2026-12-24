@@ -124,7 +124,9 @@ curl -X PUT https://slopcafe.com/d/0EtsEq6cnCeuOhBKO6ICzA \
 - Same metadata-header and `X-Content-SHA256` rules as publish. Omitted
   `X-Doc-*` headers inherit the current values. That includes
   `X-Doc-Script-Profile`: a script that writes content derived from input it
-  doesn't control should send `X-Doc-Script-Profile: static` every time.
+  doesn't control should send `X-Doc-Script-Profile: static` every time. On a deployment
+  that doesn't run scripts, inheriting `scripted` is `409 scripts_disabled`; send
+  `static` there too.
 
 ### 3. Read back — `GET /d/:id/text`
 

@@ -412,7 +412,7 @@ the same values as named fields):
 | `X-Doc-Title` | Title (≤300 chars). **Omitted** → derive from the first `<h1>` (or first ~80 chars of text). **Empty** → re-derive. Shown as `{title} \| Slopcafe` in the browser tab. |
 | `X-Doc-Description` | Short description (≤500 chars). Omitted → null. Empty → null. Surfaces in `<meta name=description>` and link previews. |
 | `X-Doc-Tags` | Comma-separated tags. Charset restricted to `[A-Za-z0-9_-]` — invalid chars are **silently stripped**. Max 10 tags × 32 chars; deduped. **Document-level** (like `slug`): on `PUT`, **omitting** the header leaves the document's tags untouched (no version bump, no `ETag` churn); an explicit value **replaces** them; an empty value **clears** them. |
-| `X-Doc-Script-Profile` | `static` or `scripted`, the version's [script profile](#script-profiles). **Omitted** → `static` on `POST`, **inherited** from the current version on `PUT`. Any other value, including an empty one → **`400 bad_request`**. `scripted` on a deployment that doesn't run scripts → **`409 scripts_disabled`**. |
+| `X-Doc-Script-Profile` | `static` or `scripted`, the version's [script profile](#script-profiles). **Omitted** → `static` on `POST`, **inherited** from the current version on `PUT`. Any other value, including an empty one → **`400 bad_request`**. `scripted`, sent or inherited, on a deployment that doesn't run scripts → **`409 scripts_disabled`**. |
 | `X-Doc-Slug` | Optional unique handle, charset `/^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/`. Invalid → **`422 invalid_slug`**; in use by a live doc → **`409 slug_taken`**; previously used and retired → **`409 slug_retired`** (slugs are **not reusable** — see [slugs](#identifiers-slugs-pagination)). On an update to a **`public`** document an agent key **may not change it at all** → **`403 slug_locked`** (see [`PUT /d/:id`](#put-dpublic_id)); the operator write doors are unaffected. |
 
 **Inheritance on update** (`PUT`): an *omitted* `X-Doc-Title` /
@@ -736,8 +736,9 @@ apply:
   (`CONTENT_ORIGIN`, [mode `multi`](#per-document-content-origins)) **and**
   `ALLOW_DOCUMENT_SCRIPTS=true`; `/healthz` reports it as
   `content_origin.document_scripts`. Otherwise every door answers
-  **`409 scripts_disabled`** and stores nothing. Before `4.0.0` the operator
-  door answered `400 bad_request`.
+  **`409 scripts_disabled`** and stores nothing, whether `scripted` was sent or
+  inherited (see *Inheritance* below). Before `4.0.0` the operator door answered
+  `400 bad_request` to a sent one and accepted an inherited one.
 - **An agent's scripted document is always born `private`** with nothing
   published, whatever `DEFAULT_DOCUMENT_VISIBILITY` says. On a document that is
   already public, an agent's scripted version is stored but not served. In both
@@ -817,8 +818,15 @@ alike. That applies to updates and edits; `edit_document` has no profile input,
 so it always inherits. A restore re-publishes the old version's own profile
 along with its source. A profile change counts as a real change, so an
 otherwise identical re-write that changes the profile writes a new version
-instead of being collapsed to `unchanged: true`. An inherited or restored
-scripted profile is accepted even while scripts are off, and renders static.
+instead of being collapsed to `unchanged: true`.
+
+**While scripts are off, no update stores a new scripted version.** An update or
+edit that would inherit `scripted` is `409 scripts_disabled`, for agents and the
+operator alike, even if it repeats the current content. To change such a document,
+send `static` (over MCP, `update_document` with `script_profile: "static"`), or ask
+the operator to turn scripts on. Tags, status and notes are unaffected. The
+operator can still [restore](#post-admindocumentspublic_idrestore) an old scripted
+version, which re-publishes bytes already accepted here; it renders static.
 
 > **Pipelines: send `static` explicitly.** Because omission inherits, a job that
 > writes content derived from input you don't control (scraped pages, tickets,
@@ -2492,9 +2500,8 @@ expose. **Auth: operator.**
 field inherits the prior value and an explicit `""` clears (same inheritance as
 [`PUT /d/:id`](#put-dpublic_id)). An omitted `script_profile` inherits the
 current version's profile; an explicit one switches it (and is a real change,
-never collapsed). `"scripted"` is a `409 scripts_disabled` while scripts are
-disabled. An *inherited* scripted profile is accepted and simply renders static
-until they're on.
+never collapsed). `"scripted"`, sent or inherited, is a `409 scripts_disabled`
+while scripts are disabled: send `"static"` to change the document meanwhile.
 
 **Optimistic concurrency — optional `If-Match`** (the deliberate, app-friendly
 divergence from [`PUT /d/:id`](#put-dpublic_id), where it is **required**): send
@@ -2521,7 +2528,7 @@ public document is different — birth publishes `v1`.)
 | `401`/`403` | `unauthorized` / `csrf_failed` | operator auth |
 | `404` | `not_found` | no such (missing or revoked) document |
 | `409` | `slug_taken` / `slug_retired` | slug conflict |
-| `409` | `scripts_disabled` | an explicit `script_profile: "scripted"` while this deployment doesn't run scripts |
+| `409` | `scripts_disabled` | `script_profile` is `"scripted"`, sent or inherited, while this deployment doesn't run scripts |
 | `412` | `precondition_failed` | `If-Match` version mismatch (carries `current_version`) |
 | `413` | `too_large` / `storage_cap_exceeded` | input or fleet cap exceeded |
 | `422` | `invalid_slug` / `too_deep` | slug validation failure, or sanitized render nests past 512 levels |
@@ -4435,9 +4442,10 @@ document the caller never named): a retired `slug` is a hard
 `update_document` take an optional `script_profile` (`static` | `scripted`) with
 the same rules as the HTTP `X-Doc-Script-Profile` header
 ([Script profiles](#script-profiles)): omitted is `static` on publish and
-inherited on update, and `scripted` fails with `scripts_disabled` where the
-deployment doesn't run scripts. `edit_document` has no such input and keeps the
-document's profile. A scripted document published by an agent is always born
+inherited on update, and `scripted`, sent or inherited, fails with
+`scripts_disabled` where the deployment doesn't run scripts. `edit_document` has no
+such input and keeps the document's profile, so there it can't change a scripted
+document; use `update_document` with `script_profile: "static"`. A scripted document published by an agent is always born
 private; no tool can publish or promote it.
 
 **An agent cannot rename a `public` document.** `update_document` /

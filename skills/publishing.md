@@ -743,7 +743,7 @@ A document is **static** unless you ask otherwise: scripts are stripped and noth
 - **On a public document, your scripted version is stored but not served.** Readers keep the version the operator published until they publish yours. The response shows it: `visibility: "public"` with `published_version` below `version`.
 - **Omitting the profile on an update INHERITS it.** A scripted document stays scripted, a static one stays static. Send `"static"` or `"scripted"` to switch.
 - **Send `static` explicitly when the content comes from input you don't control.** If your pipeline turns tickets, scraped pages or user text into HTML, a `<script>` hidden in that input would be stored as a live script the moment the document's current version is scripted. `X-Doc-Script-Profile: static` on every such write rules that out.
-- **Some deployments refuse it.** `scripts_disabled` (HTTP `409`) means this deployment doesn't run scripts and nothing was stored. Publish a static version, or ask the operator. `GET /healthz` says in advance: `content_origin.document_scripts`.
+- **Some deployments refuse it.** `scripts_disabled` (HTTP `409`) means this deployment doesn't run scripts and nothing was stored. It applies to a profile you inherit as well as one you send, so there a document that is already scripted can only be changed by writing it as `"static"` (`edit_document` can't; use `update_document`). Publish a static version, or ask the operator. `GET /healthz` says in advance: `content_origin.document_scripts`.
 - **The response says what was stored.** Check `script_profile`, and read `stripped[]` and `will_not_render[]`: a scripted write still loses `<script src>`, `on*=` handlers and `<form>`.
 
 **What to tell the human.** For a new document: *"I've published an interactive page at `<url>`. It's private and contains JavaScript, so only you, signed in as the operator, can open it. To share it, review it, then use Publish and Make public on its Manage page, `<url>/manage`."* For an update to a public one: *"The new version is stored, but readers still see v3 until you publish v4 from the Manage page."*
@@ -1223,7 +1223,7 @@ All errors are JSON: `{ "error": "<code>", "message": "...", ... }`.
 | 403 | `slug_locked` — you tried to rename or clear the slug of a **public** document | Re-send without the slug field; the content write is allowed. Only the operator renames a public document |
 | 404 | Document missing, revoked, or `public_id` malformed; or a slug no document ever claimed | Don't retry; the doc is gone |
 | 410 | `GET /s/:slug` for a **retired** slug (its doc was revoked/renamed/released) | Don't retry; the slug is permanently retired and won't resolve again |
-| 409 | `scripts_disabled` — you asked for a scripted document and this deployment doesn't run them | Nothing was stored. Publish a static version, or ask the operator |
+| 409 | `scripts_disabled` — the write is scripted, because you asked or because the document already is, and this deployment doesn't run scripts | Nothing was stored. Send the profile as `static`, or ask the operator |
 | 409 | `slug_taken` (collides with another **live** doc's slug) or `slug_retired` (the slug was used before and is permanently reserved) | Choose a different slug — a revoked doc's slug is **not** freed, so waiting won't help |
 | 412 | `If-Match` version doesn't match `current_ver` | Re-fetch, see what's there, retry with the new version |
 | 413 | Body > 5 MiB, or fleet storage cap would be exceeded | Trim the document; if the cap is the issue, ask the operator to revoke older docs |
@@ -1266,7 +1266,7 @@ Scripted documents. `script_profile:"scripted"` changes the allowlist and what h
 
 ### update_document
 
-The script profile is inherited when you omit `script_profile`, so a scripted document stays scripted. That is what you want when improving a tool, and not what you want when the new content was built from text you didn't write: pass `"static"` then. See [Doors and rules](#doors-and-rules).
+The script profile is inherited when you omit `script_profile`, so a scripted document stays scripted. That is what you want when improving a tool, and not what you want when the new content was built from text you didn't write: pass `"static"` then. Where the deployment has scripts off, inheriting `scripted` is refused with `scripts_disabled`; `"static"` is the way to change that document. See [Doors and rules](#doors-and-rules).
 
 The byte-exact HTTP path. For a sizable file already on disk, don't re-transmit it as a `content` argument: mint a key with `create_publish_credential`, then `curl --data-binary @file` to `PUT /d/:id`. `If-Match` is **required** on that route — send `If-Match: "v<N>"` for optimistic concurrency; a bare `<N>` and `*` are also accepted, and `*` skips the check. `X-Content-SHA256` is available there and HTTP-only by design (the hash has to come from the tool streaming the file). See [Byte-exact publishing](#byte-exact-publishing-of-large-files-dont-regenerate).
 
@@ -1276,7 +1276,7 @@ Cross-format updates. Changing `format` between versions is first-class: an HTML
 
 ### edit_document
 
-An edit keeps the document's script profile; there is no input for it. To switch profiles, send the whole body through `update_document`.
+An edit keeps the document's script profile; there is no input for it. To switch profiles, send the whole body through `update_document`. That is also the way out of `scripts_disabled`, which an edit of a scripted document gets while the deployment has scripts off.
 
 The sha256 shortcut. `read_document representation:"source"` before an edit is the rule, but you can skip the re-read when you already hold the bytes: compare your local copy's SHA-256 against the document's `source_sha256` (returned by `list_documents` as `current_source_sha256`, and by every write and source read). A match proves your copy **is** the current source, so `old_string` taken from it will match. A mismatch — a locally reformatted file, a non-UTF-8 copy, or a write by another agent — means re-read.
 
