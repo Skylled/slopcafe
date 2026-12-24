@@ -76,12 +76,14 @@ authority. The page therefore never does the saving:
 
 1. The page posts a message to the viewer. Its own CSP is unchanged
    (`connect-src 'none'`), so it still has no network.
-2. The viewer checks source, origin, shape, size, recent user activation, one
+2. The viewer checks source, origin, shape, size, depth, recent user activation, one
    request at a time and a rate limit shared with the link bar.
 3. The viewer shows a bar, outside the frame, with exactly the text and data that
    would be stored.
 4. **Save** arms after 0.7 s, and only once a long response has been scrolled to
-   its end. The keyboard focus starts on **Don't save**.
+   its end. The keyboard focus starts on **Don't save**. Save disarms whenever
+   focus enters the document and takes the full 0.7 s again afterwards: an open
+   `<select>` list is drawn over the bar by the browser, with the document's text.
 5. A click sends it to `POST /d/:id/respond` with the CSRF nonce. The data is
    serialized once, and that string is both displayed and sent.
 
