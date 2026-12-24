@@ -25,8 +25,11 @@ import * as dns from "./suites/dns.mjs";
 import * as bridge from "./suites/bridge.mjs";
 import * as killSwitch from "./suites/kill-switch.mjs";
 import * as everywhere from "./suites/everywhere.mjs";
+import * as notes from "./suites/notes.mjs";
+import * as operatorPages from "./suites/operator-pages.mjs";
+import * as math from "./suites/math.mjs";
 
-const SUITES = [scripted, confinement, dns, bridge, killSwitch, everywhere];
+const SUITES = [scripted, confinement, dns, bridge, killSwitch, everywhere, notes, operatorPages, math];
 
 const mode = process.argv[2];
 const { PORT, CANARY_PORT, OPERATOR_TOKEN, STATE_DIR, SHOTS_DIR, ONLY } = process.env;
