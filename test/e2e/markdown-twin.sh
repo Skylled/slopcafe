@@ -225,7 +225,7 @@ if [ "$MODE" = multi ]; then
     const mac = require("node:crypto").createHmac("sha256", process.env.E2E_ORIGIN_LABEL_KEY).update("awh-doc-origin/v1:" + process.argv[1]).digest().subarray(0, 16);
     let bits = ""; for (const b of mac) bits += b.toString(2).padStart(8, "0"); bits += "00";
     let out = ""; for (let i = 0; i < bits.length; i += 5) out += "abcdefghijklmnopqrstuvwxyz234567"[parseInt(bits.slice(i, i + 5), 2)];
-    process.stdout.write(out);' "$DOC").localhost:$PORT
+    process.stdout.write(out);' -- "$DOC").localhost:$PORT
   # The control: this host really is the document's, so the checks below mean something.
   ck "11. control: the doc host serves the framed bytes" 200 "$(status "/d/$DOC/raw" -H "Host: $HOST" -H 'sec-fetch-dest: iframe')"
   ck "11. doc host: .md redirects to the app" "302 $B/d/$DOC.md" "$(status "/d/$DOC.md" -H "Host: $HOST") $(header location "/d/$DOC.md" -H "Host: $HOST")"
