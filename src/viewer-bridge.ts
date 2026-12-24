@@ -282,7 +282,10 @@ const RESPOND_SRC =
       clearTimeout(armT);
       clearTimeout(killT);
       document.removeEventListener("keydown", onKey, true);
+      // Give the keyboard back, unless the reader has already moved on.
+      var held = b.contains(document.activeElement);
       if (b.parentNode) b.parentNode.removeChild(b);
+      if (held) f.focus();
       bar = null;
       answer(false, "unavailable");
     }
@@ -310,8 +313,10 @@ const RESPOND_SRC =
         msg.setAttribute("role", "status");
         msg.appendChild(node("b", null, problem === null ? "Saved to this document's notes" : "Not saved"));
         if (problem !== null) msg.appendChild(node("span", null, problem));
-        acts.removeChild(s);
         c.textContent = "Close";
+        // Save is about to go, and focus with it.
+        if (b.contains(document.activeElement)) c.focus();
+        acts.removeChild(s);
         answer(problem === null, problem === null ? null : "unavailable");
         killT = setTimeout(close, problem === null ? 4000 : 20000);
       });

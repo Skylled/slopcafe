@@ -447,6 +447,7 @@ const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: 
   await flush();
   check("respond: saved → ok, once", respondResults(v).filter((r) => r.reqId === "r1"), [{ type: "viewer:respond-result", ok: true, reqId: "r1", ns: "slopcafe.viewer", v: 1 }]);
   check("respond: says it saved", textOf(rbar(v)).includes("Saved to this document's notes"), true);
+  check("respond: Save is gone, so the keyboard is on Close", el.active === button(v, "Close"), true);
   v.runTimers(4000);
   check("respond: bar closes itself, no second answer", [rbar(v), respondResults(v).filter((r) => r.reqId === "r1").length], [null, 1]);
 }
