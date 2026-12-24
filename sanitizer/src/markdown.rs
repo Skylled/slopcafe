@@ -28,6 +28,8 @@
 //!  - SVG collapses to `[Image: <alt>]` using `<title>` / `<desc>` /
 //!    `aria-label` in that order. Agents reading text care that a visual
 //!    was there and what it depicted — not the path data.
+//!  - `<math>` collapses to the TeX it carries as an annotation (`$…$`), so an
+//!    agent reads the formula its author wrote, not a pile of tokens.
 
 use std::cell::RefCell;
 
@@ -216,6 +218,11 @@ impl Emitter {
                         self.out.insert_str(fence_at, &fence);
                         self.end_block();
                     }
+                    // A formula that couldn't be typeset: its text already IS
+                    // `$tex$`, so hand it back as math, not as a code span.
+                    "code" if !self.raw_text && is_unrendered_math(attrs) => {
+                        self.emit_unrendered_math(node)
+                    }
                     "code" => {
                         if self.raw_text {
                             // Already inside a fenced `<pre>`; render raw.
@@ -292,6 +299,7 @@ impl Emitter {
                     | "caption" | "colgroup" | "col" => self.walk_children(node),
 
                     "svg" => self.emit_svg(node, attrs),
+                    "math" => self.emit_math(node, attrs),
 
                     // Unknown / not explicitly handled: walk through so text
                     // content survives even when structure is lost. Form
@@ -752,6 +760,275 @@ impl Emitter {
         }
         self.out.push(']');
         self.out.push(' ');
+    }
+
+    // ----- math (awh-md-v4) -------------------------------------------------
+
+    /// `<math>` → the TeX it was written in, delimited the way the Markdown
+    /// ingress reads it back; without a TeX annotation (hand-written MathML), a
+    /// linear text form.
+    fn emit_math(&mut self, node: &Handle, attrs: &RefCell<Vec<Attribute>>) {
+        let display = attrs
+            .borrow()
+            .iter()
+            .any(|a| a.name.local.as_ref() == "display" && a.value.eq_ignore_ascii_case("block"));
+        match tex_annotation(node) {
+            Some(tex) => self.emit_tex(&tex, display),
+            None => {
+                let mut linear = String::new();
+                linear_math(node, &mut linear);
+                if self.raw_text {
+                    self.emit_raw(linear.trim());
+                } else {
+                    self.emit_text(linear.trim());
+                }
+            }
+        }
+    }
+
+    fn emit_unrendered_math(&mut self, node: &Handle) {
+        let text = collect_text(node);
+        let t = text.trim();
+        if let Some(tex) = t.strip_prefix("$$").and_then(|t| t.strip_suffix("$$")) {
+            self.emit_tex(tex, true);
+        } else if let Some(tex) = t.strip_prefix('$').and_then(|t| t.strip_suffix('$')) {
+            self.emit_tex(tex, false);
+        } else {
+            self.emit_code_span(t);
+        }
+    }
+
+    /// Emit `$tex$` / `$$tex$$`. TeX goes out unescaped (backslashes and
+    /// underscores are its syntax), so anything that could end the span early —
+    /// a bare `$`, unbalanced braces, a blank line — is emitted as a code span
+    /// instead.
+    fn emit_tex(&mut self, tex: &str, display: bool) {
+        let tex = tex.trim();
+        if tex.is_empty() {
+            return;
+        }
+        if self.raw_text {
+            self.emit_raw(tex);
+            return;
+        }
+        if !is_delimitable(tex) {
+            self.emit_code_span(tex);
+            return;
+        }
+        let tex = defuse_tags(tex);
+        if !display || self.in_table_cell {
+            let fence = if display { "$$" } else { "$" };
+            self.flush_pending();
+            self.at_doc_start = false;
+            self.out.push_str(fence);
+            self.emit_raw(&join_block_starts(&tex));
+            self.out.push_str(fence);
+            return;
+        }
+        // Display math stands as its own paragraph.
+        self.start_block();
+        self.flush_pending();
+        self.at_doc_start = false;
+        let body = join_block_starts(&tex);
+        let nl = if body.contains('\n') { "\n" } else { "" };
+        self.emit_raw(&format!("$${nl}{body}{nl}$$"));
+        self.end_block();
+    }
+
+    /// A code span whose fence is longer than any backtick run in `s`.
+    fn emit_code_span(&mut self, s: &str) {
+        let fence = "`".repeat(if s.contains('`') { fence_len(s) } else { 1 });
+        let pad = if s.starts_with('`') || s.ends_with('`') { " " } else { "" };
+        let flat = s.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.emit_raw(&format!("{fence}{pad}{flat}{pad}{fence}"));
+    }
+}
+
+/// `<code class="math-unrendered">` — the Markdown ingress's fallback.
+fn is_unrendered_math(attrs: &RefCell<Vec<Attribute>>) -> bool {
+    attrs.borrow().iter().any(|a| {
+        a.name.local.as_ref() == "class"
+            && a.value.split_ascii_whitespace().any(|c| c == crate::math::FALLBACK_CLASS)
+    })
+}
+
+fn element_name(node: &Handle) -> Option<&str> {
+    match &node.data {
+        NodeData::Element { name, .. } => Some(name.local.as_ref()),
+        _ => None,
+    }
+}
+
+/// The TeX in `<semantics>`'s `<annotation encoding="application/x-tex">`.
+/// Looked for only where it is meaningful (a direct child of a `<semantics>`
+/// at the top of the formula, possibly under one `<mrow>`/`<mstyle>`).
+fn tex_annotation(math: &Handle) -> Option<String> {
+    fn find(node: &Handle, levels: u32) -> Option<String> {
+        for c in node.children.borrow().iter() {
+            match element_name(c) {
+                Some("annotation") => {
+                    let NodeData::Element { attrs, .. } = &c.data else { continue };
+                    let is_tex = attrs.borrow().iter().any(|a| {
+                        a.name.local.as_ref() == "encoding"
+                            && a.value.eq_ignore_ascii_case(crate::math::TEX_ENCODING)
+                    });
+                    if is_tex {
+                        let tex = collect_text(c);
+                        if !tex.trim().is_empty() {
+                            return Some(tex);
+                        }
+                    }
+                }
+                Some("semantics" | "mrow" | "mstyle") if levels > 0 => {
+                    if let Some(t) = find(c, levels - 1) {
+                        return Some(t);
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+    find(math, 2)
+}
+
+/// Can `tex` sit between dollars and be read back as the same span?
+fn is_delimitable(tex: &str) -> bool {
+    let mut depth = 0i32;
+    let mut escaped = false;
+    for c in tex.chars() {
+        match c {
+            _ if escaped => {
+                escaped = false;
+                continue;
+            }
+            '\\' => escaped = true,
+            '$' => return false,
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth < 0 {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    // A trailing backslash would escape the closing dollar.
+    depth == 0 && !escaped && !tex.lines().any(|l| l.trim().is_empty())
+}
+
+/// Insert a space into anything that reads as the start of an HTML tag
+/// (`a<b` → `a< b`). TeX ignores the space; a Markdown reader that does NOT
+/// know `$…$` would otherwise see live markup that the sanitizer had escaped
+/// (the same hazard `fence_len` closes for `<pre>`).
+fn defuse_tags(tex: &str) -> String {
+    let mut out = String::with_capacity(tex.len());
+    let mut chars = tex.chars().peekable();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        if c == '<' && chars.peek().is_some_and(|n| n.is_ascii_alphabetic() || matches!(n, '/' | '!' | '?')) {
+            out.push(' ');
+        }
+    }
+    out
+}
+
+/// Keep TeX's own line breaks unless a line would start a Markdown block and
+/// cut the span short. (With a `%` comment the break is significant: keep it.)
+fn join_block_starts(tex: &str) -> String {
+    let hazard = tex.lines().skip(1).any(|l| crate::math::starts_a_block(l.trim()));
+    if hazard && !tex.contains('%') {
+        tex.lines().map(str::trim).collect::<Vec<_>>().join(" ")
+    } else {
+        tex.to_string()
+    }
+}
+
+/// Linear reading of Presentation MathML: `(a+b)/(2a)`, `x^2`, `sqrt(x)`.
+/// For a reader, not a parser — it favours legibility over completeness.
+fn linear_math(node: &Handle, out: &mut String) {
+    let kids: Vec<Handle> = match &node.data {
+        NodeData::Text { .. } => return, // inter-element whitespace
+        _ => node
+            .children
+            .borrow()
+            .iter()
+            .filter(|c| element_name(c).is_some())
+            .cloned()
+            .collect(),
+    };
+    let arg = |i: usize| -> String {
+        let mut s = String::new();
+        if let Some(k) = kids.get(i) {
+            linear_math(k, &mut s);
+        }
+        let s = s.trim().to_string();
+        // One token (or an already bracketed group) needs no parentheses.
+        let bracketed = s.starts_with('(') && s.find(')') == Some(s.len() - 1);
+        if s.chars().all(|c| c.is_alphanumeric() || c == '.') || s.chars().count() == 1 || bracketed {
+            s
+        } else {
+            format!("({s})")
+        }
+    };
+    match element_name(node).unwrap_or("") {
+        "mi" | "mn" | "mtext" | "ms" => out.push_str(
+            &collect_text(node).split_whitespace().collect::<Vec<_>>().join(" "),
+        ),
+        "mo" => {
+            let t = collect_text(node);
+            // Invisible operators (function application, times, separator, plus).
+            let t = t.trim().trim_matches(|c| ('\u{2061}'..='\u{2064}').contains(&c));
+            let spaced = matches!(
+                t,
+                "=" | "+" | "-" | "−" | "±" | "×" | "⋅" | "<" | ">" | "≤" | "≥" | "≠" | "≈" | "≡"
+                    | "∈" | "∉" | "⊂" | "⊆" | "∪" | "∩" | "→" | "←" | "⇒" | "⇔" | "↦" | "∣" | "∧" | "∨"
+            );
+            if spaced {
+                out.push_str(&format!(" {t} "));
+            } else {
+                out.push_str(t);
+                if t == "," || t == ";" {
+                    out.push(' ');
+                }
+            }
+        }
+        "mspace" => out.push(' '),
+        "mphantom" | "annotation" | "mprescripts" => {}
+        // Only the first child is presentation; the rest annotate it.
+        "semantics" => {
+            if let Some(k) = kids.first() {
+                linear_math(k, out);
+            }
+        }
+        "mfrac" => out.push_str(&format!("{}/{}", arg(0), arg(1))),
+        "msqrt" => {
+            let mut s = String::new();
+            kids.iter().for_each(|k| linear_math(k, &mut s));
+            out.push_str(&format!("sqrt({})", s.trim()));
+        }
+        "mroot" => out.push_str(&format!("root({}, {})", arg(0), arg(1))),
+        "msub" | "munder" => out.push_str(&format!("{}_{}", arg(0), arg(1))),
+        "msup" | "mover" => out.push_str(&format!("{}^{}", arg(0), arg(1))),
+        "msubsup" | "munderover" => out.push_str(&format!("{}_{}^{}", arg(0), arg(1), arg(2))),
+        "mtable" | "mtr" => {
+            let (sep, open, close) = if element_name(node) == Some("mtable") {
+                ("; ", "[", "]")
+            } else {
+                (", ", "", "")
+            };
+            let parts: Vec<String> = kids
+                .iter()
+                .map(|k| {
+                    let mut s = String::new();
+                    linear_math(k, &mut s);
+                    s.trim().to_string()
+                })
+                .collect();
+            out.push_str(&format!("{open}{}{close}", parts.join(sep)));
+        }
+        _ => kids.iter().for_each(|k| linear_math(k, out)),
     }
 }
 
@@ -1279,5 +1556,79 @@ mod tests {
         let deep = format!("{}{}", "<div>".repeat(12_000), "</div>".repeat(12_000));
         let d = max_depth(&deep);
         assert!(d >= 12_000, "deep nesting under-measured: {d}");
+    }
+
+    // ----- math (awh-md-v4) -----
+
+    fn round(md: &str) -> String {
+        convert(&crate::sanitize(&crate::markdown_to_html(md))).trim().to_string()
+    }
+
+    #[test]
+    fn math_returns_the_tex_it_was_written_in() {
+        for md in [
+            r"Euler: $e^{i\pi} + 1 = 0$, neat.",
+            r"$a_1 * b_2 * c$",
+            r"$$\int_0^1 x^2 \, dx$$",
+            "$$\n\\begin{pmatrix} a & b \\\\\nc & d \\end{pmatrix}\n$$",
+            r"## Energy $E=mc^2$",
+            r"**bold $x$** and [$y$](https://e.x)",
+        ] {
+            assert_eq!(round(md), md);
+            assert_eq!(round(&round(md)), round(md));
+        }
+    }
+
+    #[test]
+    fn math_in_a_table_cell_keeps_the_table() {
+        let md = "| a | b |\n| --- | --- |\n| $\\frac{1}{2}$ | $\\|x\\|$ |";
+        assert_eq!(round(md), md);
+    }
+
+    #[test]
+    fn unrendered_math_reads_back_as_math() {
+        assert_eq!(round(r"water is $\ce{H2O}$."), r"water is $\ce{H2O}$.");
+    }
+
+    #[test]
+    fn math_without_tex_gets_a_linear_form() {
+        for (inner, want) in [
+            ("<mfrac><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mn>2</mn></mfrac>", "(a + b)/2"),
+            ("<msup><mi>x</mi><mn>2</mn></msup>", "x^2"),
+            ("<msqrt><mi>x</mi></msqrt>", "sqrt(x)"),
+            ("<mroot><mi>x</mi><mn>3</mn></mroot>", "root(x, 3)"),
+            ("<munderover><mo>∑</mo><mi>i</mi><mi>n</mi></munderover><mi>x</mi>", "∑\\_i^nx"),
+            ("<mi>x</mi><mphantom><mi>y</mi></mphantom>", "x"),
+        ] {
+            assert_eq!(convert(&format!("<math>{inner}</math>")).trim(), want);
+        }
+        assert_eq!(
+            convert("<math><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable></math>").trim(),
+            "\\[a, b; c, d\\]"
+        );
+    }
+
+    #[test]
+    fn hostile_tex_annotation_cannot_leave_its_span() {
+        // Hand-written MathML can put anything in the annotation.
+        let m = |tex: &str| {
+            let h = crate::sanitize(&format!(
+                "<p>a <math><semantics><mi>x</mi><annotation encoding=\"application/x-tex\">{tex}</annotation></semantics></math> b</p>"
+            ));
+            convert(&h).trim().to_string()
+        };
+        assert_eq!(m("x$ [click](javascript:alert(1)) $y"), "a `x$ [click](javascript:alert(1)) $y` b");
+        assert_eq!(m("x\n\n# heading"), "a `x # heading` b");
+        assert_eq!(m("x \\"), "a `x \\` b");
+        assert_eq!(m("}{"), "a `}{` b");
+        assert_eq!(m("&lt;img src=x onerror=alert(1)&gt;"), "a $< img src=x onerror=alert(1)>$ b");
+        assert_eq!(m("x\n- y"), "a $x - y$ b");
+    }
+
+    #[test]
+    fn documents_without_math_convert_as_before() {
+        // `$` stays unescaped in text, and ordinary code is still code.
+        assert_eq!(convert("<p>costs $5 to $10</p>").trim(), "costs $5 to $10");
+        assert_eq!(convert("<p><code class=\"x\">$x$</code></p>").trim(), "`$x$`");
     }
 }

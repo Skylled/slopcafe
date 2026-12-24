@@ -118,7 +118,7 @@ ck "restore: apply reported no failure" "0" "$(echo "$AR" | jq -r '[.outcomes[] 
 # 3. The scripted version: stored, rendered and reported under its own profile
 # =============================================================================
 ck "scripted: D1 v3 script_profile" "scripted" "$(q "select v.script_profile as v from versions v join documents d on d.id = v.document_id where d.public_id = '$D' and v.version_no = 3")"
-ck "scripted: D1 v3 sanitizer_v is the scripted stamp" "ammonia-scripted-v1.0" "$(q "select v.sanitizer_v as v from versions v join documents d on d.id = v.document_id where d.public_id = '$D' and v.version_no = 3")"
+ck "scripted: D1 v3 sanitizer_v is the scripted stamp" "ammonia-scripted-v1.1" "$(q "select v.sanitizer_v as v from versions v join documents d on d.id = v.document_id where d.public_id = '$D' and v.version_no = 3")"
 ck "scripted: D1 v1/v2 untouched (static)" "static,static" "$(q "select group_concat(v.script_profile) as v from versions v join documents d on d.id = v.document_id where d.public_id = '$D' and v.version_no < 3")"
 curl -sS -D "$WORK/h_raw3" "$B/d/$D/raw" -H "authorization: Bearer $KEY" > "$WORK/raw3.html"
 ck "scripted: inline <script> survives the scripted re-render" "true" "$(grep -q '<script>window.zzScriptedMarker = 1;</script>' "$WORK/raw3.html" && echo true || echo false)"
@@ -134,7 +134,7 @@ ck "scripted: /text JSON reports the profile" "scripted" "$(echo "$TXT" | jq -r 
 ck "scripted: the text channel drops script content" "false" "$(echo "$TXT" | jq -r '.text' | grep -q 'zzScriptedMarker' && echo true || echo false)"
 ck "scripted: the text channel keeps the prose" "true" "$(echo "$TXT" | jq -r '.text' | grep -q 'pangolin' && echo true || echo false)"
 SRC=$(curl -sS "$B/d/$D/source" -H "authorization: Bearer $KEY")
-ck "scripted: /source reports the profile + scripted stamp" "scripted/ammonia-scripted-v1.0" "$(echo "$SRC" | jq -r '"\(.script_profile)/\(.sanitizer_v)"')"
+ck "scripted: /source reports the profile + scripted stamp" "scripted/ammonia-scripted-v1.1" "$(echo "$SRC" | jq -r '"\(.script_profile)/\(.sanitizer_v)"')"
 ck "scripted: /source advisories no longer call the kept <script> stripped" "false" "$(echo "$SRC" | jq -r '[.stripped[] | test("<script>")] | any')"
 ck "scripted: history mixes profiles" "scripted,static,static" \
   "$(curl -sS "$B/admin/documents/$D/versions" -H "authorization: Bearer $OP" | jq -r '[.versions[].script_profile] | join(",")')"
@@ -149,7 +149,7 @@ ck "scripted: history mixes profiles" "scripted,static,static" \
 R=$(curl -sS -X PUT "$B/admin/documents/$D" -H "authorization: Bearer $OP" -H 'content-type: application/json' -H 'If-Match: "v3"' \
   -d "$(jq -n --arg c "$X" '{content:$c,format:"html"}')")
 ck "inherit: identical re-push of a scripted version collapses" "3/true" "$(echo "$R" | jq -r '"\(.version)/\(.unchanged)"')"
-ck "inherit: ...and reports the scripted stamp" "ammonia-scripted-v1.0" "$(echo "$R" | jq -r '.sanitizer_v')"
+ck "inherit: ...and reports the scripted stamp" "ammonia-scripted-v1.1" "$(echo "$R" | jq -r '.sanitizer_v')"
 
 # Make it public: published_ver := v3 (scripted). Since QL-871 PR 4a the flip
 # alone is refused (409 scripted_version_requires_promote — nothing published,

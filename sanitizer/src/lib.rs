@@ -119,6 +119,12 @@ const SVG_TAGS: &[&str] = &[
     "feGaussianBlur", "feOffset", "feMerge", "feMergeNode", "feColorMatrix",
 ];
 
+/// Elements dropped WITH their content because of MathML (v1.9).
+/// `annotation-xml` holds a second, foreign-vocabulary copy of a formula
+/// (Content MathML, or HTML/SVG at an integration point). Unwrapping it would
+/// both print that copy as garbage and re-parent whatever it contained.
+const MATHML_DROP_CONTENT_TAGS: &[&str] = &["annotation-xml"];
+
 /// IDREF/IDREFS-typed ARIA attributes deliberately *denied* even though we
 /// otherwise allow the `aria-*` prefix. These re-parent or re-target
 /// elements in the accessibility tree and can hide content (or make
@@ -153,9 +159,19 @@ const SVG_GENERIC_ATTRS: &[&str] = &[
     "dx", "dy", "rotate", "lengthAdjust", "textLength",
 ];
 
+/// Whether a builder admits the MathML subset (`math::MATHML_TAGS`).
+#[derive(Clone, Copy, PartialEq)]
+enum MathMode {
+    On,
+    Off,
+}
+
 /// Build a fresh `Builder`. Ammonia builders aren't `Send`, so we don't
 /// memoize across calls — cheap to construct anyway.
-fn make_builder() -> Builder<'static> {
+///
+/// `MathMode::Off` is the pre-v1.9 allowlist, which `clean_closed` falls back
+/// to for a document whose MathML can't be shown to be self-contained.
+fn make_builder(math: MathMode) -> Builder<'static> {
     let mut b = Builder::default();
 
     // Additive: keeps ammonia's curated default tag list (a/p/h1/etc).
@@ -233,6 +249,21 @@ fn make_builder() -> Builder<'static> {
         b.add_tag_attributes(tag, attrs);
     }
 
+    // MathML (v1.9): presentation-only subset. ammonia keeps `<math>` subtrees
+    // in their namespace and drops elements that switch it unexpectedly;
+    // `clean_closed` then requires each `<math>` to hold nothing but these.
+    if math == MathMode::On {
+        b.add_tags(math::MATHML_TAGS.iter().copied());
+        b.add_clean_content_tags(MATHML_DROP_CONTENT_TAGS.iter().copied());
+        for t in math::MATHML_TAGS {
+            b.add_tag_attributes(*t, math::MATHML_COMMON_ATTRS.iter().copied());
+        }
+        for (tag, attrs) in math::MATHML_TAG_ATTRS {
+            b.add_tag_attributes(*tag, attrs.iter().copied());
+        }
+        b.add_tag_attribute_values("annotation", "encoding", [math::TEX_ENCODING]);
+    }
+
     // Anti-tabnabbing: every <a target=...> gets rel="noopener noreferrer"
     // injected, so the secret URL doesn't leak via Referer / window.opener.
     b.link_rel(Some("noopener noreferrer"));
@@ -240,12 +271,28 @@ fn make_builder() -> Builder<'static> {
     b
 }
 
+/// Run the allowlist, then insist that any MathML in the result is a closed
+/// island (`math::islands_are_closed`). If it isn't, fail closed: clean the
+/// ORIGINAL input again with MathML off, so the document gets exactly the
+/// treatment it got before v1.9: every `<math>` removed, content included.
+/// `src/advisories.ts` tells the author why.
+///
+/// The check only reads ammonia's output; nothing downstream edits it.
+fn clean_closed(html: &str, builder: fn(MathMode) -> Builder<'static>) -> String {
+    let cleaned = builder(MathMode::On).clean(html).to_string();
+    if !cleaned.contains("<math") || math::islands_are_closed(&cleaned) {
+        cleaned
+    } else {
+        builder(MathMode::Off).clean(html).to_string()
+    }
+}
+
 /// Sanitize `html` and return the cleaned string.
 ///
 /// Exposed to JS as `sanitize(html: string): string`.
 #[wasm_bindgen]
 pub fn sanitize(html: &str) -> String {
-    let cleaned = make_builder().clean(html).to_string();
+    let cleaned = clean_closed(html, make_builder);
     add_new_tab_targets(&cleaned)
 }
 
@@ -302,7 +349,13 @@ pub fn sanitizer_version() -> String {
     //        `<` and `>` inside attribute values (part of the SVG/MathML
     //        mutation-XSS fix, RUSTSEC-2026-0533), so emitted bytes move for
     //        any document carrying those characters in an attribute.
-    "ammonia-v1.8".to_string()
+    // v1.9 — math. (a) Allow a presentation-only MathML Core subset
+    //        (`math::MATHML_TAGS`; never annotation-xml/maction/mglyph), and
+    //        fall back to the v1.8 allowlist for a document whose `<math>`
+    //        contains anything else. (b) `markdown_to_html` turns `$…$` and
+    //        `$$…$$` into MathML, so existing Markdown sources carrying math
+    //        re-render differently from the same S.
+    "ammonia-v1.9".to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -408,8 +461,8 @@ fn scripted_script_type(value: &str) -> Option<String> {
 /// The scripted builder: the static builder plus `SCRIPTED_TAGS`. Built ON TOP
 /// of `make_builder()` so every static guard (URL schemes, `link_rel`, the ARIA
 /// IDREF deny, `<noscript>` content drop) carries over by construction.
-fn make_scripted_builder() -> Builder<'static> {
-    let mut b = make_builder();
+fn make_scripted_builder(math: MathMode) -> Builder<'static> {
+    let mut b = make_builder(math);
     b.rm_clean_content_tags(SCRIPTED_RELEASED_CLEAN_CONTENT);
     b.add_tags(SCRIPTED_TAGS.iter().copied());
     for (tag, attrs) in SCRIPTED_TAG_ATTRS {
@@ -427,7 +480,7 @@ fn make_scripted_builder() -> Builder<'static> {
 /// Exposed to JS as `sanitize_scripted(html: string): string`.
 #[wasm_bindgen]
 pub fn sanitize_scripted(html: &str) -> String {
-    let cleaned = make_scripted_builder().clean(html).to_string();
+    let cleaned = clean_closed(html, make_scripted_builder);
     add_new_tab_targets(&cleaned)
 }
 
@@ -442,7 +495,8 @@ pub fn scripted_sanitizer_version() -> String {
     // v1.0 — QL-871 PR 3: static ammonia-v1.8 allowlist + inline <script>
     //        (filtered `type`, no `src`) + button/input/select/option/optgroup/
     //        textarea/canvas/dialog; on*= and <form> still stripped.
-    "ammonia-scripted-v1.0".to_string()
+    // v1.1 — MathML subset + Markdown math, as static v1.9.
+    "ammonia-scripted-v1.1".to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -777,6 +831,9 @@ fn attr_at_boundary(tag: &str, needle: &str) -> bool {
 /// HTML document with `<script>` does.
 ///
 /// GFM extensions enabled: tables, strikethrough, task lists, footnotes.
+/// Math: `$…$` (inline) and `$$…$$` (display) become MathML with the TeX kept as
+/// an annotation; see `math.rs` for the delimiter rules, the limits, and the
+/// `<code>` fallback. The MathML is input to `sanitize()` like everything else.
 /// (Smart-punctuation and heading-id-attributes are deliberately OFF —
 /// they reinterpret the author's text without their say-so.) Task-list
 /// `<input>` checkboxes survive the parser but get stripped by `sanitize()`
@@ -787,7 +844,7 @@ fn attr_at_boundary(tag: &str, needle: &str) -> bool {
 /// Exposed to JS as `markdown_to_html(md: string): string`.
 #[wasm_bindgen]
 pub fn markdown_to_html(md: &str) -> String {
-    use pulldown_cmark::{html, Options, Parser};
+    use pulldown_cmark::{html, Event, Options, Parser, Tag, TagEnd};
 
     let mut opts = Options::empty();
     opts.insert(Options::ENABLE_TABLES);
@@ -795,9 +852,36 @@ pub fn markdown_to_html(md: &str) -> String {
     opts.insert(Options::ENABLE_TASKLISTS);
     opts.insert(Options::ENABLE_FOOTNOTES);
 
-    let parser = Parser::new_ext(md, opts);
     let mut out = String::new();
-    html::push_html(&mut out, parser);
+    // No dollar, no math: the parse (and its output) is what it always was.
+    if !md.contains('$') {
+        html::push_html(&mut out, Parser::new_ext(md, opts));
+        return out;
+    }
+
+    let Some(md) = math::prepare_dollars(md, opts | Options::ENABLE_MATH) else {
+        html::push_html(&mut out, Parser::new_ext(md, opts));
+        return out;
+    };
+    opts.insert(Options::ENABLE_MATH);
+    let mut tex = math::TexRenderer::new();
+    // Inside an image everything is flattened into the `alt` attribute, so a
+    // formula there stays TeX.
+    let mut image_depth = 0usize;
+    let events = Parser::new_ext(&md, opts).map(|event| match event {
+        Event::Start(Tag::Image { .. }) => {
+            image_depth += 1;
+            event
+        }
+        Event::End(TagEnd::Image) => {
+            image_depth = image_depth.saturating_sub(1);
+            event
+        }
+        Event::InlineMath(t) if image_depth == 0 => Event::InlineHtml(tex.render(&t, false).into()),
+        Event::DisplayMath(t) if image_depth == 0 => Event::InlineHtml(tex.render(&t, true).into()),
+        other => other,
+    });
+    html::push_html(&mut out, events);
     out
 }
 
@@ -809,7 +893,8 @@ pub fn markdown_to_html(md: &str) -> String {
 #[wasm_bindgen]
 pub fn md_input_version() -> String {
     // v1 — pulldown-cmark 0.13 + GFM (tables, strikethrough, tasklists, footnotes)
-    "pulldown-cmark-v1".to_string()
+    // v2 — `$…$` / `$$…$$` math (ENABLE_MATH + math-core)
+    "pulldown-cmark-v2".to_string()
 }
 
 /// Convert sanitized HTML to Markdown for agent context windows.
@@ -867,10 +952,14 @@ pub fn converter_version() -> String {
     //      nothing (controls and pixels, not prose — a select's option labels
     //      would otherwise run together as one word). Static H never carries
     //      these elements, so no static document's text changes.
-    "awh-md-v3".to_string()
+    // v4 — math: `<math>` converts to `$tex$` / `$$tex$$` from its TeX
+    //      annotation, or to a linear text form when it has none. (Static H
+    //      before sanitizer v1.9 never carried `<math>`.)
+    "awh-md-v4".to_string()
 }
 
 mod markdown;
+mod math;
 
 // ============================================================================
 // Tests — hostile-element stripping corpus.
@@ -888,6 +977,7 @@ mod markdown;
 mod tests {
     // The new-tab pass is exercised directly (not just through `sanitize`) by
     // the linear-scan regression at the bottom, which times that pass alone.
+    use super::sanitize_scripted;
     use super::{add_new_tab_targets, sanitize};
 
     /// Assert the sanitized output does NOT contain `forbidden`, case-insensitive.
@@ -1447,6 +1537,125 @@ mod tests {
     }
 
     #[test]
+    fn contract_mathml_elements_survive() {
+        // Pins the v1.9 list one by one, spelled out rather than read from
+        // `MATHML_TAGS` so that dropping an entry there fails here.
+        let row = "<mi>x</mi><mi>y</mi><mi>z</mi>";
+        for t in [
+            "mrow", "msqrt", "mstyle", "merror", "mpadded", "mphantom", "mfrac", "mroot", "msub",
+            "msup", "msubsup", "munder", "mover", "munderover", "mmultiscripts", "semantics",
+        ] {
+            let input = format!("<math><{t}>{row}</{t}></math>");
+            for out in [sanitize(&input), sanitize_scripted(&input)] {
+                assert_eq!(out, input, "<{t}>");
+            }
+        }
+        for input in [
+            "<math><mi>x</mi><mn>1</mn><mo>+</mo><mtext>t</mtext><ms>s</ms><mspace></mspace></math>",
+            "<math><mtable><mtr><mtd><mi>x</mi></mtd></mtr></mtable></math>",
+            "<math><mmultiscripts><mi>x</mi><mprescripts></mprescripts><mi>a</mi><mi>b</mi></mmultiscripts></math>",
+            "<math><semantics><mi>x</mi><annotation encoding=\"application/x-tex\">x</annotation></semantics></math>",
+        ] {
+            assert_eq!(sanitize(input), input);
+            assert_eq!(sanitize_scripted(input), input);
+        }
+    }
+
+    #[test]
+    fn contract_mathml_attributes_survive() {
+        for (tag, attr) in [
+            ("mrow", "displaystyle=\"true\""), ("mrow", "scriptlevel=\"1\""),
+            ("mi", "mathvariant=\"normal\""), ("mo", "form=\"prefix\""), ("mo", "fence=\"true\""),
+            ("mo", "separator=\"true\""), ("mo", "lspace=\"0\""), ("mo", "rspace=\"0\""),
+            ("mo", "stretchy=\"false\""), ("mo", "symmetric=\"true\""), ("mo", "maxsize=\"2em\""),
+            ("mo", "minsize=\"2em\""), ("mo", "largeop=\"true\""), ("mo", "movablelimits=\"false\""),
+            ("mspace", "width=\"1em\""), ("mspace", "height=\"1em\""), ("mspace", "depth=\"1em\""),
+            ("mpadded", "lspace=\"1em\""), ("mpadded", "voffset=\"1em\""), ("mpadded", "depth=\"1em\""),
+            ("mfrac", "linethickness=\"0\""), ("munder", "accentunder=\"true\""),
+            ("mover", "accent=\"true\""), ("munderover", "accent=\"true\""),
+            ("mtable", "columnalign=\"left\""), ("mtr", "rowalign=\"top\""),
+            ("mtd", "columnspan=\"2\""), ("mtd", "rowspan=\"2\""),
+        ] {
+            let out = sanitize(&format!("<math><{tag} {attr}></{tag}></math>"));
+            assert!(out.contains(attr), "{tag} lost {attr}: {out}");
+        }
+        assert!(sanitize("<math display=\"block\"><mi>x</mi></math>").contains("display=\"block\""));
+    }
+
+    // Both profiles: the scripted builder is built on the static one, and must
+    // not be the weaker MathML wall.
+    fn both(input: &str) -> [String; 2] {
+        [sanitize(input), sanitize_scripted(input)]
+    }
+
+    #[test]
+    fn mathml_rejects_urls_events_and_actions() {
+        for out in both(
+            "<math href=\"javascript:alert(1)\" xlink:href=\"javascript:alert(1)\" onclick=\"alert(1)\" altimg=\"https://e.x/a\">\
+             <mrow href=\"https://e.x\" xlink:href=\"https://e.x\" actiontype=\"statusline#x\" onmouseover=\"a()\">\
+             <mi href=\"https://e.x\" src=\"https://e.x\" definitionURL=\"https://e.x\">x</mi></mrow></math>",
+        ) {
+            assert_eq!(out, "<math><mrow><mi>x</mi></mrow></math>");
+        }
+    }
+
+    #[test]
+    fn mathml_rejects_annotation_xml_with_its_content() {
+        for enc in ["text/html", "application/xhtml+xml", "MathML-Content", "TEXT/HTML"] {
+            for out in both(&format!(
+                "<math><semantics><mi>x</mi><annotation-xml encoding=\"{enc}\"><img src=x onerror=alert(1)><style></style><p>leak</p></annotation-xml></semantics></math>"
+            )) {
+                assert!(!out.contains("annotation") && !out.contains("onerror"), "{enc}: {out}");
+                // With an HTML encoding the subtree really is inside the
+                // element, and goes with it. Otherwise the parser itself ends
+                // the math at `<img>`, and what follows is ordinary HTML.
+                if enc != "MathML-Content" {
+                    assert_eq!(out, "<math><semantics><mi>x</mi></semantics></math>", "{enc}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn mathml_rejects_maction_mglyph_menclose_and_content_mathml() {
+        for t in ["maction", "mglyph", "malignmark", "menclose", "apply", "ci", "csymbol", "none", "mlongdiv"] {
+            for out in both(&format!("<math><{t}><mi>x</mi></{t}></math>")) {
+                assert!(!out.contains(&format!("<{t}")), "{t}: {out}");
+            }
+        }
+        for out in both("<math><mi><mglyph><style><img src=x onerror=alert(1)></style></mglyph></mi></math>") {
+            assert!(!out.contains("mglyph") && !out.contains("<img"), "{out}");
+        }
+    }
+
+    #[test]
+    fn annotation_encoding_is_tex_only() {
+        for enc in ["text/html", "application/xhtml+xml", "image/svg+xml", "application/x-tex;x"] {
+            for out in both(&format!("<math><annotation encoding=\"{enc}\">x</annotation></math>")) {
+                assert_eq!(out, "<math><annotation>x</annotation></math>");
+            }
+        }
+    }
+
+    #[test]
+    fn math_holding_anything_else_is_dropped_and_the_rest_kept() {
+        // The closed-island rule (`clean_closed`): fail closed for the math,
+        // no effect on the document around it.
+        for inner in [
+            "<mtext><b>x</b></mtext>",
+            "<mtext><a href=\"https://e.x\">x</a></mtext>",
+            "<mi><svg><g></g></svg></mi>",
+            "<mtext><style>x</style></mtext>",
+            "<mtext><math><mi>x</mi></math></mtext>",
+        ] {
+            for out in both(&format!("<p class=\"k\">before</p><math>{inner}</math><p>after</p>")) {
+                assert!(!out.contains("<math") && !out.contains("<mi"), "{inner}: {out}");
+                assert!(out.contains("<p class=\"k\">before</p>") && out.contains("<p>after</p>"), "{out}");
+            }
+        }
+    }
+
+    #[test]
     fn contract_main_address_stripped_keep_children() {
         // Documented as stripped (element only, text survives). Not in ammonia's
         // defaults and deliberately NOT re-added, unlike <section>/<tfoot>.
@@ -1945,9 +2154,9 @@ mod scripted_tests {
     fn static_stamp_is_unchanged_and_scripted_stamp_is_separate() {
         // The static stamp must NOT move with the scripted profile: a bump would
         // re-version every static document's next identical re-push.
-        assert_eq!(sanitizer_version(), "ammonia-v1.8");
-        assert_eq!(scripted_sanitizer_version(), "ammonia-scripted-v1.0");
-        assert_eq!(converter_version(), "awh-md-v3");
+        assert_eq!(sanitizer_version(), "ammonia-v1.9");
+        assert_eq!(scripted_sanitizer_version(), "ammonia-scripted-v1.1");
+        assert_eq!(converter_version(), "awh-md-v4");
     }
 
     #[test]
