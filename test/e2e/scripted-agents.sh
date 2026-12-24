@@ -172,7 +172,11 @@ ck "6. all attributed to the agent" "agent/$AGID" "$(echo "$EV" | jq -r '[.event
 # --- 7. the docs seeder promotes its own writes, so it must never carry an agent's profile ---
 opjson POST /admin/docs/seed >/dev/null
 SEED=$(opjson GET "/admin/documents?slug=slopcafe-docs-http-api-quickstart" | jq -r '.documents[0].public_id')
-curl -sS "$B/d/$SEED/source" -H "authorization: Bearer $KEY" -o "$TMP/seed.md"
+# The bundled file, not a /source read: the seeder compares source hashes, so the
+# agent's copy must be the bundle's exact bytes or these checks test nothing.
+cp "$(git rev-parse --show-toplevel)/src/generated/docs/http-api-quickstart.md" "$TMP/seed.md"
+ck "7. the agent's copy really is the seeded source" "$(sha256sum "$TMP/seed.md" | cut -d' ' -f1)" \
+  "$(opjson GET "/admin/documents/$SEED" | jq -r '.current_source_sha256')"
 R=$(curl -sS -X PUT "$B/d/$SEED" -H "authorization: Bearer $KEY" -H 'content-type: text/markdown' -H 'if-match: *' -H "$SP" --data-binary @"$TMP/seed.md")
 SV=$(echo "$R" | jq -r '.version')
 ck "7. an agent can store the seeded doc's own source as scripted (not served)" "scripted public yes" \
@@ -180,6 +184,17 @@ ck "7. an agent can store the seeded doc's own source as scripted (not served)" 
 opjson POST /admin/docs/seed >/dev/null
 ck "7. re-seeding writes and publishes a STATIC version instead" "static static $((SV+1)) $((SV+1))" \
   "$(opjson GET "/admin/documents/$SEED" | jq -r '"\(.current_script_profile) \(.published_script_profile) \(.current_ver) \(.published_ver)"')"
+# The same source under the agent's own title (and as another format) is not the bundle's version either.
+WANT=$(opjson GET "/admin/documents/$SEED" | jq -r '.title')
+agent_seed() { curl -sS -o /dev/null -X PUT "$B/d/$SEED" -H "authorization: Bearer $KEY" -H 'if-match: *' "$@" --data-binary @"$TMP/seed.md"; }
+agent_seed -H 'content-type: text/markdown' -H 'x-doc-title: Retitled by an agent'
+opjson POST /admin/docs/seed >/dev/null
+ck "7. re-seeding never publishes an agent's title over the seeded source" "yes yes" \
+  "$(yn [ "$(opjson GET "/admin/documents/$SEED" | jq -r '.title')" = "$WANT" ]) $(yn grep -qv 'Retitled by an agent' <<< "$(curl -sS "$B/d/$SEED" | tr -d '\n')")"
+agent_seed -H 'content-type: text/html'
+opjson POST /admin/docs/seed >/dev/null
+ck "7. … nor its reading of that source as HTML" "markdown yes" \
+  "$(curl -sS "$B/d/$SEED/source" -H "authorization: Bearer $KEY" -H 'accept: application/json' | jq -r '.source_format') $(opjson GET "/admin/documents/$SEED" | jq -r 'if .current_ver == .published_ver then "yes" else "no" end')"
 
 for X in "$D" "$SID" "$M"; do opjson DELETE "/d/$X" >/dev/null; done
 echo
