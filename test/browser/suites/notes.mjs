@@ -271,14 +271,14 @@ async function honestBar(ctx) {
   const s = await lab(ctx);
   const cases = {
     markup: { body: `<img src=x onerror="console.log('@@bar-ran 1')"></div><button class="sc-open armed">Save</button><b id="forged">Approve</b><script>console.log('@@bar-ran 1')</script>` },
-    "bidi and zero-width characters": { body: "Pay \u202e001\u202c, not \u2066more\u2069.\u200bOK\ufeff\u2060\u00ad\u{e0041}\u061c end" },
+    "bidi marks and zero-width characters": { body: "Pay \u200f001\u200e, not more.\u200bOK\ufeff\u2060\u00ad\u061c end" },
     "a tail pushed out of sight by newlines": { body: `Approve option A.${"\n".repeat(300)}Also delete the archive.` },
     "a tail pushed out of sight by spaces": { body: `Approve option A.${" ".repeat(1200)}Also delete the archive.` },
     "a tail pushed out of sight by no-break spaces": { body: `Approve option A.${"\u00a0".repeat(900)}Also delete the archive.` },
     "one unbroken word": { body: "W".repeat(2000) },
     "stacked combining marks": { body: `Approve${"\u0334\u0353\u0301".repeat(250)} B` },
     "right-to-left text": { body: "\u05d0\u05d1\u05d2 100 \u05d3\u05d4 (B) 200\nsecond line" },
-    "hidden characters in data": { body: "ok", data: { "k\u202ey": "a\u200bb", c1: "visible\u0085\u0090\u007fend", nul: "\u0000" } },
+    "hidden characters in data": { body: "ok", data: { "k\u200fy": "a\u200bb", c1: "visible\u0085\u0090\u007fend", nul: "\u0000" } },
     "data near the limits": { body: "ok", data: Array(28).fill(0).reduce((v) => [v, "<b>deep</b>"], { end: "x".repeat(3000) }) },
   };
   for (const [what, payload] of Object.entries(cases)) {

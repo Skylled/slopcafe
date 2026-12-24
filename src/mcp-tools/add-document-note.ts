@@ -54,7 +54,8 @@ export function registerAddDocumentNoteTool(
           .string()
           .describe(
             `The note, as plain text (no Markdown or HTML rendering). Max ${MAX_NOTE_BODY_BYTES} ` +
-              "bytes; over that is refused, never truncated.",
+              "bytes; over that is refused, never truncated. Needs a visible character; " +
+              "direction-override and tag characters are refused, here and in `data`.",
           ),
         data: z
           .union([z.record(z.string(), z.unknown()), z.array(z.unknown())])

@@ -230,6 +230,18 @@ parses("input: write_conflict from an agent", AuditEventInputSchema, {
   current: 5,
 });
 
+const deletedNote = {
+  kind: "document_note_deleted",
+  principal_kind: "operator",
+  document_id: "hdbOcFnhL1y9fe0tWpBvXA",
+  note_id: "5a0c4c1e-6f0e-4b62-9f0f-3f1a1c1f2b10",
+  via: "agent",
+  author_kind: "agent",
+  author_agent_id: "4e1f3f6a-0000-4000-8000-000000000001",
+};
+parses("input: a deleted note names its author", AuditEventInputSchema, deletedNote);
+rejects("input: ...and must say what kind of author", AuditEventInputSchema, { ...deletedNote, author_kind: undefined });
+
 rejects("input: unknown kind is rejected", AuditEventInputSchema, {
   kind: "operator_had_a_nap",
   principal_kind: "operator",

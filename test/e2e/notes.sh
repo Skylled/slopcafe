@@ -95,6 +95,9 @@ R=$(req agent POST "/d/$D/notes" "{\"body\":\"$BIG\"}"); ck "4. body over 8 KiB 
 R=$(req agent POST "/d/$D/notes" "{\"body\":\"x\",\"data\":[\"$BIG$BIG\"]}"); ck "4. data over 16 KiB → 413" "413 16384" "$(st) $(echo "$R" | jq -r .limit)"
 R=$(req agent POST "/d/$D/notes" '{"body":"x","data":"scalar"}'); ck "4. scalar data → 422" "422 invalid_note" "$(st) $(echo "$R" | jq -r .error)"
 R=$(req agent POST "/d/$D/notes" '{"body":"  "}'); ck "4. blank body → 422" "422 invalid_note" "$(st) $(echo "$R" | jq -r .error)"
+R=$(req agent POST "/d/$D/notes" '{"body":"\u200b\u2800"}'); ck "4. a body that displays as nothing → 422" "422 invalid_note" "$(st) $(echo "$R" | jq -r .error)"
+R=$(req agent POST "/d/$D/notes" '{"body":"a\u202eb"}'); ck "4. a direction override → 422, named" "422 invalid_note true" "$(st) $(echo "$R" | jq -r '"\(.error) \(.message | contains("direction-control"))"')"
+R=$(req agent POST "/d/$D/notes" '{"body":"x","data":{"k\udb40\udc41":1}}'); ck "4. a tag character in a data key → 422" "422 invalid_note" "$(st) $(echo "$R" | jq -r .error)"
 R=$(req agent POST "/d/$D/notes" '{"body":"x","version":9}'); ck "4. unknown version → 404" "404 version_not_found" "$(st) $(echo "$R" | jq -r .error)"
 R=$(req agent POST "/d/$D/notes" '{"body":"x","via":"operator"}'); ck "4. via can't be claimed → 400" "400 bad_request" "$(st) $(echo "$R" | jq -r .error)"
 ck "4. none of that stored anything" 2 "$(d1 "select count(*) as v from document_notes n join documents d on d.id = n.document_id where d.public_id = '$D'")"
@@ -122,7 +125,7 @@ req cookie DELETE "/admin/documents/$D/notes/$N2" >/dev/null; ck "6. cookie dele
 R=$(req op DELETE "/admin/documents/$D/notes/$N2"); ck "6. the operator deletes" "200 true" "$(st) $(echo "$R" | jq -r .deleted)"
 R=$(req op DELETE "/admin/documents/$D/notes/$N2"); ck "6. twice → 404" "404 note_not_found" "$(st) $(echo "$R" | jq -r .error)"
 LEDGER=$(req op GET "/admin/audit?kind=document_note_deleted&document_id=$D")
-ck "6. the ledger says which note, and whose" "$N2 agent" "$(echo "$LEDGER" | jq -r '.events[0].detail | "\(.note_id) \(.via)"')"
+ck "6. the ledger says which note, and whose" "$N2 agent agent $AGID" "$(echo "$LEDGER" | jq -r '.events[0].detail | "\(.note_id) \(.via) \(.author_kind) \(.author_agent_id)"')"
 lacks "6. ...and never its text" "Done." "$LEDGER"
 
 # --- 7. nothing anonymous changed ------------------------------------------------------
@@ -161,6 +164,9 @@ ck "8. a claimed via is refused" true "$(mcp add_document_note "{\"public_id\":\
 FILL=$(head -c 16000 /dev/zero | tr '\0' b)
 for _ in 1 2 3 4 5; do req agent POST "/d/$D/notes" "{\"body\":\"big\",\"data\":[\"$FILL\"]}" >/dev/null; done
 ck "8. a read carries whole notes up to its budget and counts the rest" "4 2" "$(mcp read_document "{\"public_id\":\"$D\",\"include_notes\":\"open\"}" | jq -r '.structuredContent | "\(.notes | length) \(.notes_omitted)"')"
+N4=$(req op POST "/d/$D/notes" '{"body":"Stop and ask first"}' | jq -r .note.id)
+for _ in 1 2 3 4; do req agent POST "/d/$D/notes" "{\"body\":\"big\",\"data\":[\"$FILL\"]}" >/dev/null; done
+ck "8. the operator's open note leads, whatever agents wrote after it" "$N4 5 6" "$(mcp read_document "{\"public_id\":\"$D\",\"include_notes\":\"open\"}" | jq -r '.structuredContent | "\(.notes[0].id) \(.notes | length) \(.notes_omitted)"')"
 
 # --- 9. the Manage page and the console ----------------------------------------------------
 form() { # form <jar|token|none> <fields…> → page; status in $TMP/st
@@ -174,7 +180,7 @@ form() { # form <jar|token|none> <fields…> → page; status in $TMP/st
   curl -sS -D "$TMP/fh" -o "$TMP/body" -w '%{http_code}' -X POST "${a[@]}" "$B/d/$D/manage/notes" > "$TMP/st"; cat "$TMP/body"
 }
 P=$(curl -sS -b "$TMP/jar" "$B/d/$D/manage")
-has "9. the Manage page says how many wait" "6 notes are waiting for you" "$P"
+has "9. the Manage page says how many wait" "10 notes are waiting for you" "$P"
 has "9. ...and names the agent" "Agent <b>e2e-notes</b>" "$P"
 lacks "9. logged out, the page mentions no notes" "waiting" "$(curl -sS "$B/d/$D/manage")"
 P=$(form jar action=add "body=<script>x</script>" version=1); ck "9. the add form saves" 200 "$(st)"
