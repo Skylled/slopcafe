@@ -112,6 +112,12 @@ at the same address, with notes going back the other way.
   build.
 - "Reset saved data" works on a private page that has been open for a while.
 - A form route sent something other than a form answers 400, not 500.
+- **The nesting pre-check follows the parser more closely.** Markup that the
+  parser nests one level per repeat could pass it as shallow (a formatting tag
+  whose end tag arrives where the parser ignores it, an HTML element left open
+  inside SVG or MathML text), and a small document of that kind then cost seconds
+  before the exact check refused it. Those are refused early now. The check still
+  counts an unclosed `<li>`, `<td>` or `<b>` as open, so write the end tags.
 
 ## Before 4.0 (contract 2.x and 3.x)
 
