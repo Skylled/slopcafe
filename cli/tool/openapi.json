@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Slopcafe HTTP API",
-    "version": "3.0.1",
+    "version": "4.0.0",
     "description": "Generated from src/contract.ts (Zod). The narrative/behavioral contract lives in docs/http-api.md; this document is the precise shape reference. Some routes (content-negotiated reads, HTML/UI surfaces, the JSON-RPC /mcp door, and OAuth-library endpoints) are only partly modelled here — see their descriptions.\n\nTwo properties hold across every error response this Worker emits itself (i.e. each `ErrorBody` response below — not the OAuth provider library's own endpoints), so they are stated once here rather than repeated on ~200 response entries: the body is always the `ErrorBody` shape (a discriminated union on `error`, whose members add their own context fields), and the response carries `Link: </openapi.json>; rel=\"service-desc\"` (RFC 8631) so even a failed request teaches a client where the contract lives. `GET /healthz` is the in-band discovery document.\n\nCROSS-ORIGIN (CORS). Off by default; a deployment enables it by listing exact origins in the `CORS_ALLOWED_ORIGINS` var. When on, the machine-readable routes below — the document API under `/d` and `/s`, the JSON operator API under `/admin` (but NOT the HTML console at `/admin/console`), `/healthz`, `/openapi.json` and the bundled documentation under `/docs` — answer a preflight and carry `Access-Control-Allow-Origin` for an allowlisted origin. The browser/HTML surfaces (`/login`, `/logout`, `/authorize`, `/admin/console/*`, `/d/{public_id}/manage`, `/d/{public_id}/revoke` and the manage page's form POSTs) are excluded. **Credentials are never allowed**: the CORS credentials header is not emitted on any response, so the operator's session cookies are unusable cross-origin and a cross-origin caller authenticates with a Bearer token (`ApiKeyBearer`) only. Only these response headers are readable cross-origin: `etag`, `link`, `location`, `x-converter-version`, `x-doc-current-version`, `x-sanitizer-version` — a client doing optimistic concurrency needs the third and fifth of those. Preflights are handled by a wrapper ahead of routing and are therefore not modelled as per-route `OPTIONS` operations; `GET /healthz` reports whether the caller's own origin is allowed. Full details in docs/http-api.md."
   },
   "servers": [
@@ -91,7 +91,7 @@
         "tags": [
           "Public"
         ],
-        "summary": "Health/smoke check — confirms D1 + R2 bindings and migrations. Also the API's in-band DISCOVERY document: the 200 carries absolute `openapi` / `docs` / `mcp` pointers built from the request origin, so an agent holding only a base URL can find the contract.",
+        "summary": "Health/smoke check — confirms D1 + R2 bindings and migrations. Also the API's in-band DISCOVERY document: the 200 carries absolute `openapi` / `docs` / `mcp` pointers built from the request origin, so an agent holding only a base URL can find the contract. The `content_origin` block reports whether per-document content origins are on.",
         "security": [],
         "responses": {
           "200": {
@@ -594,6 +594,18 @@
                 "current"
               ]
             }
+          },
+          {
+            "name": "script_profile",
+            "in": "query",
+            "description": "Filter by the CURRENT version's script profile (QL-871). Lists only — the search routes ignore it. Invalid value → 400 bad_request.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "static",
+                "scripted"
+              ]
+            }
           }
         ]
       }
@@ -915,7 +927,7 @@
         "tags": [
           "Documents"
         ],
-        "summary": "Read a document. Content-negotiated on the Authorization header: no header → HTML shell; valid credential (agent key OR operator token) → raw sanitized bytes; bad credential → 401. Private docs 404 to anonymous callers (no existence oracle). The shell branch does NOT honor If-None-Match. BOTH branches render the SERVED version (migration 0018): a PUBLIC document serves its `published_ver` to every caller alike — anonymous, agent and operator — while a private one serves `current_ver`. The shell's title, description and version banner describe those same bytes, so they too can trail `current_ver`; the bytes branch delegates to /raw and inherits its ETag and `x-doc-current-version` header.",
+        "summary": "Read a document. Content-negotiated on the Authorization header: no header → HTML shell; valid credential (agent key OR operator token) → raw sanitized bytes; bad credential → 401. Private docs 404 to anonymous callers (no existence oracle). The shell branch does NOT honor If-None-Match. BOTH branches render the SERVED version (migration 0018): a PUBLIC document serves its `published_ver` to every caller alike — anonymous, agent and operator — while a private one serves `current_ver`. The shell's title, description and version banner describe those same bytes, so they too can trail `current_ver`; the bytes branch delegates to /raw and inherits its ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers.",
         "security": [
           {},
           {
@@ -1654,7 +1666,7 @@
         "tags": [
           "Documents"
         ],
-        "summary": "Sanitized HTML bytes (what the sandboxed iframe loads). Honors If-None-Match → 304. Visibility gate: private docs 404 to anonymous callers. THE version pin (migration 0018): a PUBLIC document serves `published_ver` here — to anonymous, agent and operator alike — so no agent write alone can change what the open web reads; a private document serves `current_ver`. The `ETag` therefore names the SERVED version, which means promoting a different version changes it without a write, an unpublished new version leaves it alone, and it is NO LONGER a valid `If-Match` preflight for `PUT /d/{public_id}`. Use the `x-doc-current-version` response header instead: the document's NEWEST version — the one a PUT would be updating — as a decimal string, sent on the 200 AND the 304, and emitted ONLY to a credentialed caller (that staged, unpublished work exists is precisely what the pin withholds from readers, so for an anonymous caller it is absent rather than clamped). A client predating this contract, or reading a private document, correctly falls back to the ETag.",
+        "summary": "Sanitized HTML bytes (what the sandboxed iframe loads). Honors If-None-Match → 304. Visibility gate: private docs 404 to anonymous callers. THE version pin (migration 0018): a PUBLIC document serves `published_ver` here — to anonymous, agent and operator alike — so no agent write alone can change what the open web reads; a private document serves `current_ver`. The `ETag` therefore names the SERVED version, which means promoting a different version changes it without a write, an unpublished new version leaves it alone, and it is NO LONGER a valid `If-Match` preflight for `PUT /d/{public_id}`. Use the `x-doc-current-version` response header instead: the document's NEWEST version — the one a PUT would be updating — as a decimal string, sent on the 200 AND the 304, and emitted ONLY to a credentialed caller (that staged, unpublished work exists is precisely what the pin withholds from readers, so for an anonymous caller it is absent rather than clamped). A client predating this contract, or reading a private document, correctly falls back to the ETag. PER-DOCUMENT CONTENT ORIGINS (off unless the deployment sets CONTENT_ORIGIN; `/healthz` `content_origin.mode` says which): with them on, this route is Bearer-only — no Authorization, or a cookie session alone, is the opaque 404 — and its 200 adds a bare CSP `sandbox`; browsers load the bytes from the document's own origin. SCRIPT PROFILE (3.2.0): `x-script-profile` (`static` | `scripted`) names the SERVED version's profile on the 200 and 304 — a client that renders these bytes itself must branch on it; `x-doc-current-script-profile` is its credentialed-only preflight sibling, naming `current_ver`'s profile (what an omitted profile on the next write inherits). No version is `scripted` until a write door for it exists, and no surface runs script yet.",
         "security": [
           {},
           {
@@ -1663,7 +1675,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Sanitized HTML of the served version (Markdown docs get a reading-theme prefix). `ETag` set; `x-doc-current-version` set for a credentialed caller.",
+            "description": "Sanitized HTML of the served version (Markdown docs get a reading-theme prefix). `ETag` + `x-script-profile` set; `x-doc-current-version` + `x-doc-current-script-profile` set for a credentialed caller.",
             "content": {
               "text/html": {
                 "schema": {
@@ -1673,7 +1685,7 @@
             }
           },
           "304": {
-            "description": "If-None-Match satisfied (checked AFTER the visibility gate — never an oracle). Carries `ETag` + `x-doc-current-version` (credentialed only), so a preflight need not fetch the body."
+            "description": "If-None-Match satisfied (checked AFTER the visibility gate — never an oracle). Carries `ETag` + `x-script-profile`, plus `x-doc-current-version` + `x-doc-current-script-profile` (credentialed only), so a preflight need not fetch the body."
           },
           "404": {
             "description": "Plain-text 'Not Found' (opaque for missing/revoked/private).",
@@ -1784,7 +1796,7 @@
         "tags": [
           "Documents"
         ],
-        "summary": "The retained, UNSANITIZED source S + advisories re-derived from it (the read before edit_document). Requires a credential — an agent key OR operator (token/session); operator ≥ agent.",
+        "summary": "The retained, UNSANITIZED source S + advisories re-derived from it (the read before edit_document). Requires a credential — an agent key OR operator (token/session); operator ≥ agent. `script_profile` (also the `x-script-profile` header) is the profile this source was sanitized under — what an omitted profile on the next update/edit inherits.",
         "security": [
           {
             "ApiKeyBearer": []
@@ -1795,7 +1807,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Source returned with an explicit `unsanitized: true` provenance marker.",
+            "description": "Source returned with an explicit `unsanitized: true` provenance marker and an `x-script-profile` header.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1912,7 +1924,7 @@
         "tags": [
           "Slugs"
         ],
-        "summary": "Slug-addressed twin of GET /d/{public_id} — content-negotiated identically (shell vs bytes vs 401), keeping the pretty slug in the address bar (no 302). Retired slugs forward loudly or 410. Renders the SERVED version like every byte surface (migration 0018): a public document shows `published_ver`, and the shell's title/description come from that same version. The bytes branch delegates to /d/{public_id}/raw, so it inherits that route's served-version ETag and `x-doc-current-version` header.",
+        "summary": "Slug-addressed twin of GET /d/{public_id} — content-negotiated identically (shell vs bytes vs 401), keeping the pretty slug in the address bar (no 302). Retired slugs forward loudly or 410. Renders the SERVED version like every byte surface (migration 0018): a public document shows `published_ver`, and the shell's title/description come from that same version. The bytes branch delegates to /d/{public_id}/raw, so it inherits that route's served-version ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers.",
         "security": [
           {},
           {
@@ -2161,7 +2173,7 @@
         "tags": [
           "Versions"
         ],
-        "summary": "Operator-only: sanitized bytes of historical version n. Honors If-None-Match → 304.",
+        "summary": "Operator-only: sanitized bytes of historical version n. Honors If-None-Match → 304. With per-document content origins on (CONTENT_ORIGIN set), only the operator Bearer token is accepted (not the session cookie) and the 200 adds a bare CSP `sandbox`.",
         "security": [
           {},
           {
@@ -2170,7 +2182,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Sanitized HTML of version n. `ETag` set.",
+            "description": "Sanitized HTML of version n. `ETag` + `x-script-profile` (THIS version's profile) set.",
             "content": {
               "text/html": {
                 "schema": {
@@ -2180,7 +2192,7 @@
             }
           },
           "304": {
-            "description": "If-None-Match satisfied."
+            "description": "If-None-Match satisfied. Carries `ETag` + `x-script-profile`."
           },
           "404": {
             "description": "Plain-text 'Not Found' (also the non-operator opaque 404).",
@@ -3516,7 +3528,7 @@
         "tags": [
           "Console"
         ],
-        "summary": "Mint an OAuth client bound to this agent (form). Secret shown once on a secret card.",
+        "summary": "Mint an OAuth client bound to this agent (form; multiple per agent). Secret shown once on a secret card.",
         "security": [
           {
             "ApiKeyBearer": []
@@ -3528,6 +3540,16 @@
         "responses": {
           "200": {
             "description": "HTML secret card or error card.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTML error card (invalid redirect_uris).",
             "content": {
               "text/html": {
                 "schema": {
@@ -3565,16 +3587,6 @@
                 }
               }
             }
-          },
-          "409": {
-            "description": "HTML error card (client_exists).",
-            "content": {
-              "text/html": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
           }
         },
         "parameters": [
@@ -3595,6 +3607,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "redirect_uris": {
+                    "type": "string",
+                    "description": "Optional comma-separated callback URLs (defaults to claude.ai callback)."
+                  },
                   "operator_token": {
                     "type": "string"
                   },
@@ -3797,6 +3813,16 @@
               }
             }
           },
+          "400": {
+            "description": "HTML error card (invalid redirect_uris).",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "401": {
             "description": "HTML error card.",
             "content": {
@@ -3825,6 +3851,13 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "redirect_uris": {
+                    "type": "string",
+                    "description": "Optional comma-separated callback URLs (defaults to claude.ai callback)."
+                  },
+                  "agent_id": {
+                    "type": "string"
+                  },
                   "operator_token": {
                     "type": "string"
                   },
@@ -3916,6 +3949,103 @@
                 },
                 "required": [
                   "client_id"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/console/oauth-clients/prune": {
+      "post": {
+        "tags": [
+          "Console"
+        ],
+        "summary": "Prune stale unbound KV clients or expired D1 ghost rows (form; mode/dry_run/older_than_days fields). POST twin of POST /admin/oauth-clients/prune.",
+        "security": [
+          {
+            "ApiKeyBearer": []
+          },
+          {
+            "CookieSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTML notice card (matched/deleted count).",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "HTML error card.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "HTML error card.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "HTML error card.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "unbound",
+                      "expired_ghosts"
+                    ]
+                  },
+                  "dry_run": {
+                    "type": "string",
+                    "enum": [
+                      "true",
+                      "false"
+                    ]
+                  },
+                  "older_than_days": {
+                    "type": "string",
+                    "description": "Whole number >= 0 for mode=unbound (default 7); omitted for mode=expired_ghosts."
+                  },
+                  "operator_token": {
+                    "type": "string"
+                  },
+                  "csrf_token": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode"
                 ]
               }
             }
@@ -5173,7 +5303,8 @@
                 "slug_redirect_cleared",
                 "slug_released",
                 "write_conflict",
-                "slug_locked"
+                "slug_locked",
+                "script_profile_written"
               ]
             }
           },
@@ -5351,6 +5482,18 @@
                 "current"
               ]
             }
+          },
+          {
+            "name": "script_profile",
+            "in": "query",
+            "description": "Filter by the CURRENT version's script profile (QL-871). Lists only — the search routes ignore it. Invalid value → 400 bad_request.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "static",
+                "scripted"
+              ]
+            }
           }
         ]
       },
@@ -5481,6 +5624,14 @@
                       "private"
                     ],
                     "description": "Birth visibility (else the deploy default)."
+                  },
+                  "script_profile": {
+                    "type": "string",
+                    "enum": [
+                      "static",
+                      "scripted"
+                    ],
+                    "description": "QL-871: the version's script profile (default static). `scripted` keeps inline classic <script> + interactive controls and renders with scripts on the document's own origin; 400 bad_request unless ALLOW_DOCUMENT_SCRIPTS is on (multi-origin only)."
                   }
                 },
                 "required": [
@@ -5913,6 +6064,14 @@
                   "slug": {
                     "type": "string",
                     "description": "Omit to keep current; \"\" clears."
+                  },
+                  "script_profile": {
+                    "type": "string",
+                    "enum": [
+                      "static",
+                      "scripted"
+                    ],
+                    "description": "QL-871: omit to INHERIT the current version's profile; an explicit value switches it (a content write). `scripted` → 400 bad_request unless ALLOW_DOCUMENT_SCRIPTS is on."
                   }
                 },
                 "required": [
@@ -6180,6 +6339,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "scripted_version_requires_promote (going public with nothing published and a scripted current version — promote one first)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7364,7 +7533,7 @@
         "tags": [
           "Admin: OAuth"
         ],
-        "summary": "Mint an OAuth client bound to an agent (one per agent). Secret shown once.",
+        "summary": "Mint an OAuth client bound to an agent (multiple per agent; optional redirect_uris/client_name). Secret shown once.",
         "security": [
           {
             "ApiKeyBearer": []
@@ -7380,6 +7549,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreateOAuthClientResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_json | bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -7413,16 +7592,6 @@
                 }
               }
             }
-          },
-          "409": {
-            "description": "client_exists",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorBody"
-                }
-              }
-            }
           }
         },
         "parameters": [
@@ -7435,15 +7604,112 @@
               "type": "string"
             }
           }
-        ]
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "redirect_uris": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "description": "Optional callback URLs (https, loopback http, or supported IDE scheme). Defaults to claude.ai callback."
+                  },
+                  "client_name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Optional client display name (defaults to the agent's name)."
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/admin/oauth-clients": {
+      "get": {
+        "tags": [
+          "Admin: OAuth"
+        ],
+        "summary": "List bound and unbound OAuth clients joined with OAUTH_KV liveness and active grant summaries.",
+        "security": [
+          {
+            "ApiKeyBearer": []
+          },
+          {
+            "CookieSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OAuth client inventory.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListOAuthClientsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "description": "Optional filter: \"bound\", \"unbound\", or \"expired_in_kv\".",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "bound",
+                "unbound",
+                "expired_in_kv"
+              ]
+            }
+          },
+          {
+            "name": "agent_id",
+            "in": "query",
+            "description": "Optional agent UUID filter (returns only clients bound to that agent).",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      },
       "post": {
         "tags": [
           "Admin: OAuth"
         ],
-        "summary": "Mint an UNBOUND OAuth client (agent chosen at /authorize). Secret shown once.",
+        "summary": "Mint an UNBOUND OAuth client (agent chosen at /authorize; optional redirect_uris/client_name). Secret shown once.",
         "security": [
           {
             "ApiKeyBearer": []
@@ -7459,6 +7725,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreateUnboundOAuthClientResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_json | bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
                 }
               }
             }
@@ -7480,6 +7756,123 @@
                 "schema": {
                   "$ref": "#/components/schemas/ErrorBody"
                 }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "redirect_uris": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "description": "Optional callback URLs (https, loopback http, or supported IDE scheme). Defaults to claude.ai callback."
+                  },
+                  "client_name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Optional client display name (defaults to \"(unbound)\")."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/oauth-clients/prune": {
+      "post": {
+        "tags": [
+          "Admin: OAuth"
+        ],
+        "summary": "Prune stale unbound KV clients (plus expired KV grants/tokens) or expired D1 oauth_clients ghost rows.",
+        "security": [
+          {
+            "ApiKeyBearer": []
+          },
+          {
+            "CookieSession": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Prune result (dry-run or real).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PruneOAuthClientsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_json | bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "csrf_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "unbound",
+                      "expired_ghosts"
+                    ],
+                    "description": "\"unbound\": KV clients with no D1 binding older than older_than_days (default 7; 0 = all unbound) plus KV purgeExpiredData(). \"expired_ghosts\": D1 oauth_clients rows whose KV client is missing (no age gate; older_than_days rejected)."
+                  },
+                  "dry_run": {
+                    "type": "boolean",
+                    "description": "true → report matched without deleting. Default false."
+                  },
+                  "older_than_days": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Age gate in days for mode=\"unbound\" (default 7). Rejected for mode=\"expired_ghosts\"."
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
               }
             }
           }
@@ -7710,7 +8103,8 @@
               "slug_redirect_cleared",
               "slug_released",
               "write_conflict",
-              "slug_locked"
+              "slug_locked",
+              "script_profile_written"
             ]
           },
           "principal_kind": {
@@ -7723,47 +8117,31 @@
             ]
           },
           "agent_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "client_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The OAuth client_id, or null (Door B, operator, non-OAuth events)."
+            "description": "The OAuth client_id, or null (Door B, operator, non-OAuth events).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "key_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "An agent_keys row id. Opaque identifier, never key material."
+            "description": "An agent_keys row id. Opaque identifier, never key material.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "document_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The document's PUBLIC id, not its internal UUID."
+            "description": "The document's PUBLIC id, not its internal UUID.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "outcome": {
             "type": "string",
@@ -7781,16 +8159,10 @@
                   "type": "string"
                 },
                 "additionalProperties": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "number"
-                    },
-                    {
-                      "type": "boolean"
-                    }
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
                   ]
                 }
               },
@@ -7800,15 +8172,11 @@
             ]
           },
           "request_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The edge cf-ray, when a Request was in hand. Null from inside a core."
+            "description": "The edge cf-ray, when a Request was in hand. Null from inside a core.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -7849,13 +8217,9 @@
             "type": "number"
           },
           "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -7883,8 +8247,16 @@
                 "const": "slopcafe-backup"
               },
               "version": {
-                "type": "number",
-                "const": 1
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "const": 1
+                  },
+                  {
+                    "type": "number",
+                    "const": 2
+                  }
+                ]
               },
               "exported_at": {
                 "type": "string"
@@ -8197,6 +8569,13 @@
               "source_format": {
                 "$ref": "#/components/schemas/SourceFormat"
               },
+              "script_profile": {
+                "type": "string",
+                "enum": [
+                  "static",
+                  "scripted"
+                ]
+              },
               "source_size_bytes": {
                 "anyOf": [
                   {
@@ -8254,6 +8633,18 @@
                   {
                     "type": "string",
                     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "author_client_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
                   },
                   {
                     "type": "null"
@@ -8488,13 +8879,9 @@
                 "const": "page"
               },
               "next_cursor": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "string",
+                  "null"
                 ]
               }
             },
@@ -8540,6 +8927,12 @@
           "agent_name": {
             "type": "string"
           },
+          "redirect_uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "note": {
             "type": "string"
           }
@@ -8550,6 +8943,7 @@
           "mcp_url",
           "agent_id",
           "agent_name",
+          "redirect_uris",
           "note"
         ],
         "additionalProperties": false
@@ -8566,6 +8960,12 @@
           "mcp_url": {
             "type": "string"
           },
+          "redirect_uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "note": {
             "type": "string"
           }
@@ -8574,6 +8974,7 @@
           "client_id",
           "client_secret",
           "mcp_url",
+          "redirect_uris",
           "note"
         ],
         "additionalProperties": false
@@ -8658,13 +9059,9 @@
             "type": "string"
           },
           "current_ver": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "number",
+              "null"
             ]
           },
           "created_at": {
@@ -8675,34 +9072,22 @@
             "description": "When this document last changed — content, classification, or revoke."
           },
           "current_version_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When the current version's bytes were written (null when revoked). An updated_at well ahead of this means the last change was classification, not content."
+            "description": "When the current version's bytes were written (null when revoked). An updated_at well ahead of this means the last change was classification, not content.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "created_by_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "created_by_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "created_by_kind": {
@@ -8727,104 +9112,94 @@
             ]
           },
           "current_author_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "current_author_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "current_author_client_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "current_size": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "number",
+              "null"
             ]
           },
           "current_source_sha256": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "published_ver": {
+            "description": "The version a PUBLIC document renders to every reader (null = nothing published). Only the operator moves it; below current_ver means your bytes are stored but not yet public. Private docs always render current_ver, so this is only descriptive of the served bytes when visibility is \"public\".",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "published_source_sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "current_script_profile": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "string",
+                "enum": [
+                  "static",
+                  "scripted"
+                ]
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The version a PUBLIC document renders to every reader (null = nothing published). Only the operator moves it; below current_ver means your bytes are stored but not yet public. Private docs always render current_ver, so this is only descriptive of the served bytes when visibility is \"public\"."
+            "description": "Script profile of current_ver: \"static\" (scriptless) or \"scripted\" (inline script + interactive elements)."
           },
-          "published_source_sha256": {
+          "published_script_profile": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "static",
+                  "scripted"
+                ]
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Script profile of published_ver (null when nothing is published)."
           },
           "revoked_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "tags": {
@@ -8834,13 +9209,9 @@
             }
           },
           "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "status": {
@@ -8848,15 +9219,11 @@
             "$ref": "#/components/schemas/DocumentStatus"
           },
           "superseded_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A replacement doc's public_id (deprecated docs only) — prefer it; never auto-followed."
+            "description": "A replacement doc's public_id (deprecated docs only) — prefer it; never auto-followed.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "visibility": {
             "$ref": "#/components/schemas/Visibility"
@@ -8879,6 +9246,8 @@
           "current_source_sha256",
           "published_ver",
           "published_source_sha256",
+          "current_script_profile",
+          "published_script_profile",
           "revoked_at",
           "title",
           "description",
@@ -9315,6 +9684,27 @@
             "properties": {
               "error": {
                 "type": "string",
+                "const": "scripted_version_requires_promote"
+              },
+              "message": {
+                "type": "string"
+              },
+              "version": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "error",
+              "message",
+              "version"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string",
                 "const": "slug_locked"
               },
               "message": {
@@ -9590,15 +9980,11 @@
                 "description": "Origins that actually parsed — 0 means CORS is off."
               },
               "request_origin": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "description": "The caller's Origin header, canonicalized; null if absent or malformed."
+                "description": "The caller's Origin header, canonicalized; null if absent or malformed.",
+                "type": [
+                  "string",
+                  "null"
+                ]
               },
               "request_origin_allowed": {
                 "type": "boolean",
@@ -9613,27 +9999,66 @@
             ],
             "additionalProperties": false
           },
+          "content_origin": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "single",
+                  "multi",
+                  "invalid"
+                ],
+                "description": "single: CONTENT_ORIGIN unset — every document renders same-origin, as before. multi: each document renders framed from its own origin and app-origin /raw is Bearer-only. invalid: CONTENT_ORIGIN is set but unusable — no content host is served."
+              },
+              "reason": {
+                "description": "Misconfiguration code when mode is invalid (e.g. missing_label_key), else null.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "app_origin": {
+                "description": "APP_ORIGIN when mode is multi, else null.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "content_origin": {
+                "description": "The base CONTENT_ORIGIN when mode is multi, else null.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "document_scripts": {
+                "type": "boolean",
+                "description": "Rung 3: true only when ALLOW_DOCUMENT_SCRIPTS=true AND mode is multi — scripted versions then render with scripts on their own origin. False everywhere else; stored scripted versions then render as static (QL-871)."
+              }
+            },
+            "required": [
+              "mode",
+              "reason",
+              "app_origin",
+              "content_origin",
+              "document_scripts"
+            ],
+            "additionalProperties": false
+          },
           "d1": {
             "type": "object",
             "properties": {
               "documents": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "number",
+                  "null"
                 ]
               },
               "agents": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
+                "type": [
+                  "number",
+                  "null"
                 ]
               }
             },
@@ -9669,6 +10094,7 @@
           "docs",
           "mcp",
           "cors",
+          "content_origin",
           "d1",
           "r2"
         ],
@@ -9689,13 +10115,9 @@
             "description": "Total link rows stored across this page."
           },
           "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -9731,23 +10153,15 @@
                   "type": "string"
                 },
                 "revoked_at": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
+                  "type": [
+                    "string",
+                    "null"
                   ]
                 },
                 "expires_at": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
+                  "type": [
+                    "string",
+                    "null"
                   ]
                 },
                 "expired": {
@@ -9766,13 +10180,9 @@
             }
           },
           "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -9823,13 +10233,9 @@
             }
           },
           "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -9849,13 +10255,9 @@
             }
           },
           "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -9875,19 +10277,63 @@
             }
           },
           "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
         "required": [
           "documents",
           "next_cursor"
+        ],
+        "additionalProperties": false
+      },
+      "ListOAuthClientsResponse": {
+        "type": "object",
+        "properties": {
+          "clients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OAuthClientSummary"
+            }
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "bound": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "unbound": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "expired_in_kv": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "total",
+              "bound",
+              "unbound",
+              "expired_in_kv"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "clients",
+          "counts"
         ],
         "additionalProperties": false
       },
@@ -9938,6 +10384,96 @@
         ],
         "additionalProperties": false
       },
+      "OAuthClientSummary": {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "bound": {
+            "type": "boolean"
+          },
+          "agent_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "agent_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bound_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kv_status": {
+            "type": "string",
+            "enum": [
+              "alive",
+              "expired_in_kv"
+            ]
+          },
+          "client_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "redirect_uris": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token_endpoint_auth_method": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "registered_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "active_grants": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "earliest_grant_expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_non_expiring_grant": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "client_id",
+          "bound",
+          "agent_id",
+          "agent_name",
+          "bound_at",
+          "kv_status",
+          "client_name",
+          "redirect_uris",
+          "token_endpoint_auth_method",
+          "registered_at",
+          "active_grants",
+          "earliest_grant_expires_at",
+          "has_non_expiring_grant"
+        ],
+        "additionalProperties": false
+      },
       "OrphanDocumentsResponse": {
         "type": "object",
         "properties": {
@@ -9979,26 +10515,18 @@
             ]
           },
           "target_public_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The resolved live target (live: itself; redirected: the forward target); else null."
+            "description": "The resolved live target (live: itself; redirected: the forward target); else null.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The live target's title, when one resolves."
+            "description": "The live target's title, when one resolves.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -10017,13 +10545,9 @@
             "type": "string"
           },
           "current_ver": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "number",
+              "null"
             ]
           },
           "created_at": {
@@ -10034,34 +10558,22 @@
             "description": "When this document last changed — content, classification, or revoke."
           },
           "current_version_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When the current version's bytes were written (null when revoked). An updated_at well ahead of this means the last change was classification, not content."
+            "description": "When the current version's bytes were written (null when revoked). An updated_at well ahead of this means the last change was classification, not content.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "created_by_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "created_by_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "created_by_kind": {
@@ -10086,104 +10598,94 @@
             ]
           },
           "current_author_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "current_author_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "current_author_client_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "current_size": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "number",
+              "null"
             ]
           },
           "current_source_sha256": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "published_ver": {
+            "description": "The version a PUBLIC document renders to every reader (null = nothing published). Only the operator moves it; below current_ver means your bytes are stored but not yet public. Private docs always render current_ver, so this is only descriptive of the served bytes when visibility is \"public\".",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "published_source_sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "current_script_profile": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "string",
+                "enum": [
+                  "static",
+                  "scripted"
+                ]
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The version a PUBLIC document renders to every reader (null = nothing published). Only the operator moves it; below current_ver means your bytes are stored but not yet public. Private docs always render current_ver, so this is only descriptive of the served bytes when visibility is \"public\"."
+            "description": "Script profile of current_ver: \"static\" (scriptless) or \"scripted\" (inline script + interactive elements)."
           },
-          "published_source_sha256": {
+          "published_script_profile": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "static",
+                  "scripted"
+                ]
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Script profile of published_ver (null when nothing is published)."
           },
           "revoked_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "tags": {
@@ -10193,13 +10695,9 @@
             }
           },
           "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "status": {
@@ -10207,15 +10705,11 @@
             "$ref": "#/components/schemas/DocumentStatus"
           },
           "superseded_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A replacement doc's public_id (deprecated docs only) — prefer it; never auto-followed."
+            "description": "A replacement doc's public_id (deprecated docs only) — prefer it; never auto-followed.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "visibility": {
             "$ref": "#/components/schemas/Visibility"
@@ -10234,13 +10728,9 @@
             "type": "number"
           },
           "score": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "number",
+              "null"
             ]
           },
           "matched_field": {
@@ -10260,13 +10750,9 @@
             ]
           },
           "snippet": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "tier": {
@@ -10284,13 +10770,9 @@
             ]
           },
           "hint": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -10311,6 +10793,8 @@
           "current_source_sha256",
           "published_ver",
           "published_source_sha256",
+          "current_script_profile",
+          "published_script_profile",
           "revoked_at",
           "title",
           "description",
@@ -10343,13 +10827,9 @@
             ]
           },
           "query": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "root": {
@@ -10389,23 +10869,15 @@
             "type": "string"
           },
           "public_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "reason": {
@@ -10419,33 +10891,21 @@
             ]
           },
           "size_bytes": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "number",
+              "null"
             ]
           },
           "superseded_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "hint": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -10493,23 +10953,15 @@
             "type": "string"
           },
           "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "content": {
@@ -10575,6 +11027,50 @@
         ],
         "additionalProperties": false
       },
+      "PruneOAuthClientsResponse": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "unbound",
+              "expired_ghosts"
+            ]
+          },
+          "dry_run": {
+            "type": "boolean"
+          },
+          "matched": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "deleted": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "grants_purged": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "tokens_purged": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "mode",
+          "dry_run",
+          "matched",
+          "deleted",
+          "grants_purged",
+          "tokens_purged"
+        ],
+        "additionalProperties": false
+      },
       "ReadSourceResponse": {
         "type": "object",
         "properties": {
@@ -10584,6 +11080,13 @@
           "source_format": {
             "$ref": "#/components/schemas/SourceFormat"
           },
+          "script_profile": {
+            "type": "string",
+            "enum": [
+              "static",
+              "scripted"
+            ]
+          },
           "version_no": {
             "type": "number"
           },
@@ -10591,13 +11094,9 @@
             "type": "string"
           },
           "source_sha256": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "stripped": {
@@ -10613,23 +11112,15 @@
             }
           },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "tags": {
@@ -10639,13 +11130,9 @@
             }
           },
           "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "status": {
@@ -10653,15 +11140,11 @@
             "$ref": "#/components/schemas/DocumentStatus"
           },
           "superseded_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A replacement doc's public_id (deprecated docs only) — prefer it; never auto-followed."
+            "description": "A replacement doc's public_id (deprecated docs only) — prefer it; never auto-followed.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "unsanitized": {
             "type": "boolean",
@@ -10671,6 +11154,7 @@
         "required": [
           "source",
           "source_format",
+          "script_profile",
           "version_no",
           "sanitizer_v",
           "source_sha256",
@@ -10701,24 +11185,24 @@
           "converter_v": {
             "type": "string"
           },
+          "script_profile": {
+            "type": "string",
+            "enum": [
+              "static",
+              "scripted"
+            ],
+            "description": "The version's script profile. A \"scripted\" version's text is extracted from its static markup only — content its script would build is absent here."
+          },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "tags": {
@@ -10728,13 +11212,9 @@
             }
           },
           "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "status": {
@@ -10742,15 +11222,11 @@
             "$ref": "#/components/schemas/DocumentStatus"
           },
           "superseded_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A replacement doc's public_id (deprecated docs only) — prefer it; never auto-followed."
+            "description": "A replacement doc's public_id (deprecated docs only) — prefer it; never auto-followed.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -10758,6 +11234,7 @@
           "version_no",
           "sanitizer_v",
           "converter_v",
+          "script_profile",
           "title",
           "description",
           "tags",
@@ -10774,23 +11251,15 @@
             "type": "string"
           },
           "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -10896,15 +11365,11 @@
                   "description": "Null when the line failed schema validation (`invalid`)."
                 },
                 "key": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ],
-                  "description": "agent/key id, client_id, public_id, `<public_id>#v<n>`, or slug. Null for `invalid`."
+                  "description": "agent/key id, client_id, public_id, `<public_id>#v<n>`, or slug. Null for `invalid`.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 },
                 "action": {
                   "type": "string",
@@ -11039,15 +11504,11 @@
             "type": "string"
           },
           "source_sha256": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "SHA-256 of the retained source you just wrote (null only on a legacy doc). Cache it: a later `sha256sum` of the same local file matching this (or a list row's current_source_sha256) means your copy is the current source, so you can edit it locally and skip the source re-read (#35)."
+            "description": "SHA-256 of the retained source you just wrote (null only on a legacy doc). Cache it: a later `sha256sum` of the same local file matching this (or a list row's current_source_sha256) means your copy is the current source, so you can edit it locally and skip the source re-read (#35).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "modified": {
             "type": "boolean",
@@ -11067,24 +11528,24 @@
             },
             "description": "Survived sanitization but the render CSP will block it — notably external <img src>, which would otherwise fail with no other signal."
           },
+          "script_profile": {
+            "type": "string",
+            "enum": [
+              "static",
+              "scripted"
+            ],
+            "description": "The profile the version you just wrote (or, when `unchanged`, the version already there) was sanitized under. Omitted on an update/edit it is INHERITED from the current version, so check it rather than assuming static (QL-871)."
+          },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "tags": {
@@ -11094,13 +11555,9 @@
             }
           },
           "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "restored_from": {
@@ -11118,6 +11575,7 @@
           "modified",
           "stripped",
           "will_not_render",
+          "script_profile",
           "title",
           "description",
           "tags",
@@ -11219,13 +11677,9 @@
             "type": "string"
           },
           "current_ver": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "number",
+              "null"
             ]
           },
           "created_at": {
@@ -11236,34 +11690,22 @@
             "description": "When this document last changed — content, classification, or revoke."
           },
           "current_version_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "When the current version's bytes were written (null when revoked). An updated_at well ahead of this means the last change was classification, not content."
+            "description": "When the current version's bytes were written (null when revoked). An updated_at well ahead of this means the last change was classification, not content.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "created_by_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "created_by_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "created_by_kind": {
@@ -11288,104 +11730,94 @@
             ]
           },
           "current_author_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "current_author_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "current_author_client_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "current_size": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "number",
+              "null"
             ]
           },
           "current_source_sha256": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "published_ver": {
+            "description": "The version a PUBLIC document renders to every reader (null = nothing published). Only the operator moves it; below current_ver means your bytes are stored but not yet public. Private docs always render current_ver, so this is only descriptive of the served bytes when visibility is \"public\".",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "published_source_sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "current_script_profile": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "string",
+                "enum": [
+                  "static",
+                  "scripted"
+                ]
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The version a PUBLIC document renders to every reader (null = nothing published). Only the operator moves it; below current_ver means your bytes are stored but not yet public. Private docs always render current_ver, so this is only descriptive of the served bytes when visibility is \"public\"."
+            "description": "Script profile of current_ver: \"static\" (scriptless) or \"scripted\" (inline script + interactive elements)."
           },
-          "published_source_sha256": {
+          "published_script_profile": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "static",
+                  "scripted"
+                ]
               },
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "Script profile of published_ver (null when nothing is published)."
           },
           "revoked_at": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "tags": {
@@ -11395,13 +11827,9 @@
             }
           },
           "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "status": {
@@ -11409,15 +11837,11 @@
             "$ref": "#/components/schemas/DocumentStatus"
           },
           "superseded_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "A replacement doc's public_id (deprecated docs only) — prefer it; never auto-followed."
+            "description": "A replacement doc's public_id (deprecated docs only) — prefer it; never auto-followed.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "visibility": {
             "$ref": "#/components/schemas/Visibility"
@@ -11458,6 +11882,8 @@
           "current_source_sha256",
           "published_ver",
           "published_source_sha256",
+          "current_script_profile",
+          "published_script_profile",
           "revoked_at",
           "title",
           "description",
@@ -11540,23 +11966,15 @@
             "type": "string"
           },
           "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "retired": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "redirected": {
@@ -11581,13 +11999,9 @@
             "$ref": "#/components/schemas/DocumentStatus"
           },
           "superseded_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -11643,23 +12057,15 @@
             "type": "string"
           },
           "target_slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "target_title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -11702,13 +12108,9 @@
             "type": "number"
           },
           "source_size_bytes": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "number",
+              "null"
             ]
           },
           "sanitizer_v": {
@@ -11717,14 +12119,17 @@
           "source_format": {
             "$ref": "#/components/schemas/SourceFormat"
           },
+          "script_profile": {
+            "type": "string",
+            "enum": [
+              "static",
+              "scripted"
+            ]
+          },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "is_current": {
@@ -11737,13 +12142,9 @@
             "type": "boolean"
           },
           "source_sha256": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "author_kind": {
@@ -11754,33 +12155,21 @@
             ]
           },
           "author_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "author_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "author_client_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -11791,6 +12180,7 @@
           "source_size_bytes",
           "sanitizer_v",
           "source_format",
+          "script_profile",
           "title",
           "is_current",
           "is_published",
@@ -11833,15 +12223,11 @@
             "type": "string"
           },
           "source_sha256": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "SHA-256 of the retained source you just wrote (null only on a legacy doc). Cache it: a later `sha256sum` of the same local file matching this (or a list row's current_source_sha256) means your copy is the current source, so you can edit it locally and skip the source re-read (#35)."
+            "description": "SHA-256 of the retained source you just wrote (null only on a legacy doc). Cache it: a later `sha256sum` of the same local file matching this (or a list row's current_source_sha256) means your copy is the current source, so you can edit it locally and skip the source re-read (#35).",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "modified": {
             "type": "boolean",
@@ -11861,24 +12247,24 @@
             },
             "description": "Survived sanitization but the render CSP will block it — notably external <img src>, which would otherwise fail with no other signal."
           },
+          "script_profile": {
+            "type": "string",
+            "enum": [
+              "static",
+              "scripted"
+            ],
+            "description": "The profile the version you just wrote (or, when `unchanged`, the version already there) was sanitized under. Omitted on an update/edit it is INHERITED from the current version, so check it rather than assuming static (QL-871)."
+          },
           "title": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           },
           "tags": {
@@ -11888,13 +12274,9 @@
             }
           },
           "slug": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "type": [
+              "string",
+              "null"
             ]
           }
         },
@@ -11909,6 +12291,7 @@
           "modified",
           "stripped",
           "will_not_render",
+          "script_profile",
           "title",
           "description",
           "tags",

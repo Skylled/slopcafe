@@ -9,7 +9,7 @@
 //   * lib/api/models.dart      — freezed + json_serializable data classes for
 //                                every JSON request/response body the spec
 //                                models, with correct OpenAPI-3.1 nullability.
-//   * lib/api/error_code.dart  — the `ErrorCode` enum, derived from the 28
+//   * lib/api/error_code.dart  — the `ErrorCode` enum, derived from the
 //                                discriminants of the `ErrorBody` oneOf union.
 //
 // After running this, the EXISTING build_runner + freezed pipeline turns
@@ -24,11 +24,17 @@
 //
 // Why a bespoke generator instead of swagger_dart_code_generator: that package
 // does not support OpenAPI 3.1, emits NON-nullable fields for the spec's
-// `{"anyOf":[{"type":T},{"type":"null"}]}` nullables (a runtime crash on revoked
-// docs), cannot turn the `oneOf` error envelope into an enum, and produces
+// nullables (a runtime crash on revoked docs), cannot turn the `oneOf` error envelope into an enum, and produces
 // Chopper + json_annotation output that clashes with this repo's freezed/dio
 // stack. This focused script handles exactly the constructs this one pinned
 // spec uses and emits idiomatic freezed that matches the existing toolchain.
+//
+// Nullability arrives in two spellings and the spec mixes them freely:
+// `{"type":["string","null"]}` (most fields, since contract 3.0.2) and
+// `{"anyOf":[X,{"type":"null"}]}` (enums, `$ref`s, inline objects). Which one a
+// field gets is the emitter's choice, not a contract statement, so both must
+// resolve to the same Dart type. A shape neither rule covers makes the run
+// FAIL rather than degrade to `dynamic` — see `_dynamicProps`.
 //
 // Re-pin + re-run whenever the backend bumps `info.version` (recorded in
 // tool/CONTRACT_VERSION).
@@ -69,6 +75,16 @@ const _inlineNames = {
   'ListAgentKeysResponse.keys': 'AgentKey',
 };
 
+/// Properties that are deliberately `dynamic`, keyed by `Schema.property`,
+/// because the spec gives them no single static shape. Anything else that fails
+/// to resolve aborts the run: a silent `dynamic` still compiles, so the 3.0.2
+/// re-spelling of nullables would have turned ~40 typed fields into
+/// `required dynamic` with nothing on the console to say so.
+const _dynamicProps = {
+  // A free-form scalar map whose keys depend on the event kind.
+  'AuditEvent.detail',
+};
+
 void main() {
   final root = Directory.current.path;
   final spec =
@@ -81,7 +97,7 @@ void main() {
   final schemas = (spec['components']['schemas'] as Map)
       .cast<String, dynamic>();
 
-  final gen = _Generator(schemas, contractVersion);
+  final gen = ApiGenerator(schemas, contractVersion);
   gen.run();
 
   Directory('$root/lib/api').createSync(recursive: true);
@@ -113,8 +129,21 @@ class _Field {
   final bool required; // emit `required` (non-nullable, no default)
 }
 
-class _Generator {
-  _Generator(this.schemas, this.contractVersion);
+/// Turns `components.schemas` into Dart source. Public (and free of I/O) so
+/// `test/generate_api_test.dart` can drive it over small hand-written specs.
+class ApiGenerator {
+  ApiGenerator(
+    this.schemas,
+    this.contractVersion, {
+    this.dynamicProps = _dynamicProps,
+  });
+
+  /// The `Schema.property` allowlist of intentionally untyped fields.
+  final Set<String> dynamicProps;
+
+  /// `Schema.property` → offending schema, for every unresolved field that is
+  /// not in [dynamicProps]. Non-empty at the end of [run] is an error.
+  final Map<String, Object?> _unresolved = {};
 
   final Map<String, dynamic> schemas;
   final String contractVersion;
@@ -140,6 +169,14 @@ class _Generator {
       }
     }
     _errorCodes = _collectErrorCodes();
+    if (_unresolved.isNotEmpty) {
+      throw StateError(
+        'cannot map these schema shapes to a Dart type:\n'
+        '${_unresolved.entries.map((e) => '  ${e.key}: ${jsonEncode(e.value)}').join('\n')}\n'
+        'Teach _resolveType the shape, or — only if the field really has no '
+        'static type — add it to _dynamicProps.',
+      );
+    }
   }
 
   /// Register an object schema (and recursively any inline object properties)
@@ -155,12 +192,19 @@ class _Generator {
     props.forEach((jsonKey, rawProp) {
       final prop = rawProp as Map<String, dynamic>;
       final (type, typeNullable) = _resolveType(prop, className, jsonKey);
+      // (`{"type":"null"}` — a field that is only ever null — is fully mapped:
+      // there is no better Dart type for it than a nullable `dynamic`.)
+      if (type.contains('dynamic') &&
+          prop['type'] != 'null' &&
+          !dynamicProps.contains('$className.$jsonKey')) {
+        _unresolved['$className.$jsonKey'] = prop;
+      }
       // A property is `required` (non-nullable, no default) only when the spec
-      // lists it as required AND it is not an anyOf-null nullable. A property
+      // lists it as required AND its schema does not admit null. A property
       // the spec does NOT list as required may be ABSENT from the JSON, so it
       // must be nullable in Dart too — freezed rejects a non-nullable optional
       // that carries no default. (3.0.0's `RestoreReport.outcomes[].reason`
-      // was the first optional-but-not-anyOf-null field and broke the build.)
+      // was the first optional-but-not-nullable field and broke the build.)
       final isRequired = requiredList.contains(jsonKey) && !typeNullable;
       final nullable = typeNullable || !requiredList.contains(jsonKey);
       // `dynamic` is already nullable; never decorate it with `?`.
@@ -178,17 +222,35 @@ class _Generator {
     String owner,
     String jsonKey,
   ) {
-    // 3.1 nullability: {"anyOf":[{...}, {"type":"null"}]} -> nullable inner.
+    // 3.1 nullability, spelling 1: {"anyOf":[{...}, {"type":"null"}]}.
     if (prop['anyOf'] is List) {
       final branches = (prop['anyOf'] as List).cast<Map<String, dynamic>>();
       final nonNull = branches.where((b) => b['type'] != 'null').toList();
-      final hasNull = branches.any((b) => b['type'] == 'null');
+      final hasNull = nonNull.length < branches.length;
       if (nonNull.length == 1) {
         final (t, innerNull) = _resolveType(nonNull.first, owner, jsonKey);
         return (t, hasNull || innerNull);
       }
-      // Unexpected multi-branch anyOf — fall back to dynamic (none in this spec).
-      return ('dynamic', true);
+      return ('dynamic', hasNull);
+    }
+
+    // Spelling 2: {"type":["string","null"], ...}. The sibling keywords (enum,
+    // items, properties, …) all stay on the same object, so resolving a copy
+    // with the scalar type puts it through the exact path a non-nullable field
+    // takes.
+    if (prop['type'] is List) {
+      final types = (prop['type'] as List).cast<String>();
+      final nonNull = types.where((t) => t != 'null').toList();
+      final hasNull = nonNull.length < types.length;
+      if (nonNull.length == 1) {
+        final (t, innerNull) = _resolveType(
+          {...prop, 'type': nonNull.single},
+          owner,
+          jsonKey,
+        );
+        return (t, hasNull || innerNull);
+      }
+      return ('dynamic', hasNull);
     }
 
     if (prop[r'$ref'] is String) {
@@ -210,8 +272,9 @@ class _Generator {
           (prop['items'] as Map?)?.cast<String, dynamic>() ?? const {};
       // Resolve the item under the array's own key so inline-object items pick
       // up `_inlineNames['Owner.prop']` overrides (e.g. agents -> AgentListing).
-      final (itemType, _) = _resolveType(items, owner, jsonKey);
-      return ('List<$itemType>', false);
+      final (itemType, itemNull) = _resolveType(items, owner, jsonKey);
+      final suffix = itemNull && itemType != 'dynamic' ? '?' : '';
+      return ('List<$itemType$suffix>', false);
     }
 
     if (type == 'object' && prop['properties'] is Map) {
@@ -242,7 +305,7 @@ class _Generator {
     }
   }
 
-  /// Collect the 28 `error` const discriminants from the ErrorBody oneOf.
+  /// Collect the `error` const discriminants from the ErrorBody oneOf.
   List<MapEntry<String, String>> _collectErrorCodes() {
     final errorBody = schemas['ErrorBody'] as Map<String, dynamic>?;
     final variants = (errorBody?['oneOf'] as List?) ?? const [];
