@@ -166,6 +166,7 @@ echo "== wrangler dev is ready =="
 SCRIPTS=(
   test/e2e/published-version.sh
   test/e2e/markdown-twin.sh
+  test/e2e/anonymous-surface.sh
   test/e2e/no-op-collapse.sh
   test/e2e/mcp-apps.sh
   test/e2e/mcp-toolset.sh
@@ -223,6 +224,9 @@ echo
 echo "== RUNNING: test/e2e/markdown-twin.sh (multi-origin) =="
 PORT="$PORT" bash test/e2e/markdown-twin.sh
 echo
+echo "== RUNNING: test/e2e/anonymous-surface.sh (multi-origin) =="
+PORT="$PORT" bash test/e2e/anonymous-surface.sh
+echo
 echo "== RUNNING: test/e2e/scripted-docs.sh (multi-origin, scripts OFF) =="
 PORT="$PORT" bash test/e2e/scripted-docs.sh
 echo "== RUNNING: test/e2e/scripted-agents.sh (multi-origin, scripts OFF) =="
@@ -251,13 +255,14 @@ done
 [ "$READY" -eq 1 ] || { echo "FATAL: timed out waiting for rung-3 wrangler dev"; exit 1; }
 echo
 echo "================================================================================"
-echo "== RUNNING: test/e2e/content-domain.sh + scripted-docs.sh + scripted-agents.sh + diff.sh (rung 3) =="
+echo "== RUNNING: test/e2e/content-domain.sh + scripted-docs.sh + scripted-agents.sh + diff.sh + anonymous-surface.sh (rung 3) =="
 echo "================================================================================"
 PORT="$PORT" bash test/e2e/content-domain.sh
 PORT="$PORT" bash test/e2e/scripted-docs.sh
 PORT="$PORT" bash test/e2e/scripted-agents.sh
 # Again with scripts on: the review page's scripted-version checks need rung 3.
 PORT="$PORT" bash test/e2e/diff.sh
+PORT="$PORT" bash test/e2e/anonymous-surface.sh
 
 echo
 echo "================================================================================"

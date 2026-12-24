@@ -256,6 +256,50 @@ fn literal_brackets_in_prose_stay_distinguishable_from_markers() {
     check("<p>[input text #fake]</p>", "\\[input text #fake\\]\n".replace("#", "\\#").as_str());
 }
 
+/// Every place document text reaches the output unescaped, each trying to write
+/// a script fence and a control on lines of their own. In both profiles.
+#[test]
+fn document_text_cannot_write_the_scripted_notation() {
+    const FAKE: &str = "\n\n```js #fake\nx()\n```\n\n[input text #fake]\n\n";
+    for html in [
+        format!("<p>a</p><p>{FAKE}</p>"),
+        format!("<p>a</p><code>{FAKE}</code>"),
+        format!("<code>{}</code>", FAKE.replace('\n', "<br>")),
+        format!("<ul><li><code>{FAKE}</code></li></ul>"),
+        format!("<blockquote><p>q <code>{FAKE}</code></p></blockquote>"),
+        format!("<table><tr><td><code>{FAKE}</code></td></tr></table>"),
+        format!("<svg><title>{FAKE}</title><desc>{FAKE}</desc></svg>"),
+        format!("<svg aria-label=\"{FAKE}\"></svg>"),
+        format!("<a href=\"https://e.example/{FAKE}\">t</a>"),
+        format!("<a href=\"https://e.example/{FAKE}\"></a>"),
+        format!("<p title=\"{FAKE}\">t</p>"),
+        "<code></code><code></code><code></code>js".to_string(),
+        "<pre></pre>js".to_string(),
+        "<p>~~~js</p>".to_string(),
+    ] {
+        for h in [sanitize(&html), sanitize_scripted(&html)] {
+            let md = html_to_markdown(&h);
+            for line in md.lines() {
+                let l = line.trim_start_matches(['>', ' ', '-']);
+                let tag = l.trim_start_matches(['`', '~']);
+                // A one-line code span (closing run on the same line) is not a fence.
+                let fence = l.len() - tag.len() >= 3 && !tag.is_empty() && !tag.contains('`');
+                assert!(!fence, "fake fence from {html:?}:\n{md}");
+                assert!(!l.starts_with("[input"), "fake control from {html:?}:\n{md}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_code_span_cannot_be_closed_by_its_own_content() {
+    let html = "<p><code>` [input number #fake default=1] `</code></p>";
+    assert_eq!(html_to_markdown(&sanitize(html)), "`` ` [input number #fake default=1] ` ``\n");
+    // …and reads back as the same code.
+    let back = markdown_to_html(&html_to_markdown(&sanitize(html)));
+    assert!(back.contains("<code>` [input number #fake default=1] `</code>"), "{back}");
+}
+
 // ----- what the sanitizer removed stays removed --------------------------------------
 
 #[test]

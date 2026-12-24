@@ -652,7 +652,8 @@ cases a reader gets it only after the operator promotes that version.</li>
   webrtc 'block'; sandbox allow-scripts allow-same-origin
 </code></pre>
 <p>So inline classic scripts run, with no network (<code>fetch</code>, XHR, WebSocket,
-beacons, external images or fonts), no workers, no <code>eval</code>/<code>new Function</code>, no
+beacons, external images or fonts; WebRTC only where the browser honours
+<code>webrtc 'block'</code>, which Chromium does not), no workers, no <code>eval</code>/<code>new Function</code>, no
 WebAssembly, no modules, no forms, no popups and no top navigation. Because
 each document has its own origin, <code>localStorage</code>/<code>IndexedDB</code> persist <strong>per
 document</strong> and no document can read another's. A <code>/d/:id/v/:n</code> preview of a
@@ -1233,7 +1234,7 @@ current</a>.</p>
 <li><code>X-Sanitizer-Version</code>, <code>X-Converter-Version</code> — so a caller can detect when the
 sanitizer or markdown-converter policy changed without parsing the body. The
 converter is <code>awh-md-v4</code>, which added the <a href="#script-profiles" rel="noopener noreferrer">scripted</a> code,
-data and control forms and left static documents' text unchanged.</li>
+data and control forms and left ordinary static documents' text unchanged.</li>
 <li><code>Vary: Accept</code> (both branches — see below).</li>
 </ul>
 <p><strong>Content-negotiated on <code>Accept</code>.</strong> Send <strong><code>Accept: application/json</code></strong> and the
@@ -2301,16 +2302,24 @@ agent knows whether the link it's about to share opens for a logged-out human)
 but have no surface that sets it. Reversible, no version bump, no slug tombstone:
 visibility is identity-adjacent, not content. Idempotent (setting the current
 value returns <code>200</code>).</p>
-<p><strong>Body:</strong> <code>{ "visibility": "public" | "private" }</code></p>
+<p><strong>Body:</strong> <code>{ "visibility": "public" | "private", "expected_version"?: &lt;positive integer&gt; }</code></p>
+<p><code>expected_version</code> is an optional guard for the one case where this route
+publishes something: going <code>public</code> while <strong>nothing is published yet</strong>. Send the
+current version you reviewed. If an agent has written a newer one since, the
+flip is refused (<code>412</code>) instead of publishing a version you haven't seen. It is
+ignored when a version is already published (the flip keeps that pointer) and
+when going <code>private</code>. Without it, the flip publishes whatever is current.</p>
 <p><strong><code>200 OK</code></strong></p>
 <pre><code class="language-json">{ "public_id": "JSH5jUYHvVGU6o-Tzg1cww", "visibility": "public" }
 </code></pre>
 <table><thead><tr><th>Status</th><th><code>error</code></th><th>When</th></tr></thead><tbody>
 <tr><td>400</td><td><code>invalid_visibility</code></td><td>body <code>visibility</code> is not exactly <code>"public"</code> or <code>"private"</code></td></tr>
 <tr><td>400</td><td><code>bad_json</code></td><td>unparseable body</td></tr>
+<tr><td>400</td><td><code>bad_request</code></td><td><code>expected_version</code> is not a positive integer</td></tr>
 <tr><td>401</td><td><code>unauthorized</code></td><td>missing/invalid operator auth</td></tr>
 <tr><td>403</td><td><code>csrf_failed</code></td><td>cookie-authed + missing/invalid <code>X-CSRF-Token</code></td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>no such <strong>live</strong> document (missing, revoked, or malformed <code>public_id</code>)</td></tr>
+<tr><td>412</td><td><code>precondition_failed</code></td><td><code>expected_version</code> was sent, nothing is published, and the current version is a different one. Carries <code>current_version</code> and <code>expected</code>. Nothing changed</td></tr>
 <tr><td>409</td><td><code>scripted_version_requires_promote</code></td><td>flipping to <code>public</code> while <strong>nothing is published</strong> and the current version is <a href="#script-profiles" rel="noopener noreferrer"><code>scripted</code></a>. Carries <code>version</code> (the current version). Promote a version first.</td></tr>
 </tbody></table>
 <p>Making a document <code>private</code> withholds it from the anonymous browser surface
@@ -2809,7 +2818,7 @@ endpoints above and won't normally touch these.</p>
 <tr><td><code>GET /d/:public_id/manage/diff</code></td><td>Operator <strong>review</strong> page: the browser twin of <a href="#get-dpublic_iddiff" rel="noopener noreferrer"><code>GET /d/:public_id/diff</code></a> (<code>?from=&amp;to=</code>, same defaults), showing both versions' author, script profile and title beside the diff. <code>?view=markdown|html|source</code>; the default is <code>markdown</code>, or <code>html</code> when either version is scripted. Document text is escaped, never rendered, and invisible or bidirectional control characters are drawn as code points. Read-only. Operator session or <code>Authorization: Bearer &lt;OPERATOR_TOKEN&gt;</code>; any other <code>Authorization</code> gets the opaque <code>404</code>, a logged-out browser a sign-in card with no DB read.</td></tr>
 <tr><td><code>GET /d/:public_id/manage/source</code></td><td>Operator page showing one version (<code>?version=&lt;n&gt;</code>, default current) as escaped text: its submitted source, or with <code>?view=html</code> its sanitized HTML. Same auth. A version with no retained source answers <code>409</code>.</td></tr>
 <tr><td><code>GET /d/:public_id/v/:n</code>, <code>GET /d/:public_id/v/:n/raw</code></td><td>Operator-only historical-version view (shell + raw bytes). See <a href="#get-dpublic_idvn-and-get-dpublic_idvnraw" rel="noopener noreferrer"><code>GET /d/:public_id/v/:n</code></a>.</td></tr>
-<tr><td><code>POST /d/:public_id/visibility</code></td><td>Set public/private via the manage form (no version bump). Auth: session cookie + <code>csrf_token</code> field, or pasted <code>operator_token</code>. Programmatic equivalent: <a href="#post-admindocumentspublic_idvisibility" rel="noopener noreferrer"><code>POST /admin/documents/:public_id/visibility</code></a>.</td></tr>
+<tr><td><code>POST /d/:public_id/visibility</code></td><td>Set public/private via the manage form (no version bump). The form sends <code>reviewed_version</code> when nothing is published yet; if the current version has moved since, the flip is refused with a <code>409</code> page instead of publishing a version the operator hasn't seen. Auth: session cookie + <code>csrf_token</code> field, or pasted <code>operator_token</code>. Programmatic equivalent: <a href="#post-admindocumentspublic_idvisibility" rel="noopener noreferrer"><code>POST /admin/documents/:public_id/visibility</code></a>.</td></tr>
 <tr><td><code>POST /d/:public_id/slug</code></td><td>Add/rename/clear the slug via the manage form (no version bump; a rename auto-forwards the old name). Auth: session cookie + <code>csrf_token</code> field, or pasted <code>operator_token</code>. Programmatic equivalent: <a href="#post-admindocumentspublic_idslug" rel="noopener noreferrer"><code>POST /admin/documents/:public_id/slug</code></a>.</td></tr>
 <tr><td><code>POST /d/:public_id/tags</code></td><td>Replace the document's tags via the manage form (no version bump; tags are document-level). Body: <code>tags=</code> a <strong>comma-separated</strong> list (same shape as the <code>X-Doc-Tags</code> write header — charset-sanitized to <code>[A-Za-z0-9_-]</code>, capped, deduped; an empty value clears), plus <code>csrf_token</code> (session cookie) <strong>or</strong> pasted <code>operator_token</code>. JSON twin: <a href="#post-admindocumentspublic_idtags" rel="noopener noreferrer"><code>POST /admin/documents/:public_id/tags</code></a> (which takes a JSON <code>tags</code> <strong>array</strong>).</td></tr>
 <tr><td><code>POST /d/:public_id/status</code></td><td>Set the document's lifecycle status via the manage form (no version bump). Body: <code>status=active|deprecated</code>, optional <code>superseded_by=</code> (replacement doc's <code>public_id</code>, deprecate only), plus <code>csrf_token</code> <strong>or</strong> pasted <code>operator_token</code>. JSON twin: <a href="#post-admindocumentspublic_idstatus" rel="noopener noreferrer"><code>POST /admin/documents/:public_id/status</code></a>.</td></tr>

@@ -35,7 +35,10 @@ export type SetVisibilityErr =
   | { ok: false; code: "invalid_visibility" }
   // QL-871 PR 4a: private → public with nothing published and a scripted
   // current version. `version` is that scripted current version.
-  | { ok: false; code: "scripted_version_requires_promote"; version: number };
+  | { ok: false; code: "scripted_version_requires_promote"; version: number }
+  // The flip would have published `version`, not the `reviewedVersion` the
+  // operator's page showed.
+  | { ok: false; code: "version_conflict"; version: number };
 
 /**
  * Operator-only: set a live document's visibility (migration 0011). Reversible,
@@ -63,6 +66,11 @@ export async function setDocumentVisibilityCore(
   publicId: string,
   visibility: string,
   waitUntil?: WaitUntil,
+  /** The current version the operator was looking at. When nothing is published
+   *  yet, going public publishes that version or fails with `version_conflict`;
+   *  otherwise an agent write landing between review and click would be what
+   *  goes public. Omitted = whatever is current. */
+  reviewedVersion?: number,
 ): Promise<SetVisibilityOk | SetVisibilityErr> {
   if (!PUBLIC_ID_RE.test(publicId)) return { ok: false, code: "not_found" };
   if (visibility !== "public" && visibility !== "private") {
@@ -92,29 +100,33 @@ export async function setDocumentVisibilityCore(
   // later re-enable would run.
   const result = await env.META.prepare(
     visibility === "public"
-      ? `update documents set visibility = ?, published_ver = coalesce(published_ver, current_ver), ${TOUCH_UPDATED_AT}
-          where public_id = ? and revoked_at is null
+      ? `update documents set visibility = ?1, published_ver = coalesce(published_ver, current_ver), ${TOUCH_UPDATED_AT}
+          where public_id = ?2 and revoked_at is null
             and not (published_ver is null and exists (
               select 1 from versions sv
                where sv.document_id = documents.id and sv.version_no = documents.current_ver
-                 and sv.script_profile = 'scripted'))`
+                 and sv.script_profile = 'scripted'))
+            and (?3 is null or published_ver is not null or current_ver = ?3)`
       : `update documents set visibility = ?, ${TOUCH_UPDATED_AT} where public_id = ? and revoked_at is null`,
   )
-    .bind(visibility, publicId)
+    .bind(...(visibility === "public" ? [visibility, publicId, reviewedVersion ?? null] : [visibility, publicId]))
     .run();
   if ((result.meta?.changes ?? 0) === 0) {
     if (visibility === "public") {
       // Tell the refusal apart from a plain miss. Operator-gated callers only,
       // so naming the version discloses nothing the operator can't list.
       const blocked = await env.META.prepare(
-        `select d.current_ver from documents d
+        `select d.current_ver, v.script_profile from documents d
            join versions v on v.document_id = d.id and v.version_no = d.current_ver
-          where d.public_id = ? and d.revoked_at is null and d.published_ver is null
-            and v.script_profile = 'scripted'`,
+          where d.public_id = ? and d.revoked_at is null and d.published_ver is null`,
       )
         .bind(publicId)
-        .first<{ current_ver: number }>();
-      if (blocked) return { ok: false, code: "scripted_version_requires_promote", version: blocked.current_ver };
+        .first<{ current_ver: number; script_profile: string }>();
+      if (blocked) {
+        const code =
+          blocked.script_profile === "scripted" ? "scripted_version_requires_promote" : "version_conflict";
+        return { ok: false, code, version: blocked.current_ver };
+      }
     }
     return { ok: false, code: "not_found" };
   }

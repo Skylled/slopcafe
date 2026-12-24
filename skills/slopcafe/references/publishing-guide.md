@@ -864,7 +864,7 @@ const $ = (id) => document.getElementById(id), …
 
 - `name=` appears when a control has no `id` or when the two differ. Flags such as `disabled`, `readonly` and `multiple` are shown as bare words. Sizes, lengths and CSS classes are left out.
 - Labels, defaults and options are cut at 200 characters, with the full length noted.
-- Brackets in your own prose come out escaped (`\[like this\]`), so an unescaped `[input …]` is always a real control. Likewise, only a script or data block has a word after its opening fence. An ordinary `<pre>` never does.
+- Brackets in your own prose come out escaped (`\[like this\]`), so an unescaped `[input …]` is always a real control, unless it sits inside a code block, a code span or a link's URL, which are copied verbatim. Likewise, only a script or data block has a word after its opening fence. An ordinary `<pre>` never does.
 - A script inside a heading, table, `<pre>` or inline element is shown right after it. Empty scripts are skipped.
 - Keyword search indexes all of this, so a function name or data value finds the document. Semantic search leaves the code and data blocks out, so describe what the tool does in prose.
 - The Markdown is for reading. Republishing it turns the script into a code sample, so edit from `representation: "source"`.

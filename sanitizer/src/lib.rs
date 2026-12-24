@@ -874,8 +874,12 @@ pub fn converter_version() -> String {
     //      element's id (elided to a marker past a size limit), and controls
     //      become `[input number #rate min=0 default=5]`-style markers instead
     //      of vanishing. `<button>` moves from a bare label to a marker, and
-    //      `<canvas>` fallback content is kept. Static output is unchanged
-    //      (tests/golden/static_v3.md, captured from the v3 build).
+    //      `<canvas>` fallback content is kept. Ordinary static output is
+    //      unchanged (tests/golden/static_v3.md, captured from the v3 build).
+    //      The exceptions are shapes whose text could write that notation
+    //      itself: a line break or backtick in an inline `<code>`, a line break
+    //      in an SVG's alt text, whitespace in an `href`, an empty `<code>`, and
+    //      text after an empty `<pre>` that opens the document.
     "awh-md-v4".to_string()
 }
 
@@ -2036,6 +2040,44 @@ mod scripted_tests {
         let out = sanitize_scripted(input).to_lowercase();
         for bad in ["onclick", "onfocus", "onclose", "formaction", "autofocus", "src=", "list=", "<form", "action=", "<iframe", "<object", "<embed", "javascript:", "ns</p>"] {
             assert!(!out.contains(bad), "scripted kept {bad}: {out}");
+        }
+    }
+
+    /// The scripted profile admits exactly the documented elements beyond the
+    /// static one (skills/publishing.md, "What a scripted document can do").
+    /// Compares the two profiles over every element name that could matter, so an
+    /// ammonia upgrade or a stray add can't widen it unnoticed.
+    #[test]
+    fn scripted_adds_exactly_the_documented_elements() {
+        // In a cell-, list- and svg-free context; none of these needs a parent.
+        const NAMES: &[&str] = &[
+            "a", "applet", "area", "audio", "base", "basefont", "bgsound", "blink", "button", "canvas", "center",
+            "command", "datalist", "dialog", "embed", "fencedframe", "fieldset", "font", "form", "iframe", "img",
+            "input", "isindex", "keygen", "label", "legend", "link", "listing", "main", "map", "marquee", "math",
+            "menu", "meta", "meter", "nextid", "noembed", "noframes", "noscript", "object", "optgroup", "option",
+            "output", "param", "picture", "plaintext", "portal", "progress", "script", "select", "selectedcontent",
+            "slot", "source", "style", "svg", "template", "textarea", "title", "track", "video", "x-custom", "xmp",
+        ];
+        let admits = |clean: fn(&str) -> String, n: &str| clean(&format!("<p>x</p><{n}>y</{n}>")).contains(&format!("<{n}"));
+        let added: Vec<&str> =
+            NAMES.iter().copied().filter(|n| admits(sanitize_scripted, n) && !admits(sanitize, n)).collect();
+        assert_eq!(added, ["button", "canvas", "dialog", "input", "optgroup", "option", "script", "select", "textarea"]);
+        for never in ["base", "meta", "form", "iframe", "object", "embed", "link", "portal", "fencedframe", "template"] {
+            assert!(!admits(sanitize_scripted, never), "scripted admits <{never}>");
+        }
+    }
+
+    #[test]
+    fn a_script_can_not_name_an_external_source_in_any_spelling() {
+        for h in [
+            "<script src=\"https://e.example/x.js\"></script>",
+            "<SCRIPT SRC=//e.example/x.js></SCRIPT>",
+            "<svg><script href=\"https://e.example/x.js\"></script></svg>",
+            "<svg><script xlink:href=\"https://e.example/x.js\"/></svg>",
+            "<math><script src=\"https://e.example/x.js\"></script></math>",
+        ] {
+            let out = sanitize_scripted(h);
+            assert!(!out.contains("e.example"), "{h} -> {out}");
         }
     }
 

@@ -298,7 +298,8 @@ function parseSearchMode(raw: string | null): SearchMode | null {
 }
 
 /**
- * POST /admin/documents/:public_id/visibility  { "visibility": "public" | "private" }
+ * POST /admin/documents/:public_id/visibility
+ *   { "visibility": "public" | "private", "expected_version"?: <positive int> }
  *   →  200 { public_id, visibility }
  *
  * Operator-only — the ONLY principal that changes visibility (agents never do;
@@ -318,6 +319,9 @@ function parseSearchMode(raw: string | null): SearchMode | null {
  *   404  no such live document (missing, revoked, or malformed public_id)
  *   409  scripted_version_requires_promote (QL-871 PR 4a): going public with
  *        nothing published and a scripted current version — promote first
+ *   412  precondition_failed: `expected_version` was sent, nothing is published
+ *        yet, and the current version is no longer that one — the flip would
+ *        have published a version the caller hasn't reviewed
  */
 export async function setDocumentVisibility(
   publicId: string,
@@ -338,8 +342,18 @@ export async function setDocumentVisibility(
   if (visibility !== "public" && visibility !== "private") {
     return jsonError(400, "invalid_visibility", `'visibility' must be "public" or "private"`);
   }
+  // Optional guard, the JSON twin of the manage form's `reviewed_version`: when
+  // going public would publish the current version (nothing is published yet),
+  // publish THIS version or nothing. Omitted = whatever is current.
+  const expectedVersion = (body as { expected_version?: unknown }).expected_version;
+  if (
+    expectedVersion !== undefined &&
+    (typeof expectedVersion !== "number" || !Number.isInteger(expectedVersion) || expectedVersion < 1)
+  ) {
+    return jsonError(400, "bad_request", "'expected_version' must be a positive integer");
+  }
 
-  const result = await setDocumentVisibilityCore(env, publicId, visibility, waitUntil);
+  const result = await setDocumentVisibilityCore(env, publicId, visibility, waitUntil, expectedVersion);
   if (!result.ok) {
     if (result.code === "scripted_version_requires_promote") {
       return jsonError(
@@ -349,7 +363,15 @@ export async function setDocumentVisibility(
         { version: result.version },
       );
     }
-    // invalid_visibility is already ruled out above; the remaining case is not_found.
+    if (result.code === "version_conflict" && expectedVersion !== undefined) {
+      return jsonError(
+        412,
+        "precondition_failed",
+        `nothing is published and the current version is v${result.version}, not v${expectedVersion} — review v${result.version}, then retry with expected_version ${result.version} (or promote an exact version first)`,
+        { current_version: result.version, expected: expectedVersion },
+      );
+    }
+    // invalid_visibility is ruled out above; what remains is not_found.
     return documentNotFound(publicId);
   }
   return Response.json({ public_id: result.public_id, visibility: result.visibility });

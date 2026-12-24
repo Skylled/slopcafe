@@ -7573,7 +7573,7 @@
         "tags": [
           "Admin: Documents"
         ],
-        "summary": "Set a live doc public/private (no version bump). Idempotent. Flipping to `public` also fills `published_ver` from `current_ver` when it is still null, so a newly-public document always has bytes to serve; flipping back to private deliberately leaves the pointer standing.",
+        "summary": "Set a live doc public/private (no version bump). Idempotent. Flipping to `public` also fills `published_ver` from `current_ver` when it is still null, so a newly-public document always has bytes to serve; flipping back to private deliberately leaves the pointer standing. Optional `expected_version` guards that fill: when nothing is published yet, the flip publishes exactly that version or fails `412`, so a write landing between review and flip is never what goes public.",
         "security": [
           {
             "ApiKeyBearer": []
@@ -7594,7 +7594,7 @@
             }
           },
           "400": {
-            "description": "bad_json | invalid_visibility",
+            "description": "bad_json | invalid_visibility | bad_request (`expected_version` not a positive integer)",
             "content": {
               "application/json": {
                 "schema": {
@@ -7642,6 +7642,16 @@
                 }
               }
             }
+          },
+          "412": {
+            "description": "precondition_failed (`expected_version` sent, nothing published, and the current version has moved; carries `current_version` and `expected`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           }
         },
         "parameters": [
@@ -7668,6 +7678,11 @@
                       "public",
                       "private"
                     ]
+                  },
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The current version the caller reviewed. Only consulted when going public with nothing published yet."
                   }
                 },
                 "required": [

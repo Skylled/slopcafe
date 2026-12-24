@@ -736,7 +736,8 @@ content-security-policy: default-src 'none'; script-src 'unsafe-inline';
 ```
 
 So inline classic scripts run, with no network (`fetch`, XHR, WebSocket,
-beacons, external images or fonts), no workers, no `eval`/`new Function`, no
+beacons, external images or fonts; WebRTC only where the browser honours
+`webrtc 'block'`, which Chromium does not), no workers, no `eval`/`new Function`, no
 WebAssembly, no modules, no forms, no popups and no top navigation. Because
 each document has its own origin, `localStorage`/`IndexedDB` persist **per
 document** and no document can read another's. A `/d/:id/v/:n` preview of a
@@ -1405,7 +1406,7 @@ With a valid key: `200 text/markdown; charset=utf-8`, with:
 - `X-Sanitizer-Version`, `X-Converter-Version` — so a caller can detect when the
   sanitizer or markdown-converter policy changed without parsing the body. The
   converter is `awh-md-v4`, which added the [scripted](#script-profiles) code,
-  data and control forms and left static documents' text unchanged.
+  data and control forms and left ordinary static documents' text unchanged.
 - `Vary: Accept` (both branches — see below).
 
 **Content-negotiated on `Accept`.** Send **`Accept: application/json`** and the
@@ -2677,7 +2678,14 @@ but have no surface that sets it. Reversible, no version bump, no slug tombstone
 visibility is identity-adjacent, not content. Idempotent (setting the current
 value returns `200`).
 
-**Body:** `{ "visibility": "public" | "private" }`
+**Body:** `{ "visibility": "public" | "private", "expected_version"?: <positive integer> }`
+
+`expected_version` is an optional guard for the one case where this route
+publishes something: going `public` while **nothing is published yet**. Send the
+current version you reviewed. If an agent has written a newer one since, the
+flip is refused (`412`) instead of publishing a version you haven't seen. It is
+ignored when a version is already published (the flip keeps that pointer) and
+when going `private`. Without it, the flip publishes whatever is current.
 
 **`200 OK`**
 
@@ -2689,9 +2697,11 @@ value returns `200`).
 |---|---|---|
 | 400 | `invalid_visibility` | body `visibility` is not exactly `"public"` or `"private"` |
 | 400 | `bad_json` | unparseable body |
+| 400 | `bad_request` | `expected_version` is not a positive integer |
 | 401 | `unauthorized` | missing/invalid operator auth |
 | 403 | `csrf_failed` | cookie-authed + missing/invalid `X-CSRF-Token` |
 | 404 | `not_found` | no such **live** document (missing, revoked, or malformed `public_id`) |
+| 412 | `precondition_failed` | `expected_version` was sent, nothing is published, and the current version is a different one. Carries `current_version` and `expected`. Nothing changed |
 | 409 | `scripted_version_requires_promote` | flipping to `public` while **nothing is published** and the current version is [`scripted`](#script-profiles). Carries `version` (the current version). Promote a version first. |
 
 Making a document `private` withholds it from the anonymous browser surface
@@ -3321,7 +3331,7 @@ endpoints above and won't normally touch these.
 | `GET /d/:public_id/manage/diff` | Operator **review** page: the browser twin of [`GET /d/:public_id/diff`](#get-dpublic_iddiff) (`?from=&to=`, same defaults), showing both versions' author, script profile and title beside the diff. `?view=markdown\|html\|source`; the default is `markdown`, or `html` when either version is scripted. Document text is escaped, never rendered, and invisible or bidirectional control characters are drawn as code points. Read-only. Operator session or `Authorization: Bearer <OPERATOR_TOKEN>`; any other `Authorization` gets the opaque `404`, a logged-out browser a sign-in card with no DB read. |
 | `GET /d/:public_id/manage/source` | Operator page showing one version (`?version=<n>`, default current) as escaped text: its submitted source, or with `?view=html` its sanitized HTML. Same auth. A version with no retained source answers `409`. |
 | `GET /d/:public_id/v/:n`, `GET /d/:public_id/v/:n/raw` | Operator-only historical-version view (shell + raw bytes). See [`GET /d/:public_id/v/:n`](#get-dpublic_idvn-and-get-dpublic_idvnraw). |
-| `POST /d/:public_id/visibility` | Set public/private via the manage form (no version bump). Auth: session cookie + `csrf_token` field, or pasted `operator_token`. Programmatic equivalent: [`POST /admin/documents/:public_id/visibility`](#post-admindocumentspublic_idvisibility). |
+| `POST /d/:public_id/visibility` | Set public/private via the manage form (no version bump). The form sends `reviewed_version` when nothing is published yet; if the current version has moved since, the flip is refused with a `409` page instead of publishing a version the operator hasn't seen. Auth: session cookie + `csrf_token` field, or pasted `operator_token`. Programmatic equivalent: [`POST /admin/documents/:public_id/visibility`](#post-admindocumentspublic_idvisibility). |
 | `POST /d/:public_id/slug` | Add/rename/clear the slug via the manage form (no version bump; a rename auto-forwards the old name). Auth: session cookie + `csrf_token` field, or pasted `operator_token`. Programmatic equivalent: [`POST /admin/documents/:public_id/slug`](#post-admindocumentspublic_idslug). |
 | `POST /d/:public_id/tags` | Replace the document's tags via the manage form (no version bump; tags are document-level). Body: `tags=` a **comma-separated** list (same shape as the `X-Doc-Tags` write header — charset-sanitized to `[A-Za-z0-9_-]`, capped, deduped; an empty value clears), plus `csrf_token` (session cookie) **or** pasted `operator_token`. JSON twin: [`POST /admin/documents/:public_id/tags`](#post-admindocumentspublic_idtags) (which takes a JSON `tags` **array**). |
 | `POST /d/:public_id/status` | Set the document's lifecycle status via the manage form (no version bump). Body: `status=active\|deprecated`, optional `superseded_by=` (replacement doc's `public_id`, deprecate only), plus `csrf_token` **or** pasted `operator_token`. JSON twin: [`POST /admin/documents/:public_id/status`](#post-admindocumentspublic_idstatus). |

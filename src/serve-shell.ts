@@ -1180,7 +1180,7 @@ function renderScriptedBar(authorLabel: string, preview: boolean): string {
   const tail = preview
     ? " This preview runs isolated from the live document's saved data, and its links are disabled."
     : "";
-  return `\n<div class="scbar" role="note"><span class="scpill">Scripted document</span><span class="scnote">Runs sandboxed interactive code authored by <b>${author}</b> — no network or form access; never enter passwords.${tail}</span></div>`;
+  return `\n<div class="scbar" role="note"><span class="scpill">Scripted document</span><span class="scnote">Runs sandboxed interactive code authored by <b>${author}</b>, kept apart from Slopcafe and other documents. Never enter passwords.${tail}</span></div>`;
 }
 
 /** The iframe for a live frame: today's static tag, or the scripted one. */

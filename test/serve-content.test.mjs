@@ -831,6 +831,8 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   const res = await hit(env, `https://${host}/d/${SCR}/reset`, { headers: iframe });
   check("reset: 200 framed", res.status, 200);
   check("reset: Clear-Site-Data storage", res.headers.get("clear-site-data"), '"storage"');
+  const withCookie = await hit(env, `https://${host}/d/${SCR}/reset`, { headers: { ...iframe, cookie: "theme=dark" } });
+  check("reset: a cookie never displaces the storage clear", withCookie.headers.get("clear-site-data"), '"storage", "cookies"');
   check("reset: no-store", res.headers.get("cache-control"), "no-store");
   const csp = res.headers.get("content-security-policy") ?? "";
   check("reset: frame-ancestors app only", csp.includes(`frame-ancestors ${APP}`), true);

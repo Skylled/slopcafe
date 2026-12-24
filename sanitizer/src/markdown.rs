@@ -245,6 +245,10 @@ impl Emitter {
                         // this `<pre>` started and nothing has been appended
                         // past it, so the whole pass stays linear.
                         self.out.insert_str(fence_at, &fence);
+                        // An EMPTY `<pre>` opening the document emitted no text
+                        // run, so without this the next text would land on the
+                        // closing fence's line and read as an info string.
+                        self.at_doc_start = false;
                         self.end_block();
                     }
                     "code" => {
@@ -252,13 +256,7 @@ impl Emitter {
                             // Already inside a fenced `<pre>`; render raw.
                             self.walk_children(node);
                         } else {
-                            self.flush_pending();
-                            self.at_doc_start = false;
-                            self.out.push('`');
-                            let was = std::mem::replace(&mut self.raw_text, true);
-                            self.walk_children(node);
-                            self.raw_text = was;
-                            self.out.push('`');
+                            self.emit_code_span(node);
                         }
                     }
 
@@ -486,6 +484,48 @@ impl Emitter {
         }
     }
 
+    /// `<code>` outside `<pre>`: a code span that its own content cannot leave.
+    ///
+    /// The content is unescaped, so it must stay on one line (a blank line ends
+    /// the paragraph, and a line-start ``` opens a fence, whatever span was
+    /// open) and its delimiter must outgrow any backtick run inside. Otherwise
+    /// document text could write a bare `[input …]` or a ```js line, which only
+    /// `scripted` may produce. A line break becomes a space, which is what both
+    /// HTML and CommonMark make of one here.
+    #[inline(never)]
+    fn emit_code_span(&mut self, node: &Handle) {
+        let undo = (self.out.len(), self.pending_break, self.at_doc_start);
+        self.flush_pending();
+        self.at_doc_start = false;
+        let at = self.out.len();
+        let was = std::mem::replace(&mut self.raw_text, true);
+        self.walk_children(node);
+        self.raw_text = was;
+
+        let mut body = self.out.split_off(at);
+        if body.contains('\n') {
+            body = body
+                .split('\n')
+                .enumerate()
+                .map(|(i, l)| if i == 0 { l } else { l.strip_prefix(&self.line_prefix).unwrap_or(l) })
+                .collect::<Vec<_>>()
+                .join(" ");
+            body = body.trim().to_string();
+        }
+        // Three empty spans in a row would otherwise be a fence.
+        if body.is_empty() {
+            self.out.truncate(undo.0);
+            (self.pending_break, self.at_doc_start) = (undo.1, undo.2);
+            return;
+        }
+        let run = longest_backtick_run(&body);
+        let delim = "`".repeat(run + 1);
+        // CommonMark strips one space from each side; needed only when a
+        // backtick would touch the delimiter, harmless for the rest.
+        let pad = if run > 0 { " " } else { "" };
+        self.out.push_str(&format!("{delim}{pad}{body}{pad}{delim}"));
+    }
+
     /// Wrap an inline element with prefix/suffix markers. If no content
     /// gets emitted, undo the markers so we don't leave bare `****` etc.
     fn wrap_inline(&mut self, node: &Handle, open: &str, close: &str) {
@@ -562,7 +602,7 @@ impl Emitter {
             .borrow()
             .iter()
             .find(|a| a.name.local.as_ref() == "href")
-            .map(|a| a.value.to_string());
+            .map(|a| one_line_url(&a.value));
 
         self.flush_pending();
         let buf_start = self.out.len();
@@ -788,6 +828,9 @@ impl Emitter {
         // No usable alt → drop the SVG entirely. Don't touch `pending_break`
         // or `at_doc_start`: the SVG is simply not part of the text view.
         let Some(s) = alt else { return };
+        // One line, or the alt text could write a line of its own (a fake
+        // ```js fence) into the text channel.
+        let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
 
         self.flush_pending();
         self.at_doc_start = false;
@@ -818,6 +861,25 @@ impl Emitter {
 /// on-platform authoring guide, whose ```pack manifest example read as an empty
 /// code block plus loose prose to any agent reading it as markdown.
 fn fence_len(content: &str) -> usize {
+    (longest_backtick_run(content) + 1).max(3)
+}
+
+/// An `href` as the browser reads it: tabs and line breaks are dropped (the URL
+/// parser ignores them) and spaces are encoded. Verbatim, a line break in the
+/// attribute would let a link write whole lines into the text channel.
+fn one_line_url(href: &str) -> String {
+    let mut out = String::with_capacity(href.len());
+    for c in href.trim().chars() {
+        match c {
+            '\t' | '\n' | '\r' => {}
+            ' ' => out.push_str("%20"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn longest_backtick_run(content: &str) -> usize {
     let mut longest = 0usize;
     let mut run = 0usize;
     for c in content.chars() {
@@ -828,7 +890,7 @@ fn fence_len(content: &str) -> usize {
             run = 0;
         }
     }
-    (longest + 1).max(3)
+    longest
 }
 
 /// Concatenate every descendant text node into a single string. Used where we

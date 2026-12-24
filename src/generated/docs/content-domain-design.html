@@ -2030,8 +2030,9 @@ the <strong>served version's author</strong> (from <code>versions.author_kind</c
 agent's name, <code>"[deleted agent]"</code>, or <code>"[unknown author]"</code> for pre-0013
 rows — <strong>never</strong> stale <code>documents.created_by</code>, which may name an agent who
 never touched the live bytes), e.g. <em>"Runs sandboxed interactive code
-authored by <code>&lt;served-version-author&gt;</code> — no network or form access; never
-enter passwords"</em>. Always apply display normalization and <code>escapeHtml()</code> to
+authored by <code>&lt;served-version-author&gt;</code>, kept apart from Slopcafe and other
+documents. Never enter passwords."</em> (As built: the strip no longer says
+"no network", because Chromium does not honor <code>webrtc 'block'</code>; see §14.) Always apply display normalization and <code>escapeHtml()</code> to
 the author name before interpolation, and surface the per-origin <strong>"Reset
 saved state"</strong> action in the kebab menu (§10.1).</li>
 <li><strong>Visual hierarchy (agent-controlled title subordinate):</strong> The document
@@ -3693,7 +3694,10 @@ static <code>&lt;link&gt;</code>), still listed as a residual channel and verifi
 PR 4a staging test matrix across Chrome, Firefox, and Safari.</li>
 <li><em>WebRTC (STUN/DNS):</em> <code>connect-src 'none'</code> does not govern WebRTC;
 <code>webrtc 'block'</code> closes it in supporting engines, leaving residual
-STUN/DNS exposure on browsers that do not enforce <code>webrtc 'block'</code>.</li>
+STUN/DNS exposure on browsers that do not enforce <code>webrtc 'block'</code>.
+<em>Measured 2026-12:</em> Chromium 159 reports the directive as unrecognized, and
+a scripted frame's <code>RTCPeerConnection</code> does send STUN packets out. So this
+channel is open for most readers today, not a corner case.</li>
 <li><em>In-frame popups / <code>window.open</code>:</em> closed by omitting <code>allow-popups</code> and
 <code>allow-popups-to-escape-sandbox</code> on scripted frames (<code>sandbox="allow-scripts allow-same-origin"</code> only). Links open solely through the viewer
 <code>postMessage</code> bridge (<code>noopener,noreferrer</code>, no <code>WindowProxy</code> returned to

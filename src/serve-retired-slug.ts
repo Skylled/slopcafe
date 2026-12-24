@@ -166,7 +166,7 @@ a.go{flex:1;padding:10px 14px;font:13px/1.4 system-ui,sans-serif;border-radius:4
 <h1>This link has moved</h1>
 <p>The document that used to live here now points to <b>${label}</b>. Continue to follow the redirect.</p>${
     scripted
-      ? `\n<p class="warn"><b>Scripted document</b> — the destination runs sandboxed interactive code. It has no network or form access; never enter passwords into it.</p>`
+      ? `\n<p class="warn"><b>Scripted document</b> — the destination runs sandboxed interactive code, kept apart from Slopcafe and other documents. Never enter passwords into it.</p>`
       : ""
   }
 <div class="row"><a class="go" href="${href}">Continue →</a></div>

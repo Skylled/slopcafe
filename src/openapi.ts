@@ -455,6 +455,11 @@ import {
  *     output object `diff`, which replaces `content` when asked for. The `412`
  *     message of `PUT /d/{public_id}` names the diff URL. No existing field,
  *     status or code moved.
+ *   - `POST /admin/documents/{public_id}/visibility` accepts an optional
+ *     `expected_version`: when going public would publish the current version
+ *     (nothing published yet), it publishes that version or answers `412
+ *     precondition_failed`. The manage form sends the same guard as
+ *     `reviewed_version`. Omitting it keeps the previous behaviour.
  *   - Document notes (migration 0023), a credentialed return path from a
  *     document's readers. New routes `GET`/`POST /d/{public_id}/notes`,
  *     `POST /d/{public_id}/respond` (operator browser session only),
@@ -2540,10 +2545,24 @@ const ROUTES: Route[] = [
     summary:
       "Set a live doc public/private (no version bump). Idempotent. Flipping to `public` also fills " +
       "`published_ver` from `current_ver` when it is still null, so a newly-public document always " +
-      "has bytes to serve; flipping back to private deliberately leaves the pointer standing.",
+      "has bytes to serve; flipping back to private deliberately leaves the pointer standing. Optional " +
+      "`expected_version` guards that fill: when nothing is published yet, the flip publishes exactly " +
+      "that version or fails `412`, so a write landing between review and flip is never what goes public.",
     security: SEC.operator,
-    requestBody: jsonBody({ type: "object", properties: { visibility: { type: "string", enum: ["public", "private"] } }, required: ["visibility"] }),
-    responses: [ok(SetDocumentVisibilityResponseSchema, "Visibility set."), err(400, "bad_json | invalid_visibility"), err(401, "unauthorized"), err(403, "csrf_failed"), err(404, "not_found"), err(409, "scripted_version_requires_promote (going public with nothing published and a scripted current version — promote one first)")],
+    requestBody: jsonBody({
+      type: "object",
+      properties: {
+        visibility: { type: "string", enum: ["public", "private"] },
+        expected_version: {
+          type: "integer",
+          minimum: 1,
+          description:
+            "The current version the caller reviewed. Only consulted when going public with nothing published yet.",
+        },
+      },
+      required: ["visibility"],
+    }),
+    responses: [ok(SetDocumentVisibilityResponseSchema, "Visibility set."), err(400, "bad_json | invalid_visibility | bad_request (`expected_version` not a positive integer)"), err(401, "unauthorized"), err(403, "csrf_failed"), err(404, "not_found"), err(409, "scripted_version_requires_promote (going public with nothing published and a scripted current version — promote one first)"), err(412, "precondition_failed (`expected_version` sent, nothing published, and the current version has moved; carries `current_version` and `expected`)")],
   },
   {
     method: "post",
