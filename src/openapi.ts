@@ -452,6 +452,13 @@ import {
  *     `update_document`. An agent's scripted document is always born private.
  *   - New error code `scripts_disabled` (409, no context fields) on every write
  *     door. An exhaustive `ErrorCode` switch adds a case.
+ *   - New error code `reserved_document` (403, no context fields; an exhaustive
+ *     `ErrorCode` switch adds a case). A document whose live slug is in the
+ *     reserved `slopcafe-docs-` namespace is maintained by the deployment, so it
+ *     is read-only to AGENTS: `PUT /d/{public_id}`, `PUT /d/{public_id}/tags`,
+ *     `PUT /d/{public_id}/status`, and MCP `update_document`, `edit_document`,
+ *     `set_document_tags`, `set_document_status`. Notes on it, and every
+ *     operator door, are unaffected.
  *   - `WriteResponse` gains REQUIRED `visibility` and `published_version`
  *     (nullable), hence so does every HTTP write and restore envelope. The MCP
  *     write envelopes already had both.
@@ -1318,7 +1325,8 @@ const ROUTES: Route[] = [
       "version is STORED but not rendered: the byte path stays pinned to `published_ver` until the " +
       "operator promotes it (POST /admin/documents/{public_id}/promote), so a successful 200 here " +
       "does not mean readers see it. For the same reason an agent may not change or clear a public " +
-      "document's slug (403 slug_locked) — content writes are unaffected. Preflight `If-Match` from " +
+      "document's slug (403 slug_locked) — content writes are unaffected. The deployment's own " +
+      "`slopcafe-docs-` documents are read-only to agents (403 reserved_document). Preflight `If-Match` from " +
       "the `x-doc-current-version` header on /raw, NOT from its ETag, which now names the published " +
       "version.",
     security: SEC.agent,
@@ -1331,7 +1339,7 @@ const ROUTES: Route[] = [
       ok(WriteResponseSchema, "New version stored (on a public doc: stored, not yet published). `Location` + `ETag` headers set."),
       err(400, "empty_body | bad_request | bad_integrity_header"),
       err(401, "unauthorized"),
-      err(403, "slug_locked (an agent sending a slug change/clear for a PUBLIC document — re-send without the slug field, or ask the operator to rename it)"),
+      err(403, "slug_locked (an agent sending a slug change/clear for a PUBLIC document — re-send without the slug field, or ask the operator to rename it) | reserved_document (a document the deployment maintains; ask the operator)"),
       err(404, "not_found"),
       err(409, "slug_taken | slug_retired | scripts_disabled"),
       err(412, "precondition_failed (If-Match version mismatch)"),
@@ -1375,7 +1383,7 @@ const ROUTES: Route[] = [
       properties: { tags: { type: "array", items: { type: "string" }, description: "Charset [A-Za-z0-9_-]; invalid chars are silently stripped, not rejected." } },
       required: ["tags"],
     }),
-    responses: [ok(SetDocumentTagsResponseSchema, "Tags replaced."), err(400, "bad_json | bad_request"), err(401, "unauthorized"), err(404, "not_found")],
+    responses: [ok(SetDocumentTagsResponseSchema, "Tags replaced."), err(400, "bad_json | bad_request"), err(401, "unauthorized"), err(403, "reserved_document (an agent; the deployment maintains this document)"), err(404, "not_found")],
   },
   {
     method: "put",
@@ -1396,7 +1404,7 @@ const ROUTES: Route[] = [
       },
       required: ["status"],
     }),
-    responses: [ok(SetDocumentStatusResponseSchema, "Status set."), err(400, "bad_json | bad_request | invalid_status"), err(401, "unauthorized"), err(404, "not_found"), err(422, "bad_target (superseded_by not a live doc / self-pointer)")],
+    responses: [ok(SetDocumentStatusResponseSchema, "Status set."), err(400, "bad_json | bad_request | invalid_status"), err(401, "unauthorized"), err(403, "reserved_document (an agent; the deployment maintains this document)"), err(404, "not_found"), err(422, "bad_target (superseded_by not a live doc / self-pointer)")],
   },
   {
     method: "get",

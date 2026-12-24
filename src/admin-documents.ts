@@ -46,7 +46,7 @@
  * their ROUTES entries in src/openapi.ts are hand-maintained.
  */
 
-import type { Visibility } from "./access.js";
+import { type Author, resolvePrincipal, type Visibility } from "./access.js";
 import { documentNotFound, jsonError } from "./admin-response.js";
 import { ifMatchRefusal, parseIfMatch } from "./conditional.js";
 import type { ScriptProfile, SourceFormat } from "./contract.js";
@@ -62,12 +62,12 @@ import { listVersionsCore } from "./document-read.js";
 import { setDocumentSlugCore } from "./document-slug.js";
 import { publishDocumentCore, restoreVersionCore, updateDocumentCore } from "./document-write.js";
 import type { Env } from "./env.js";
-import { type DocumentMetadataInput, formatSlugReject } from "./metadata.js";
+import { type DocumentMetadataInput, formatSlugReject, RESERVED_DOCUMENT_MESSAGE } from "./metadata.js";
 import { clampPackKnobs } from "./pack.js";
 import { findDocumentByPublicIdCore, loadContextPackCore, packSearchHitsCore } from "./pack-core.js";
 import { parseHttpListParams } from "./pagination.js";
 import { searchDocumentsCore, type SearchMode } from "./search-core.js";
-import { requireReader } from "./serve-policy.js";
+import { requireReader, unauthorizedJson } from "./serve-policy.js";
 import { requireOperator } from "./session.js";
 import type { WaitUntil } from "./vector-io.js";
 import { toWriteResponse } from "./wire.js";
@@ -539,6 +539,18 @@ export async function setDocumentSlug(
 }
 
 /**
+ * The gate on the two agent-reachable curation writes: `requireReader`'s rule
+ * (any active agent key OR the operator, never anonymous), but it returns WHO,
+ * because the cores refuse an agent on the deployment's own documents.
+ */
+async function requireCurator(req: Request, env: Env): Promise<Author | Response> {
+  const principal = await resolvePrincipal(req, env);
+  return principal.kind === "anonymous"
+    ? unauthorizedJson("valid agent key or operator token required")
+    : principal;
+}
+
+/**
  * POST /admin/documents/:public_id/status  { "status": "active" | "deprecated", "superseded_by"?: "<public_id>" }
  *   →  200 { public_id, status, superseded_by }
  *
@@ -570,14 +582,14 @@ export async function setDocumentStatus(
 ): Promise<Response> {
   const denied = await requireOperator(req, env);
   if (denied) return denied;
-  return setDocumentStatusImpl(publicId, req, env);
+  return setDocumentStatusImpl(publicId, req, env, { kind: "operator" });
 }
 
 /**
  * PUT /d/:public_id/status  { "status": "active" | "deprecated", "superseded_by"?: "<public_id>" }
  *
  * The AGENT-reachable twin of `setDocumentStatus` — same body, same core, same
- * response; only the door differs (`requireReader`: any active agent key OR the
+ * response; only the door differs (`requireCurator`: any active agent key OR the
  * operator, never anonymous).
  *
  * WHY THIS IS SAFE TO PUT ON THE AGENT DOOR: in the single-tenant whole-fleet
@@ -599,16 +611,17 @@ export async function setDocumentStatus(
  * operator-only too — this is PUT for exactly that reason.)
  *
  * Status codes are `setDocumentStatus`'s, with 401 meaning "no agent key and no
- * operator token" and no 403 (there is no cookie path here).
+ * operator token" and 403 meaning `reserved_document`: an agent may not curate a
+ * document the deployment maintains.
  */
 export async function curateDocumentStatus(
   publicId: string,
   req: Request,
   env: Env,
 ): Promise<Response> {
-  const denied = await requireReader(req, env, "valid agent key or operator token required");
-  if (denied) return denied;
-  return setDocumentStatusImpl(publicId, req, env);
+  const author = await requireCurator(req, env);
+  if (author instanceof Response) return author;
+  return setDocumentStatusImpl(publicId, req, env, author);
 }
 
 /** Shared body of the operator + agent-door status handlers (auth already
@@ -617,6 +630,7 @@ async function setDocumentStatusImpl(
   publicId: string,
   req: Request,
   env: Env,
+  author: Author,
 ): Promise<Response> {
   let body: unknown;
   try {
@@ -632,11 +646,13 @@ async function setDocumentStatusImpl(
     return jsonError(400, "bad_request", "'superseded_by' must be a public_id string when present");
   }
 
-  const result = await setDocumentStatusCore(env, publicId, b.status, b.superseded_by ?? null);
+  const result = await setDocumentStatusCore(env, publicId, b.status, b.superseded_by ?? null, author);
   if (!result.ok) {
     switch (result.code) {
       case "not_found":
         return documentNotFound(publicId);
+      case "reserved_document":
+        return jsonError(403, "reserved_document", RESERVED_DOCUMENT_MESSAGE);
       case "invalid_status":
         return jsonError(
           400,
@@ -689,14 +705,14 @@ export async function setDocumentTags(
 ): Promise<Response> {
   const denied = await requireOperator(req, env);
   if (denied) return denied;
-  return setDocumentTagsImpl(publicId, req, env);
+  return setDocumentTagsImpl(publicId, req, env, { kind: "operator" });
 }
 
 /**
  * PUT /d/:public_id/tags  { "tags": ["a", "b", ...] }
  *
  * The AGENT-reachable twin of `setDocumentTags` — same body, same core, same
- * response; only the door differs (`requireReader`: any active agent key OR the
+ * response; only the door differs (`requireCurator`: any active agent key OR the
  * operator, never anonymous). See `curateDocumentStatus` for the full rationale
  * — in short, an agent key already replaces this document's entire content
  * through `PUT /d/:public_id`, so re-classifying it grants strictly less
@@ -712,9 +728,9 @@ export async function curateDocumentTags(
   req: Request,
   env: Env,
 ): Promise<Response> {
-  const denied = await requireReader(req, env, "valid agent key or operator token required");
-  if (denied) return denied;
-  return setDocumentTagsImpl(publicId, req, env);
+  const author = await requireCurator(req, env);
+  if (author instanceof Response) return author;
+  return setDocumentTagsImpl(publicId, req, env, author);
 }
 
 /** Shared body of the operator + agent-door tags handlers (auth already
@@ -723,6 +739,7 @@ async function setDocumentTagsImpl(
   publicId: string,
   req: Request,
   env: Env,
+  author: Author,
 ): Promise<Response> {
   let body: unknown;
   try {
@@ -735,9 +752,11 @@ async function setDocumentTagsImpl(
     return jsonError(400, "bad_request", "missing or invalid 'tags' (array of strings; pass [] to clear)");
   }
 
-  const result = await setDocumentTagsCore(env, publicId, tags);
+  const result = await setDocumentTagsCore(env, publicId, tags, author);
   if (!result.ok) {
-    return documentNotFound(publicId);
+    return result.code === "reserved_document"
+      ? jsonError(403, "reserved_document", RESERVED_DOCUMENT_MESSAGE)
+      : documentNotFound(publicId);
   }
   return Response.json({ public_id: result.public_id, tags: result.tags });
 }
@@ -1251,5 +1270,8 @@ function mapWriteError(
         "slug_locked",
         "this document is public; a public document's slug can only be changed by the operator",
       );
+    // Unreachable here for the same reason as `slug_locked`: agents only.
+    case "reserved_document":
+      return jsonError(403, "reserved_document", RESERVED_DOCUMENT_MESSAGE);
   }
 }

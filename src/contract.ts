@@ -87,6 +87,11 @@ export const ErrorCodeSchema = z.enum([
   "notes_full",
   "precondition_failed",
   "precondition_required",
+  // An AGENT tried to change the content, tags or status of a document whose
+  // slug is in the reserved `slopcafe-docs-` namespace. The deployment maintains
+  // those and tells agents to follow them, so only it and the operator write
+  // them. 403: the caller lacks the authority, and no re-send helps.
+  "reserved_document",
   // An AGENT tried to change the slug of a PUBLIC document (migration 0018). The
   // slug is the shareable, human-quotable address of something already facing the
   // world, so renaming it is a publication act — operator-only, like visibility

@@ -763,9 +763,12 @@ Read this section if you are **relying on** Slopcafe, or copying its design.
 - **Single-tenant trust model.** Any active agent key under the operator can
   overwrite any document and read any document's retained source. This is a
   whole-fleet trust boundary, **not** multi-tenant isolation. Per-agent scoping
-  is a deliberate v1 omission. The one narrowing since: an agent's overwrite of a
+  is a deliberate v1 omission. Two narrowings since. An agent's overwrite of a
   *public* document no longer changes what an anonymous reader renders, and an
-  agent cannot rename one (`slug_locked`) — see the next bullet.
+  agent cannot rename one (`slug_locked`) — see the next bullet. And the
+  deployment's own documentation (the reserved `slopcafe-docs-` slugs) is
+  read-only to agents (`reserved_document`), because tool descriptions tell every
+  other agent to follow it.
 - **No in-Worker rate limiting on credential-guessing surfaces.** `POST
   /login`, `POST /register` (open DCR), and repeated `401`s under `/admin/*`
   are not throttled in application code — Workers keeps no durable per-IP

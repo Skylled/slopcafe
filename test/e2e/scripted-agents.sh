@@ -61,27 +61,30 @@ body() { echo "<h1>Agent tool</h1><p>MARK-$1 with enough static prose around the
 echo "== document_scripts=$SCRIPTS =="
 
 # --- both modes: the docs seeder promotes with no operator in the loop, so it must publish only
-# what the BUILD says. The source hash alone doesn't show that: an agent can re-send the same
-# bytes as another format, under another title, or (rung 3) as a scripted version.
+# what the BUILD says. The source hash alone doesn't show that: the same bytes can be stored as
+# another format, under another title, or (rung 3) as a scripted version. Agents can't write to
+# these documents at all (curation-and-detail.sh), so the operator's door stages each case.
 opjson POST /admin/docs/seed >/dev/null
 SEED=$(opjson GET "/admin/documents?slug=slopcafe-docs-http-api-quickstart" | jq -r '.documents[0].public_id')
 curl -sS "$B/d/$SEED/source" -H "authorization: Bearer $KEY" | jq -j '.source' > "$TMP/seed.md"
 # The control: a different body would be overwritten whatever the seeder checks.
 ck "seed. the bytes under test ARE the bundled source" yes "$(yn cmp "$TMP/seed.md" "$(git rev-parse --show-toplevel)/src/generated/docs/http-api-quickstart.md")"
 SEED_TWIN=$(curl -sS "$B/d/$SEED.md" | sed '/^version: /d')
-reseed() { # reseed <label> <stored profile> <content-type> [curl args…]
-  local label="$1" profile="$2" type="$3" r v; shift 3
-  r=$(curl -sS -X PUT "$B/d/$SEED" -H "authorization: Bearer $KEY" -H "content-type: $type" -H 'if-match: *' "$@" --data-binary @"$TMP/seed.md")
+reseed() { # reseed <label> <stored profile> <format> [extra JSON fields]
+  local label="$1" profile="$2" extra="${4:-}" r v
+  [ -n "$extra" ] || extra='{}'
+  jq -nc --rawfile c "$TMP/seed.md" --arg f "$3" --argjson x "$extra" '{content:$c,format:$f} + $x' > "$TMP/seed.json"
+  r=$(curl -sS -X PUT "$B/admin/documents/$SEED" -H "authorization: Bearer $OP" -H 'content-type: application/json' --data-binary @"$TMP/seed.json")
   v=$(echo "$r" | jq -r '.version')
-  ck "seed. an agent stores the same source as $label, unserved" "$profile public true" \
+  ck "seed. the same source stored as $label is not served" "$profile public true" \
     "$(echo "$r" | jq -r '"\(.script_profile) \(.visibility) \(.published_version < .version)"')"
   opjson POST /admin/docs/seed >/dev/null
   ck "seed. … and re-seeding publishes a clean version over it" "static static $((v+1)) $((v+1))" \
     "$(opjson GET "/admin/documents/$SEED" | jq -r '"\(.current_script_profile) \(.published_script_profile) \(.current_ver) \(.published_ver)"')"
   ck "seed. … that reads as the bundle does" "$SEED_TWIN" "$(curl -sS "$B/d/$SEED.md" | sed '/^version: /d')"
 }
-reseed "HTML" static text/html
-reseed "another title" static text/markdown -H 'x-doc-title: Not the operator'
+reseed "HTML" static html
+reseed "another title" static markdown '{"title":"Not the build"}'
 
 # --- both modes: the header is validated, static is untouched --------------------
 R=$(agent POST /d "$(body A)" -H 'x-doc-script-profile: module')
@@ -195,8 +198,8 @@ ck "6. one event per scripted write or switch, none for a collapse" "1:scripted 
   "$(echo "$EV" | jq -r '[.events[] | "\(.detail.version):\(.detail.script_profile)"] | sort | join(" ")')"
 ck "6. all attributed to the agent" "agent/$AGID" "$(echo "$EV" | jq -r '[.events[] | "\(.principal_kind)/\(.agent_id)"] | unique | join(" ")')"
 
-# --- 7. … nor may the docs seeder promote an agent's scripted copy of its own source ---------
-reseed "scripted" "scripted" text/markdown -H "$SP"
+# --- 7. … nor may the docs seeder promote a scripted copy of its own source ------------------
+reseed "scripted" "scripted" markdown '{"script_profile":"scripted"}'
 
 for X in "$D" "$SID" "$M"; do opjson DELETE "/d/$X" >/dev/null; done
 echo

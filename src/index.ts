@@ -214,7 +214,12 @@ import { handleMcp } from "./mcp.js";
 import { parseToolSelection } from "./mcp-toolset.js";
 import type { AwhProps } from "./mcp-auth.js";
 import { buildOpenApiDocument } from "./openapi.js";
-import { formatSlugReject, parseMetadataHeaders, parseScriptProfileHeader } from "./metadata.js";
+import {
+  formatSlugReject,
+  parseMetadataHeaders,
+  parseScriptProfileHeader,
+  RESERVED_DOCUMENT_MESSAGE,
+} from "./metadata.js";
 import { DCR_REGISTRATION_ENDPOINT, TOKEN_ENDPOINT, wrapWithOAuth } from "./oauth.js";
 import { sanitizerVersion } from "./sanitizer.js";
 import { toRevokeResponse, toWriteResponse } from "./wire.js";
@@ -1481,6 +1486,7 @@ function parseInputFormat(contentTypeHeader: string | null): SourceFormat | null
  *   400  empty body / bad If-Match (a withheld read's tag included) / bad
  *        X-Content-SHA256 header
  *   401  bad/missing agent auth
+ *   403  slug_locked / reserved_document (a document the deployment maintains)
  *   404  missing or revoked
  *   409  X-Doc-Slug requested a slug in use by another live doc (slug_taken),
  *        or one previously used and now retired (slug_retired — not reusable);
@@ -1612,6 +1618,8 @@ async function updateDocument(
           "this document is public; a public document's slug can only be changed by the operator. " +
             "Re-send the update without a slug field to change the content, or ask the operator to rename it.",
         );
+      case "reserved_document":
+        return jsonError(403, "reserved_document", RESERVED_DOCUMENT_MESSAGE);
     }
   }
 

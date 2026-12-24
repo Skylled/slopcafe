@@ -70,6 +70,9 @@ export function registerEditDocumentTool(
         "(a doc predating source retention — recover with read_document format:\"html\" " +
         "→ update_document format:\"html\") and `slug_locked` (only " +
         "the operator may change a PUBLIC doc's slug — re-send without `new_slug`). " +
+        "`reserved_document`: the deployment's own `slopcafe-docs-` documents are read-only " +
+        "to agents. `scripts_disabled`: a scripted doc can't be edited while the deployment " +
+        "has scripts off; use update_document with script_profile:\"static\". " +
         "MCP-ONLY: no HTTP PATCH exists — over HTTP, read, edit locally, PUT with " +
         "If-Match.",
       // See update_document: strict parsing makes stale `document_slug`

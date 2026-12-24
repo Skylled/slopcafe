@@ -244,7 +244,9 @@ Every JSON route answers a failure with the same envelope —
 `error`, not on the prose. The ones a publishing script actually meets:
 `401 unauthorized`, `403 slug_locked` (the document is **public** — only the
 operator may change a public document's slug; re-send without the `X-Doc-Slug`
-header to update the body), `409 slug_taken` / `slug_retired` /
+header to update the body), `403 reserved_document` (one of the deployment's own
+`slopcafe-docs-` documents, such as this one; only the operator changes those),
+`409 slug_taken` / `slug_retired` /
 `scripts_disabled`,
 `412 precondition_failed` (stale `If-Match` — re-read and retry),
 `422 integrity_mismatch` / `invalid_slug` / `too_deep`,

@@ -264,6 +264,18 @@ const slugs = unique(/slopcafe-docs-([a-z0-9-]+)/g);
 const unseeded = slugs.filter((s) => !registry.some((d) => d.name === s && d.seed === true));
 check(`every documentation slug it names is seeded (${quiet(unseeded)})`, slugs.length > 0 && unseeded.length === 0);
 
+// It says those documents are read-only to agents: the rule, its code and its reach.
+const { isReadOnlyToAuthor } = await import("../src/metadata.ts");
+check(
+  "the documents it calls read-only are read-only to agents, and not to the operator",
+  skillText.replace(/\s+/g, " ").includes(
+    "Only the deployment and its operator can change those two documents; a write from you is refused with `reserved_document`.",
+  ) &&
+    slugs.length === 2 &&
+    slugs.every((s) => isReadOnlyToAuthor("agent", `slopcafe-docs-${s}`) && !isReadOnlyToAuthor("operator", `slopcafe-docs-${s}`)) &&
+    wireSource.includes('"reserved_document"'),
+);
+
 const origin = JSON.parse(readFileSync(resolve(repoRoot, "openapi.json"), "utf8")).servers[0].url;
 const origins = unique(/(https:\/\/[a-z0-9.-]+)/g);
 check(`it names one origin, the default server in openapi.json (${origins.join(", ")})`, origins.length === 1 && origins[0] === origin);

@@ -44,7 +44,10 @@ try {
         export { serveManageDiff, serveManageSource } from "./src/manage-diff.ts";
         export { serveMarkdown, serveMarkdownBySlug } from "./src/serve-markdown.ts";
         export { addNote, deleteNote, listNotes, resolveNote, respondFromDocument } from "./src/notes-http.ts";
-        export { publishDocumentCore, updateDocumentCore } from "./src/document-write.ts";
+        export { editDocumentCore, publishDocumentCore, restoreVersionCore, updateDocumentCore } from "./src/document-write.ts";
+        export { setDocumentStatusCore, setDocumentTagsCore } from "./src/document-lifecycle.ts";
+        export { curateDocumentStatus, curateDocumentTags, updateDocumentAsOperator } from "./src/admin-documents.ts";
+        export { seedPlatformDocsCore } from "./src/seed-docs.ts";
         export { addDocumentNoteCore } from "./src/document-notes.ts";
         export { exportBackupPage, restoreBackupCore } from "./src/backup.ts";
         export { parseBackupNdjson } from "./src/backup-format.ts";
@@ -269,6 +272,99 @@ for (const view of ["markdown", "html", "source"]) {
     rows("select \"from\", \"table\" from pragma_foreign_key_list('document_notes')"),
     [{ from: "document_id", table: "documents" }],
   );
+}
+
+// ----- 7. the deployment's own documents are read-only to agents -------------------------------
+
+const agent = { kind: "agent", agentId: "11111111-1111-4111-8111-111111111111" };
+const outcome = (r) => (r.ok ? "ok" : r.code);
+// Everything a write could move: rows, stored blobs, and the document row itself.
+const footprint = (id) => JSON.stringify([
+  META.db.prepare("select * from documents where public_id = ?").get(id),
+  META.db.prepare("select count(*) n from versions").get(),
+  META.db.prepare("select count(*) n from audit_events").get(),
+  blobs.size,
+]);
+
+{
+  const seeded = await m.seedPlatformDocsCore(env, ORIGIN);
+  check("seeder: publishes the reserved documents", [...new Set(seeded.map((r) => r.action))], ["created"]);
+  const { public_id: guide } = META.db.prepare("select public_id from documents where slug = 'slopcafe-docs-publishing-guide'").get();
+  const plain = await publish("<p>ordinary</p>", "private", { slug: "guard-ordinary" });
+  const source = new TextDecoder().decode(blobs.get(META.db.prepare("select source_r2_key k from versions v join documents d on d.id = v.document_id where d.public_id = ?").get(guide).k));
+  const word = source.split("\n").find((l) => l.length > 40 && source.split(l).length === 2);
+  const edit = (id, old, author) => m.editDocumentCore(env, id, [{ old_string: old, new_string: "replaced" }], null, author, ORIGIN, false);
+  const writes = {
+    "update": (id, a) => m.updateDocumentCore(env, id, "<p>rewritten</p>", null, a, ORIGIN, "html"),
+    "update from a stale version": (id, a) => m.updateDocumentCore(env, id, "<p>rewritten</p>", 99, a, ORIGIN, "html"),
+    "edit": (id, a) => edit(id, word, a),
+    "edit that matches nothing": (id, a) => edit(id, "no such text anywhere", a),
+    "tags": (id, a) => m.setDocumentTagsCore(env, id, ["mine"], a),
+    "status": (id, a) => m.setDocumentStatusCore(env, id, "deprecated", plain, a),
+  };
+  for (const [name, write] of Object.entries(writes)) {
+    const before = footprint(guide);
+    check(`reserved document: an agent's ${name} is refused and nothing moves`, [outcome(await write(guide, agent)), footprint(guide) === before], ["reserved_document", true]);
+  }
+  const send = (body) => ({ method: "PUT", headers: { authorization: `Bearer ${OPERATOR_TOKEN}` }, body: JSON.stringify(body) });
+  check("reserved document: the operator curates it through the agent-reachable route", [
+    (await m.curateDocumentTags(guide, req("/", send({ tags: ["ops"] })), env)).status,
+    (await m.curateDocumentStatus(guide, req("/", send({ status: "deprecated" })), env)).status,
+  ], [200, 200]);
+  check("reserved document: the operator can write its content", outcome(await writes.update(guide, op)), "ok");
+  // Two passes: the first replaces the content, the second sees matching bytes
+  // under a "deprecated" status and repairs that.
+  check("reserved document: the seeder restores it", (await m.seedPlatformDocsCore(env, ORIGIN)).map((r) => r.action).sort(), ["unchanged", "updated"]);
+  await m.seedPlatformDocsCore(env, ORIGIN);
+  check("reserved document: … byte for byte, published and active", META.db.prepare("select d.status, d.current_ver = d.published_ver live, v.source_format f from documents d join versions v on v.document_id = d.id and v.version_no = d.current_ver where d.public_id = ?").all(guide).map((r) => ({ ...r })), [{ status: "active", live: 1, f: "markdown" }]);
+  check("an ordinary document: an agent still writes, tags and deprecates it, naming a reserved successor", [
+    outcome(await writes.update(plain, agent)),
+    outcome(await writes.tags(plain, agent)),
+    outcome(await m.setDocumentStatusCore(env, plain, "deprecated", guide, agent)),
+  ], ["ok", "ok", "ok"]);
+  check("a missing document is still not_found to an agent", [outcome(await writes.tags(GHOST, agent)), outcome(await writes.status(GHOST, agent)), outcome(await writes.tags(DEAD, agent))], ["not_found", "not_found", "not_found"]);
+}
+
+// ----- 8. with scripts off, no write creates a scripted version ---------------------------------
+
+{
+  const on = { ...env, ALLOW_DOCUMENT_SCRIPTS: "true", APP_ORIGIN: "https://slopcafe.example", CONTENT_ORIGIN: "https://content.example", ORIGIN_LABEL_KEY: "label-key-for-guard-tests-0123456789abcdef" };
+  const html = (n) => `<h1>Tool</h1><p>Prose ${n}</p><script>window.n = ${n};</script>`;
+  const made = await m.publishDocumentCore(on, html(1), agent, ORIGIN, "html", {}, undefined, undefined, false, "scripted");
+  check("scripts on: an agent publishes a scripted document", [outcome(made), made.script_profile], ["ok", "scripted"]);
+  const id = made.public_id;
+  const write = (e, author, n, profile, expected = null) => m.updateDocumentCore(e, id, html(n), expected, author, ORIGIN, "html", {}, undefined, false, profile);
+  check("scripts on: an update that names no profile inherits scripted", (await write(on, agent, 2)).script_profile, "scripted");
+  for (const [who, author] of [["agent", agent], ["operator", op]]) {
+    for (const [name, call] of [
+      ["an update that names no profile", () => write(env, author, 3)],
+      ["an identical update that names no profile", () => write(env, author, 2)],
+      ["an update that asks for scripted", () => write(env, author, 3, "scripted")],
+      ["an edit", () => m.editDocumentCore(env, id, [{ old_string: "Prose 2", new_string: "Prose 3" }], null, author, ORIGIN, false)],
+    ]) {
+      const before = footprint(id);
+      check(`scripts off: ${name} (${who}) is refused and nothing moves`, [outcome(await call()), footprint(id) === before], ["scripts_disabled", true]);
+    }
+  }
+  check("scripts off: a stale base is reported before the profile", outcome(await write(env, agent, 3, undefined, 1)), "version_conflict");
+  const stat = await write(env, agent, 3, "static");
+  check("scripts off: an explicit static write lands", [outcome(stat), stat.script_profile, stat.version], ["ok", "static", 3]);
+  check("scripts off: … and the next write inherits static", (await write(env, agent, 4)).script_profile, "static");
+  const back = await m.restoreVersionCore(env, id, 1, op, ORIGIN);
+  check("scripts off: a restore re-stores what history holds", [outcome(back), back.script_profile], ["ok", "scripted"]);
+}
+
+// ----- 9. a placeholder's ETag is not a precondition ---------------------------------------------
+
+{
+  const id = await publish("<p>one</p>", "private");
+  const put = (tag) => m.updateDocumentAsOperator(id, req("/", { method: "PUT", headers: { authorization: `Bearer ${OPERATOR_TOKEN}`, "if-match": tag }, body: JSON.stringify({ content: "<p>two</p>", format: "html" }) }), env, { waitUntil() {} });
+  const before = footprint(id);
+  const { res, d1 } = await cost(() => put('"v1-withheld"'));
+  const refused = await res.json();
+  check("If-Match with a withheld read's tag is refused before storage", [res.status, refused.error, d1, footprint(id) === before], [400, "bad_request", 0, true]);
+  check("… and the message names both ways on", [/x-accept-script-profile: scripted/i.test(refused.message), /x-doc-current-version/i.test(refused.message)], [true, true]);
+  check("the version's own tag still writes", (await put('"v1"')).status, 200);
 }
 
 if (fails > 0) {

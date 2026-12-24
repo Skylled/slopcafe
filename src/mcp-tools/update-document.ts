@@ -83,7 +83,8 @@ export function registerUpdateDocumentTool(
         "(\"<code>: <message>\") — also not_found, version_conflict, and slug_locked " +
         "(a PUBLIC document's slug is a reader-facing address, so only the operator may " +
         "change or clear it; the whole update is refused, content included — re-send " +
-        "without `new_slug`). " +
+        "without `new_slug`). reserved_document: the deployment's own `slopcafe-docs-` " +
+        "documents are read-only to agents. " +
         "LARGE EXISTING FILES: prefer the byte-exact HTTP path — " +
         "create_publish_credential, then `curl --data-binary @file` to PUT /d/:id " +
         "with If-Match; see the publishing guide §update_document.",

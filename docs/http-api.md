@@ -1120,7 +1120,8 @@ Self-references are dropped; member resolution caps at 200 refs.
 
 Append a new version to an existing document. The body **replaces** the prior
 version (no merge/patch). **Auth: agent key.** Any active key under the operator
-may update any document (single-tenant trust model).
+may update any document (single-tenant trust model), except the ones the
+deployment maintains itself (`reserved_document`, below).
 
 **Request** — same as `POST /d`, plus a **required** `If-Match`:
 
@@ -1179,12 +1180,22 @@ rename it via
 `private` document's slug stays agent-writable, and the operator write doors
 never hit this.
 
+**The deployment's own documents are read-only to agents** →
+**`403 reserved_document`**. These are the documents whose slug is in the reserved
+`slopcafe-docs-` namespace ([the two seeded documents](#the-two-seeded-documents)).
+Agents are told to follow them, so only the deployment and its operator change
+them. The rule covers this route, [`/tags`](#put-dpublic_idtags) and
+[`/status`](#put-dpublic_idstatus), and is checked before `If-Match`. If one of
+them needs correcting, ask the operator or leave a
+[note](#post-dpublic_idnotes) on it, which stays allowed.
+
 **Errors** — the `POST /d` errors, plus:
 
 | Status | `error` | When |
 |---|---|---|
 | 428 | `precondition_required` | `If-Match` header missing |
-| 400 | `bad_request` | malformed `If-Match` |
+| 400 | `bad_request` | malformed `If-Match`, or the `"v<n>-withheld"` tag of a placeholder read |
+| 403 | `reserved_document` | an **agent** key wrote to a document the deployment maintains (a `slopcafe-docs-` slug) — see above |
 | 403 | `slug_locked` | an **agent** key sent a slug **rename or clear** on a **`public`** document — see above (operator doors are exempt; re-sending the same slug is a no-op, not a failure) |
 | 404 | `not_found` | no such document (or revoked). If the path segment is **slug-shaped** rather than a 22-char `public_id`, the `message` names [`GET /d?slug=…`](#get-d) — there is no `PUT /s/:slug`, so resolve the slug first |
 | 412 | `precondition_failed` | `If-Match` version ≠ current — body has `current_version`, `expected`; the message names the [`/diff`](#get-dpublic_iddiff) URL that shows what changed since `expected` |
@@ -1214,6 +1225,7 @@ deduped. Identical to the `X-Doc-Tags` write header's semantics.
 |---|---|---|
 | 400 | `bad_request` / `bad_json` | `tags` missing or not an array / unparseable body |
 | 401 | `unauthorized` | neither a valid agent key nor the operator token |
+| 403 | `reserved_document` | an **agent** key, on a document the deployment maintains ([`PUT /d/:id`](#put-dpublic_id)) |
 | 404 | `not_found` | no such **live** document (missing, revoked, or malformed `public_id`) |
 
 > **Why an agent may write this.** Under the single-tenant whole-fleet trust
@@ -1248,6 +1260,7 @@ document, and is never auto-followed).
 |---|---|---|
 | 400 | `invalid_status` / `bad_request` / `bad_json` | not `"active"`/`"deprecated"` (incl. reserved `"archived"`) / `status` missing or `superseded_by` not a string / unparseable body |
 | 401 | `unauthorized` | neither a valid agent key nor the operator token |
+| 403 | `reserved_document` | an **agent** key, on a document the deployment maintains ([`PUT /d/:id`](#put-dpublic_id)). Naming one as `superseded_by` is fine |
 | 404 | `not_found` | no such **live** document |
 | 422 | `bad_target` | `superseded_by` is malformed, names no live document, or points at this document — body has `target` |
 
@@ -3720,8 +3733,10 @@ stored as MathML, where the dollars used to be kept as text.
 For scripted documents it carries three more: a credentialed byte read of a scripted version returns a
 placeholder unless it opts in; requesting `scripted` where scripts are off is
 `409 scripts_disabled`, was `400 bad_request`; and an agent update that omits
-the profile now inherits `scripted`, where `3.3.0` stored it as `static`. It
-also adds the agents' `X-Doc-Script-Profile` header and `script_profile` tool
+the profile now inherits `scripted`, where `3.3.0` stored it as `static` (while
+scripts are off, inheriting it is `409 scripts_disabled` for every caller). It
+also adds the `403 reserved_document` refusal for agent writes to the
+deployment's own documents, the agents' `X-Doc-Script-Profile` header and `script_profile` tool
 input, and required `visibility` / `published_version` fields on every write
 response. See [Script profiles](#script-profiles).
 
@@ -3919,7 +3934,10 @@ These are ordinary documents — `read_document`, `search_documents`,
 `load_context_pack` and `GET /s/:slug` all reach them. **No other writer may
 claim a `slopcafe-docs-` slug**: agent and operator write paths alike reject one
 with `422 invalid_slug` (`reason: "reserved_prefix"`), which is what makes the
-name mean the same thing on every deployment. Seeding is automatic and
+name mean the same thing on every deployment. They are also **read-only to
+agents**: an agent's content, tags or status write is `403 reserved_document`
+([`PUT /d/:id`](#put-dpublic_id)). The operator can still change one, until the
+next seeding pass restores the bundled text. Seeding is automatic and
 idempotent; `POST /admin/docs/seed` runs a pass on demand and reports per-doc
 outcomes.
 
@@ -4267,7 +4285,8 @@ retires a document without republishing it. Their HTTP twins are
 [`PUT /d/:public_id/status`](#put-dpublic_idstatus) (same cores, same bodies,
 same responses — only the door differs), and both take the document by **either
 `public_id` or `slug`**, exactly one, through the same resolver as
-`update_document`/`edit_document`.
+`update_document`/`edit_document`. Like those two, they fail with
+`reserved_document` on [a document the deployment maintains](#the-two-seeded-documents).
 
 - **`set_document_tags`** is a **full replacement**, not a merge: the array you
   send becomes the tag set, `[]` clears it. Tags are **sanitized, never

@@ -19,9 +19,10 @@
  *   - `screenAndPrepare` is the ONE copy of the input guards + the
  *     convert-then-sanitize step (empty_body / too_large / pre-depth /
  *     prepareForStorage / post-depth).
- *   - `updateDocumentCore` orders version_conflict → slug lock → identical-write
- *     no-op collapse (contract 2.1.0), keyed on source S + sanitizer_v +
- *     script_profile (migration 0022, QL-871).
+ *   - `updateDocumentCore` orders reserved document → version_conflict →
+ *     scripts_disabled → slug lock → identical-write no-op collapse (contract
+ *     2.1.0), keyed on source S + sanitizer_v + script_profile (migration 0022,
+ *     QL-871).
  *   - FTS, link-graph and `updated_at` maintenance ride the SAME batch as the
  *     version row; vector sync is post-commit via `waitUntil`.
  *   - edit and restore DELEGATE to updateDocumentCore with the doc's OWN
@@ -50,6 +51,7 @@ import { sha256Hex } from "./integrity.js";
 import {
   deriveTitleFromHtml,
   type DocumentMetadataInput,
+  isReadOnlyToAuthor,
   type ResolvedMetadata,
   sanitizeTagsInput,
   type SlugReject,
@@ -147,7 +149,10 @@ export type UpdateErr =
   // document it likes (single-tenant trust), it just can't move the doorplate
   // while the door is open. Operator writes (POST/PUT /admin/documents) and
   // setDocumentSlugCore (already operator-only) are unaffected.
-  | { ok: false; code: "slug_locked" };
+  | { ok: false; code: "slug_locked" }
+  // An AGENT tried to write a document in the reserved slug namespace, which
+  // the deployment maintains (`isReadOnlyToAuthor`, src/metadata.ts).
+  | { ok: false; code: "reserved_document" };
 
 
 /**
@@ -715,7 +720,8 @@ export async function updateDocumentCore(
   // `visibility` all live on `documents` (not `versions`) — identity-adjacent /
   // document-level classification — so we pull them from `d` rather than `v`.
   // `visibility` is read for ONE reason: the agent slug lock below (issue #43).
-  // It does NOT gate the write — any active key still writes any document.
+  // It does NOT gate the write — any active key still writes any document,
+  // except the deployment's own (the reserved-document check below).
   //
   // The three `prior_source_*` columns feed the no-op gate below. They ride this
   // existing join on `current_ver`, so the gate costs zero extra round trips.
@@ -751,6 +757,12 @@ export async function updateDocumentCore(
     }>();
   if (!row || row.revoked_at || row.current_ver === null) {
     return { ok: false, code: "not_found" };
+  }
+
+  // Ahead of the version check: no fresh base makes this write acceptable, so
+  // an agent must not be sent off to re-read and retry.
+  if (isReadOnlyToAuthor(author.kind, row.prior_slug)) {
+    return { ok: false, code: "reserved_document" };
   }
 
   if (expectedVersion !== null && expectedVersion !== row.current_ver) {
@@ -1283,6 +1295,13 @@ export async function editDocumentCore(
   if (!current.ok) {
     if (current.code === "source_unavailable") return current;
     return { ok: false, code: "not_found" };
+  }
+
+  // Fast-fail the reserved-document rule too (updateDocumentCore is the
+  // authority): without it an agent whose `old_string` doesn't match is told to
+  // fix a match it could never land.
+  if (isReadOnlyToAuthor(author.kind, current.slug)) {
+    return { ok: false, code: "reserved_document" };
   }
 
   // Fast-fail optimistic concurrency. Pass-through to updateDocumentCore below

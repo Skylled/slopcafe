@@ -6,7 +6,7 @@
 import { SCRIPTS_DISABLED_MESSAGE } from "./content-origin.js";
 import type { editDocumentCore, publishDocumentCore, updateDocumentCore } from "./document-write.js";
 import type { setDocumentStatusCore } from "./document-lifecycle.js";
-import type { SlugReject } from "./metadata.js";
+import { RESERVED_DOCUMENT_MESSAGE, type SlugReject } from "./metadata.js";
 
 /**
  * The one `not_found` message for a document addressed by public_id. Names both
@@ -83,6 +83,8 @@ export function translateUpdateError(
     // actionable move is to re-send without `new_slug`, not to give up.
     case "slug_locked":
       return "this document is public, and only the operator can change a public document's slug; re-send the update without a `new_slug` field to change the content, or ask the operator to rename it";
+    case "reserved_document":
+      return RESERVED_DOCUMENT_MESSAGE;
     default:
       return translatePublishError(err);
   }
@@ -109,6 +111,8 @@ export function translateSetStatusError(
   switch (err.code) {
     case "not_found":
       return DOC_NOT_FOUND_TEXT;
+    case "reserved_document":
+      return RESERVED_DOCUMENT_MESSAGE;
     case "bad_target":
       return (
         `superseded_by "${err.target}" does not name a usable replacement. It must be ` +
