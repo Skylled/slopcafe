@@ -772,11 +772,21 @@ must never inject a `scripted` version's bytes into its own DOM. The MCP
 `view_document` tool already does this: for a scripted version it withholds the
 body and shows an "Open on the web" card.
 
-**Reading text from a scripted version.** `/text` and `read_document` derive
-Markdown from the **static** markup only. Scripts and form controls are dropped
-from the text channel, and whatever a script draws at runtime isn't there. A
-scripted write whose static text is sparse or empty gets a `will_not_render`
-advisory saying so.
+**Reading text from a scripted version.** `/text` and `read_document` carry the
+static text **plus** the document's logic, data and inputs (converter
+`awh-md-v4`): inline scripts and data blocks as fenced `js` / `json` / `text`
+blocks with the element's `#id`, and controls as markers such as
+`[input number #amount min=0 default=5]`. A block over 32 KiB, or one that would
+take the document past 256 KiB of code, is replaced by a one-line
+`[js block #id elided: N bytes; …]` marker; fetch `/raw` with a Bearer credential
+or `/source` for the full body. Script is never run, so whatever it would draw is
+absent. The publishing guide's "What the text channel shows" lists every form.
+Everything shown comes from the sanitized bytes, so nothing the sanitizer removed
+can appear.
+
+A scripted write whose body looks built entirely by script (it runs a script, has
+no static control, and has fewer than 80 characters of static text) gets a
+`will_not_render` advisory starting `body built by script`.
 
 ## Document endpoints
 
@@ -1298,7 +1308,9 @@ With a valid key: `200 text/markdown; charset=utf-8`, with:
 
 - `ETag: "v<n>"`
 - `X-Sanitizer-Version`, `X-Converter-Version` — so a caller can detect when the
-  sanitizer or markdown-converter policy changed without parsing the body.
+  sanitizer or markdown-converter policy changed without parsing the body. The
+  converter is `awh-md-v4`, which added the [scripted](#script-profiles) code,
+  data and control forms and left static documents' text unchanged.
 - `Vary: Accept` (both branches — see below).
 
 **Content-negotiated on `Accept`.** Send **`Accept: application/json`** and the
@@ -3532,7 +3544,7 @@ The one-call Markdown read envelope: returned by
 | `text` | string | the GFM Markdown derivation of the sanitized HTML — the same bytes the `text/markdown` branch returns as the whole body |
 | `version_no` | number | the version read (matches the `ETag`) |
 | `sanitizer_v` | string | sanitizer profile that produced the stored bytes |
-| `script_profile` | `"static" \| "scripted"` | the read version's [script profile](#script-profiles); for `scripted`, `text` covers static markup only |
+| `script_profile` | `"static" \| "scripted"` | the read version's [script profile](#script-profiles); for `scripted`, `text` also carries its scripts and data as fenced code and its controls as markers |
 | `converter_v` | string | HTML→Markdown converter version; compare across reads to detect a converter policy change |
 | `title` | string \| null | the version's title |
 | `description` | string \| null | the version's description |

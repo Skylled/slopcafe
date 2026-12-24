@@ -254,7 +254,7 @@ slug `slopcafe-docs-publishing-guide`); keep it in lockstep with the allowlist.
 The policy is **version-stamped** (`sanitizer_version()` → `ammonia-v1.8` at the
 time of writing) and recorded on every stored version, so any byte stream traces
 back to the exact policy that produced it. The read-side Markdown converter
-carries its own independent stamp (`converter_version()` → `awh-md-v2`), returned
+carries its own independent stamp (`converter_version()` → `awh-md-v4`), returned
 on every text read as `X-Converter-Version`: agents are told to diff that stamp
 across reads to detect a policy change, so **any edit to
 [`markdown.rs`](../sanitizer/src/markdown.rs) that changes emitted bytes must
@@ -738,7 +738,7 @@ The transferable lessons, ordered by how much they matter:
 | What the anonymous web serves (published vs current) | `src/served-version.ts` (`SERVED_VER_SQL`, `servedVersion`) + its callers on the HTML byte path in `src/serve.ts` + `src/serve-shell.ts` | Keep the SQL and the TypeScript predicate saying the same thing; keep the invariant that a `public` document always has a non-null `published_ver` (birth, the visibility flip, revoke); **never** mirror the rule onto a credentialed surface (`/text`, `/source`, `/links`, MCP, list/search/packs are current-version *by design*) |
 | The allowlist (allow/deny a tag/attr/scheme) | `sanitizer/src/lib.rs` (`make_builder()`) → bump `sanitizer_version()` | `skills/publishing.md` (+ its published Slopcafe copy), the `contract_*` tests in `lib.rs`, the advisories in `src/advisories.ts`, **and** run the bypass corpus |
 | Where a link opens (the `target="_blank"` post-pass) | `sanitizer/src/lib.rs` (`add_new_tab_targets`, `is_on_platform_path`) → bump `sanitizer_version()` | `skills/publishing.md`, the advisory message in `src/advisories.ts` (it tells authors what the server did), and the `SANDBOX` rationale in `src/serve-policy.ts` |
-| The Markdown output shape | `sanitizer/src/markdown.rs` → bump `converter_version()` **in the same commit** | `skills/publishing.md` (agents are told to diff the stamp), the converter corpus tests |
+| The Markdown output shape | `sanitizer/src/markdown.rs` + `sanitizer/src/markdown/scripted.rs` → bump `converter_version()` **in the same commit** | `skills/publishing.md` (agents are told to diff the stamp), the converter corpus tests |
 | The input bounds | `src/document-write.ts` (`MAX_INPUT_BYTES`, `MAX_DOM_DEPTH`) + `src/depth.ts` | `DEPTH_SCAN_CAP` must stay **strictly greater** than `MAX_DOM_DEPTH` (equal means every bomb passes); `test/depth.test.mjs`; the `too_deep` rows in `docs/http-api.md` |
 | The bypass corpus | `sanitizer/tests/corpus/*.txt` (paste vectors verbatim under a `>>> source:` header) | `sanitizer/tests/corpus/SOURCES.md` (the re-sync loop); if you edit the predicate, keep `predicate_self_check` passing |
 | The write path | `src/document-write.ts` only (never duplicate the sanitize→cap→R2→D1 sequence in a route handler) | — |

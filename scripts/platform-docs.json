@@ -7,6 +7,10 @@
       "name": "action-plan-v1"
     },
     {
+      "path": "docs/design/agent-face-design.md",
+      "name": "agent-face-design"
+    },
+    {
       "path": "docs/design/api-contract-design.md",
       "name": "api-contract-design"
     },

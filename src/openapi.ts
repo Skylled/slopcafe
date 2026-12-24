@@ -382,7 +382,13 @@ import {
  *
  * ADDITIVE SINCE 3.3.0 (no ledger entry needed):
  *
- *   (none recorded yet)
+ *   - The Markdown of a SCRIPTED version (`/d/:id/text`, `/s/:slug/text`, packs,
+ *     MCP `read_document`) now carries its scripts and data blocks as fenced
+ *     code and its controls as `[input …]` markers, where it used to omit them
+ *     (`converter_v` / `X-Converter-Version`: `awh-md-v3` → `awh-md-v4`). No
+ *     schema change, and a static version's text is byte-identical. The
+ *     `will_not_render` entry for sparse scripted text is reworded and now
+ *     starts `body built by script`; entries are prose, never a discriminant.
  */
 export const OPENAPI_INFO_VERSION = "4.0.0";
 

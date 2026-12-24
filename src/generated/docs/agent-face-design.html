@@ -1,0 +1,72 @@
+<h1>The agent face of a scripted document</h1>
+<p><strong>Status: built (4.0, converter <code>awh-md-v4</code>).</strong> The notation itself is documented
+for authors in <a href="/docs/publishing-guide" rel="noopener noreferrer" target="_blank"><code>skills/publishing.md</code></a>, "Writing
+scripted documents for both readers". This note records why it looks that way.
+Code: <code>sanitizer/src/markdown/scripted.rs</code>.</p>
+<h2>The problem</h2>
+<p>Slopcafe serves one document to two kinds of reader. For a scripted document the
+two had come apart: a person saw a working calculator, while an agent reading
+<code>/text</code> saw an empty page, because the converter dropped <code>&lt;script&gt;</code> and every
+form control. <a href="/docs/content-domain-design" rel="noopener noreferrer" target="_blank"><code>content-domain-design.md</code></a> chose that
+on purpose, to keep code and hidden UI out of the text channel.</p>
+<p>That was the wrong default for this product. An agent doesn't benefit from
+running a page's script, but it does benefit from <em>reading</em> it: the data and the
+logic are what the document is about, and reusing a published function beats
+rewriting it.</p>
+<h2>Decisions</h2>
+<p><strong>Code is shown verbatim, in fences.</strong> Scripts become <code>js</code> blocks and JSON data
+blocks become <code>json</code> blocks, with the element's <code>#id</code> on the fence line because
+the code refers to it. The fence is always longer than any backtick run in the
+body. Nothing is reformatted: re-indenting could change a template literal.</p>
+<p><strong>A <code>text/plain</code> script gets a <code>text</code> fence, not a marker.</strong> The sanitizer
+rewrites modules, import maps and unknown types to <code>text/plain</code>, but authors also
+use <code>text/plain</code> for real data such as CSV. The converter sees only sanitized
+bytes and can't tell them apart, so a marker would sometimes hide data. The word
+<code>text</code> already says that it doesn't run.</p>
+<p><strong>Big blocks are elided, and never cut.</strong> Over 32 KiB (about 8-10k tokens) a
+block is a bundled library or a dataset, not logic someone will read. Half a
+program is worse than none, so the whole body gives way to one line with its size
+and how to fetch it. A 256 KiB per-document total does the same for many medium
+blocks. That limit also protects writes: the text is stored in the FTS row, and
+D1 rejects a row over 2 MB.</p>
+<p><strong>Controls get a one-line marker.</strong> <code>[input number #rate min=0 max=20 default=5]</code>
+answers what a reader asks: what can be set, within what limits, and where it
+starts. <code>default=</code> rather than <code>value=</code> says that this is a starting state, not
+the current one. Layout attributes are left out. It extends the existing
+<code>[Image: …]</code> convention.</p>
+<p><strong>The notation can't be confused with prose.</strong> The converter already escapes
+literal brackets in text, so a bare <code>[input …]</code> can only be a control. Static
+<code>&lt;pre&gt;</code> blocks have never had an info string, so a fence that has one can only be
+a script or data block. Consumers may rely on both.</p>
+<p><strong>Static documents don't move.</strong> Every new path starts at an element that the
+static allowlist drops. <code>sanitizer/tests/golden/static_v3.md</code> holds the bytes the
+previous converter produced and fails if they change.</p>
+<p><strong>The text is still a pure function of the sanitized bytes.</strong> Handlers, external
+script URLs and comments are gone before the converter runs, so they can't
+reappear. The bypass corpus runs through the text channel too, and checks that
+hostile ids, labels and code can't break out of their fence or marker.</p>
+<h2>Downstream</h2>
+<table><thead><tr><th>Consumer</th><th>Decision</th></tr></thead><tbody>
+<tr><td>Keyword search (FTS)</td><td>Indexes the full text, code included. Someone looking for <code>payment()</code> or a rate in the table should find the tool. Titles and descriptions weigh 20 and 5 times as much as the body, so a code word rarely outranks a document about the topic. Query parsing is unchanged.</td></tr>
+<tr><td>Embeddings</td><td>Code and data blocks are dropped before chunking. They embed as "some JavaScript" whatever the tool does, and would use up the 24-chunk budget. Prose and control labels stay.</td></tr>
+<tr><td>Context packs</td><td>No change. The budget counts stored HTML bytes, which already included the scripts.</td></tr>
+<tr><td>Derived titles</td><td>A scripted document with no static <code>&lt;h1&gt;</code> could take its title from its source code. Script bodies are now ignored.</td></tr>
+<tr><td>Existing scripted rows</td><td><code>/text</code>, MCP and packs convert at read time and changed at once. The FTS row and the vectors hold what was written, and catch up on the next content change.</td></tr>
+</tbody></table>
+<h2>The "body built by script" advisory</h2>
+<p>It used to measure the length of the extracted text. Now that the text includes
+the code, that says nothing about the page. It measures the text outside
+<code>&lt;script&gt;</code> instead, and fires only when all of these hold: fewer than 80
+characters of static text, at least one script that runs, and no static control.
+The last condition exists for the small honest tool, a counter with a heading and
+a button, which is complete as it stands. Missing some script-built pages is
+acceptable for an advisory; false alarms are not.</p>
+<h2>Not done</h2>
+<ul>
+<li><strong><code>&lt;label&gt;</code> is not in the scripted allowlist.</strong> Its text survives beside the
+control, which reads well enough in Markdown. Allowing <code>&lt;label for&gt;</code> would let
+the marker name its own label, and would help people using screen readers.</li>
+<li><strong>Runtime output.</strong> Showing what a script <em>draws</em> would mean running it on the
+server. The authoring rule (put a sensible starting result in the markup)
+covers most of the need.</li>
+</ul>
