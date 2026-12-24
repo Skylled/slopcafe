@@ -11,7 +11,7 @@
 //
 // Runs under Node's native TS strip via `--experimental-strip-types`.
 
-import { detectAdvisories, SPARSE_TEXT_CHARS } from "../src/advisories.ts";
+import { detectAdvisories, SPARSE_TEXT_CHARS, withoutScripts } from "../src/advisories.ts";
 
 const cases = [
   // [label, input, fakeCleaned, expectStripped[], expectWillNotRender[]]
@@ -261,8 +261,8 @@ for (const [label, input, cleaned, wantStripped, wantWNR] of cases) {
 // QL-871 PR 3: scripted-profile advisories. Pairs are (input, what
 // `sanitize_scripted` emits), so a kept <script> never trips the static rule.
 // ---------------------------------------------------------------------------
-function scriptedCase(label, input, cleaned, extractedTextLength, want) {
-  const got = detectAdvisories(input, cleaned, { profile: "scripted", extractedTextLength });
+function scriptedCase(label, input, cleaned, staticTextLength, want) {
+  const got = detectAdvisories(input, cleaned, { profile: "scripted", staticTextLength });
   const passed = want(got);
   console.log(`${passed ? "ok  " : "FAIL"} ${label}`);
   if (!passed) {
@@ -299,27 +299,46 @@ scriptedCase(
   200,
   (g) => g.stripped.length === 0,
 );
+// The built-by-script advisory. `built(cleaned, n)` is whether it fires.
+const isBuilt = (e) => e.startsWith("body built by script");
+function builtCase(label, cleaned, staticTextLength, fires) {
+  scriptedCase(label, cleaned, cleaned, staticTextLength, (g) =>
+    fires ? g.will_not_render.length === 1 && isBuilt(g.will_not_render[0]) : g.will_not_render.length === 0,
+  );
+}
 scriptedCase(
-  "scripted: empty extracted text → the NO-text advisory",
+  "scripted: an empty shell filled by script → advisory naming NO static text and the remedy",
   `<div id="app"></div><script>render()</script>`,
   `<div id="app"></div><script>render()</script>`,
   0,
-  (g) => g.will_not_render.length === 1 && g.will_not_render[0].includes("NO extracted text"),
+  (g) =>
+    g.will_not_render.length === 1 &&
+    g.will_not_render[0].includes("NO static text outside <script>") &&
+    g.will_not_render[0].includes("in static HTML and let the script enhance it"),
 );
 scriptedCase(
-  "scripted: sparse extracted text → the sparse advisory with the count",
-  `<h1>Calc</h1><script>render()</script>`,
-  `<h1>Calc</h1><script>render()</script>`,
-  4,
-  (g) => g.will_not_render.length === 1 && g.will_not_render[0].includes("sparse extracted text (4 chars)"),
+  "scripted: a bare heading over a built body → advisory with the count",
+  `<h1>Report</h1><div id="app"></div><script>render()</script>`,
+  `<h1>Report</h1><div id="app"></div><script>render()</script>`,
+  7,
+  (g) => g.will_not_render.length === 1 && g.will_not_render[0].includes("only 7 characters of static text"),
 );
-scriptedCase(
-  "scripted: at the threshold, no sparse advisory",
-  `<p>${prose}</p>`,
-  `<p>${prose}</p>`,
-  SPARSE_TEXT_CHARS,
-  (g) => g.will_not_render.length === 0,
-);
+builtCase("scripted: code length never counts as content", `<div id="app"></div><script>${"a();".repeat(500)}</script>`, 0, true);
+builtCase("scripted: a data block beside the script doesn't hide it", `<script type="application/json" id="d">{}</script><script>r()</script>`, 0, true);
+builtCase("scripted: controls that exist only inside script strings don't count", `<div id="app"></div><script>app.innerHTML = "<button>x</button>"</script>`, 0, true);
+builtCase("scripted: at the threshold, no advisory", `<p>x</p><script>r()</script>`, SPARSE_TEXT_CHARS, false);
+builtCase("scripted: one below the threshold fires", `<p>x</p><script>r()</script>`, SPARSE_TEXT_CHARS - 1, true);
+builtCase("scripted: a terse tool with static controls is not built by script", `<h1>Counter</h1><button id="b">+1</button><script>r()</script>`, 14, false);
+builtCase("scripted: short but script-free is not built by script", `<p>Hi</p>`, 2, false);
+builtCase("scripted: only a data block runs nothing", `<p>Hi</p><script type="application/json">{}</script>`, 2, false);
+builtCase("scripted: an emptied <script src> runs nothing", `<p>Hi</p><script></script>`, 2, false);
+{
+  const html = `<style>/* <script> */ .x{}</style><p>a</p><script id="s">var h = "<style>";</script><p>b</p>`;
+  const got = withoutScripts(html);
+  const passed = got === "<p>a</p><p>b</p>";
+  console.log(`${passed ? "ok  " : "FAIL"} withoutScripts: raw text naming the other element doesn't mispair`);
+  if (!passed) { console.log(`  got: ${got}`); fails++; }
+}
 scriptedCase(
   "scripted: on*= still reported (the scripted profile strips it too)",
   `<p>${prose}</p><button onclick="x()">b</button>`,

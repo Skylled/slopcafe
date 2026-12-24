@@ -64,21 +64,32 @@ export type Advisories = {
 export type AdvisoryOptions = {
   profile?: "static" | "scripted";
   /**
-   * Length of the text the version yields to the text channels (`/text`, FTS,
-   * embeddings, packs) — `htmlToMarkdown(cleaned)`, measured by the caller
-   * (this module is regex-only and never loads the WASM). Consulted only for a
-   * scripted version.
+   * Non-whitespace length of the text the version carries OUTSIDE its scripts:
+   * `htmlToMarkdown(withoutScripts(cleaned))`, measured by the caller (this
+   * module is regex-only and never loads the WASM). The full text channel can't
+   * be measured instead, because since awh-md-v4 it includes the code itself.
+   * Consulted only for a scripted version.
    */
-  extractedTextLength?: number;
+  staticTextLength?: number;
 };
 
 /**
- * Below this many non-whitespace characters of extracted text a scripted
- * version is "sparse": its visible body is presumably built by script, which
- * the text channels never run. Accepted, not refused (design §11.2) — the
+ * Below this many non-whitespace characters of static text, a version that runs
+ * script and has no static controls is presumed to build its body at runtime,
+ * which no text channel sees. Accepted, not refused (design §11.2): the
  * advisory is the authoring nudge.
  */
 export const SPARSE_TEXT_CHARS = 80;
+
+/** `<script>` and `<style>` elements, matched in one left-to-right pass so a tag
+ *  name inside either one's raw text can't be taken for a real tag. */
+const RAW_TEXT_ELEMENTS = /<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+
+/** Sanitized HTML minus its scripts and stylesheets: what the document says
+ *  before anything runs. */
+export function withoutScripts(cleaned: string): string {
+  return cleaned.replace(RAW_TEXT_ELEMENTS, "");
+}
 
 export function detectAdvisories(
   input: string,
@@ -114,7 +125,7 @@ export function detectAdvisories(
   }
 
   if (opts.profile === "scripted") {
-    scriptedAdvisories(input, cleaned, opts.extractedTextLength, stripped, will_not_render);
+    scriptedAdvisories(input, cleaned, opts.staticTextLength, stripped, will_not_render);
   }
 
   return { stripped, will_not_render };
@@ -124,6 +135,11 @@ export function detectAdvisories(
 
 /** A `<script …>` start tag carrying a `src` attribute. */
 const SCRIPT_SRC = /<script\b[^>]*\bsrc\s*=/gi;
+/** A `<script>` that runs. The scripted sanitizer drops `type` from exactly the
+ *  classic scripts, so one that kept a type is a data block. */
+const SCRIPT_CLASSIC = /<script\b(?![^>]*\stype=)[^>]*>\s*(?!<\/script|\s)/i;
+/** A control present before any script runs. */
+const STATIC_CONTROL = /<(?:button|input|select|textarea)[\s>]/i;
 /** A `<script>` start tag whose type is the inert `text/plain`. */
 const SCRIPT_TEXT_PLAIN = /<script\b[^>]*\btype\s*=\s*["']?\s*text\/plain\b/gi;
 
@@ -132,14 +148,18 @@ const SCRIPT_TEXT_PLAIN = /<script\b[^>]*\btype\s*=\s*["']?\s*text\/plain\b/gi;
  * any `type` other than classic JavaScript or a JSON/plain data block to the
  * inert `text/plain` (no modules, import maps or speculation rules). Both leave
  * the element in place — so the static `<script>` rule never fires — and both
- * change what runs, so each gets its own line. Sparse extracted text is a
- * `will_not_render` entry: it is the TEXT channels that will not see a body
- * built by script.
+ * change what runs, so each gets its own line.
+ *
+ * A body built by script is a `will_not_render` entry, since it renders for no
+ * reader that doesn't run script. All three conditions are needed to avoid a
+ * false positive: with no running script nothing is being built, and a small
+ * tool with controls in its static HTML (a counter, a timer) is legible as it
+ * stands, however few words it has.
  */
 function scriptedAdvisories(
   input: string,
   cleaned: string,
-  extractedTextLength: number | undefined,
+  staticTextLength: number | undefined,
   stripped: string[],
   will_not_render: string[],
 ): void {
@@ -156,11 +176,15 @@ function scriptedAdvisories(
       `${neutralized} <script type> rewritten to text/plain (no modules, import maps or speculation rules; it will not run)`,
     );
   }
-  if (extractedTextLength !== undefined && extractedTextLength < SPARSE_TEXT_CHARS) {
+  if (
+    staticTextLength !== undefined &&
+    staticTextLength < SPARSE_TEXT_CHARS &&
+    SCRIPT_CLASSIC.test(cleaned) &&
+    !STATIC_CONTROL.test(withoutScripts(cleaned))
+  ) {
+    const found = staticTextLength === 0 ? "NO static text" : `only ${staticTextLength} characters of static text`;
     will_not_render.push(
-      extractedTextLength === 0
-        ? "scripted version has NO extracted text: /text, search, context packs and embeddings never run script, so they see an empty document — put headings and prose in the static HTML and set a title/description"
-        : `scripted version has sparse extracted text (${extractedTextLength} chars): /text, search, context packs and embeddings never run script — put headings and prose in the static HTML and set a title/description`,
+      `body built by script (${found} outside <script>): agents reading /text or read_document, search, and any client that does not run script get the code but not the content it draws — put the real content (headings, prose, a data table, the controls) in static HTML and let the script enhance it`,
     );
   }
 }
