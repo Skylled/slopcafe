@@ -27,9 +27,12 @@ class HealthCommand extends SlopcafeCommand {
   }
 
   String _human(HealthzResponse r) {
+    final o = r.contentOrigin;
     return [
       '${r.ok ? '✓' : '✗'} ${r.service} — ${r.ok ? 'healthy' : 'UNHEALTHY'}',
       '  sanitizer ${r.sanitizerVersion} · storage cap ${r.storageCapBytes} bytes',
+      '  document origins: ${o.mode}${o.reason != null ? ' (${o.reason})' : ''}'
+          ' · scripts ${o.documentScripts ? 'on' : 'off'}',
       '  d1: documents=${r.d1.documents ?? '?'} agents=${r.d1.agents ?? '?'}',
       '  r2: reachable=${r.r2.bucketReachable} sample=${r.r2.sampleObjectCount}',
     ].join('\n');

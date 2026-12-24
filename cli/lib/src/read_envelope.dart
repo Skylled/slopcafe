@@ -39,6 +39,11 @@ import '../api/api.dart';
 /// `converter_v`, which is a truthful `null`: no conversion happens on the HTML
 /// path).
 ///
+/// [scriptProfile] / [currentScriptProfile] come from `X-Script-Profile` /
+/// `X-Doc-Current-Script-Profile`, which only the HTML routes send. A caller
+/// that renders `content` must branch on `script_profile`: `scripted` HTML
+/// carries live `<script>`.
+///
 /// [publicId] is set when the read was addressed by (or resolved to) an id;
 /// [slug] when it was addressed by slug. A `--follow`ed slug read passes
 /// neither: the slug we asked for is the *retired* one, so echoing it as the
@@ -53,6 +58,8 @@ Map<String, dynamic> renderedReadEnvelope({
   String? sanitizerV,
   String? converterV,
   String? contentType,
+  String? scriptProfile,
+  String? currentScriptProfile,
 }) {
   // On the HTML path no converter runs at all, so `null` is the *answer*, not a
   // gap — emit the key (same as src/mcp.ts) to keep the shape stable across
@@ -68,6 +75,9 @@ Map<String, dynamic> renderedReadEnvelope({
     if (version != null) 'version': version,
     if (sanitizerV != null) 'sanitizer_v': sanitizerV,
     if (converterV != null || converterKnownAbsent) 'converter_v': converterV,
+    if (scriptProfile != null) 'script_profile': scriptProfile,
+    if (currentScriptProfile != null)
+      'current_script_profile': currentScriptProfile,
     if (contentType != null) 'content_type': contentType,
   };
 }
@@ -98,6 +108,7 @@ Map<String, dynamic> sourceReadEnvelope(
     'version': r.versionNo,
     'sanitizer_v': r.sanitizerV,
     'converter_v': null,
+    'script_profile': r.scriptProfile,
     'stripped': r.stripped,
     'will_not_render': r.willNotRender,
     'title': r.title,

@@ -12,6 +12,8 @@ import 'config.dart';
 import 'errors.dart';
 import 'output.dart';
 import 'paths.dart';
+import 'read_envelope.dart';
+import 'script_profile.dart';
 
 /// Implemented by the runner so commands can reach the (injectable) process
 /// environment without a hard dependency on the runner type. Keeping it an
@@ -151,6 +153,63 @@ abstract class SlopcafeCommand extends Command<int> {
   /// the stdout form are byte-identical.
   void emitJson(Object? json, String? outPath) =>
       emitBody(utf8.encode('${Output.encodeJson(json)}\n'), outPath);
+
+  /// Emit a rendered read (`read --as text|html`, `get`): the raw bytes
+  /// normally, the read envelope under `--json` — both through the `-o`-aware
+  /// path. Shared so `get` stays `read --slug … --as html` by another name.
+  ///
+  /// A [followed] **slug** read omits `slug` from the envelope: the name we
+  /// asked for may be the *retired* one, so echoing it as the served document's
+  /// own slug would be a lie (and the target's `public_id` isn't on the wire to
+  /// use instead). An id read can't redirect, so its `public_id` always stands.
+  ///
+  /// Scripted HTML draws a stderr warning in both modes and even after an
+  /// explicit `--accept-scripted`: the flag says the caller wants the bytes,
+  /// not that whoever later opens the file knows what is in it.
+  ///
+  /// [keyless] marks a read that sent no key. `GET /s/:slug` answers such a
+  /// request as it answers a browser — with the viewer page, whose iframe loads
+  /// the document — so a keyless slug read is not the document at all.
+  void emitRendered(
+    ReadResult r, {
+    required String format,
+    String? id,
+    String? slug,
+    required bool followed,
+    bool keyless = false,
+    required String? outPath,
+  }) {
+    out.detail(r.version != null ? 'version v${r.version}' : 'version unknown');
+    if (globals.json) {
+      emitJson(
+        renderedReadEnvelope(
+          content: r.text,
+          format: format,
+          publicId: id,
+          slug: followed ? null : slug,
+          version: r.version,
+          sanitizerV: r.sanitizerVersion,
+          converterV: r.converterVersion,
+          contentType: r.contentType,
+          scriptProfile: r.scriptProfile,
+          currentScriptProfile: r.currentScriptProfile,
+        ),
+        outPath,
+      );
+    } else {
+      emitBody(r.body, outPath);
+    }
+    if (format == 'html') {
+      if (keyless && slug != null) {
+        out.warn(
+          'no key was sent, so the server returned the viewer page for '
+          '/s/$slug, not the document\'s own HTML — set --key or SLOPCAFE_KEY',
+        );
+      }
+      final warning = liveScriptWarning(r.scriptProfile, outPath: outPath);
+      if (warning != null) out.warn(warning);
+    }
+  }
 
   /// Parse an integer-valued option, or null when it wasn't passed. Shared so
   /// every numeric knob (`--limit`, `--budget`, `--max-docs`) reports the same

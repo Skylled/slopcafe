@@ -76,6 +76,8 @@ class UpdateCommand extends SlopcafeCommand {
         integrity: argResults!['integrity'] as bool,
       );
       out.result(res.toJson(), () => _human(res));
+      reportWriteProfile(out, argResults!, res,
+          previous: _profileAtPreflight);
       _warnIfReadersLag(res);
       return ExitCodes.ok;
     } finally {
@@ -97,12 +99,17 @@ class UpdateCommand extends SlopcafeCommand {
   /// `slopcafe list`/`find` carry `published_ver` on every row for the rest.
   int? _servedAtPreflight;
 
+  /// The replaced version's script profile, when the preflight reported one.
+  /// Null under `--force` or an explicit `--if-match` (no preflight runs).
+  String? _profileAtPreflight;
+
   Future<String> _resolveIfMatch(SlopcafeClient client, String id) async {
     if (argResults!['force'] as bool) return '*';
     final value = (argResults!['if-match'] as String).trim();
     if (value.toLowerCase() == 'auto') {
       final p = await client.versionPointers(id);
       final v = p.current;
+      _profileAtPreflight = p.scriptProfile;
       if (p.served != null && p.served != v) _servedAtPreflight = p.served;
       out.detail('--if-match auto resolved to "v$v"');
       return '"v$v"';
@@ -151,7 +158,8 @@ class UpdateCommand extends SlopcafeCommand {
             : '✓ updated ${r.title ?? '(untitled)'}  → v${r.version}',
       )
       ..writeln('  ${r.url}')
-      ..write('  ${r.sizeBytes} bytes · sanitizer ${r.sanitizerV}');
+      ..write('  ${r.sizeBytes} bytes · sanitizer ${r.sanitizerV}'
+          ' · profile ${r.scriptProfile}');
     if (r.sourceSha256 != null) b.write(' · sha256 ${shortSha(r.sourceSha256)}');
     if (r.modified) b.write('\n  ⚠ sanitizer modified your input');
     if (r.stripped.isNotEmpty) b.write('\n  stripped: ${r.stripped.join(', ')}');
