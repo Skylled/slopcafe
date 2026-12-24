@@ -95,6 +95,10 @@ const listing = {
   current_author_client_id: null,
   current_size: 2048,
   current_source_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  // Migration 0023: two notes waiting for an agent, none for the operator.
+  open_notes_for_agent: 2,
+  open_notes_for_operator: 0,
+  last_note_at: "2026-06-03T09:00:00.000Z",
   revoked_at: null,
   title: "My document",
   description: null,
@@ -148,6 +152,10 @@ const revokedListing = {
   // pins that both profile fields are nullable, the codegen footgun.)
   current_script_profile: null,
   published_script_profile: null,
+  // Revoke purges notes and zeroes the counters in the same batch.
+  open_notes_for_agent: 0,
+  open_notes_for_operator: 0,
+  last_note_at: null,
 };
 
 const hit = { ...listing, score: 1.5, matched_field: "title", snippet: "[My] document" };
@@ -934,11 +942,15 @@ const EXPECTED_CODES = [
   "gone",
   "integrity_mismatch",
   "internal",
+  "invalid_note",
   "invalid_slug",
   "invalid_status",
   "invalid_visibility",
   "misconfigured",
   "not_found",
+  "note_already_resolved",
+  "note_not_found",
+  "notes_full",
   "precondition_failed",
   "precondition_required",
   "scripted_version_requires_promote",

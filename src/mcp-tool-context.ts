@@ -9,7 +9,7 @@ import type { Env } from "./env.js";
 import type { WaitUntil } from "./vector-io.js";
 
 /**
- * The slice of {@link McpServer} the eleven tool registrations use. Declared as
+ * The slice of {@link McpServer} the twelve tool registrations use. Declared as
  * the method type itself so every call site is still checked against the SDK's
  * real overloads — the gate narrows *which* tools register, never *how*.
  */

@@ -89,7 +89,7 @@ body_at() { # body_at <url> <method> — raw response body
 # Everything except view_document: the embedded viewer is opt-in while UI hosts
 # render long documents badly (DEFAULT_MCP_TOOLS in src/mcp-toolset.ts).
 ALL=$(mcp_at "$B/mcp" tools/list)
-ck "no ?tools= → ten tools (the default set)" "10" "$(echo "$ALL" | jq -r '.result.tools | length')"
+ck "no ?tools= → eleven tools (the default set)" "11" "$(echo "$ALL" | jq -r '.result.tools | length')"
 ck "  ...and view_document is NOT among them" "false" \
   "$(echo "$ALL" | jq -r '[.result.tools[].name] | contains(["view_document"])')"
 
@@ -119,12 +119,14 @@ ck "?toolset=reader exposes the four default read-side tools" \
   "list_documents load_context_pack read_document search_documents" \
   "$(echo "$READER" | jq -r '[.result.tools[].name] | sort | join(" ")')"
 AUTHOR=$(mcp_at "$B/mcp?toolset=author" tools/list)
-ck "?toolset=author exposes reads plus document mutations, not credential minting" "9" \
+ck "?toolset=author exposes reads plus document mutations, not credential minting" "10" \
   "$(echo "$AUTHOR" | jq -r '.result.tools | length')"
 ck "  ...and omits create_publish_credential" "false" \
   "$(echo "$AUTHOR" | jq -r '[.result.tools[].name] | contains(["create_publish_credential"])')"
+ck "  ...add_document_note is in author" "true" \
+  "$(echo "$AUTHOR" | jq -r '[.result.tools[].name] | contains(["add_document_note"])')"
 FULL=$(mcp_at "$B/mcp?toolset=full" tools/list)
-ck "?toolset=full explicitly exposes all eleven tools" "11" \
+ck "?toolset=full explicitly exposes all twelve tools" "12" \
   "$(echo "$FULL" | jq -r '.result.tools | length')"
 ck "  ...and full is the preset escape hatch to the embedded viewer" "true" \
   "$(echo "$FULL" | jq -r '[.result.tools[].name] | contains(["view_document"])')"

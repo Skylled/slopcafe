@@ -4,7 +4,7 @@
 /** Document addressing + envelope helpers shared by the MCP tools: the visibility/publication echo, the write-target resolver, and the read_document envelope. */
 
 import type { Visibility } from "./access.js";
-import type { DocumentListing, McpReadDocumentResponse, OutboundLink } from "./contract.js";
+import type { DocumentListing, DocumentNote, McpReadDocumentResponse, OutboundLink } from "./contract.js";
 import { findSlugTombstoneCore } from "./document-slug.js";
 import { resolvePublicIdBySlug } from "./document-query.js";
 import type { Env } from "./env.js";
@@ -56,6 +56,8 @@ export async function currentEcho(
   current_author_id: string | null;
   current_author_name: string | null;
   current_author_client_id: string | null;
+  open_notes_for_agent: number;
+  open_notes_for_operator: number;
 }> {
   const row = await findDocumentByPublicIdCore(env, publicId);
   return {
@@ -65,6 +67,8 @@ export async function currentEcho(
     current_author_id: row?.current_author_id ?? null,
     current_author_name: row?.current_author_name ?? null,
     current_author_client_id: row?.current_author_client_id ?? null,
+    open_notes_for_agent: row?.open_notes_for_agent ?? 0,
+    open_notes_for_operator: row?.open_notes_for_operator ?? 0,
   };
 }
 
@@ -220,6 +224,13 @@ export function readEnvelope(input: {
   // 0016 / issue #40): who links here + where this doc links, with states.
   backlinks?: DocumentListing[];
   outbound_links?: OutboundLink[];
+  // Migration 0023: the counts always (an agent about to rewrite a document must
+  // learn that feedback is waiting without knowing to ask), the notes themselves
+  // only under include_notes.
+  open_notes_for_agent: number;
+  open_notes_for_operator: number;
+  notes?: DocumentNote[];
+  notes_omitted?: number;
 }): Record<string, unknown> {
   const envelope: Record<string, unknown> = {
     public_id: input.public_id,
@@ -235,6 +246,8 @@ export function readEnvelope(input: {
     slug: input.slug,
     status: input.status,
     superseded_by: input.superseded_by,
+    open_notes_for_agent: input.open_notes_for_agent,
+    open_notes_for_operator: input.open_notes_for_operator,
   };
   if (input.content !== undefined) envelope.content = input.content;
   if (input.diff !== undefined) envelope.diff = input.diff;
@@ -255,5 +268,7 @@ export function readEnvelope(input: {
   if (input.history !== undefined) envelope.history = input.history;
   if (input.backlinks !== undefined) envelope.backlinks = input.backlinks;
   if (input.outbound_links !== undefined) envelope.outbound_links = input.outbound_links;
+  if (input.notes !== undefined) envelope.notes = input.notes;
+  if (input.notes_omitted !== undefined) envelope.notes_omitted = input.notes_omitted;
   return envelope;
 }

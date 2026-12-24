@@ -9,9 +9,11 @@
 // fake DOM can't prove (real user-activation propagation, Safari, the confirm
 // bar's focus behaviour) is in the PR's staging checklist.
 
+import { MAX_RESPONSE_BODY_BYTES, MAX_RESPONSE_DATA_BYTES } from "../src/note-input.ts";
 import {
   LINK_VALIDATOR_SRC,
   REQUIRE_USER_ACTIVATION,
+  RESPONSE_CHECK_SRC,
   scriptedPrelude,
   VIEWER_BRIDGE_SCRIPT,
 } from "../src/viewer-bridge.ts";
@@ -175,7 +177,7 @@ function el(tag) {
   return e;
 }
 
-function makeViewer({ docOrigin = DOC, activation = true, withFrame = true } = {}) {
+function makeViewer({ docOrigin = DOC, activation = true, withFrame = true, respond = null, cookie = "", status = 201, overflow = false } = {}) {
   const sent = [];
   const contentWindow = { postMessage(m, target) { sent.push({ m: structuredClone(m), target }); } };
   const frame = el("iframe");
@@ -183,6 +185,16 @@ function makeViewer({ docOrigin = DOC, activation = true, withFrame = true } = {
   if (docOrigin !== null) frame.setAttribute("data-doc-origin", docOrigin);
   frame.setAttribute("data-content-host", "slopcafe.tech");
   frame.setAttribute("src", `${docOrigin}/d/${ID}/raw`);
+  if (respond) {
+    frame.setAttribute("data-respond", respond.path);
+    frame.setAttribute("data-version", respond.version);
+  }
+  const fetches = [];
+  const fetch = (url, init) => {
+    fetches.push({ url, init });
+    return status === null ? Promise.reject(new Error("offline")) : Promise.resolve({ status });
+  };
+  const sized = (tag) => Object.assign(el(tag), { scrollTop: 0, clientHeight: 200, scrollHeight: overflow ? 1000 : 200 });
   const body = el("body");
   const docListeners = {};
   const document = {
@@ -191,7 +203,8 @@ function makeViewer({ docOrigin = DOC, activation = true, withFrame = true } = {
       if (sel === "iframe[data-doc-origin]") return withFrame && docOrigin !== null ? frame : null;
       return null;
     },
-    createElement: el,
+    cookie,
+    createElement: sized,
     addEventListener(t, fn) { (docListeners[t] ??= []).push(fn); },
     removeEventListener(t, fn) { docListeners[t] = (docListeners[t] ?? []).filter((x) => x !== fn); },
   };
@@ -210,8 +223,8 @@ function makeViewer({ docOrigin = DOC, activation = true, withFrame = true } = {
   const timers = [];
   const setTimeout = (fn, ms) => { timers.push({ fn, ms }); return timers.length; };
   const clearTimeout = (id) => { if (timers[id - 1]) timers[id - 1].fn = () => {}; };
-  new Function("window", "document", "navigator", "history", "setTimeout", "clearTimeout", VIEWER_BRIDGE_SCRIPT)(
-    window, document, navigator, history, setTimeout, clearTimeout,
+  new Function("window", "document", "navigator", "history", "setTimeout", "clearTimeout", "fetch", VIEWER_BRIDGE_SCRIPT)(
+    window, document, navigator, history, setTimeout, clearTimeout, fetch,
   );
   const post = (data, { source = contentWindow, origin = docOrigin } = {}) => {
     for (const fn of winListeners.message ?? []) fn({ source, origin, data });
@@ -219,7 +232,8 @@ function makeViewer({ docOrigin = DOC, activation = true, withFrame = true } = {
   const runTimers = (ms) => {
     for (const t of timers.splice(0)) if (t.ms <= ms) t.fn(); else timers.push(t);
   };
-  return { sent, post, body, frame, winListeners, ua, history, loc, runTimers, timers };
+  const key = (k) => { for (const fn of docListeners.keydown ?? []) fn({ key: k }); };
+  return { key, fetches, sent, post, body, frame, winListeners, ua, history, loc, runTimers, timers };
 }
 const msg = (type, extra = {}) => ({ ns: "slopcafe.viewer", v: 1, type, ...extra });
 const results = (v) => v.sent.filter((s) => s.m.type === "viewer:open-link-result").map((s) => s.m);
@@ -237,7 +251,7 @@ const textOf = (n) => [n.textContent, ...n.children.map(textOf)].join(" ");
   const v = makeViewer();
   check("hello sent at load, to the exact doc origin", v.sent[0]?.target, DOC);
   check("hello shape", v.sent[0]?.m.type, "viewer:hello");
-  check("hello advertises capabilities", v.sent[0]?.m.capabilities, { openLink: true, fragmentSync: true });
+  check("hello advertises capabilities", v.sent[0]?.m.capabilities, { openLink: true, fragmentSync: true, respond: true });
 
   // Wrong source / origin / shape → silently dropped.
   v.post(msg("doc:open-link", { url: "https://example.com/", reqId: "a" }), { source: {} });
@@ -338,6 +352,130 @@ const textOf = (n) => [n.textContent, ...n.children.map(textOf)].join(" ");
   v.ua.isActive = false;
   v.post(msg("doc:set-fragment", { fragment: "#later" }));
   check("fragment without activation ignored", v.history.calls.length, 1);
+}
+
+// ---- responses: window.slopcafe.respond → a confirm bar → a note ----------------------
+
+const flush = () => new Promise((r) => setImmediate(r));
+const respondResults = (v) => v.sent.filter((s) => s.m.type === "viewer:respond-result").map((s) => s.m);
+const rbar = (v) => v.body.children.find((c) => c.className.includes("sc-respond")) ?? null;
+const all = (n) => [n, ...n.children.flatMap(all)];
+const button = (v, label) => all(rbar(v)).find((n) => n.tagName === "BUTTON" && n.textContent === label) ?? null;
+const box = (v) => all(rbar(v)).find((n) => n.className === "sc-box") ?? null;
+const OPERATOR = { respond: { path: `/d/${ID}/respond`, version: "4" }, cookie: "a=b; awh_csrf=nonce123" };
+
+{
+  const checkResponse = new Function(`${RESPONSE_CHECK_SRC}; return slopcafeCheckResponse;`)();
+  const verdict = (d) => { const r = checkResponse(d); return r.ok ? "ok" : r.reason; };
+  const deep = {}; deep.self = deep;
+  for (const [name, d, want] of [
+    ["a body", { body: "yes" }, "ok"],
+    ["body + object", { body: "yes", data: { a: 1 } }, "ok"],
+    ["body + array", { body: "yes", data: [1, 2] }, "ok"],
+    ["null data", { body: "yes", data: null }, "ok"],
+    ["no body", {}, "invalid_request"],
+    ["blank body", { body: " \n" }, "invalid_request"],
+    ["non-string body", { body: { a: 1 } }, "invalid_request"],
+    ["control character", { body: "a\u0007b" }, "invalid_request"],
+    ["lone surrogate", { body: "a\ud800b" }, "invalid_request"],
+    ["string data", { body: "x", data: "str" }, "invalid_request"],
+    ["Date data (serializes to a string)", { body: "x", data: new Date(0) }, "invalid_request"],
+    ["cyclic data", { body: "x", data: deep }, "invalid_request"],
+    ["body at the limit", { body: "a".repeat(MAX_RESPONSE_BODY_BYTES) }, "ok"],
+    ["body over the limit", { body: "a".repeat(MAX_RESPONSE_BODY_BYTES + 1) }, "too_large"],
+    ["body over the limit in BYTES", { body: "é".repeat(MAX_RESPONSE_BODY_BYTES / 2 + 1) }, "too_large"],
+    ["data over the limit", { body: "x", data: ["a".repeat(MAX_RESPONSE_DATA_BYTES)] }, "too_large"],
+  ]) check(`respond check: ${name} → ${want}`, verdict(d), want);
+}
+{
+  // The operator: nothing leaves until a person clicks Save, and what is sent is what was shown.
+  const v = makeViewer(OPERATOR);
+  v.post(msg("doc:respond", { body: "Ship <b>it</b>\u202e", data: { pick: "B\u200b", n: 2 }, reqId: "r1" }));
+  check("respond: bar shown, nothing sent, nothing answered", [rbar(v) !== null, v.fetches.length, respondResults(v).length], [true, 0, 0]);
+  const shown = box(v).textContent;
+  check("respond: body is shown as literal text", shown.startsWith("Ship <b>it</b>"), true);
+  check("respond: hidden characters are made visible", [shown.includes("[U+202E]"), shown.includes("[U+200B]"), /[\u202e\u200b]/.test(shown)], [true, true, false]);
+  check("respond: the data is shown", [shown.includes('"pick"'), shown.includes('"n": 2')], [true, true]);
+  check("respond: the safe button has focus", button(v, "Don't save").focused === true, true);
+  const s = button(v, "Save");
+  s.dispatch("click");
+  check("respond: Save is inert before it arms", v.fetches.length, 0);
+  v.post(msg("doc:respond", { body: "second", reqId: "r2" }));
+  check("respond: one at a time", respondResults(v).at(-1), { type: "viewer:respond-result", ok: false, reqId: "r2", reason: "busy", ns: "slopcafe.viewer", v: 1 });
+  v.post(msg("doc:open-link", { url: "https://example.com/", reqId: "l1" }));
+  check("respond: a link can't cover the bar", results(v).at(-1).reason, "busy");
+  v.runTimers(700);
+  s.dispatch("click");
+  s.dispatch("click");
+  check("respond: one click, one request", v.fetches.length, 1);
+  const { url, init } = v.fetches[0];
+  check("respond: the request", [url, init.method, init.credentials, init.redirect, init.headers["x-csrf-token"], init.headers["content-type"]],
+    [`/d/${ID}/respond`, "POST", "same-origin", "error", "nonce123", "application/json"]);
+  check("respond: sends the version on screen and exactly what was shown", JSON.parse(init.body), { version: 4, body: "Ship <b>it</b>\u202e", data: { pick: "B\u200b", n: 2 } });
+  await flush();
+  check("respond: saved → ok, once", respondResults(v).filter((r) => r.reqId === "r1"), [{ type: "viewer:respond-result", ok: true, reqId: "r1", ns: "slopcafe.viewer", v: 1 }]);
+  check("respond: says it saved", textOf(rbar(v)).includes("Saved to this document's notes"), true);
+  v.runTimers(4000);
+  check("respond: bar closes itself, no second answer", [rbar(v), respondResults(v).filter((r) => r.reqId === "r1").length], [null, 1]);
+}
+{
+  // A long response must be scrolled to its end before Save arms.
+  const v = makeViewer({ ...OPERATOR, overflow: true });
+  v.post(msg("doc:respond", { body: "x\n".repeat(400), reqId: "s1" }));
+  v.runTimers(700);
+  const s = button(v, "Save");
+  s.dispatch("click");
+  check("respond: unread overflow keeps Save disarmed", [v.fetches.length, s.getAttribute("aria-disabled"), textOf(rbar(v)).includes("Scroll to the end")], [0, "true", true]);
+  box(v).scrollTop = 800;
+  box(v).dispatch("scroll");
+  s.dispatch("click");
+  check("respond: arms once the end was seen", v.fetches.length, 1);
+}
+{
+  // The document learns ONE thing, and only on success: every other ending is the same bytes.
+  const endings = {};
+  const run = async (name, opts, act) => {
+    const v = makeViewer(opts);
+    v.post(msg("doc:respond", { body: "x", reqId: "e" }));
+    await act(v);
+    await flush();
+    endings[name] = JSON.stringify(respondResults(v));
+    return v;
+  };
+  const click = (label) => (v) => button(v, label).dispatch("click");
+  const save = (v) => { v.runTimers(700); button(v, "Save").dispatch("click"); };
+  const visitor = await run("visitor dismisses", {}, click("Dismiss"));
+  check("respond: a visitor's page has no Save and never fetches", visitor.fetches.length, 0);
+  await run("operator declines", OPERATOR, click("Don't save"));
+  await run("operator, Escape", OPERATOR, (v) => v.key("Escape"));
+  await run("operator, timeout", OPERATOR, (v) => v.runTimers(120000));
+  await run("visitor, timeout", {}, (v) => v.runTimers(120000));
+  await run("session expired", { ...OPERATOR, status: 401 }, save);
+  await run("csrf refused", { ...OPERATOR, status: 403 }, save);
+  await run("note cap", { ...OPERATOR, status: 409 }, save);
+  await run("network failure", { ...OPERATOR, status: null }, save);
+  for (const [name, got] of Object.entries(endings)) {
+    check(`respond: ${name} → the one "unavailable" answer`, JSON.parse(got), [{ type: "viewer:respond-result", ok: false, reqId: "e", reason: "unavailable", ns: "slopcafe.viewer", v: 1 }]);
+  }
+  const a = makeViewer({}), b = makeViewer(OPERATOR);
+  check("respond: visitor and operator shells say the same hello", a.sent, b.sent);
+  const w = makeViewer({});
+  w.post(msg("doc:respond", { body: "x", reqId: "q" }));
+  check("respond: a visitor's request is not answered early (timing would tell)", [respondResults(w).length, button(w, "Save"), textOf(rbar(w)).includes("signed-in operator")], [0, null, true]);
+}
+{
+  const v = makeViewer({ ...OPERATOR, activation: false });
+  v.post(msg("doc:respond", { body: "x", reqId: "n" }));
+  check("respond: no user activation → refused, no bar", [rbar(v), respondResults(v).at(-1).reason], [null, "no_user_activation"]);
+  const bad = makeViewer({ ...OPERATOR, respond: { path: "/admin/agents", version: "4" } });
+  bad.post(msg("doc:respond", { body: "x", reqId: "p" }));
+  check("respond: any path but /d/<id>/respond is not a Save", button(bad, "Save"), null);
+  const o = makeViewer(OPERATOR);
+  o.post(msg("doc:respond", { body: "x", reqId: "o" }), { origin: "https://evil.example" });
+  o.post(msg("doc:respond", { body: "x", reqId: "o" }), { source: {} });
+  check("respond: another origin or window is ignored", [rbar(o), respondResults(o).length], [null, 0]);
+  const off = makeViewer({ ...OPERATOR, docOrigin: null });
+  check("respond: inert without data-doc-origin", (off.winListeners.message ?? []).length, 0);
 }
 
 // ---- the prelude ----------------------------------------------------------------------

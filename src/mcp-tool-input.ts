@@ -17,6 +17,17 @@ export const coerceInt = <T extends z.ZodTypeAny>(inner: T, description: string)
     .preprocess((v) => (typeof v === "string" && v.trim() !== "" ? Number(v) : v), inner)
     .describe(description);
 
+/** `include_notes` sits beside boolean include_* knobs, so a caller will send
+ *  `true`; take it as "open" rather than failing the read. */
+export const coerceNotesState = <T extends z.ZodTypeAny>(inner: T, description: string) =>
+  z
+    .preprocess((v) => {
+      if (v === true || v === "true") return "open";
+      if (v === false || v === "false") return undefined;
+      return v;
+    }, inner)
+    .describe(description);
+
 export const coerceBool = <T extends z.ZodTypeAny>(inner: T, description: string) =>
   z
     .preprocess((v) => (v === "true" ? true : v === "false" ? false : v), inner)

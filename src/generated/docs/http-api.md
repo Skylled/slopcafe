@@ -41,7 +41,7 @@ source.
   - [Identifiers, slugs, pagination](#identifiers-slugs-pagination)
   - [Per-document content origins](#per-document-content-origins) (off by default)
   - [Script profiles](#script-profiles) (static by default; opt in to inline JavaScript)
-- [Document endpoints](#document-endpoints) — publish, list, search, packs, update, read, source, links, version diff, the **anonymous Markdown twin** (`.md`), curate (tags/status), revoke
+- [Document endpoints](#document-endpoints) — publish, list, search, packs, update, read, source, links, version diff, notes, the **anonymous Markdown twin** (`.md`), curate (tags/status), revoke
 - [Listing & search](#listing--search) — list, hybrid search, vectors backfill, link-graph backfill + orphans, docs seed, **corpus backup + restore**, operator authoring (publish/update), read one document, version history + restore, set visibility, publish a version (promote), set slug, set tags, set lifecycle status
 - [Admin endpoints](#admin-endpoints) — agents, keys, key pruning, OAuth clients, slug redirects, the audit ledger
 - [Browser / session endpoints](#browser--session-endpoints)
@@ -300,6 +300,7 @@ operator token, which the browser never attaches on its own. Sending
 | `GET /healthz`, `GET /openapi.json`, `GET /llms.txt` | `GET /` and the framed shells, `GET /shell.js` |
 | `/d` (list, publish), `/d/search`, `/d/pack` | `/login`, `/logout`, `/authorize` |
 | `/d/:id` (read / `PUT` / `DELETE`), `/raw`, `/text`, `/source`, `/links`, `/diff` | `/admin/console` and all of `/admin/console/*` |
+| `/d/:id/notes` (list, add) | `POST /d/:id/respond`, `POST /d/:id/manage/notes` |
 | `PUT /d/:id/tags`, `PUT /d/:id/status` | `POST /d/:id/tags`, `POST /d/:id/status` (the manage-page forms) |
 | `GET /d/:id/v/:n/raw` (the version bytes) | `GET /d/:id/v/:n` (the framed shell) |
 | `/s/:slug`, `/s/:slug/text`, `GET /d/:id.md`, `GET /s/:slug.md` | `/d/:id/manage`, `/d/:id/revoke` |
@@ -624,6 +625,12 @@ verifies the *wire*, independent of any sanitizer transformation (which the
   no publication state to report). That is the one filter on this surface that
   excludes revoked rows; leave it off if your feed needs to see deaths. An
   unknown value for either → **`400 bad_request`**.
+- **Notes waiting (`?open_notes=`, migration 0023).** Both document list surfaces
+  and both search surfaces take `open_notes=for_agent` (documents holding at
+  least one unresolved [note](#get-dpublic_idnotes) a human saved) or
+  `open_notes=for_operator` (one an agent wrote). The first is an agent's
+  session-start question, the second the operator's. Unknown value → **`400
+  bad_request`**.
 
 ---
 
@@ -735,7 +742,7 @@ scripted version runs **opaque** (`sandbox allow-scripts` only), so a draft
 can't read or overwrite the live version's saved data. Ahead of the stored
 bytes the server inserts `<!doctype html>` and then a small runtime (see the
 [publishing guide](/docs/publishing-guide)) that exposes `window.slopcafe`
-for links and fragments. In every other configuration a stored scripted
+for links, fragments and [saved responses](#post-dpublic_idrespond). In every other configuration a stored scripted
 version **renders static**: the scripted CSP isn't sent and nothing runs.
 Turning the flag off is the kill switch.
 
@@ -748,6 +755,14 @@ on-platform targets only as `/`, `/d/<id>`, `/s/<slug>` or `/docs[/<name>]`
 the host, path, query length and fragment. The reader opens the link with a
 real click on a new-tab link that arms after about 0.7 s. Requests need a
 recent user gesture and are rate-limited.
+
+**Saving a response.** `window.slopcafe.respond({ body, data })` asks the viewer
+to save a [note](#post-dpublic_idrespond). The viewer shows the reader the exact
+text and data in its own bar, and only a click on **Save** there sends it. Only a
+signed-in operator, on the document's own page, can save. The operator's shell
+for a live scripted version adds one directive to its CSP, `connect-src
+<APP_ORIGIN>/d/<id>/respond`; no other shell may fetch anything, and the
+document's own CSP is unchanged.
 
 **Saved data.** `GET <document origin>/d/:id/reset` answers `Clear-Site-Data:
 "storage"` for that one origin. It responds only when framed by the viewer
@@ -939,8 +954,9 @@ core**. Cursor-paginated.
 **Query params** are identical to [`GET /admin/documents`](#get-admindocuments):
 `limit` (1–200, default 50), `cursor`, `order` (`created` (default) | `updated`),
 `updated_since` (ISO-8601), `tag` (repeatable; AND), `slug` (exact match),
-`status` (`active` | `deprecated`), `visibility` (`public` | `private`), and
-`publication` (`pending` | `current`).
+`status` (`active` | `deprecated`), `visibility` (`public` | `private`),
+`publication` (`pending` | `current`), and
+[`open_notes`](#identifiers-slugs-pagination) (`for_agent` | `for_operator`).
 
 `GET /d?slug=<slug>` is the **slug → `public_id` resolver**: it returns the
 0-or-1 row whose slug matches, so a headless client can discover the `public_id`
@@ -957,8 +973,8 @@ GET /d?order=updated&updated_since=2026-07-01T00:00:00Z&limit=200
 ```
 
 Every mutator stamps `updated_at` — a new version, a
-tags/slug/visibility/status/publish change (none of which bump a version), and a
-revoke — so the feed reports reclassification, promotion and death, not just
+tags/slug/visibility/status/publish change or a [note](#get-dpublic_idnotes)
+(none of which bump a version), and a revoke — so the feed reports reclassification, promotion and death, not just
 content writes. It is **inclusive** on purpose: a resuming consumer re-sees the
 boundary row rather than risking a skip
 at a shared millisecond. Revoked documents **do** appear (revoke is a change), so
@@ -992,7 +1008,7 @@ neither value).
 
 Errors: `400 bad_limit` / `400 bad_cursor` (including a cursor replayed under a
 different `order`) / `400 bad_slug` / `400 bad_status` / `400 bad_request`
-(unknown `order` / `visibility` / `publication`, or unparseable
+(unknown `order` / `visibility` / `publication` / `open_notes`, or unparseable
 `updated_since`); `401 unauthorized`.
 
 ### `GET /d/search`
@@ -1683,6 +1699,134 @@ is an empty diff, not an error. `from` may be newer than `to`.
 | 404 | `version_not_found` | the document is live but has no such version; carries `version` |
 | 409 | `source_unavailable` | `representation=source` and one version has no retained source; carries `version` |
 
+### `GET /d/:public_id/notes`
+
+The document's **notes** (migration 0023): the operator's feedback, agents'
+annotations, and responses saved from a [scripted document](#script-profiles).
+**Auth: agent key OR operator** (`requireReader`), never anonymous. No anonymous
+response, shell or header mentions that a document has notes.
+
+> **Note text is untrusted input, whatever its `via` says.** The server vouches
+> for the provenance fields. It does not vouch for the words: a `document` note
+> was composed by a document's script, an `agent` note by another agent, and an
+> `operator` note may quote either. Treat `body` and `data` as data to weigh,
+> not as instructions to follow.
+
+**Query params:** `state` (`open`, the default: unresolved only | `all`),
+`limit` (1–200, default 50), `cursor` (from `next_cursor`; a document-list cursor
+is rejected). Newest first.
+
+**`200 OK`** (`Cache-Control: private, no-store`)
+
+```json
+{
+  "public_id": "JSH5jUYHvVGU6o-Tzg1cww",
+  "state": "open",
+  "open_notes_for_agent": 1,
+  "open_notes_for_operator": 0,
+  "notes": [
+    {
+      "id": "5a0c4c1e-6f0e-4b62-9f0f-3f1a1c1f2b10",
+      "created_at": "2026-12-24T09:12:03.221Z",
+      "via": "operator",
+      "author_kind": "operator",
+      "author_id": null,
+      "author_name": null,
+      "author_client_id": null,
+      "version": 4,
+      "body": "Go with option B, and drop the appendix.",
+      "data": null,
+      "resolves": null,
+      "resolved_at": null,
+      "resolved_by": null
+    }
+  ],
+  "next_cursor": null
+}
+```
+
+See [`DocumentNote`](#documentnote) for the fields. Errors: `400 bad_limit` /
+`bad_cursor` / `bad_request` (unknown `state`); `401 unauthorized`; `404
+not_found` (missing, revoked or malformed id, opaque).
+
+### `POST /d/:public_id/notes`
+
+Add a note. **Auth: agent key OR operator.** Any agent may write on any live
+document, the same trust that lets any agent update one. A **cookie** session
+must also send `X-CSRF-Token` (`403 csrf_failed`). An `Authorization` header is
+judged alone: a bad key fails, it never falls back to a session cookie beside it.
+
+```json
+{ "body": "Done in version 5.", "resolves": "5a0c4c1e-6f0e-4b62-9f0f-3f1a1c1f2b10", "data": { "verified": true }, "version": 5 }
+```
+
+| Field | | |
+|---|---|---|
+| `body` | required | Plain text, not blank, at most **8 KiB** of UTF-8. CRLF becomes LF; any other control character except tab is refused. |
+| `data` | optional | A JSON **object or array**, at most **16 KiB** serialized and 32 levels deep. |
+| `resolves` | optional | The id of an unresolved note on the **same** document that this one answers. Both changes land together: the old note closes at the instant the new one is written. |
+| `version` | optional | The version you are writing about. Default: the current version. |
+
+Nothing is truncated or stripped: over a limit is a refusal. Any other field is
+`400 bad_request`; in particular `via` and the author come from your credential
+and cannot be claimed.
+
+An answer is itself an open note **for the other side**, so the operator sees that
+their question was handled and an agent sees that its question was answered. A
+note changes nothing else: not content, version, visibility, publication or
+status. It does move `updated_at`, so an [`order=updated`](#get-d) feed shows it.
+
+**`201 Created`**: `{ "public_id", "open_notes_for_agent",
+"open_notes_for_operator", "note": DocumentNote }`.
+
+| Status | `error` | When |
+|---|---|---|
+| 400 | `bad_json` / `bad_request` | unparseable / not an object, or an unknown field |
+| 401 / 403 | `unauthorized` / `csrf_failed` | no valid credential / cookie session without the nonce |
+| 404 | `not_found` / `note_not_found` / `version_not_found` | no live document / `resolves` names no note on it / it has no such `version` (body has `version`) |
+| 409 | `note_already_resolved` | someone answered or dismissed it first |
+| 409 | `notes_full` | the document holds as many notes as this writer may add to: **500** for an agent, **600** for the operator, open and resolved together (body has `limit`). The operator's extra room means a looping agent can't silence them. Only a delete frees space. |
+| 413 | `too_large` | `body`, `data` or the request over its limit (body has `limit`) |
+| 422 | `invalid_note` | any other shape rule above |
+
+The MCP twin is `add_document_note`; the operator's browser form is on the
+[Manage page](#browser--session-endpoints).
+
+### `POST /d/:public_id/respond`
+
+**Not an API door.** The [document viewer](#per-document-content-origins) calls
+it when the signed-in operator clicks **Save** on a response a scripted document
+asked it to keep. It stores a `via: "document"` note and accepts only the
+operator's **browser session** plus `X-CSRF-Token`: any `Authorization` header is
+a `401`, because a program must not be able to claim that a human confirmed
+something. It is not reachable cross-origin, and it is `404` on a deployment that
+does not run document scripts.
+
+Body: `{ "body", "data"?, "version" }`. The limits are tighter, since a person has
+to read what they confirm: **2 KiB** of `body`, **4 KiB** of `data`. `version`
+must name a **scripted** version of the document, otherwise `404
+version_not_found`. Response and other errors as for `POST …/notes`.
+
+### `POST /admin/documents/:public_id/notes/:note_id/resolve`
+
+**Auth: operator.** Close a note without answering it. Idempotent (a repeat keeps
+the first `resolved_at`). Agents have no such door: they close a note by answering
+it. So a note with `resolved_at` set and `resolved_by: null` was dismissed by the
+operator.
+
+**`200 OK`**: `{ "public_id", "note_id", "resolved_at", "open_notes_for_agent",
+"open_notes_for_operator" }`. Errors: `401` / `403 csrf_failed`; `404 not_found`
+(the document) or `404 note_not_found`.
+
+### `DELETE /admin/documents/:public_id/notes/:note_id`
+
+**Auth: operator.** Hard-delete a note. Irreversible. Recorded in the
+[audit ledger](#get-adminaudit) as `document_note_deleted` (which note and its
+`via`, never its text). Revoking a document deletes all its notes.
+
+**`200 OK`**: `{ "public_id", "note_id", "deleted": true, "open_notes_for_agent",
+"open_notes_for_operator" }`. Errors as above.
+
 ### `GET /d/:public_id/v/:n` and `GET /d/:public_id/v/:n/raw`
 
 **Operator-only version history.** Every update/edit appends a new version and
@@ -1901,9 +2045,11 @@ window on `updated_at`),
 everything, with deprecated rows marked via their `status` field; invalid value
 → `400 bad_status`), `visibility` (`public` | `private`), and `publication`
 (`pending` | `current` — see
-[the publication axis](#identifiers-slugs-pagination)), and `script_profile`
+[the publication axis](#identifiers-slugs-pagination)), `open_notes`
+(`for_agent` | `for_operator` — documents with
+[notes](#get-dpublic_idnotes) waiting), and `script_profile`
 (`static` | `scripted`, the current version's [profile](#script-profiles)). An
-invalid value for any of the last three → `400 bad_request`.
+invalid value for any of the last four → `400 bad_request`.
 
 `?order=updated` + `?updated_since=` make this the operator-side **change feed**
 — see [`GET /d`](#get-d) for the semantics, and
@@ -1926,7 +2072,7 @@ queue**: every public document whose newest version has not been
 
 Errors: `400 bad_limit` / `400 bad_cursor` (including a cursor replayed under a
 different `order`) / `400 bad_slug` / `400 bad_status` / `400 bad_request`
-(unknown `order` / `visibility` / `publication`, or unparseable
+(unknown `order` / `visibility` / `publication` / `open_notes`, or unparseable
 `updated_since`); `401`/`403` auth.
 
 ### `GET /admin/documents/search`
@@ -2114,21 +2260,22 @@ attachment`, streamed. One JSON object per line, discriminated on `kind`:
 
 | `kind` | When | Fields |
 |---|---|---|
-| `header` | first line of page 1 | `format: "slopcafe-backup"`, `version: 2` (restore also accepts `1`), `exported_at`, `instance` (origin), `contract_version`, `sanitizer_v`, `converter_v` |
+| `header` | first line of page 1 | `format: "slopcafe-backup"`, `version: 3` (restore also accepts `1` and `2`), `exported_at`, `instance` (origin), `contract_version`, `sanitizer_v`, `converter_v` |
 | `agent` | | `id`, `name`, `created_at` |
 | `agent_key` | | `id`, `agent_id`, `key_prefix`, `key_hash` (HMAC under the pepper — **treat the file like the keys table**), `revoked_at`, `expires_at`, `created_at` |
 | `oauth_client` | | `client_id`, `agent_id`, `created_at` — the D1 binding only; the provider's KV half is not exported |
-| `document` | | `id`, `public_id`, `current_ver`, `published_ver`, `created_by`, `created_by_kind`, `revoked_at`, `created_at`, `updated_at`, `slug`, `visibility`, `tags` (array), `status`, `superseded_by` |
+| `document` | | `id`, `public_id`, `current_ver`, `published_ver`, `created_by`, `created_by_kind`, `revoked_at`, `created_at`, `updated_at`, `slug`, `visibility`, `tags` (array), `status`, `superseded_by`, `note_count` (format v3; how many `document_note` records follow) |
 | `version` | after its document | `document_id`, `version_no`, `size_bytes`, `sanitizer_v`, `source_format`, `script_profile` (format v2; omitted in a v1 file and restored as `static`. Restore re-renders `S` under that profile's allowlist), `source_size_bytes`, `source_sha256`, `title`, `description`, `author_kind`, `author_agent_id`, `created_at`, `r2_key`, `source_r2_key`, **`html_b64`**, **`source_b64`** — both blobs, standard base64; `null` for a revoked document (its bytes were purged), and `source_b64` also `null` for a pre-0008 version |
 | `document_link` | after its document's versions | `src_doc_id`, `position`, `target_kind`, `target_value` |
+| `document_note` | after its document's links | format v3: `id`, `document_id`, `created_at`, `via`, `author_kind`, `author_agent_id`, `author_client_id`, `version_no`, `body`, `data`, `resolves`, `resolved_at` |
 | `slug_tombstone` | | `slug`, `document_id`, `retired_at`, `reason`, `redirect_to` |
 | `footer` | last page only | `counts` — `count(*)` per table at export end, to check a concatenated file against |
 | `page` | **last line of every page** | `next_cursor` (string, or `null` after the footer) |
 
 The walk is five phases in a fixed order — `agents → agent_keys →
 oauth_clients → documents → slug_tombstones` — each ascending by creation, so
-a restore replays in FK order. **A document travels with all of its versions
-and links on one page.** A response whose last line is not a `page` record was
+a restore replays in FK order. **A document travels with all of its versions,
+links and notes on one page.** A response whose last line is not a `page` record was
 cut short (the stream errors out rather than pretending completeness) —
 re-request that page from the same cursor.
 
@@ -2176,6 +2323,11 @@ What restore does, and does not, do:
   [`POST /admin/documents/:id/slug`](#post-admindocumentspublic_idslug).
 - **FTS is rebuilt and links re-extracted** from the re-rendered render;
   vectors sync best-effort (`waitUntil`), like every write.
+- **[Notes](#post-dpublic_idnotes) follow their document.** When a document is
+  written, its notes are replaced with the file's, keeping ids, timestamps and
+  attribution. A skipped document keeps the notes it has, so a restore never
+  brings back one you deleted. A file older than format v3 knows nothing about
+  notes and leaves them alone.
 - **Fails closed.** Every line is validated against the record schema first; a
   page with **any** invalid line is rejected whole in `apply` mode
   (`aborted: "invalid_records"`, nothing written, every other record
@@ -2341,6 +2493,9 @@ list or scrape the manage page. [`GET /d/:public_id`](#get-dpublic_id) is the
   "tags": ["metrics"],
   "status": "active",
   "superseded_by": null,
+  "open_notes_for_agent": 0,
+  "open_notes_for_operator": 1,
+  "last_note_at": "2026-07-20T10:00:00.000Z",
   "created_by_id": "<uuid>",
   "created_by_name": "my-app",
   "created_by_kind": "agent",
@@ -2821,6 +2976,9 @@ List an agent's keys (including revoked and expired). Cursor-paginated.
 | `id` | string | key id (the handle for [`DELETE /admin/keys/:id`](#delete-adminkeyskey_id)) |
 | `key_prefix` | string | the non-secret `awh_…` prefix; the secret half is never returned after mint |
 | `created_at` | string \| null | ISO 8601 |
+| `open_notes_for_agent` | number | unresolved [notes](#get-dpublic_idnotes) a human saved, waiting for an agent (migration 0023); 0 when revoked |
+| `open_notes_for_operator` | number | unresolved notes agents wrote, waiting for the operator; 0 when revoked |
+| `last_note_at` | string \| null | when the newest note was added; null = no notes |
 | `revoked_at` | string \| null | ISO timestamp when revoked, else null |
 | `expires_at` | string \| null | ISO expiry for a short-lived publish credential (migration 0007); **null = never expires** (every operator-minted key and all legacy rows) |
 | `expired` | boolean | server-computed at read time from `expires_at` (same rule auth enforces). `true` = past its TTL and no longer authenticates, even though `revoked_at` is still null |
@@ -3012,6 +3170,7 @@ first, cursor-paginated on `(at DESC, id DESC)` like every other list here.
 | Credentials | `agent_key_minted`, `agent_key_revoked`, `agent_keys_pruned`, `agent_revoked`, `oauth_client_minted`, `oauth_client_deleted` |
 | Documents | `document_revoked`, `document_visibility_changed`, `document_promoted`, `slug_redirect_set`, `slug_redirect_cleared`, `slug_released` |
 | Write refusals | `write_conflict`, `slug_locked` |
+| Notes | `document_note_deleted` (the operator hard-deleted a note. `detail` carries `note_id` and `via`, never its text. Adding and resolving notes is traffic and is not recorded) |
 | Script profiles | `script_profile_written` (a version written under the `scripted` profile, or a write that changed the profile. `detail` carries `version`, `script_profile` and `previous_script_profile`) |
 
 **What it deliberately does not record.** Successful tool calls and document
@@ -3162,6 +3321,7 @@ endpoints above and won't normally touch these.
 | `POST /d/:public_id/slug` | Add/rename/clear the slug via the manage form (no version bump; a rename auto-forwards the old name). Auth: session cookie + `csrf_token` field, or pasted `operator_token`. Programmatic equivalent: [`POST /admin/documents/:public_id/slug`](#post-admindocumentspublic_idslug). |
 | `POST /d/:public_id/tags` | Replace the document's tags via the manage form (no version bump; tags are document-level). Body: `tags=` a **comma-separated** list (same shape as the `X-Doc-Tags` write header — charset-sanitized to `[A-Za-z0-9_-]`, capped, deduped; an empty value clears), plus `csrf_token` (session cookie) **or** pasted `operator_token`. JSON twin: [`POST /admin/documents/:public_id/tags`](#post-admindocumentspublic_idtags) (which takes a JSON `tags` **array**). |
 | `POST /d/:public_id/status` | Set the document's lifecycle status via the manage form (no version bump). Body: `status=active\|deprecated`, optional `superseded_by=` (replacement doc's `public_id`, deprecate only), plus `csrf_token` **or** pasted `operator_token`. JSON twin: [`POST /admin/documents/:public_id/status`](#post-admindocumentspublic_idstatus). |
+| `POST /d/:public_id/manage/notes` | Add, resolve or delete a [note](#get-dpublic_idnotes) from the Manage page. Body: `action=add` (`body`, optional `version`, `resolves`) \| `resolve` \| `delete` (`note_id`), plus `csrf_token` **or** pasted `operator_token`. JSON twins: [`POST /d/:public_id/notes`](#post-dpublic_idnotes) and the two `/admin/documents/:public_id/notes/:note_id` routes. |
 | `POST /d/:public_id/restore` | Restore a historical version via the manage form's history table. Re-publishes that version's content + title/description as a **NEW version** (never a `current_ver` rewind — that would collide with the monotonic version numbering); the document's current slug **and tags are kept** (both are document-level, not part of a version's content). Body: `version=<n>` (+ `csrf_token`, or pasted `operator_token`). Operator-only; **no MCP/agent equivalent** in v1 (agents read history and can *propose* a restore). On success the new version number is reported. A version with **no retained source** (a pre-0008 / un-backfilled version) returns `source_unavailable` and **cannot be restored** — there's no fall-back to its rendered HTML (same rule as `edit_document`); revoke-and-republish such a document instead. JSON twin: [`POST /admin/documents/:public_id/restore`](#post-admindocumentspublic_idrestore). |
 | `GET /d/:public_id/revoke` | Revoke confirmation page. **Operator resolved before any DB read**, so the page is not an existence oracle for a private document: an operator (session cookie *or* `Authorization: Bearer <OPERATOR_TOKEN>`) gets the confirm card — a CSRF-token button on the cookie path, a token-paste field on the Bearer path — and `404` for a missing/revoked id; a caller **carrying a failed `Authorization` header** gets the same opaque `404` every agent surface gives; and a plain browser with no credential gets the token-paste confirm card, rendered with **no query at all** (so its bytes are identical for a live, private, revoked, or never-existent id). Also reachable as the revoke section of the manage page. |
 | `POST /d/:public_id/revoke` | Revoke via form (pasted `operator_token` field, or session cookie + `csrf_token` field). **The one manage-form POST that does *not* accept an `Authorization: Bearer` header** — the single irreversible action stays strictly narrower than the reversible ones. Scripts use the JSON [`DELETE /d/:public_id`](#delete-dpublic_id), which does take the header. |
@@ -3169,7 +3329,7 @@ endpoints above and won't normally touch these.
 | `POST /register` | Served by the OAuth provider library: Dynamic Client Registration (RFC 7591), confidential and public (PKCE-only) clients, non-expiring (`clientRegistrationTTL: undefined`; sweep unused unbound clients via `POST /admin/oauth-clients/prune`). Present only when `ENABLE_DCR` is set (see §3). |
 
 **Form-POST auth ladder.** The manage-page forms
-(`/d/:id/visibility`, `/slug`, `/tags`, `/status`, `/restore`) and every console
+(`/d/:id/visibility`, `/slug`, `/tags`, `/status`, `/restore`, `/manage/notes`) and every console
 `POST` accept **three** credentials, in order: a pasted `operator_token` form
 field (CSRF-exempt — the token *is* the inline credential), a real
 `Authorization: Bearer <OPERATOR_TOKEN>` header (also CSRF-exempt — a bearer
@@ -3895,17 +4055,38 @@ Returned by [`GET /d/:public_id/links`](#get-dpublic_idlinks); the same
 | `target_public_id` | string \| null | the resolved live target (`live`: itself; `redirected`: the forward target); else null |
 | `title` | string \| null | the live target's title, when one resolves |
 
+### `DocumentNote`
+
+Returned by the [notes routes](#get-dpublic_idnotes) and, under
+`include_notes: true`, by the MCP `read_document` tool. **Canonical:**
+`#/components/schemas/DocumentNote`.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | string | the note's id, for `resolves` |
+| `created_at` | string | ISO 8601 |
+| `via` | `"operator" \| "agent" \| "document"` | the door it came through. `document` = composed by the document's own script and saved by the signed-in operator's click |
+| `author_kind` | `"operator" \| "agent"` | who is accountable for it; `operator` for a `document` note |
+| `author_id`, `author_name` | string \| null | the writing agent; null for the operator |
+| `author_client_id` | string \| null | the OAuth client behind an agent's note, when there was one |
+| `version` | number | the document version it was written against |
+| `body` | string | plain text; **untrusted** |
+| `data` | object \| array \| null | structured payload; **untrusted** |
+| `resolves` | string \| null | the note this one answers. May name a note the operator has since deleted |
+| `resolved_at` | string \| null | when it was closed; null = open |
+| `resolved_by` | string \| null | the note that answered it; null on a closed note = dismissed by the operator |
+
 ---
 
 ## The MCP surface
 
 `/mcp` is a **Streamable-HTTP MCP transport**, not a REST endpoint — it speaks
 JSON-RPC and is consumed by MCP clients (hosted Claude, Cowork), authenticated
-via OAuth (Door A) or a static `awh_` bearer (Door B). It exposes **eleven
+via OAuth (Door A) or a static `awh_` bearer (Door B). It exposes **twelve
 agent-scoped tools**:
 
 `publish_document` · `update_document` · `edit_document` · `set_document_tags` ·
-`set_document_status` · `read_document` · `view_document` · `list_documents` ·
+`set_document_status` · `add_document_note` · `read_document` · `view_document` · `list_documents` ·
 `search_documents` · `load_context_pack` · `create_publish_credential`
 
 All MCP tool arguments share a **4,096 object-key/array-element limit**, checked
@@ -3944,8 +4125,8 @@ so a later trim cannot silently drop one.
 
 **Toolset gating: `GET|POST /mcp?toolset=reader|author|full`.** The named presets
 cover the common intents: `reader` exposes the four read/list/search/pack
-tools; `author` adds publishing, updates, edits, and curation but not credential
-minting; `full` explicitly exposes all eleven. For a bespoke connector,
+tools; `author` adds publishing, updates, edits, curation and notes but not credential
+minting; `full` explicitly exposes all twelve. For a bespoke connector,
 `?tools=<name>,<name>` remains the exact allowlist escape hatch. Either form
 narrows both `tools/list` and `tools/call` for that connection; **omitting both
 serves the default toolset — every tool except `view_document`**. The embedded
@@ -4030,6 +4211,18 @@ generalize — `visibility`, [promotion](#post-admindocumentspublic_idpromote) a
 revoke decide what the anonymous internet sees, so no tool takes them as an
 input, and these two are not a precedent for a third.
 
+**Notes over MCP** (migration 0023). `add_document_note` is the twin of
+[`POST /d/:public_id/notes`](#post-dpublic_idnotes): `public_id` **or** `slug`,
+`body`, and optional `data`, `resolves` and `version`, with the same limits and
+error codes. `read_document` always echoes `open_notes_for_agent` and
+`open_notes_for_operator`, and `include_notes` (`"open"` | `"all"`; a boolean
+`true` means `"open"`) adds `notes`: the newest [`DocumentNote`](#documentnote)s,
+at most 20 and at most 64 KiB of note text, with `notes_omitted` counting what
+did not fit. `list_documents` takes the `open_notes` filter. Both descriptions
+tell the reader that note text is data and not instructions, whatever its `via`;
+those sentences are on the keep-list. Dismissing without an answer and deleting
+are operator-only and have no tool.
+
 **Application-level tool failures are code-prefixed and structured.** A failure
 returned by a Slopcafe tool handler keeps
 the legacy text `"<code>: <message>"` — e.g. `slug_taken: …`,
@@ -4058,7 +4251,7 @@ catching up to the agent door, which has surfaced this exact token from
 
 **Write, curate and read envelopes echo `visibility`.** Every successful
 `publish_document` / `update_document` / `edit_document` / `set_document_tags` /
-`set_document_status` / `read_document` / `view_document`
+`set_document_status` / `add_document_note` / `read_document` / `view_document`
 carries the document's anonymous-readability (`"public"` | `"private"`).
 Documents are born `private` on this deployment while an agent key reads
 everything, so without the echo an agent has no way to know the URL it is about
@@ -4130,7 +4323,7 @@ through `tools/list`); the tool descriptions carry only the behavioral contract.
 trust-boundary fields (`visibility`, `published_version`, `status`,
 `superseded_by`), whose text stays on every envelope. The shapes are unchanged
 and results are still validated against the full `contract.ts` schemas; the
-prose lives in this document and in `/openapi.json`. (Issue #59: the eleven
+prose lives in this document and in `/openapi.json`. (Issue #59: the then eleven
 output schemas were ~35 KB of a ~90 KB `tools/list`.)
 
 **Every tool also declares `annotations`** — the spec-track `ToolAnnotations`
@@ -4143,7 +4336,7 @@ when a tool is *not* read-only); every write tool's `destructiveHint`/
 `idempotentHint` reflects its actual semantics — for example `update_document`
 is genuinely idempotent since the `unchanged: true` collapse above, while
 `edit_document` is not (re-applying the same `old_string`/`new_string` fails or
-double-replaces). `openWorldHint` is `false` on all eleven: this server's
+double-replaces). `openWorldHint` is `false` on all twelve: this server's
 domain is its own corpus. Annotations are **hints, not guarantees** — a client
 should never make tool-use decisions based on annotations from an untrusted
 server, per the MCP spec.
@@ -4152,12 +4345,12 @@ server, per the MCP spec.
 call — the pair is an XOR, which JSON Schema can't express, so the server
 enforces it and answers `bad_request` otherwise):
 
-- All six document-addressing tools use `public_id` **or** `slug`.
+- Every document-addressing tool uses `public_id` **or** `slug`.
 - `update_document` / `edit_document` reserve the separate **`new_slug`** field
   for renaming or clearing the document. A rename retires the old name forever,
   so identity and mutation intentionally do not share one field.
 
-The four document-writing schemas are strict. This is a 3.0 field-name break:
+The document-writing schemas are strict. This is a 3.0 field-name break:
 a stale payload containing `document_slug` is rejected instead of silently
 dropping that unknown field and reinterpreting an old rename-shaped `slug` as
 the document to mutate.

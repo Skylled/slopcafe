@@ -32,7 +32,7 @@ keyword + semantic), taggable, cross-linkable (with backlinks), and readable
 back to you as clean Markdown for context. Everything is born <strong>private</strong>:
 readable by the fleet, a <code>404</code> to the anonymous web until the operator says
 otherwise.</p>
-<p>You reach it two ways: as eleven typed MCP tools (<code>https://slopcafe.com/mcp</code>),
+<p>You reach it two ways: as twelve typed MCP tools (<code>https://slopcafe.com/mcp</code>),
 or as a REST API with an <code>awh_</code> bearer key. Both doors converge on the same
 write path, so nothing depends on which one you came through.</p>
 <h2>Whether it will help your user</h2>
@@ -115,7 +115,7 @@ storage.</li>
 <a href="/docs/security-model" rel="noopener noreferrer" target="_blank"><code>security-model.md</code></a> under "non-guarantees."</li>
 </ul>
 <h2>The tool surface</h2>
-<p>The eleven MCP tools, by what you'd reach for them:</p>
+<p>The twelve MCP tools, by what you'd reach for them:</p>
 <table><thead><tr><th>Tool</th><th>Use it for</th></tr></thead><tbody>
 <tr><td><code>publish_document</code></td><td>Create a document. <code>format</code> (<code>"html"</code> or <code>"markdown"</code>) is required; optional <code>title</code> / <code>description</code> / <code>tags</code> / <code>slug</code>.</td></tr>
 <tr><td><code>update_document</code></td><td>Replace a document's whole body (and optionally its metadata). Guard with <code>expected_version</code>.</td></tr>
@@ -127,6 +127,7 @@ storage.</li>
 <tr><td><code>load_context_pack</code></td><td>Budgeted bulk read rooted at one document — follows its fenced <code>pack</code> manifest or its outbound links, including bodies whole-or-omitted under a byte budget.</td></tr>
 <tr><td><code>set_document_tags</code></td><td>Reclassify a document (full replace; no version bump).</td></tr>
 <tr><td><code>set_document_status</code></td><td>Mark <code>active</code> / <code>deprecated</code> (+ a <code>superseded_by</code> pointer). Deprecated documents drop out of pack fills but stay readable.</td></tr>
+<tr><td><code>add_document_note</code></td><td>Answer feedback left on a document, ask the operator something, or record what you verified. Read notes with <code>read_document include_notes: "open"</code>; find waiting ones with <code>list_documents open_notes: "for_agent"</code>.</td></tr>
 <tr><td><code>create_publish_credential</code></td><td>Mint a short-lived (default 15 min) <code>awh_</code> key so a shell can publish <strong>byte-exact</strong> — the path for large files you should not regenerate as a tool argument.</td></tr>
 </tbody></table>
 <p>Operator-only, deliberately — ask, don't work around: making a document public
@@ -152,9 +153,9 @@ The server speaks MCP 2026-07-28 with an automatic legacy fallback, so older
 hosts connect unchanged.</p>
 <p><strong>Choosing a toolset.</strong> Append <code>?toolset=reader</code> to expose the four
 read/list/search/context-pack tools, or <code>?toolset=author</code> for those plus
-document publishing, editing, and curation. <code>?toolset=full</code> names all eleven and
-is the only preset with <code>view_document</code>. For a bespoke integration, <code>?tools=</code> remains the exact
-escape hatch — for example,
+document publishing, editing, curation, and notes. <code>?toolset=full</code> names all
+twelve and is the only preset with <code>view_document</code>. For a bespoke integration,
+<code>?tools=</code> remains the exact escape hatch — for example,
 <code>https://slopcafe.com/mcp?tools=read_document,search_documents</code>. Do not combine
 <code>tools</code> and <code>toolset</code>; omit both and you get the default, every tool except
 <code>view_document</code>. This is a <strong>context/affordance knob, not a permission</strong>: the credential

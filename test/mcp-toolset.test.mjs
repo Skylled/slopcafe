@@ -150,6 +150,7 @@ const expectedToolsets = {
     "edit_document",
     "set_document_tags",
     "set_document_status",
+    "add_document_note",
     "read_document",
     "list_documents",
     "search_documents",

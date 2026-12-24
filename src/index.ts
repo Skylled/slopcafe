@@ -30,6 +30,9 @@
  *   GET  /d/:public_id/v/:n/raw         — operator-only: sanitized bytes of historical version n (iframe src; Bearer-only when CONTENT_ORIGIN is set)
  *   GET  /d/:public_id/text             — agent-auth: Markdown derivation (for agents reading as context)
  *   GET  /d/:public_id/source           — agent-auth: retained unsanitized source S (for read-source → edit → republish)
+ *   GET  /d/:public_id/notes            — agent/operator-auth: notes on a live doc (?state=open|all; cursor-paginated)
+ *   POST /d/:public_id/notes            — agent/operator-auth (cookie needs X-CSRF-Token): add a note, optionally resolving another
+ *   POST /d/:public_id/respond          — operator COOKIE session + X-CSRF-Token only: save a scripted doc's response as a note (called by /shell.js)
  *   GET  /d/:public_id/links            — agent/operator-auth: link-graph neighborhood — backlinks + outbound link health (issue #40)
  *   GET  /d/:public_id/diff             — agent/operator-auth: unified diff between two versions (?from=&to=&representation=&format=)
  *   GET  /s/:slug                       — shell page direct (slug stays in the bar) or raw bytes — same content negotiation + visibility gate as /d/:public_id (private → 404 to anon, slug stays claimed)
@@ -42,6 +45,7 @@
  *   POST /d/:public_id/slug             — operator-auth via form field: add/rename/clear the slug (no version bump; rename auto-forwards)
  *   POST /d/:public_id/status           — operator-auth via form field: set lifecycle status active|deprecated (no version bump)
  *   POST /d/:public_id/promote          — operator-auth via form field: publish version n (what a PUBLIC doc renders)
+ *   POST /d/:public_id/manage/notes     — operator-auth via form field: add / resolve / delete a note (the manage page's Notes panel)
  *   POST /d/:public_id/restore          — operator-auth via form field: restore historical version n as a new version
  *   GET  /d/:public_id/revoke           — operator-paste confirmation form (HTML)
  *   POST /d/:public_id/revoke           — operator-auth via form field: revoke + purge
@@ -52,7 +56,7 @@
  *                                          /d uses). Optional ?tools=a,b or
  *                                          ?toolset=reader|author|full narrows
  *                                          the toolset for that connection
- *                                          (absent = all eleven; bad or
+ *                                          (absent = all twelve; bad or
  *                                          conflicting selector → 400). See
  *                                          src/mcp.ts + src/mcp-toolset.ts.
  *   GET|POST /authorize                 — consent UI for Door A (src/authorize.ts).
@@ -87,6 +91,8 @@
  *   POST   /admin/documents/:public_id/slug    — operator adds/renames/clears a live doc's slug (rename auto-forwards)
  *   POST   /admin/documents/:public_id/tags    — operator replaces a live doc's tags (no version bump)
  *   POST   /admin/documents/:public_id/status  — operator sets a live doc's lifecycle status (active|deprecated; no version bump)
+ *   POST   /admin/documents/:public_id/notes/:note_id/resolve — operator dismisses a note without answering it
+ *   DELETE /admin/documents/:public_id/notes/:note_id — operator hard-deletes a note
  *   POST   /admin/vectors/backfill             — operator backfills/reconciles the Vectorize index
  *   POST   /admin/links/backfill               — operator backfills the link graph from stored renders (issue #40)
  *   POST   /admin/docs/seed                   — operator seeds the bundled platform docs into the corpus (issue #4)
@@ -195,6 +201,7 @@ import type { ErrorCode, SourceFormat } from "./contract.js";
 import { allowDocumentScripts, contentOriginConfig, SCRIPTS_DISABLED_MESSAGE } from "./content-origin.js";
 import { corsAllowedOrigins, normalizeOrigin, resolveAllowedOrigin, withCors } from "./cors.js";
 import { handleLogin, handleLogout } from "./login.js";
+import { addNote, deleteNote, listNotes, resolveNote, respondFromDocument } from "./notes-http.js";
 import { requireOperator } from "./session.js";
 import { MAX_INPUT_BYTES, publishDocumentCore, updateDocumentCore } from "./document-write.js";
 import { revokeDocumentCore } from "./document-revoke.js";
@@ -213,6 +220,7 @@ import { sanitizerVersion } from "./sanitizer.js";
 import { toRevokeResponse, toWriteResponse } from "./wire.js";
 import {
   handleRevokeForm,
+  handleNotesForm,
   handlePromoteForm,
   handleRestoreForm,
   handleSlugForm,
@@ -370,7 +378,7 @@ const innerHandler: ExportedHandler<Env> = {
         maybeSeedPlatformDocs(env, url.origin, ctx.waitUntil.bind(ctx));
         // Optional toolset gating (issues #59/#65): `?tools=a,b` names an exact
         // subset, while `?toolset=reader|author|full` selects a stable preset;
-        // absent = all eleven. Combining the knobs or misspelling either is
+        // absent = all twelve. Combining the knobs or misspelling either is
         // rejected HERE, before the MCP transport, so a typo in a
         // host's configured URL fails at connect time with a message naming
         // the bad name — a silently narrowed toolset would surface months
@@ -536,6 +544,14 @@ const innerHandler: ExportedHandler<Env> = {
       if (path.startsWith("/admin/documents/") && path.endsWith("/restore") && method === "POST") {
         const publicId = path.slice("/admin/documents/".length, -"/restore".length);
         return await restoreDocumentVersion(publicId, request, env, ctx);
+      }
+      // Document notes, the operator half (migration 0023): dismiss or hard-delete
+      // one note. Agents close a note by answering it (POST /d/:id/notes).
+      const noteRoute = /^\/admin\/documents\/([^/]+)\/notes\/([^/]+)(\/resolve)?$/.exec(path);
+      if (noteRoute) {
+        const [, publicId, noteId, resolve] = noteRoute;
+        if (resolve && method === "POST") return await resolveNote(publicId!, noteId!, request, env);
+        if (!resolve && method === "DELETE") return await deleteNote(publicId!, noteId!, request, env, waitUntil);
       }
       if (path.startsWith("/admin/agents/")) {
         const rest = path.slice("/admin/agents/".length);
@@ -747,6 +763,13 @@ const innerHandler: ExportedHandler<Env> = {
           return await serveLinks(tail.slice(0, slash), request, env);
         } else if (method === "GET" && tail.slice(slash) === "/diff") {
           return await serveDiff(tail.slice(0, slash), request, env);
+        } else if (tail.slice(slash) === "/notes" && (method === "GET" || method === "POST")) {
+          // Document notes (migration 0023). Credentialed both ways.
+          const id = tail.slice(0, slash);
+          return method === "GET" ? await listNotes(id, request, env) : await addNote(id, request, env);
+        } else if (method === "POST" && tail.slice(slash) === "/respond") {
+          // The scripted viewer's save, behind the operator's browser session.
+          return await respondFromDocument(tail.slice(0, slash), request, env);
         } else if (method === "PUT" && tail.slice(slash) === "/tags") {
           // The AGENT-reachable classification writes (JSON), deliberately PUT
           // rather than POST: POST on these two paths is already taken by the
@@ -765,6 +788,8 @@ const innerHandler: ExportedHandler<Env> = {
           return await serveManageDiff(tail.slice(0, slash), request, env);
         } else if (method === "GET" && tail.slice(slash) === "/manage/source") {
           return await serveManageSource(tail.slice(0, slash), request, env);
+        } else if (method === "POST" && tail.slice(slash) === "/manage/notes") {
+          return await handleNotesForm(tail.slice(0, slash), request, env, waitUntil);
         } else if (method === "POST" && tail.slice(slash) === "/visibility") {
           return await handleVisibilityForm(tail.slice(0, slash), request, env, waitUntil);
         } else if (method === "POST" && tail.slice(slash) === "/slug") {
@@ -826,7 +851,7 @@ const innerHandler: ExportedHandler<Env> = {
  * its opener. Pure header addition on an HTML response; never touches status
  * or body, and a deployment without scripts gets no header at all.
  */
-const OPERATOR_PAGE_RE = /^\/d\/[A-Za-z0-9_-]{22}\/(?:manage(?:\/(?:diff|source))?|revoke|visibility|slug|tags|status|restore|promote)$/;
+const OPERATOR_PAGE_RE = /^\/d\/[A-Za-z0-9_-]{22}\/(?:manage(?:\/(?:diff|source|notes))?|revoke|visibility|slug|tags|status|restore|promote)$/;
 function withOperatorPageIsolation(inner: ExportedHandler<Env>): ExportedHandler<Env> {
   return {
     async fetch(

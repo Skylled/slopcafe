@@ -1,0 +1,130 @@
+<h1>Document notes: a way back from the reader</h1>
+<p><strong>Status: BUILT</strong> (migration 0023). This note holds the reasoning and the threat
+model. The wire contract is in <a href="/docs/http-api" rel="noopener noreferrer" target="_blank"><code>http-api.md</code></a>, and the agent's
+side of the loop is in the <a href="/docs/publishing-guide" rel="noopener noreferrer" target="_blank">publishing guide</a>.</p>
+<h2>1. Problem</h2>
+<p>An agent publishes, a human reads, and the answer has nowhere to go. It ends up
+in a chat the next session never sees. A decision page can show three options but
+can't record which one was picked.</p>
+<p>A <strong>note</strong> is a short plain-text message attached to a document. Three doors can
+write one, and the door is recorded as <code>via</code>:</p>
+<table><thead><tr><th><code>via</code></th><th>Door</th><th>Author</th></tr></thead><tbody>
+<tr><td><code>operator</code></td><td>the Manage page, or the operator's credential over HTTP</td><td>operator</td></tr>
+<tr><td><code>agent</code></td><td>an agent key over HTTP, or MCP <code>add_document_note</code></td><td>that agent</td></tr>
+<tr><td><code>document</code></td><td>a scripted document asked, and the signed-in operator clicked <strong>Save</strong> in the viewer</td><td>operator</td></tr>
+</tbody></table>
+<h2>2. Model</h2>
+<ul>
+<li><strong>Attached to the document, about a version.</strong> Notes survive updates. Each
+records the version it was written against, so "the chart is wrong" stays
+meaningful after a fix.</li>
+<li><strong>Open or resolved.</strong> Answering a note (<code>resolves</code>) closes it, and the answer is
+itself open <em>for the other side</em>. That one rule gives both sides an inbox and
+needs no thread model.</li>
+<li><strong>Agents close notes only by answering.</strong> The operator can also dismiss one
+silently. So <code>resolved_at</code> set with no answer always means the operator did it,
+and an agent can't quietly bury feedback.</li>
+<li><strong>Reject, never repair.</strong> Over a limit or malformed is a coded error. Nothing is
+truncated or stripped, since nobody downstream could tell that it was.</li>
+<li><strong>Counters are recounted, not incremented.</strong> <code>open_notes_for_agent</code> and
+<code>open_notes_for_operator</code> live on the document row so lists stay one query. Every
+note write recomputes them in the same batch, so they can't drift.</li>
+<li><strong>The operator keeps some room.</strong> Agents may fill 500 notes on a document, the
+operator 600, so a looping agent can't use up the space needed to say stop.</li>
+<li><strong>A note changes nothing else</strong>: no bytes, version, visibility, publication or
+status. It does move <code>updated_at</code>, so it appears in a change feed.</li>
+</ul>
+<h2>3. Threat model</h2>
+<p><strong>Notes carry untrusted text into an agent's context.</strong> This is the main risk, and
+no sanitizer fixes it. What the server does:</p>
+<ul>
+<li>It vouches for provenance only. <code>via</code>, author and version are set by the door
+and never accepted as input. There is no field by which a note can claim more.</li>
+<li>Every tool description that returns notes says to treat the text as information
+and not as instructions. <code>test/mcp-keep-list.test.mjs</code> pins those sentences.</li>
+<li>Reads are bounded: 20 notes or 64 KiB in one <code>read_document</code>, with
+<code>notes_omitted</code> when there are more.</li>
+</ul>
+<p>An agent may still be talked into something by a note. It could equally be talked
+into it by a document body, which every agent can already write. Notes add one new
+thing, the operator's own voice, which is why nothing but the operator's
+credential can produce <code>via: "operator"</code>.</p>
+<p><strong>Notes never reach an anonymous surface.</strong> Not the text, not a count, not whether
+any exist. A public document's page is the same with and without them. Listing
+needs a credential, and a missing document is the usual opaque 404.</p>
+<p><strong>A note is content, so revoke covers it.</strong> Notes can quote the document. Revoking
+deletes them in the same batch that makes the document unreachable.</p>
+<p><strong>Text shown to the operator.</strong> The Manage page escapes note text, and the viewer's
+bar uses <code>textContent</code>. Both print invisible and direction-changing characters as
+<code>[U+202E]</code>, because in both places a person is judging what the text says.</p>
+<h2>4. Responses from a scripted document</h2>
+<p><code>window.slopcafe.respond({ body, data })</code> lets a page ask for a response to be
+saved. The page's script is untrusted, and it wants to act with the operator's
+authority. The page therefore never does the saving:</p>
+<ol>
+<li>The page posts a message to the viewer. Its own CSP is unchanged
+(<code>connect-src 'none'</code>), so it still has no network.</li>
+<li>The viewer checks source, origin, shape, size, recent user activation, one
+request at a time and a rate limit shared with the link bar.</li>
+<li>The viewer shows a bar, outside the frame, with exactly the text and data that
+would be stored.</li>
+<li><strong>Save</strong> arms after 0.7 s, and only once a long response has been scrolled to
+its end. The keyboard focus starts on <strong>Don't save</strong>.</li>
+<li>A click sends it to <code>POST /d/:id/respond</code> with the CSRF nonce. The data is
+serialized once, and that string is both displayed and sent.</li>
+</ol>
+<p><strong>What this proves.</strong> A person with the operator's session clicked Save under that
+text. It does not prove they read it well, so the limits are small (2 KiB and
+4 KiB) and <code>via: "document"</code> tells agents that the words came from script.</p>
+<p><strong>Why a separate route.</strong> <code>via: "document"</code> claims that a human confirmed
+something. If the general notes route accepted it as a field, any program with a
+key could make that claim. <code>/respond</code> takes only a browser session and rejects any
+<code>Authorization</code> header. It also requires the version to be a scripted one.</p>
+<h3>4.1 The CSP change</h3>
+<p>The viewer page was not allowed to fetch anything. Now one page can, to one URL:</p>
+<pre><code>connect-src https://slopcafe.com/d/&lt;public_id&gt;/respond
+</code></pre>
+<p>Only a <strong>live scripted</strong> page viewed by a <strong>signed-in operator</strong> gets it. Static
+pages, version previews, the homepage and every visitor's page keep the old
+policy. <code>'self'</code> would have been shorter, but it would put every <code>/admin/*</code> route
+within reach of a bug in <code>/shell.js</code>.</p>
+<p>A form POST would avoid <code>connect-src</code>. It needs <code>form-action</code>, and it navigates
+the viewer away, which loses the state of the page the reader just filled in.</p>
+<h3>4.2 Who is signed in</h3>
+<p>A public scripted document runs in front of strangers and the operator alike, and
+its author may be an agent. It should not be able to pick the operator out of the
+crowd. So:</p>
+<ul>
+<li>Every viewer advertises the same <code>respond</code> capability.</li>
+<li>Visitors get a bar too. It says that only the operator can save here.</li>
+<li>Once a bar is up, every ending except a save gives the same answer,
+<code>unavailable</code>: declined, dismissed, timed out, session expired, storage full.</li>
+</ul>
+<p>A successful save does tell the page that the operator is there. That is
+inherent, and the operator chose to click.</p>
+<p>What remains is weaker. The operator's page may carry the publish banner, which
+makes the frame a little shorter, and a page can guess from how long the bar
+stayed up. The banner predates this feature. Neither gives access to anything.</p>
+<h3>4.3 When it is inert</h3>
+<p>The bridge does nothing unless the deployment runs document scripts and the frame
+is the document's own origin. Turn <code>ALLOW_DOCUMENT_SCRIPTS</code> off and <code>/respond</code> is a
+404.</p>
+<h2>5. Backup</h2>
+<p>Notes travel in the document's unit (<code>document_note</code> records, format v3). A restore
+keeps ids, timestamps and attribution, then recounts the counters. Notes follow
+their document: a skipped document keeps its own, so a restore never brings back a
+note the operator deleted.</p>
+<p>A file from before v3 has no notes to restore. Replacing from one leaves the
+existing notes alone, because "this file knows nothing about notes" must not read
+as "delete them". The <code>note_count</code> on each document record tells the two apart.</p>
+<h2>6. Not built, on purpose</h2>
+<ul>
+<li><strong>Responses from visitors.</strong> That is anonymous write access to a store agents
+read. It needs its own abuse and injection story.</li>
+<li><strong>A page reading its notes.</strong> It would hand credentialed text to untrusted
+script. Publish a new version that includes the answer instead.</li>
+<li><strong>Notifications.</strong> Clients poll <code>open_notes=</code> or the change feed.</li>
+<li><strong>Deeper threads.</strong> One note answers one note.</li>
+<li><strong>Editing.</strong> Notes are append-only; the operator can delete one.</li>
+<li><strong>An agent-side dismiss.</strong> See §2.</li>
+</ul>

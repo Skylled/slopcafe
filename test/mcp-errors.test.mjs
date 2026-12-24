@@ -292,13 +292,13 @@ for (const match of src.matchAll(INPUT_SCHEMA_RE)) {
   const name = /server\.registerTool\(\s*\n?\s*"([a-z_]+)"/.exec(src.slice(decl, i))?.[1];
   inputSchemaBlocks.set(name ?? `unknown@${i}`, src.slice(i, src.indexOf("outputSchema:", i)));
 }
-check("found all eleven inputSchema blocks", inputSchemaBlocks.size === 11, `found ${inputSchemaBlocks.size}`);
+check("found all twelve inputSchema blocks", inputSchemaBlocks.size === 12, `found ${inputSchemaBlocks.size}`);
 
 // 3.0 makes `slug` the identity field on every document-addressing tool and
-// moves the destructive rename to `new_slug`. The four write-target schemas
+// moves the destructive rename to `new_slug`. The write-target schemas
 // are strict specifically so a stale 2.x payload cannot have `document_slug`
 // silently stripped and reinterpret its old rename-shaped `slug` as identity.
-for (const tool of ["update_document", "edit_document", "set_document_tags", "set_document_status"]) {
+for (const tool of ["update_document", "edit_document", "set_document_tags", "set_document_status", "add_document_note"]) {
   const block = inputSchemaBlocks.get(tool) ?? "";
   check(`${tool} rejects unknown legacy identity fields`, block.startsWith("inputSchema: z.strictObject({"));
   check(`${tool} uses slug as identity`, /\bslug:\s*SLUG_IDENTITY_FIELD/.test(block));
@@ -470,7 +470,7 @@ check(
 // ----- 8. tool annotations (ToolAnnotations hints, GitHub issue #51) --------
 // readOnlyHint/destructiveHint/idempotentHint/openWorldHint let a host reason
 // about risk straight from tools/list, without parsing description prose.
-// Pin three things: (a) all eleven registrations carry `annotations` at all —
+// Pin three things: (a) all twelve registrations carry `annotations` at all —
 // a new tool with none is silently un-tiered; (b)/(c) the readOnlyHint
 // boundary lands on EXACTLY the five read tools, in both directions — a read
 // tool missing it degrades a host's UX (unnecessary confirm prompts), but a
@@ -486,7 +486,7 @@ const READ_TOOLS = new Set([
   "load_context_pack",
 ]);
 const ALL_TOOL_NAMES = [...inputSchemaBlocks.keys()].filter((n) => !n.startsWith("unknown@"));
-check("resolved all eleven tool names from the inputSchema scan", ALL_TOOL_NAMES.length === 11, `found ${ALL_TOOL_NAMES.length}`);
+check("resolved all twelve tool names from the inputSchema scan", ALL_TOOL_NAMES.length === 12, `found ${ALL_TOOL_NAMES.length}`);
 
 let readOnlyCount = 0;
 for (const tool of ALL_TOOL_NAMES) {

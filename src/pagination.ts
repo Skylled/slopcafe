@@ -124,6 +124,14 @@ export const PUBLICATION_FILTERS = ["pending", "current"] as const;
 export type PublicationFilter = (typeof PUBLICATION_FILTERS)[number];
 
 /**
+ * The OPEN-NOTES filter (migration 0023): documents with at least one unresolved
+ * note waiting for an agent, or for the operator — the session-start question
+ * "what has someone said back to me?". See documentOpenNotesClause.
+ */
+export const OPEN_NOTES_FILTERS = ["for_agent", "for_operator"] as const;
+export type OpenNotesFilter = (typeof OPEN_NOTES_FILTERS)[number];
+
+/**
  * The decoded shape; callers should never inspect or construct this directly.
  *
  * `order` is the sort-field discriminator (migration 0017). ABSENT means the
@@ -184,6 +192,8 @@ export type ListParams = {
   status: DocumentStatus | null;
   visibility: Visibility | null;
   publication: PublicationFilter | null;
+  /** Documents with open notes awaiting an agent / the operator (0023). */
+  openNotes: OpenNotesFilter | null;
   /**
    * QL-871 PR 4a: narrow to documents whose CURRENT version has this script
    * profile (`?script_profile=static|scripted`). HTTP list doors only
@@ -338,6 +348,9 @@ export function parseHttpListParams(url: URL): ParsedListParams {
   const publication = parsePublicationFilter(url.searchParams.get("publication"));
   if (!publication.ok) return publication;
 
+  const openNotes = parseOpenNotesFilter(url.searchParams.get("open_notes"));
+  if (!openNotes.ok) return openNotes;
+
   // Same reject-not-drop rule as `publication`: an unknown value must not
   // silently widen "show me the scripted ones" into "show me everything".
   const profileRaw = url.searchParams.get("script_profile");
@@ -359,6 +372,7 @@ export function parseHttpListParams(url: URL): ParsedListParams {
     status: status.value,
     visibility: visibility.value,
     publication: publication.value,
+    openNotes: openNotes.value,
     scriptProfile,
     updatedSince: updatedSince.value,
   };
@@ -383,6 +397,7 @@ export function parseMcpListArgs(args: {
   status?: string;
   visibility?: string;
   publication?: string;
+  open_notes?: string;
   updated_since?: string;
 }): ParsedListParams {
   let limit = MCP_DEFAULT_LIMIT;
@@ -435,6 +450,9 @@ export function parseMcpListArgs(args: {
   const publication = parsePublicationFilter(args.publication ?? null);
   if (!publication.ok) return publication;
 
+  const openNotes = parseOpenNotesFilter(args.open_notes ?? null);
+  if (!openNotes.ok) return openNotes;
+
   return {
     ok: true,
     limit,
@@ -445,6 +463,7 @@ export function parseMcpListArgs(args: {
     status: status.value,
     visibility: visibility.value,
     publication: publication.value,
+    openNotes: openNotes.value,
     scriptProfile: null,
     updatedSince: updatedSince.value,
   };
@@ -605,6 +624,22 @@ function isPublicationFilter(v: unknown): v is PublicationFilter {
   return typeof v === "string" && (PUBLICATION_FILTERS as readonly string[]).includes(v);
 }
 
+/** Validate the `open_notes` filter. Unknown values are rejected, not dropped:
+ *  "nothing is waiting" and "you misspelled it" must not look alike. */
+function parseOpenNotesFilter(
+  raw: string | null,
+): { ok: true; value: OpenNotesFilter | null } | { ok: false; code: "bad_request"; message: string } {
+  if (raw === null || raw === "") return { ok: true, value: null };
+  if (!(OPEN_NOTES_FILTERS as readonly string[]).includes(raw)) {
+    return {
+      ok: false,
+      code: "bad_request",
+      message: `open_notes must be one of: ${OPEN_NOTES_FILTERS.join(", ")}`,
+    };
+  }
+  return { ok: true, value: raw as OpenNotesFilter };
+}
+
 /**
  * Translate a SlugReject code into the same one-line message the write path
  * uses, scoped to a filter rather than a stored value. Centralized here so
@@ -741,6 +776,32 @@ export function parseAuditListParams(url: URL): ParsedAuditListParams {
     documentId: documentIdRaw !== null && documentIdRaw !== "" ? documentIdRaw : null,
     since: since.value,
   };
+}
+
+/** `GET /d/:id/notes` inputs (migration 0023): one ordering, bare cursors like
+ *  the audit ledger's, so any ordering-stamped (document-list) cursor is refused. */
+export type NoteListParams = { state: "open" | "all"; limit: number; cursor: Cursor | null };
+
+export function parseNoteListParams(
+  url: URL,
+):
+  | ({ ok: true } & NoteListParams)
+  | { ok: false; code: "bad_limit" | "bad_cursor" | "bad_request"; message: string } {
+  const state = url.searchParams.get("state") || "open";
+  if (state !== "open" && state !== "all") {
+    return { ok: false, code: "bad_request", message: "state must be one of: open, all" };
+  }
+  const limitRaw = url.searchParams.get("limit");
+  const limit = limitRaw ? Number(limitRaw) : DEFAULT_LIMIT;
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT) {
+    return { ok: false, code: "bad_limit", message: `limit must be an integer in 1..${MAX_LIMIT}` };
+  }
+  const cursorRaw = url.searchParams.get("cursor");
+  const cursor = cursorRaw ? decodeCursor(cursorRaw) : null;
+  if (cursorRaw && (!cursor || cursor.order !== undefined)) {
+    return { ok: false, code: "bad_cursor", message: "invalid cursor" };
+  }
+  return { ok: true, state, limit, cursor };
 }
 
 /**
