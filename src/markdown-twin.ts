@@ -85,10 +85,13 @@ const HEADER_BLOCK_VERSION = 1;
  *   - sent back as `If-Match` on a `PUT`, it fails `parseIfMatch` outright
  *     instead of being read as a version to overwrite.
  * The converter stamp is in the tag because this body, unlike the HTML, changes
- * when the converter does.
+ * when the converter does. The `public_id` is in it because a slug URL can come
+ * to serve a different document (a re-pointed redirect followed with
+ * `?follow_redirects=true`, or a released slug claimed again), and the version
+ * alone would validate the old document's text as the new one's.
  */
-export function markdownEtag(versionNo: number, converterV: string): string {
-  return `"md${HEADER_BLOCK_VERSION}-v${versionNo}-${converterV}"`;
+export function markdownEtag(publicId: string, versionNo: number, converterV: string): string {
+  return `"md${HEADER_BLOCK_VERSION}-${publicId}-v${versionNo}-${converterV}"`;
 }
 
 /** `If-None-Match` against one tag: exact, `*`, comma list, weak comparison. No bare-version tolerance. */

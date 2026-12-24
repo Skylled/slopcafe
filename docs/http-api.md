@@ -534,7 +534,7 @@ the world sees" vs "what was last written", and don't reconcile them by
 preferring one.
 
 **The [Markdown twin](#get-dpublic_idmd-and-get-sslugmd) has its own tag space**
-(`"md1-v3-…"`). It never matches an HTML `If-None-Match`, and sending it as
+(`"md1-<public_id>-v3-…"`). It never matches an HTML `If-None-Match`, and sending it as
 `If-Match` is a `400`, never a guess at a version.
 
 ### Byte-exact integrity (`X-Content-SHA256`)
@@ -1454,7 +1454,7 @@ is JSON-quoted on one line. `version` is the version you are reading. Nothing
 here says whether a newer, unpublished one exists, and tags, status, author and
 an unrelated slug are never included.
 
-Headers: an `ETag` of its own (`"md1-v<n>-<converter>"`; revalidate with
+Headers: an `ETag` of its own (`"md1-<public_id>-v<n>-<converter>"`; revalidate with
 `If-None-Match` for a `304`, checked after the access gate),
 `X-Converter-Version`, `X-Sanitizer-Version`, `X-Script-Profile`,
 `Vary: Accept, Authorization, Cookie`, `Cache-Control: no-store`,
@@ -1645,7 +1645,7 @@ is an empty diff, not an error. `from` may be newer than `to`.
   "to": { "version": 5, "title": "Report", "description": null, "source_format": "markdown", "script_profile": "static", "sanitizer_v": "ammonia-v1.8" },
   "current_version": 5,
   "published_version": 3,
-  "converter_v": "awh-md-v3",
+  "converter_v": "awh-md-v4",
   "tags": [],
   "slug": null,
   "status": "active",

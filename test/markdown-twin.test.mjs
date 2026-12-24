@@ -91,9 +91,10 @@ check(
 );
 
 // --- validator ---------------------------------------------------------------
-const TAG = markdownEtag(3, "awh-md-v3");
-check("tag", TAG, '"md1-v3-awh-md-v3"');
-check("tag moves with the converter", TAG === markdownEtag(3, "awh-md-v4"), false);
+const TAG = markdownEtag(ID, 3, "awh-md-v3");
+check("tag", TAG, `"md1-${ID}-v3-awh-md-v3"`);
+check("tag moves with the converter", TAG === markdownEtag(ID, 3, "awh-md-v4"), false);
+check("tag moves with the document", TAG === markdownEtag("A".repeat(22), 3, "awh-md-v3"), false);
 check("exact match", etagListMatches(TAG, TAG), true);
 check("weak + list match", etagListMatches(`"x", W/${TAG}`, TAG), true);
 check("wildcard", etagListMatches("*", TAG), true);
