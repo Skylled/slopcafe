@@ -94,6 +94,7 @@ type SeedRow = {
   visibility: string;
   current_ver: number | null;
   published_ver: number | null;
+  script_profile: string | null;
 };
 
 /**
@@ -156,7 +157,8 @@ async function seedOne(
   const row = await env.META.prepare(
     `select d.public_id as public_id, v.source_sha256 as source_sha256, d.revoked_at as revoked_at,
             d.status as status, d.visibility as visibility,
-            d.current_ver as current_ver, d.published_ver as published_ver
+            d.current_ver as current_ver, d.published_ver as published_ver,
+            v.script_profile as script_profile
        from documents d
        left join versions v on v.document_id = d.id and v.version_no = d.current_ver
       where d.slug = ?`,
@@ -216,7 +218,10 @@ async function seedOne(
     return { name: doc.name, slug, action: "failed", detail: "slug is live on a revoked document" };
   }
 
-  if (row.source_sha256 === doc.sourceSha256) {
+  // The profile is part of "the corpus already holds this": any agent key can
+  // re-send the same source as `scripted` (QL-871 PR 4b), and the promote
+  // self-heal below would then publish a scripted version no operator reviewed.
+  if (row.source_sha256 === doc.sourceSha256 && row.script_profile === "static") {
     // Bytes match — but CLASSIFICATION can have moved underneath us, and the
     // hash says nothing about it. `status` is agent-reachable by design (three
     // doors: PUT /d/:id/status, the operator route, and MCP set_document_status)
@@ -287,6 +292,9 @@ async function seedOne(
     meta,
     waitUntil,
     true,
+    // Always explicit: omission would INHERIT an agent's `scripted`, and this
+    // path promotes what it writes.
+    "static",
   );
   if (!updated.ok) return { name: doc.name, slug, action: "failed", detail: updated.code };
   if (updated.unchanged) return { name: doc.name, slug, action: "unchanged" };
