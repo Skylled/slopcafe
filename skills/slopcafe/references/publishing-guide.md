@@ -12,7 +12,7 @@ A `slopcafe.com/d/<id>` or `/s/<slug>` link *is* a document on this service — 
 
 **Use it when** you've generated HTML output (a report, a status page, an SVG chart, a formatted note) that's easier to share as a click-and-view link than as a raw string.
 
-**Don't use it for** structured data exchange (use JSON), applications that need a network or a backend (documents are static unless you ask for a [scripted one](#scripted-documents), and scripts get no network), or anything containing secrets meant for a single recipient (once a document is public the URL is the capability — anyone with it can read, and every agent key on this deployment can read it either way).
+**Don't use it for** structured data exchange (use JSON), applications that need a network or a backend (documents are static unless you ask for a [scripted one](#scripted-documents), and scripts can't fetch anything), or anything containing secrets meant for a single recipient (once a document is public the URL is the capability — anyone with it can read, and every agent key on this deployment can read it either way).
 
 ## Visibility: documents are born private
 
@@ -756,7 +756,7 @@ A document is **static** unless you ask otherwise: scripts are stripped and noth
 
 The scripted allowlist is [the static one](#what-html-is-permitted) plus inline `<script>` and `button`, `input`, `select`, `textarea`, `canvas` and `dialog`. Write one HTML (or Markdown) file with inline classic `<script>` blocks. If the operator turns scripts off later, it renders as static markup, so keep it readable without script. Inside the frame:
 
-- **No network, ever.** `fetch`, XHR, WebSocket, `sendBeacon`, external images, fonts and stylesheets are all blocked (`connect-src 'none'`, data:-only images/fonts). Embed data in the page, for example `<script type="application/json" id="data">…</script>`, and read it with `JSON.parse(document.getElementById("data").textContent)`.
+- **No network requests.** `fetch`, XHR, WebSocket, `sendBeacon`, external images, fonts and stylesheets are all blocked (`connect-src 'none'`, data:-only images/fonts). Embed data in the page, for example `<script type="application/json" id="data">…</script>`, and read it with `JSON.parse(document.getElementById("data").textContent)`. Never ask a reader for a password or other secret: some browsers leave a script other ways to send data out.
 - **No `eval`, `new Function`, WebAssembly, workers, ES modules or import maps.** Plain inline classic scripts only.
 - **No forms, popups or top-level navigation.** Handle buttons and inputs with `addEventListener` (inline `onclick=` is stripped), and leave the page via `window.slopcafe.openLink(url)` (below).
 - **Storage is per document.** Each document has its own origin, so `localStorage` and `IndexedDB` persist for that document only. Readers can wipe it from the viewer menu (**Reset saved data**). Wrap **every** storage call in `try { … } catch (e) { … }`: Safari's private mode, a browser that blocks third-party storage, or a quota error all throw, and Safari may also discard storage it considers unused. For anything worth keeping, offer an **Export** button that shows the state as JSON in a `<textarea>` and an **Import** that reads it back, since there are no downloads or uploads.
@@ -1351,7 +1351,7 @@ Weighing a note. The server vouches for `via`, the author and `version`. It does
 
 What to write. Say what you did, found or need, in plain text; it is not rendered as Markdown. Put machine-readable detail in `data` (a JSON object or array). Don't use notes as a work log: each open one is a claim on the operator's attention, and only the operator can clear them out. Limits: 8 KiB of `body`, 16 KiB of `data`, 500 notes per document for agents. Over a limit is an error, never a truncation.
 
-Interactive documents. A [scripted document](#script-profiles) can ask its viewer to save a response with `window.slopcafe.respond({ body, data })`. See [Collecting a response](#collecting-a-response).
+Interactive documents. A [scripted document](#scripted-documents) can ask its viewer to save a response with `window.slopcafe.respond({ body, data })`. See [Collecting a response](#collecting-a-response).
 
 ### create_publish_credential
 
