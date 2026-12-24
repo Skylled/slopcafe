@@ -119,6 +119,9 @@ export async function revokeDocumentCore(
              current_ver = null,
              published_ver = null,
              slug = null,
+             open_notes_for_agent = 0,
+             open_notes_for_operator = 0,
+             last_note_at = null,
              ${TOUCH_UPDATED_AT}
          where id = ?`,
       ).bind(row.id),
@@ -130,6 +133,11 @@ export async function revokeDocumentCore(
       // resolve to "revoked"/"missing" at read time, which is the broken-link
       // signal documentLinksCore exists to surface.
       env.META.prepare("delete from document_links where src_doc_id = ?").bind(row.id),
+      // Notes are content (migration 0023) — one may quote the very bytes this
+      // kill is for — so they go in the same batch, with their counters zeroed
+      // in the UPDATE above. src/document-notes.ts only ever inserts against a
+      // live row, so nothing can be added behind this.
+      env.META.prepare("delete from document_notes where document_id = ?").bind(row.id),
     ];
     if (row.slug !== null) {
       statements.push(tombstoneSlug(env, row.slug, row.id, "revoked"));

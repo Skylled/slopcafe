@@ -127,6 +127,12 @@ const EXPECTED_ROUTES = [
   "GET /d/{public_id}/text",
   "GET /d/{public_id}/source",
   "GET /d/{public_id}/links",
+  // document notes (migration 0023): suffix/regex dispatch, so this list is the gate
+  "GET /d/{public_id}/notes",
+  "POST /d/{public_id}/notes",
+  "POST /d/{public_id}/respond",
+  "POST /admin/documents/{public_id}/notes/{note_id}/resolve",
+  "DELETE /admin/documents/{public_id}/notes/{note_id}",
   // agent-door curation (the first agent-reachable writes outside the content path)
   "PUT /d/{public_id}/tags",
   "PUT /d/{public_id}/status",

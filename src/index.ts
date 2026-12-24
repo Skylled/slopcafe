@@ -28,6 +28,9 @@
  *   GET  /d/:public_id/v/:n/raw         — operator-only: sanitized bytes of historical version n (iframe src; Bearer-only when CONTENT_ORIGIN is set)
  *   GET  /d/:public_id/text             — agent-auth: Markdown derivation (for agents reading as context)
  *   GET  /d/:public_id/source           — agent-auth: retained unsanitized source S (for read-source → edit → republish)
+ *   GET  /d/:public_id/notes            — agent/operator-auth: notes on a live doc (?state=open|all; cursor-paginated)
+ *   POST /d/:public_id/notes            — agent/operator-auth (cookie needs X-CSRF-Token): add a note, optionally resolving another
+ *   POST /d/:public_id/respond          — operator COOKIE session + X-CSRF-Token only: save a scripted doc's response as a note (called by /shell.js)
  *   GET  /d/:public_id/links            — agent/operator-auth: link-graph neighborhood — backlinks + outbound link health (issue #40)
  *   GET  /s/:slug                       — shell page direct (slug stays in the bar) or raw bytes — same content negotiation + visibility gate as /d/:public_id (private → 404 to anon, slug stays claimed)
  *   GET  /s/:slug/text                  — agent-auth: Markdown derivation by slug (gated, same as /d/:public_id/text)
@@ -81,6 +84,8 @@
  *   POST   /admin/documents/:public_id/slug    — operator adds/renames/clears a live doc's slug (rename auto-forwards)
  *   POST   /admin/documents/:public_id/tags    — operator replaces a live doc's tags (no version bump)
  *   POST   /admin/documents/:public_id/status  — operator sets a live doc's lifecycle status (active|deprecated; no version bump)
+ *   POST   /admin/documents/:public_id/notes/:note_id/resolve — operator dismisses a note without answering it
+ *   DELETE /admin/documents/:public_id/notes/:note_id — operator hard-deletes a note
  *   POST   /admin/vectors/backfill             — operator backfills/reconciles the Vectorize index
  *   POST   /admin/links/backfill               — operator backfills the link graph from stored renders (issue #40)
  *   POST   /admin/docs/seed                   — operator seeds the bundled platform docs into the corpus (issue #4)
@@ -189,6 +194,7 @@ import type { ErrorCode, SourceFormat } from "./contract.js";
 import { allowDocumentScripts, contentOriginConfig } from "./content-origin.js";
 import { corsAllowedOrigins, normalizeOrigin, resolveAllowedOrigin, withCors } from "./cors.js";
 import { handleLogin, handleLogout } from "./login.js";
+import { addNote, deleteNote, listNotes, resolveNote, respondFromDocument } from "./notes-http.js";
 import { requireOperator } from "./session.js";
 import { MAX_INPUT_BYTES, publishDocumentCore, updateDocumentCore } from "./document-write.js";
 import { revokeDocumentCore } from "./document-revoke.js";
@@ -525,6 +531,14 @@ const innerHandler: ExportedHandler<Env> = {
         const publicId = path.slice("/admin/documents/".length, -"/restore".length);
         return await restoreDocumentVersion(publicId, request, env, ctx);
       }
+      // Document notes, the operator half (migration 0023): dismiss or hard-delete
+      // one note. Agents close a note by answering it (POST /d/:id/notes).
+      const noteRoute = /^\/admin\/documents\/([^/]+)\/notes\/([^/]+)(\/resolve)?$/.exec(path);
+      if (noteRoute) {
+        const [, publicId, noteId, resolve] = noteRoute;
+        if (resolve && method === "POST") return await resolveNote(publicId!, noteId!, request, env);
+        if (!resolve && method === "DELETE") return await deleteNote(publicId!, noteId!, request, env, waitUntil);
+      }
       if (path.startsWith("/admin/agents/")) {
         const rest = path.slice("/admin/agents/".length);
         const slash = rest.indexOf("/");
@@ -722,6 +736,13 @@ const innerHandler: ExportedHandler<Env> = {
           // Link-graph neighborhood: backlinks + outbound link health
           // (migration 0016 / issue #40). Credentialed like /text + /source.
           return await serveLinks(tail.slice(0, slash), request, env);
+        } else if (tail.slice(slash) === "/notes" && (method === "GET" || method === "POST")) {
+          // Document notes (migration 0023). Credentialed both ways.
+          const id = tail.slice(0, slash);
+          return method === "GET" ? await listNotes(id, request, env) : await addNote(id, request, env);
+        } else if (method === "POST" && tail.slice(slash) === "/respond") {
+          // The scripted viewer's save, behind the operator's browser session.
+          return await respondFromDocument(tail.slice(0, slash), request, env);
         } else if (method === "PUT" && tail.slice(slash) === "/tags") {
           // The AGENT-reachable classification writes (JSON), deliberately PUT
           // rather than POST: POST on these two paths is already taken by the

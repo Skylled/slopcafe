@@ -170,6 +170,7 @@ SCRIPTS=(
   test/e2e/script-profile.sh
   test/e2e/scripted-docs.sh
   test/e2e/audit.sh
+  test/e2e/notes.sh
   test/e2e/oauth.sh
 )
 

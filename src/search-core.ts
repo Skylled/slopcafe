@@ -17,6 +17,7 @@ import type { Env } from "./env.js";
 import {
   DOCUMENT_LISTING_COLUMNS,
   DOCUMENT_LISTING_JOINS,
+  documentOpenNotesClause,
   documentPublicationClause,
   documentTagLikePattern,
   parseStoredTags,
@@ -263,6 +264,7 @@ async function ftsSearch(env: Env, match: string, params: ListParams): Promise<S
     // reorders them.
     clauses.push(documentPublicationClause(params.publication));
   }
+  if (params.openNotes !== null) clauses.push(documentOpenNotesClause(params.openNotes));
   if (params.updatedSince !== null) {
     // The change-feed window (migration 0017) filters search too — same
     // inclusive `>=` and same pre-normalized bound as the list surface. It
@@ -403,6 +405,7 @@ async function semanticSearch(
   if (params.publication !== null) {
     clauses.push(documentPublicationClause(params.publication));
   }
+  if (params.openNotes !== null) clauses.push(documentOpenNotesClause(params.openNotes));
   if (params.updatedSince !== null) {
     // Enforced in the D1 re-join, not against Vectorize metadata — same rule as
     // revoked/tags/slug: the vector index is a ranker, D1 is the authority.

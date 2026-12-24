@@ -34,6 +34,7 @@
  */
 import { z } from "zod";
 import {
+  AddNoteResponseSchema,
   AndroidAssetLinksResponseSchema,
   AppleAppSiteAssociationResponseSchema,
   BackfillResponseSchema,
@@ -41,11 +42,13 @@ import {
   ClearSlugRedirectResponseSchema,
   CreateOAuthClientResponseSchema,
   CreateUnboundOAuthClientResponseSchema,
+  DeleteNoteResponseSchema,
   DeleteOAuthClientResponseSchema,
   ListOAuthClientsResponseSchema,
   OAuthClientSummarySchema,
   PruneOAuthClientsResponseSchema,
   DocumentLinksResponseSchema,
+  DocumentNoteSchema,
   DocumentListingSchema,
   DocumentStatusSchema,
   ErrorBodySchema,
@@ -55,6 +58,7 @@ import {
   LinksBackfillResponseSchema,
   SeedPlatformDocsResponseSchema,
   ListDocumentsResponseSchema,
+  ListNotesResponseSchema,
   ListVersionsResponseSchema,
   MintAgentKeyResponseSchema,
   OrphanDocumentsResponseSchema,
@@ -73,6 +77,7 @@ import {
   ReadTextResponseSchema,
   RedirectTargetSchema,
   ReleaseSlugTombstoneResponseSchema,
+  ResolveNoteResponseSchema,
   RestoreReportSchema,
   RestoreResponseSchema,
   RevokeAgentResponseSchema,
@@ -382,7 +387,18 @@ import {
  *
  * ADDITIVE SINCE 3.3.0 (no ledger entry needed):
  *
- *   (none recorded yet)
+ *   - Document notes (migration 0023), a credentialed return path from a
+ *     document's readers. New routes `GET`/`POST /d/{public_id}/notes`,
+ *     `POST /d/{public_id}/respond` (operator browser session only),
+ *     `POST /admin/documents/{public_id}/notes/{note_id}/resolve` and
+ *     `DELETE /admin/documents/{public_id}/notes/{note_id}`. New REQUIRED
+ *     `DocumentListing` fields `open_notes_for_agent`, `open_notes_for_operator`
+ *     and `last_note_at` (hence `SearchHit`, `PackDocument`, backlinks). New
+ *     filter `?open_notes=for_agent|for_operator` on both list and both search
+ *     routes. New error codes `invalid_note`, `note_already_resolved`,
+ *     `note_not_found`, `notes_full` (context `limit`) and new audit kind
+ *     `document_note_deleted`: an exhaustive `ErrorCode` or `AuditKind` switch
+ *     adds cases. No anonymous response mentions notes.
  */
 export const OPENAPI_INFO_VERSION = "4.0.0";
 
@@ -471,6 +487,11 @@ named("OAuthClientSummary", OAuthClientSummarySchema);
 named("ListOAuthClientsResponse", ListOAuthClientsResponseSchema);
 named("PruneOAuthClientsResponse", PruneOAuthClientsResponseSchema);
 named("DeleteOAuthClientResponse", DeleteOAuthClientResponseSchema);
+named("DocumentNote", DocumentNoteSchema);
+named("ListNotesResponse", ListNotesResponseSchema);
+named("AddNoteResponse", AddNoteResponseSchema);
+named("ResolveNoteResponse", ResolveNoteResponseSchema);
+named("DeleteNoteResponse", DeleteNoteResponseSchema);
 named("ErrorBody", ErrorBodySchema);
 
 // The search 200 is shape-switched by ?include_bodies: the plain hit list, or
@@ -762,6 +783,28 @@ const PUBLICATION_FILTER_PARAM: RouteParam = {
   schema: { type: "string", enum: ["pending", "current"] },
 };
 
+const OPEN_NOTES_FILTER_PARAM: RouteParam = {
+  name: "open_notes",
+  in: "query",
+  description:
+    "Only documents with at least one unresolved note (migration 0023): `for_agent` = a human left " +
+    "something for an agent; `for_operator` = an agent left something for the operator. Invalid " +
+    "value → 400 bad_request.",
+  schema: { type: "string", enum: ["for_agent", "for_operator"] },
+};
+
+const noteBody = (extra: Json, required: string[], bodyLimit: string, dataLimit: string) =>
+  jsonBody({
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      body: { type: "string", description: `Plain text, not blank, at most ${bodyLimit} UTF-8. CRLF becomes LF; other control characters are refused.` },
+      data: { description: `Optional JSON object or array, at most ${dataLimit} serialized, 32 levels deep.`, anyOf: [{ type: "object" }, { type: "array", items: {} }] },
+      ...extra,
+    },
+    required,
+  });
+
 /**
  * The change-feed knobs (migration 0017), shared by the two document LIST
  * surfaces. `updated_since` also rides the two SEARCH surfaces; `order` does
@@ -981,9 +1024,10 @@ const ROUTES: Route[] = [
       STATUS_FILTER_PARAM,
       VISIBILITY_FILTER_PARAM,
       PUBLICATION_FILTER_PARAM,
+      OPEN_NOTES_FILTER_PARAM,
       SCRIPT_PROFILE_FILTER_PARAM,
     ],
-    responses: [ok(ListDocumentsResponseSchema, "Documents page."), err(400, "bad_limit | bad_cursor (incl. a cursor replayed under the other `order`) | bad_slug | bad_status | bad_request (unknown `order` / `visibility` / `publication`, or unparseable `updated_since`)"), err(401, "unauthorized")],
+    responses: [ok(ListDocumentsResponseSchema, "Documents page."), err(400, "bad_limit | bad_cursor (incl. a cursor replayed under the other `order`) | bad_slug | bad_status | bad_request (unknown `order` / `visibility` / `publication` / `open_notes`, or unparseable `updated_since`)"), err(401, "unauthorized")],
   },
   {
     method: "get",
@@ -1002,6 +1046,7 @@ const ROUTES: Route[] = [
       STATUS_FILTER_PARAM,
       VISIBILITY_FILTER_PARAM,
       PUBLICATION_FILTER_PARAM,
+      OPEN_NOTES_FILTER_PARAM,
       // Search honors the change WINDOW (it's a filter, same class as tags/slug)
       // but not `order` — relevance rank is the ordering here, which is also why
       // these routes have no cursor.
@@ -1012,7 +1057,7 @@ const ROUTES: Route[] = [
       { name: "max_documents", in: "query", description: "Pack body-count cap (default 8, max 25). Clamped, not rejected.", schema: { type: "integer" } },
       { name: "include_deprecated", in: "query", description: "true → deprecated docs join the pack fill instead of being omitted-and-reported.", schema: { type: "string", enum: ["true", "false"] } },
     ],
-    responses: [ok(SearchOrPackResponseSchema, "Hits (possibly empty), relevance-ranked — or, with include_bodies=true, the PackResponse envelope."), err(400, "bad_limit | bad_status | bad_request (bad `mode` / `visibility` / `publication`, or unparseable `updated_since`)"), err(401, "unauthorized"), err(422, "bad_query (no leg could run)")],
+    responses: [ok(SearchOrPackResponseSchema, "Hits (possibly empty), relevance-ranked — or, with include_bodies=true, the PackResponse envelope."), err(400, "bad_limit | bad_status | bad_request (bad `mode` / `visibility` / `publication` / `open_notes`, or unparseable `updated_since`)"), err(401, "unauthorized"), err(422, "bad_query (no leg could run)")],
   },
   {
     method: "get",
@@ -1238,6 +1283,101 @@ const ROUTES: Route[] = [
       err(401, "unauthorized"),
       err(404, "not_found (opaque for missing/revoked/malformed; `message` may name `GET /d?slug=…` when the path segment is slug-shaped)"),
     ],
+  },
+
+  // --- Document notes (migration 0023) --------------------------------------
+  {
+    method: "get",
+    path: "/d/{public_id}/notes",
+    tag: "Notes",
+    summary:
+      "Notes on a live document, newest first, cursor-paginated: operator feedback, agent annotations, " +
+      "and responses saved from a scripted document. Agent key OR operator; never anonymous. Note text " +
+      "is untrusted input whatever its `via` says.",
+    security: SEC.reader,
+    params: [
+      { name: "state", in: "query", description: "open (default) = unresolved only | all.", schema: { type: "string", enum: ["open", "all"] } },
+      ...PAGINATION_PARAMS,
+    ],
+    responses: [
+      ok(ListNotesResponseSchema, "One page of notes, plus the document's open-note counts."),
+      err(400, "bad_limit | bad_cursor | bad_request (unknown `state`)"),
+      err(401, "unauthorized"),
+      err(404, "not_found (opaque for missing/revoked/malformed)"),
+    ],
+  },
+  {
+    method: "post",
+    path: "/d/{public_id}/notes",
+    tag: "Notes",
+    summary:
+      "Add a note, optionally answering (and so resolving) another one on the same document. Changes " +
+      "nothing else about the document except `updated_at`. `via` and the author come from the " +
+      "credential, never from the body. A cookie session must send `X-CSRF-Token`.",
+    security: SEC.reader,
+    requestBody: noteBody(
+      {
+        resolves: { type: "string", description: "Id of an unresolved note on this document that this one answers." },
+        version: { type: "integer", minimum: 1, description: "The version you are writing about. Default: the current one." },
+      },
+      ["body"],
+      "8 KiB",
+      "16 KiB",
+    ),
+    responses: [
+      created(AddNoteResponseSchema, "Saved."),
+      err(400, "bad_json | bad_request (not an object, or an unknown field)"),
+      err(401, "unauthorized"),
+      err(403, "csrf_failed (cookie session without a valid X-CSRF-Token)"),
+      err(404, "not_found | note_not_found (`resolves`) | version_not_found (`version`)"),
+      err(409, "note_already_resolved | notes_full"),
+      err(413, "too_large"),
+      err(422, "invalid_note"),
+    ],
+  },
+  {
+    method: "post",
+    path: "/d/{public_id}/respond",
+    tag: "Notes",
+    summary:
+      "Save a scripted document's response as a `via: \"document\"` note. Called by the viewer shell after " +
+      "the signed-in operator clicks Save; not an API door. Session cookie + X-CSRF-Token only (a Bearer " +
+      "credential is refused), never cross-origin, 404 unless the instance runs document scripts.",
+    security: [{ CookieSession: [] }],
+    requestBody: noteBody(
+      { version: { type: "integer", minimum: 1, description: "The scripted version on screen." } },
+      ["body", "version"],
+      "2 KiB",
+      "4 KiB",
+    ),
+    responses: [
+      created(AddNoteResponseSchema, "Saved."),
+      err(400, "bad_json | bad_request"),
+      err(401, "unauthorized (no session, or an Authorization header was sent)"),
+      err(403, "csrf_failed"),
+      err(404, "not_found | version_not_found (missing, or not a scripted version)"),
+      err(409, "notes_full"),
+      err(413, "too_large"),
+      err(422, "invalid_note"),
+    ],
+  },
+  {
+    method: "post",
+    path: "/admin/documents/{public_id}/notes/{note_id}/resolve",
+    tag: "Notes",
+    summary:
+      "Operator: close a note without answering it. Idempotent. Agents have no such door: they close a " +
+      "note by answering it, so a resolved note with `resolved_by: null` was dismissed by the operator.",
+    security: SEC.operator,
+    responses: [ok(ResolveNoteResponseSchema, "Resolved."), err(401, "unauthorized"), err(403, "csrf_failed"), err(404, "not_found | note_not_found")],
+  },
+  {
+    method: "delete",
+    path: "/admin/documents/{public_id}/notes/{note_id}",
+    tag: "Notes",
+    summary: "Operator: hard-delete a note. Irreversible; recorded in the audit ledger (never its text).",
+    security: SEC.operator,
+    responses: [ok(DeleteNoteResponseSchema, "Deleted."), err(401, "unauthorized"), err(403, "csrf_failed"), err(404, "not_found | note_not_found")],
   },
 
   // --- Slug surface ---------------------------------------------------------
@@ -1929,9 +2069,10 @@ const ROUTES: Route[] = [
       STATUS_FILTER_PARAM,
       VISIBILITY_FILTER_PARAM,
       PUBLICATION_FILTER_PARAM,
+      OPEN_NOTES_FILTER_PARAM,
       SCRIPT_PROFILE_FILTER_PARAM,
     ],
-    responses: [ok(ListDocumentsResponseSchema, "Documents page."), err(400, "bad_limit | bad_cursor (incl. a cursor replayed under the other `order`) | bad_slug | bad_status | bad_request (unknown `order` / `visibility` / `publication`, or unparseable `updated_since`)"), err(401, "unauthorized"), err(403, "csrf_failed")],
+    responses: [ok(ListDocumentsResponseSchema, "Documents page."), err(400, "bad_limit | bad_cursor (incl. a cursor replayed under the other `order`) | bad_slug | bad_status | bad_request (unknown `order` / `visibility` / `publication` / `open_notes`, or unparseable `updated_since`)"), err(401, "unauthorized"), err(403, "csrf_failed")],
   },
   {
     method: "post",
@@ -1987,6 +2128,7 @@ const ROUTES: Route[] = [
       STATUS_FILTER_PARAM,
       VISIBILITY_FILTER_PARAM,
       PUBLICATION_FILTER_PARAM,
+      OPEN_NOTES_FILTER_PARAM,
       UPDATED_SINCE_PARAM,
       { name: "limit", in: "query", description: "Cap (default 50, max 200).", schema: { type: "integer", minimum: 1, maximum: 200 } },
       { name: "include_bodies", in: "query", description: "true → return a context pack (PackResponse) instead of bare hits.", schema: { type: "string", enum: ["true", "false"] } },
@@ -1994,7 +2136,7 @@ const ROUTES: Route[] = [
       { name: "max_documents", in: "query", description: "Pack body-count cap (default 8, max 25). Clamped, not rejected.", schema: { type: "integer" } },
       { name: "include_deprecated", in: "query", description: "true → deprecated docs join the pack fill instead of being omitted-and-reported.", schema: { type: "string", enum: ["true", "false"] } },
     ],
-    responses: [ok(SearchOrPackResponseSchema, "Hits (possibly empty), relevance-ranked — or, with include_bodies=true, the PackResponse envelope."), err(400, "bad_limit | bad_status | bad_request (bad `mode` / `visibility` / `publication`, or unparseable `updated_since`)"), err(401, "unauthorized"), err(403, "csrf_failed"), err(422, "bad_query (no leg could run)")],
+    responses: [ok(SearchOrPackResponseSchema, "Hits (possibly empty), relevance-ranked — or, with include_bodies=true, the PackResponse envelope."), err(400, "bad_limit | bad_status | bad_request (bad `mode` / `visibility` / `publication` / `open_notes`, or unparseable `updated_since`)"), err(401, "unauthorized"), err(403, "csrf_failed"), err(422, "bad_query (no leg could run)")],
   },
   {
     method: "get",
@@ -2435,6 +2577,7 @@ const ROUTES: Route[] = [
 const TAG_ORDER = [
   "Public",
   "Documents",
+  "Notes",
   "Slugs",
   "Versions",
   "Management",
@@ -2451,6 +2594,7 @@ const TAG_ORDER = [
 const TAG_DESCRIPTIONS: Record<string, string> = {
   Public: "Unauthenticated landing, health, static, and this spec.",
   Documents: "Publish/update/read/revoke documents by public_id.",
+  Notes: "Document notes: the credentialed return path from readers to the next agent or human.",
   Slugs: "Slug-addressed read surface (the /s/ namespace).",
   Versions: "Operator-only version-history views.",
   Management: "Operator browser management + form POSTs (HTML).",

@@ -16,7 +16,7 @@
 
 import type { DocumentListing } from "./contract.js";
 import { sanitizeTagsInput } from "./metadata.js";
-import type { PublicationFilter } from "./pagination.js";
+import type { OpenNotesFilter, PublicationFilter } from "./pagination.js";
 
 /** D1 row shape before the internal id is removed and tags are decoded. */
 export type DocumentListingRow = Omit<DocumentListing, "tags"> & {
@@ -52,6 +52,7 @@ export function decodeDocumentListing(row: DocumentListingRow): DocumentListing 
  */
 export const DOCUMENT_LISTING_COLUMNS = `d.id, d.public_id, d.current_ver, d.published_ver, d.created_at, d.updated_at, d.revoked_at, d.slug, d.visibility, d.tags,
        d.status, d.superseded_by,
+       d.open_notes_for_agent, d.open_notes_for_operator, d.last_note_at,
        a.name as created_by_name, d.created_by as created_by_id, d.created_by_kind,
        v.size_bytes as current_size, v.source_sha256 as current_source_sha256,
        v.created_at as current_version_at,
@@ -86,6 +87,16 @@ export function documentPublicationClause(filter: PublicationFilter): string {
   return filter === "pending"
     ? "(d.revoked_at is null and d.published_ver is not d.current_ver)"
     : "(d.revoked_at is null and d.published_ver is not null and d.published_ver is d.current_ver)";
+}
+
+/**
+ * The open-notes filter (migration 0023), shared by list and both search legs:
+ * documents with at least one unresolved note awaiting an agent, or awaiting the
+ * operator. Reads the denormalized counters, which revoke zeroes, so a revoked
+ * row can never match and no `revoked_at` term is needed.
+ */
+export function documentOpenNotesClause(filter: OpenNotesFilter): string {
+  return filter === "for_agent" ? "d.open_notes_for_agent > 0" : "d.open_notes_for_operator > 0";
 }
 
 /**

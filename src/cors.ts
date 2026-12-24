@@ -365,6 +365,11 @@ export function isCorsEligible(method: string, path: string): boolean {
       case "/source":
       case "/links":
         return isRead;
+      // Document notes: agent/operator JSON, both methods. A cookie POST needs
+      // X-CSRF-Token, which is deliberately not an allowed cross-origin header.
+      // The viewer's own `/respond` (cookie-only) stays in the default deny.
+      case "/notes":
+        return isRead || m === "POST";
       // Two doors share these two paths: PUT is the agent/operator JSON twin,
       // POST is the manage page's HTML form. Only the JSON one is API — which
       // is precisely why this function takes the method and not just the path.
@@ -372,7 +377,7 @@ export function isCorsEligible(method: string, path: string): boolean {
       case "/status":
         return m === "PUT";
       default:
-        // /manage, /revoke, /visibility, /slug, /promote, /restore.
+        // /manage, /revoke, /visibility, /slug, /promote, /restore, /respond.
         return false;
     }
   }

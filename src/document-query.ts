@@ -23,6 +23,7 @@ import {
   decodeDocumentListing,
   DOCUMENT_LISTING_COLUMNS,
   DOCUMENT_LISTING_JOINS,
+  documentOpenNotesClause,
   documentPublicationClause,
   documentTagLikePattern,
   type DocumentListingRow,
@@ -293,6 +294,7 @@ export async function listDocumentsCore(
     // See documentPublicationClause for the NULL semantics and revoked exclusion.
     clauses.push(documentPublicationClause(params.publication));
   }
+  if (params.openNotes !== null) clauses.push(documentOpenNotesClause(params.openNotes));
   const whereSql = clauses.length > 0 ? `where ${clauses.join(" and ")}` : "";
 
   // Peek one past the limit so we know whether next_cursor should be set.

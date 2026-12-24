@@ -1,0 +1,298 @@
+// SPDX-FileCopyrightText: 2026 Skylled / Kyle Bradshaw
+// SPDX-License-Identifier: Apache-2.0
+
+// Document notes (migration 0023): input rules, the core against real SQLite
+// with the real migrations, and the HTTP door's auth ladder. The wire proof is
+// test/e2e/notes.sh.
+
+import { readFileSync } from "node:fs";
+import { hmacSha256Hex } from "../src/auth.ts";
+import {
+  AddNoteResponseSchema,
+  ListNotesResponseSchema,
+  NoteViaSchema,
+} from "../src/contract.ts";
+import {
+  addDocumentNoteCore,
+  countDocumentsAwaitingOperatorCore,
+  deleteDocumentNoteCore,
+  listDocumentNotesCore,
+  resolveDocumentNoteCore,
+} from "../src/document-notes.ts";
+import { listDocumentsCore } from "../src/document-query.ts";
+import { revokeDocumentCore } from "../src/document-revoke.ts";
+import {
+  MAX_NOTE_BODY_BYTES,
+  MAX_NOTE_DATA_BYTES,
+  MAX_NOTES_AGENT,
+  MAX_NOTES_OPERATOR,
+  MAX_RESPONSE_BODY_BYTES,
+  revealHiddenChars,
+  validateNoteInput,
+} from "../src/note-input.ts";
+import { addNote, deleteNote, listNotes, resolveNote, respondFromDocument } from "../src/notes-http.ts";
+import { parseHttpListParams } from "../src/pagination.ts";
+import { mintCsrfNonce, mintSessionCookieValue } from "../src/session.ts";
+import { createD1 } from "./support/d1-sqlite.mjs";
+
+let fails = 0;
+function check(label, actual, expected = true) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  console.log(`${ok ? "ok  " : "FAIL"} ${label}`);
+  if (!ok) {
+    console.log(`       want: ${JSON.stringify(expected)}\n       got:  ${JSON.stringify(actual)}`);
+    fails++;
+  }
+}
+
+// ----- 1. input rules --------------------------------------------------------
+
+const code = (input, limits) => {
+  const r = validateNoteInput(input, limits);
+  return r.ok ? "ok" : r.code;
+};
+check("plain body", code({ body: "Section 3 is wrong" }), "ok");
+check("missing body", code({}), "invalid_note");
+check("blank body", code({ body: " \n\t " }), "invalid_note");
+check("body at the byte limit", code({ body: "a".repeat(MAX_NOTE_BODY_BYTES) }), "ok");
+check("one byte over", code({ body: "a".repeat(MAX_NOTE_BODY_BYTES + 1) }), "too_large");
+check("the limit counts UTF-8 bytes, not characters", code({ body: "é".repeat(MAX_NOTE_BODY_BYTES / 2 + 1) }), "too_large");
+check("CRLF from a textarea becomes LF", validateNoteInput({ body: "a\r\nb\rc" }).note.body, "a\nb\nc");
+check("nothing else about the body changes", validateNoteInput({ body: "  a\t b  \n" }).note.body, "  a\t b  \n");
+check("NUL is refused, not stripped", code({ body: "a\u0000b" }), "invalid_note");
+check("escape is refused", code({ body: "a\u001b[31mb" }), "invalid_note");
+check("a lone surrogate is refused", code({ body: "a\ud800b" }), "invalid_note");
+check("emoji are fine", code({ body: "👍🏽 ok" }), "ok");
+check("object data", validateNoteInput({ body: "x", data: { a: [1, null] } }).note.data, '{"a":[1,null]}');
+check("array data", code({ body: "x", data: [] }), "ok");
+for (const bad of ["s", 3, true]) check(`scalar data ${JSON.stringify(bad)}`, code({ body: "x", data: bad }), "invalid_note");
+check("null data means none", validateNoteInput({ body: "x", data: null }).note.data, null);
+check("oversize data", code({ body: "x", data: ["a".repeat(MAX_NOTE_DATA_BYTES)] }), "too_large");
+let deep = [];
+for (let i = 0; i < 50000; i++) deep = [deep];
+check("a depth bomb is refused without recursing through it", code({ body: "x", data: deep }), "invalid_note");
+check("resolves must be a note id", code({ body: "x", resolves: "nope" }), "invalid_note");
+check("version must be a positive integer", code({ body: "x", version: 0 }), "invalid_note");
+check(
+  "hidden characters are shown, emoji presentation and newlines are not touched",
+  revealHiddenChars("a\u202Eb\u200Bc\u{E0041}\n❤\uFE0F"),
+  "a[U+202E]b[U+200B]c[U+E0041]\n❤\uFE0F",
+);
+
+const migration = readFileSync(new URL("../migrations/0023_document_notes.sql", import.meta.url), "utf8");
+const sqlVia = [.../CHECK \(via IN \(([^)]*)\)/.exec(migration)[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+check("the via CHECK and NoteViaSchema are the same set", sqlVia, NoteViaSchema.options);
+
+// ----- 2. the core against real SQLite --------------------------------------
+
+const PEPPER = "test-pepper-0123456789abcdef";
+const OPERATOR_TOKEN = "operator-token-for-notes-tests-0123456789";
+const META = createD1();
+const env = {
+  META,
+  HMAC_PEPPER: PEPPER,
+  OPERATOR_TOKEN,
+  DOCS: { delete: async () => {} },
+};
+const AGENT = "11111111-1111-4111-8111-111111111111";
+const OTHER = "22222222-2222-4222-8222-222222222222";
+META.db.prepare("insert into agents (id, name) values (?, 'writer'), (?, 'other')").run(AGENT, OTHER);
+
+let n = 0;
+/** A live doc with v1 static and v2 scripted (current). */
+function makeDoc(visibility = "private") {
+  n++;
+  const id = `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const publicId = `doc${String(n).padStart(19, "0")}`;
+  META.db
+    .prepare(
+      `insert into documents (id, public_id, created_by, visibility, updated_at) values (?, ?, ?, ?, '2020-01-01T00:00:00.000Z')`,
+    )
+    .run(id, publicId, AGENT, visibility);
+  for (const [v, p] of [[1, "static"], [2, "scripted"]]) {
+    META.db
+      .prepare(
+        `insert into versions (document_id, version_no, r2_key, size_bytes, sanitizer_v, script_profile) values (?, ?, ?, 1, 't', ?)`,
+      )
+      .run(id, v, `${id}/${v}`, p);
+  }
+  META.db.prepare("update documents set current_ver = 2 where id = ?").run(id);
+  return { id, publicId };
+}
+const row = (id) =>
+  META.db
+    .prepare("select open_notes_for_agent a, open_notes_for_operator o, last_note_at l, updated_at u from documents where id = ?")
+    .get(id);
+const op = { kind: "operator" };
+const agent = { kind: "agent", agentId: AGENT, clientId: "client-1" };
+
+const d = makeDoc();
+const fb = await addDocumentNoteCore(env, d.publicId, { body: "Go with option B", data: { choice: "B" } }, op);
+check("operator note is stored with its provenance", [fb.ok, fb.note.via, fb.note.author_kind, fb.note.author_id, fb.note.version], [
+  true, "operator", "operator", null, 2,
+]);
+check("data round-trips as JSON", fb.note.data, { choice: "B" });
+check("it waits for an agent", [fb.open_notes_for_agent, fb.open_notes_for_operator], [1, 0]);
+check("counters and last_note_at are on the document", [row(d.id).a, row(d.id).l === fb.note.created_at], [1, true]);
+check("updated_at is stamped (the change feed notices)", row(d.id).u > "2020-01-02");
+
+const reply = await addDocumentNoteCore(env, d.publicId, { body: "Done in v3", resolves: fb.note.id }, agent);
+check("an agent's answer carries agent + OAuth client", [reply.note.via, reply.note.author_name, reply.note.author_client_id], [
+  "agent", "writer", "client-1",
+]);
+check("it closes the question and waits for the operator", [reply.open_notes_for_agent, reply.open_notes_for_operator], [0, 1]);
+let all = await listDocumentNotesCore(env, d.publicId, { state: "all", limit: 10 });
+const answered = all.notes.find((x) => x.id === fb.note.id);
+check("the answered note names its answer, stamped at the same instant", [answered.resolved_by, answered.resolved_at], [
+  reply.note.id, reply.note.created_at,
+]);
+const open = await listDocumentNotesCore(env, d.publicId, { state: "open", limit: 10 });
+check("state=open lists only the answer", open.notes.map((x) => x.id), [reply.note.id]);
+
+const refuse = async (input, author = agent, id = d.publicId, door) =>
+  (await addDocumentNoteCore(env, id, input, author, door)).code;
+const before = row(d.id).u;
+check("resolving a closed note", await refuse({ body: "again", resolves: fb.note.id }), "note_already_resolved");
+check("resolving an unknown note", await refuse({ body: "x", resolves: OTHER }), "note_not_found");
+const elsewhere = makeDoc();
+check("a note can't be resolved from another document", await refuse({ body: "x", resolves: reply.note.id }, agent, elsewhere.publicId), "note_not_found");
+check("an unknown version", await refuse({ body: "x", version: 9 }), "version_not_found");
+check("an unknown document", await refuse({ body: "x" }, agent, "doc9999999999999999999"), "not_found");
+check("refusals leave the document untouched", row(d.id).u, before);
+
+const dismissed = await resolveDocumentNoteCore(env, d.publicId, reply.note.id);
+check("operator dismissal", [dismissed.ok, dismissed.open_notes_for_operator], [true, 0]);
+const again = await resolveDocumentNoteCore(env, d.publicId, reply.note.id);
+check("dismissing twice keeps the first stamp", again.resolved_at, dismissed.resolved_at);
+all = await listDocumentNotesCore(env, d.publicId, { state: "all", limit: 10 });
+const gone = all.notes.find((x) => x.id === reply.note.id);
+check("a dismissed note is resolved by no note", [gone.resolved_at !== null, gone.resolved_by], [true, null]);
+
+// The document door.
+const resp = await addDocumentNoteCore(env, d.publicId, { body: "Saved answers", version: 2 }, op, "document");
+check("a response is via document, authored by the operator who saved it", [resp.note.via, resp.note.author_kind], ["document", "operator"]);
+check("it waits for an agent", resp.open_notes_for_agent, 1);
+check("a static version can't have composed one", await refuse({ body: "x", version: 1 }, op, d.publicId, "document"), "version_not_found");
+check("responses have the tighter limit", await refuse({ body: "a".repeat(MAX_RESPONSE_BODY_BYTES + 1), version: 2 }, op, d.publicId, "document"), "too_large");
+let threw = false;
+await addDocumentNoteCore(env, d.publicId, { body: "x", version: 2 }, agent, "document").catch(() => (threw = true));
+check("an agent can never author a document response", threw);
+
+// Paging.
+const page1 = await listDocumentNotesCore(env, d.publicId, { state: "all", limit: 2 });
+const { decodeCursor } = await import("../src/pagination.ts");
+const page2 = await listDocumentNotesCore(env, d.publicId, { state: "all", limit: 2, cursor: decodeCursor(page1.next_cursor) });
+check("pages cover everything once", new Set([...page1.notes, ...page2.notes].map((x) => x.id)).size, 3);
+check("the last page ends the walk", page2.next_cursor, null);
+
+// Delete.
+const waited = [];
+const del = await deleteDocumentNoteCore(env, d.publicId, resp.note.id, (p) => waited.push(p));
+await Promise.all(waited);
+check("delete recounts", [del.ok, del.open_notes_for_agent], [true, 0]);
+const event = META.db.prepare("select * from audit_events where kind = 'document_note_deleted'").get();
+check("delete is audited: which note and whose, never its text", [event.document_id, JSON.parse(event.detail)], [
+  d.publicId, { note_id: resp.note.id, via: "document" },
+]);
+check("deleting it again", (await deleteDocumentNoteCore(env, d.publicId, resp.note.id)).code, "note_not_found");
+await deleteDocumentNoteCore(env, d.publicId, reply.note.id);
+await deleteDocumentNoteCore(env, d.publicId, fb.note.id);
+check("last_note_at clears with the last note", row(d.id).l, null);
+
+// The cap: an agent in a loop can't take the operator's room.
+const full = makeDoc();
+const ins = META.db.prepare(
+  `insert into document_notes (id, document_id, created_at, via, author_kind, version_no, body) values (?, ?, '2026-01-01T00:00:00.000Z', 'agent', 'agent', 1, 'x')`,
+);
+for (let i = 0; i < MAX_NOTES_AGENT; i++) ins.run(`f-${i}`, full.id);
+check("an agent hits its cap", await refuse({ body: "x" }, agent, full.publicId), "notes_full");
+check("the operator still gets through", (await addDocumentNoteCore(env, full.publicId, { body: "stop" }, op)).ok);
+for (let i = MAX_NOTES_AGENT + 1; i < MAX_NOTES_OPERATOR; i++) ins.run(`f-${i}`, full.id);
+check("up to the operator's own cap", await refuse({ body: "x" }, op, full.publicId), "notes_full");
+
+// Filter + stat + revoke.
+const listed = async (q) => {
+  const p = parseHttpListParams(new URL(`https://x/d?${q}`));
+  return p.ok ? (await listDocumentsCore(env, p)).documents.map((x) => x.public_id) : p.code;
+};
+const fresh = makeDoc();
+await addDocumentNoteCore(env, fresh.publicId, { body: "please fix" }, op);
+check("open_notes=for_agent", (await listed("open_notes=for_agent")).includes(fresh.publicId));
+check("open_notes=for_operator excludes it", !(await listed("open_notes=for_operator")).includes(fresh.publicId));
+check("an unknown value is refused", await listed("open_notes=mine"), "bad_request");
+check("the console count and the filter agree", await countDocumentsAwaitingOperatorCore(env), (await listed("open_notes=for_operator")).length);
+await revokeDocumentCore(env, fresh.publicId);
+check("revoke purges the notes", META.db.prepare("select count(*) c from document_notes where document_id = ?").get(fresh.id).c, 0);
+check("and zeroes the counters", [row(fresh.id).a, row(fresh.id).o, row(fresh.id).l], [0, 0, null]);
+check("a revoked document takes no notes", await refuse({ body: "x" }, op, fresh.publicId), "not_found");
+check("and lists none", (await listDocumentNotesCore(env, fresh.publicId, { state: "all", limit: 5 })).code, "not_found");
+
+// ----- 3. the HTTP doors -----------------------------------------------------
+
+const SECRET = "b".repeat(43);
+const KEY = `awh_abcdefgh.${SECRET}`;
+META.db
+  .prepare("insert into agent_keys (id, agent_id, key_prefix, key_hash) values (?, ?, 'abcdefgh', ?)")
+  .run("33333333-3333-4333-8333-333333333333", AGENT, await hmacSha256Hex(SECRET, PEPPER));
+const agentBearer = { authorization: `Bearer ${KEY}` };
+const http = makeDoc("public");
+const url = `https://slopcafe.test/d/${http.publicId}/notes`;
+const csrf = mintCsrfNonce();
+const cookie = `awh_session=${await mintSessionCookieValue(OPERATOR_TOKEN, "1", Date.now(), 3600, csrf)}`;
+const post = (u, headers, body) =>
+  new Request(u, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
+const status = async (r) => {
+  const j = await r.json();
+  return `${r.status} ${j.error ?? "ok"}`;
+};
+const bearer = { authorization: `Bearer ${OPERATOR_TOKEN}` };
+
+check("anonymous list", await status(await listNotes(http.publicId, new Request(url), env)), "401 unauthorized");
+check("anonymous add", await status(await addNote(http.publicId, post(url, {}, { body: "x" }), env)), "401 unauthorized");
+check("cookie without the nonce", await status(await addNote(http.publicId, post(url, { cookie }, { body: "x" }), env)), "403 csrf_failed");
+check(
+  "a bad key never falls through to the cookie",
+  await status(await addNote(http.publicId, post(url, { cookie, "x-csrf-token": csrf, authorization: "Bearer awh_abcdefgh.wrong" }, { body: "x" }), env)),
+  "401 unauthorized",
+);
+const viaKey = await (await addNote(http.publicId, post(url, { ...agentBearer, cookie }, { body: "from an agent" }), env)).json();
+check("an agent key is recorded as that agent, even beside an operator cookie", [viaKey.note?.via, viaKey.note?.author_id], ["agent", AGENT]);
+const viaCookie = await addNote(http.publicId, post(url, { cookie, "x-csrf-token": csrf }, { body: "hi" }), env);
+const viaCookieBody = await viaCookie.json();
+check("cookie with the nonce", [viaCookie.status, viaCookieBody.note?.via], [201, "operator"]);
+check("add response matches the contract", AddNoteResponseSchema.safeParse(viaCookieBody).success);
+check("via can't be claimed", await status(await addNote(http.publicId, post(url, bearer, { body: "x", via: "document" }), env)), "400 bad_request");
+check("not JSON", await status(await addNote(http.publicId, new Request(url, { method: "POST", headers: bearer, body: "{" }), env)), "400 bad_json");
+const list = await (await listNotes(http.publicId, new Request(url, { headers: bearer }), env)).json();
+check("list response matches the contract", ListNotesResponseSchema.safeParse(list).success);
+check("bad state", await status(await listNotes(http.publicId, new Request(`${url}?state=closed`, { headers: bearer }), env)), "400 bad_request");
+
+const respond = `https://slopcafe.test/d/${http.publicId}/respond`;
+const rung3 = {
+  ...env,
+  APP_ORIGIN: "https://slopcafe.test",
+  CONTENT_ORIGIN: "https://content.test",
+  ORIGIN_LABEL_KEY: "k".repeat(48),
+  ALLOW_DOCUMENT_SCRIPTS: "true",
+};
+const signed = { cookie, "x-csrf-token": csrf };
+const save = (e, h, b = { body: "answers", version: 2 }) => respondFromDocument(http.publicId, post(respond, h, b), e);
+check("respond: scripts off", await status(await save(env, signed)), "404 not_found");
+check("respond: a program can't use it", await status(await save(rung3, bearer)), "401 unauthorized");
+check("respond: nor an agent", await status(await save(rung3, agentBearer)), "401 unauthorized");
+check("respond: anonymous", await status(await save(rung3, {})), "401 unauthorized");
+check("respond: no nonce", await status(await save(rung3, { cookie })), "403 csrf_failed");
+check("respond: version is required", await status(await save(rung3, signed, { body: "x" })), "400 bad_request");
+check("respond: it can't resolve", await status(await save(rung3, signed, { body: "x", version: 2, resolves: viaCookieBody.note.id })), "400 bad_request");
+const saved = await (await save(rung3, signed)).json();
+check("respond: saved as via document at the version on screen", [saved.note?.via, saved.note?.version], ["document", 2]);
+
+check("agents can't dismiss", await status(await resolveNote(http.publicId, saved.note.id, new Request(url, { method: "POST", headers: agentBearer }), env)), "401 unauthorized");
+check("agents can't delete", await status(await deleteNote(http.publicId, saved.note.id, new Request(url, { method: "DELETE", headers: agentBearer }), env, () => {})), "401 unauthorized");
+check("operator deletes", await status(await deleteNote(http.publicId, saved.note.id, new Request(url, { method: "DELETE", headers: bearer }), env, () => {})), "200 ok");
+
+if (fails > 0) {
+  console.log(`\n${fails} notes test(s) FAILED`);
+  process.exit(1);
+}
+console.log("\nall notes tests passed");

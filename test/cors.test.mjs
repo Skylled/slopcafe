@@ -526,6 +526,14 @@ check(`PUT /d/<id>/status is eligible`, isCorsEligible("PUT", `/d/${ID}/status`)
 check(`POST /d/<id>/tags is NOT eligible`, !isCorsEligible("POST", `/d/${ID}/tags`));
 check(`POST /d/<id>/status is NOT eligible`, !isCorsEligible("POST", `/d/${ID}/status`));
 
+// Document notes: both JSON methods are API; the viewer's cookie-only save and
+// the manage page's form are not.
+check(`GET /d/<id>/notes is eligible`, isCorsEligible("GET", `/d/${ID}/notes`));
+check(`POST /d/<id>/notes is eligible`, isCorsEligible("POST", `/d/${ID}/notes`));
+check(`DELETE /d/<id>/notes is NOT eligible`, !isCorsEligible("DELETE", `/d/${ID}/notes`));
+check(`POST /d/<id>/respond is NOT eligible`, !isCorsEligible("POST", `/d/${ID}/respond`));
+check(`POST /d/<id>/manage/notes is NOT eligible`, !isCorsEligible("POST", `/d/${ID}/manage/notes`));
+
 // Methods the API doesn't have stay out even on eligible paths.
 check("PATCH is never eligible", !isCorsEligible("PATCH", `/d/${ID}`));
 check("PUT /healthz is not eligible", !isCorsEligible("PUT", "/healthz"));

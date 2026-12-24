@@ -56,7 +56,7 @@
  */
 
 import { z } from "zod";
-import { AuditPrincipalKindSchema, type AuditEvent, type AuditKind, ScriptProfileSchema } from "./contract.js";
+import { AuditPrincipalKindSchema, type AuditEvent, type AuditKind, NoteViaSchema, ScriptProfileSchema } from "./contract.js";
 import type { Env } from "./env.js";
 import { newUuid } from "./ids.js";
 import type { AuditListParams } from "./pagination.js";
@@ -153,7 +153,7 @@ const AGENT = z.literal("agent");
 /**
  * The v1 event vocabulary. Adding a kind means: a member here, an entry in
  * `AuditKindSchema` (src/contract.ts), and the CHECK list in the newest migration
- * that (re)creates `audit_events` (0020, rebuilt by 0022) —
+ * that (re)creates `audit_events` (0020, rebuilt by 0022 and 0023) —
  * `test/audit.test.mjs` pins all three against each other, so forgetting one is
  * a failed build rather than a 500 on a deployed Worker.
  */
@@ -255,6 +255,15 @@ export const AuditEventInputSchema = z.discriminatedUnion("kind", [
     script_profile: ScriptProfileSchema,
     // Absent on publish (a new document has no previous version).
     previous_script_profile: ScriptProfileSchema.optional(),
+  }),
+
+  // --- document notes (migration 0023) --------------------------------------
+  // Only the operator's irreversible act. A deleted note leaves no other trace
+  // (unlike a resolved one), and an agent's annotation vanishing is exactly what
+  // someone would later ask about. Which note and who wrote it — never its text.
+  event("document_note_deleted", "ok", OPERATOR, {
+    note_id: z.string(),
+    via: NoteViaSchema,
   }),
 ]);
 

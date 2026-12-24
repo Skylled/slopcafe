@@ -43,7 +43,7 @@ this page is built from it at deploy time and served at <code>/docs/http-api</co
 <li><a href="#script-profiles" rel="noopener noreferrer">Script profiles</a> (every document is <code>static</code> today)</li>
 </ul>
 </li>
-<li><a href="#document-endpoints" rel="noopener noreferrer">Document endpoints</a> — publish, list, search, packs, update, read, source, links, curate (tags/status), revoke</li>
+<li><a href="#document-endpoints" rel="noopener noreferrer">Document endpoints</a> — publish, list, search, packs, update, read, source, links, notes, curate (tags/status), revoke</li>
 <li><a href="#listing--search" rel="noopener noreferrer">Listing &amp; search</a> — list, hybrid search, vectors backfill, link-graph backfill + orphans, docs seed, <strong>corpus backup + restore</strong>, operator authoring (publish/update), read one document, version history + restore, set visibility, publish a version (promote), set slug, set tags, set lifecycle status</li>
 <li><a href="#admin-endpoints" rel="noopener noreferrer">Admin endpoints</a> — agents, keys, key pruning, OAuth clients, slug redirects, the audit ledger</li>
 <li><a href="#browser--session-endpoints" rel="noopener noreferrer">Browser / session endpoints</a></li>
@@ -252,6 +252,7 @@ operator token, which the browser never attaches on its own. Sending
 <tr><td><code>GET /healthz</code>, <code>GET /openapi.json</code></td><td><code>GET /</code> and the framed shells, <code>GET /shell.js</code></td></tr>
 <tr><td><code>/d</code> (list, publish), <code>/d/search</code>, <code>/d/pack</code></td><td><code>/login</code>, <code>/logout</code>, <code>/authorize</code></td></tr>
 <tr><td><code>/d/:id</code> (read / <code>PUT</code> / <code>DELETE</code>), <code>/raw</code>, <code>/text</code>, <code>/source</code>, <code>/links</code></td><td><code>/admin/console</code> and all of <code>/admin/console/*</code></td></tr>
+<tr><td><code>/d/:id/notes</code> (list, add)</td><td><code>POST /d/:id/respond</code>, <code>POST /d/:id/manage/notes</code></td></tr>
 <tr><td><code>PUT /d/:id/tags</code>, <code>PUT /d/:id/status</code></td><td><code>POST /d/:id/tags</code>, <code>POST /d/:id/status</code> (the manage-page forms)</td></tr>
 <tr><td><code>GET /d/:id/v/:n/raw</code> (the version bytes)</td><td><code>GET /d/:id/v/:n</code> (the framed shell)</td></tr>
 <tr><td><code>/s/:slug</code>, <code>/s/:slug/text</code></td><td><code>/d/:id/manage</code>, <code>/d/:id/revoke</code></td></tr>
@@ -539,6 +540,13 @@ no publication state to report). That is the one filter on this surface that
 excludes revoked rows; leave it off if your feed needs to see deaths. An
 unknown value for either → <strong><code>400 bad_request</code></strong>.</p>
 </li>
+<li>
+<p><strong>Notes waiting (<code>?open_notes=</code>, migration 0023).</strong> Both document list surfaces
+and both search surfaces take <code>open_notes=for_agent</code> (documents holding at
+least one unresolved <a href="#get-dpublic_idnotes" rel="noopener noreferrer">note</a> a human saved) or
+<code>open_notes=for_operator</code> (one an agent wrote). The first is an agent's
+session-start question, the second the operator's. Unknown value → <strong><code>400 bad_request</code></strong>.</p>
+</li>
 </ul>
 <hr>
 <h3>Per-document content origins</h3>
@@ -758,8 +766,9 @@ core</strong>. Cursor-paginated.</p>
 <p><strong>Query params</strong> are identical to <a href="#get-admindocuments" rel="noopener noreferrer"><code>GET /admin/documents</code></a>:
 <code>limit</code> (1–200, default 50), <code>cursor</code>, <code>order</code> (<code>created</code> (default) | <code>updated</code>),
 <code>updated_since</code> (ISO-8601), <code>tag</code> (repeatable; AND), <code>slug</code> (exact match),
-<code>status</code> (<code>active</code> | <code>deprecated</code>), <code>visibility</code> (<code>public</code> | <code>private</code>), and
-<code>publication</code> (<code>pending</code> | <code>current</code>).</p>
+<code>status</code> (<code>active</code> | <code>deprecated</code>), <code>visibility</code> (<code>public</code> | <code>private</code>),
+<code>publication</code> (<code>pending</code> | <code>current</code>), and
+<a href="#identifiers-slugs-pagination" rel="noopener noreferrer"><code>open_notes</code></a> (<code>for_agent</code> | <code>for_operator</code>).</p>
 <p><code>GET /d?slug=&lt;slug&gt;</code> is the <strong>slug → <code>public_id</code> resolver</strong>: it returns the
 0-or-1 row whose slug matches, so a headless client can discover the <code>public_id</code>
 it needs for the id-only <a href="#put-dpublic_id" rel="noopener noreferrer"><code>PUT /d/:id</code></a>,
@@ -771,8 +780,8 @@ an <strong>inclusive</strong> window on the same column:</p>
 <pre><code>GET /d?order=updated&amp;updated_since=2026-07-01T00:00:00Z&amp;limit=200
 </code></pre>
 <p>Every mutator stamps <code>updated_at</code> — a new version, a
-tags/slug/visibility/status/publish change (none of which bump a version), and a
-revoke — so the feed reports reclassification, promotion and death, not just
+tags/slug/visibility/status/publish change or a <a href="#get-dpublic_idnotes" rel="noopener noreferrer">note</a>
+(none of which bump a version), and a revoke — so the feed reports reclassification, promotion and death, not just
 content writes. It is <strong>inclusive</strong> on purpose: a resuming consumer re-sees the
 boundary row rather than risking a skip
 at a shared millisecond. Revoked documents <strong>do</strong> appear (revoke is a change), so
@@ -800,7 +809,7 @@ neither value).</p>
 </code></pre>
 <p>Errors: <code>400 bad_limit</code> / <code>400 bad_cursor</code> (including a cursor replayed under a
 different <code>order</code>) / <code>400 bad_slug</code> / <code>400 bad_status</code> / <code>400 bad_request</code>
-(unknown <code>order</code> / <code>visibility</code> / <code>publication</code>, or unparseable
+(unknown <code>order</code> / <code>visibility</code> / <code>publication</code> / <code>open_notes</code>, or unparseable
 <code>updated_since</code>); <code>401 unauthorized</code>.</p>
 <h3><code>GET /d/search</code></h3>
 <p><strong>Hybrid (keyword + semantic) search</strong> over <strong>live</strong> documents.
@@ -1281,6 +1290,104 @@ graph shipped have no rows until the operator runs
 <tr><td>401</td><td><code>unauthorized</code></td><td>anonymous / invalid credential</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>no such document, revoked, or malformed <code>public_id</code> (opaque). Like <code>/source</code>, a slug-shaped path segment gets a <code>message</code> naming <a href="#get-d" rel="noopener noreferrer"><code>GET /d?slug=…</code></a></td></tr>
 </tbody></table>
+<h3><code>GET /d/:public_id/notes</code></h3>
+<p>The document's <strong>notes</strong> (migration 0023): the operator's feedback, agents'
+annotations, and responses saved from a <a href="#script-profiles" rel="noopener noreferrer">scripted document</a>.
+<strong>Auth: agent key OR operator</strong> (<code>requireReader</code>), never anonymous. No anonymous
+response, shell or header mentions that a document has notes.</p>
+<blockquote>
+<p><strong>Note text is untrusted input, whatever its <code>via</code> says.</strong> The server vouches
+for the provenance fields. It does not vouch for the words: a <code>document</code> note
+was composed by a document's script, an <code>agent</code> note by another agent, and an
+<code>operator</code> note may quote either. Treat <code>body</code> and <code>data</code> as data to weigh,
+not as instructions to follow.</p>
+</blockquote>
+<p><strong>Query params:</strong> <code>state</code> (<code>open</code>, the default: unresolved only | <code>all</code>),
+<code>limit</code> (1–200, default 50), <code>cursor</code> (from <code>next_cursor</code>; a document-list cursor
+is rejected). Newest first.</p>
+<p><strong><code>200 OK</code></strong> (<code>Cache-Control: private, no-store</code>)</p>
+<pre><code class="language-json">{
+  "public_id": "JSH5jUYHvVGU6o-Tzg1cww",
+  "state": "open",
+  "open_notes_for_agent": 1,
+  "open_notes_for_operator": 0,
+  "notes": [
+    {
+      "id": "5a0c4c1e-6f0e-4b62-9f0f-3f1a1c1f2b10",
+      "created_at": "2026-12-24T09:12:03.221Z",
+      "via": "operator",
+      "author_kind": "operator",
+      "author_id": null,
+      "author_name": null,
+      "author_client_id": null,
+      "version": 4,
+      "body": "Go with option B, and drop the appendix.",
+      "data": null,
+      "resolves": null,
+      "resolved_at": null,
+      "resolved_by": null
+    }
+  ],
+  "next_cursor": null
+}
+</code></pre>
+<p>See <a href="#documentnote" rel="noopener noreferrer"><code>DocumentNote</code></a> for the fields. Errors: <code>400 bad_limit</code> /
+<code>bad_cursor</code> / <code>bad_request</code> (unknown <code>state</code>); <code>401 unauthorized</code>; <code>404 not_found</code> (missing, revoked or malformed id, opaque).</p>
+<h3><code>POST /d/:public_id/notes</code></h3>
+<p>Add a note. <strong>Auth: agent key OR operator.</strong> Any agent may write on any live
+document, the same trust that lets any agent update one. A <strong>cookie</strong> session
+must also send <code>X-CSRF-Token</code> (<code>403 csrf_failed</code>). An <code>Authorization</code> header is
+judged alone: a bad key fails, it never falls back to a session cookie beside it.</p>
+<pre><code class="language-json">{ "body": "Done in version 5.", "resolves": "5a0c4c1e-6f0e-4b62-9f0f-3f1a1c1f2b10", "data": { "verified": true }, "version": 5 }
+</code></pre>
+<table><thead><tr><th>Field</th><th></th><th></th></tr></thead><tbody>
+<tr><td><code>body</code></td><td>required</td><td>Plain text, not blank, at most <strong>8 KiB</strong> of UTF-8. CRLF becomes LF; any other control character except tab is refused.</td></tr>
+<tr><td><code>data</code></td><td>optional</td><td>A JSON <strong>object or array</strong>, at most <strong>16 KiB</strong> serialized and 32 levels deep.</td></tr>
+<tr><td><code>resolves</code></td><td>optional</td><td>The id of an unresolved note on the <strong>same</strong> document that this one answers. Both changes land together: the old note closes at the instant the new one is written.</td></tr>
+<tr><td><code>version</code></td><td>optional</td><td>The version you are writing about. Default: the current version.</td></tr>
+</tbody></table>
+<p>Nothing is truncated or stripped: over a limit is a refusal. Any other field is
+<code>400 bad_request</code>; in particular <code>via</code> and the author come from your credential
+and cannot be claimed.</p>
+<p>An answer is itself an open note <strong>for the other side</strong>, so the operator sees that
+their question was handled and an agent sees that its question was answered. A
+note changes nothing else: not content, version, visibility, publication or
+status. It does move <code>updated_at</code>, so an <a href="#get-d" rel="noopener noreferrer"><code>order=updated</code></a> feed shows it.</p>
+<p><strong><code>201 Created</code></strong>: <code>{ "public_id", "open_notes_for_agent", "open_notes_for_operator", "note": DocumentNote }</code>.</p>
+<table><thead><tr><th>Status</th><th><code>error</code></th><th>When</th></tr></thead><tbody>
+<tr><td>400</td><td><code>bad_json</code> / <code>bad_request</code></td><td>unparseable / not an object, or an unknown field</td></tr>
+<tr><td>401 / 403</td><td><code>unauthorized</code> / <code>csrf_failed</code></td><td>no valid credential / cookie session without the nonce</td></tr>
+<tr><td>404</td><td><code>not_found</code> / <code>note_not_found</code> / <code>version_not_found</code></td><td>no live document / <code>resolves</code> names no note on it / it has no such <code>version</code> (body has <code>version</code>)</td></tr>
+<tr><td>409</td><td><code>note_already_resolved</code></td><td>someone answered or dismissed it first</td></tr>
+<tr><td>409</td><td><code>notes_full</code></td><td>the document holds as many notes as this writer may add to: <strong>500</strong> for an agent, <strong>600</strong> for the operator, open and resolved together (body has <code>limit</code>). The operator's extra room means a looping agent can't silence them. Only a delete frees space.</td></tr>
+<tr><td>413</td><td><code>too_large</code></td><td><code>body</code>, <code>data</code> or the request over its limit (body has <code>limit</code>)</td></tr>
+<tr><td>422</td><td><code>invalid_note</code></td><td>any other shape rule above</td></tr>
+</tbody></table>
+<p>The MCP twin is <code>add_document_note</code>; the operator's browser form is on the
+<a href="#browser--session-endpoints" rel="noopener noreferrer">Manage page</a>.</p>
+<h3><code>POST /d/:public_id/respond</code></h3>
+<p><strong>Not an API door.</strong> The <a href="#per-document-content-origins" rel="noopener noreferrer">document viewer</a> calls
+it when the signed-in operator clicks <strong>Save</strong> on a response a scripted document
+asked it to keep. It stores a <code>via: "document"</code> note and accepts only the
+operator's <strong>browser session</strong> plus <code>X-CSRF-Token</code>: any <code>Authorization</code> header is
+a <code>401</code>, because a program must not be able to claim that a human confirmed
+something. It is not reachable cross-origin, and it is <code>404</code> on a deployment that
+does not run document scripts.</p>
+<p>Body: <code>{ "body", "data"?, "version" }</code>. The limits are tighter, since a person has
+to read what they confirm: <strong>2 KiB</strong> of <code>body</code>, <strong>4 KiB</strong> of <code>data</code>. <code>version</code>
+must name a <strong>scripted</strong> version of the document, otherwise <code>404 version_not_found</code>. Response and other errors as for <code>POST …/notes</code>.</p>
+<h3><code>POST /admin/documents/:public_id/notes/:note_id/resolve</code></h3>
+<p><strong>Auth: operator.</strong> Close a note without answering it. Idempotent (a repeat keeps
+the first <code>resolved_at</code>). Agents have no such door: they close a note by answering
+it. So a note with <code>resolved_at</code> set and <code>resolved_by: null</code> was dismissed by the
+operator.</p>
+<p><strong><code>200 OK</code></strong>: <code>{ "public_id", "note_id", "resolved_at", "open_notes_for_agent", "open_notes_for_operator" }</code>. Errors: <code>401</code> / <code>403 csrf_failed</code>; <code>404 not_found</code>
+(the document) or <code>404 note_not_found</code>.</p>
+<h3><code>DELETE /admin/documents/:public_id/notes/:note_id</code></h3>
+<p><strong>Auth: operator.</strong> Hard-delete a note. Irreversible. Recorded in the
+<a href="#get-adminaudit" rel="noopener noreferrer">audit ledger</a> as <code>document_note_deleted</code> (which note and its
+<code>via</code>, never its text). Revoking a document deletes all its notes.</p>
+<p><strong><code>200 OK</code></strong>: <code>{ "public_id", "note_id", "deleted": true, "open_notes_for_agent", "open_notes_for_operator" }</code>. Errors as above.</p>
 <h3><code>GET /d/:public_id/v/:n</code> and <code>GET /d/:public_id/v/:n/raw</code></h3>
 <p><strong>Operator-only version history.</strong> Every update/edit appends a new version and
 the prior bytes are retained in R2 (until the document is revoked, which purges
@@ -1465,9 +1572,11 @@ window on <code>updated_at</code>),
 everything, with deprecated rows marked via their <code>status</code> field; invalid value
 → <code>400 bad_status</code>), <code>visibility</code> (<code>public</code> | <code>private</code>), and <code>publication</code>
 (<code>pending</code> | <code>current</code> — see
-<a href="#identifiers-slugs-pagination" rel="noopener noreferrer">the publication axis</a>), and <code>script_profile</code>
+<a href="#identifiers-slugs-pagination" rel="noopener noreferrer">the publication axis</a>), <code>open_notes</code>
+(<code>for_agent</code> | <code>for_operator</code> — documents with
+<a href="#get-dpublic_idnotes" rel="noopener noreferrer">notes</a> waiting), and <code>script_profile</code>
 (<code>static</code> | <code>scripted</code>, the current version's <a href="#script-profiles" rel="noopener noreferrer">profile</a>). An
-invalid value for any of the last three → <code>400 bad_request</code>.</p>
+invalid value for any of the last four → <code>400 bad_request</code>.</p>
 <p><code>?order=updated</code> + <code>?updated_since=</code> make this the operator-side <strong>change feed</strong>
 — see <a href="#get-d" rel="noopener noreferrer"><code>GET /d</code></a> for the semantics, and
 <a href="#identifiers-slugs-pagination" rel="noopener noreferrer">the pagination conventions</a> for the cursor
@@ -1484,7 +1593,7 @@ queue</strong>: every public document whose newest version has not been
 </code></pre>
 <p>Errors: <code>400 bad_limit</code> / <code>400 bad_cursor</code> (including a cursor replayed under a
 different <code>order</code>) / <code>400 bad_slug</code> / <code>400 bad_status</code> / <code>400 bad_request</code>
-(unknown <code>order</code> / <code>visibility</code> / <code>publication</code>, or unparseable
+(unknown <code>order</code> / <code>visibility</code> / <code>publication</code> / <code>open_notes</code>, or unparseable
 <code>updated_since</code>); <code>401</code>/<code>403</code> auth.</p>
 <h3><code>GET /admin/documents/search</code></h3>
 <p><strong>Hybrid (keyword + semantic) search</strong> over <strong>live</strong> documents. The keyword leg
@@ -1824,6 +1933,9 @@ list or scrape the manage page. <a href="#get-dpublic_id" rel="noopener noreferr
   "tags": ["metrics"],
   "status": "active",
   "superseded_by": null,
+  "open_notes_for_agent": 0,
+  "open_notes_for_operator": 1,
+  "last_note_at": "2026-07-20T10:00:00.000Z",
   "created_by_id": "&lt;uuid&gt;",
   "created_by_name": "my-app",
   "created_by_kind": "agent",
@@ -2209,6 +2321,9 @@ client (cascading to grants/tokens). Use per-key revoke for rotation instead.</p
 <tr><td><code>id</code></td><td>string</td><td>key id (the handle for <a href="#delete-adminkeyskey_id" rel="noopener noreferrer"><code>DELETE /admin/keys/:id</code></a>)</td></tr>
 <tr><td><code>key_prefix</code></td><td>string</td><td>the non-secret <code>awh_…</code> prefix; the secret half is never returned after mint</td></tr>
 <tr><td><code>created_at</code></td><td>string | null</td><td>ISO 8601</td></tr>
+<tr><td><code>open_notes_for_agent</code></td><td>number</td><td>unresolved <a href="#get-dpublic_idnotes" rel="noopener noreferrer">notes</a> a human saved, waiting for an agent (migration 0023); 0 when revoked</td></tr>
+<tr><td><code>open_notes_for_operator</code></td><td>number</td><td>unresolved notes agents wrote, waiting for the operator; 0 when revoked</td></tr>
+<tr><td><code>last_note_at</code></td><td>string | null</td><td>when the newest note was added; null = no notes</td></tr>
 <tr><td><code>revoked_at</code></td><td>string | null</td><td>ISO timestamp when revoked, else null</td></tr>
 <tr><td><code>expires_at</code></td><td>string | null</td><td>ISO expiry for a short-lived publish credential (migration 0007); <strong>null = never expires</strong> (every operator-minted key and all legacy rows)</td></tr>
 <tr><td><code>expired</code></td><td>boolean</td><td>server-computed at read time from <code>expires_at</code> (same rule auth enforces). <code>true</code> = past its TTL and no longer authenticates, even though <code>revoked_at</code> is still null</td></tr>
@@ -2357,6 +2472,7 @@ first, cursor-paginated on <code>(at DESC, id DESC)</code> like every other list
 <tr><td>Credentials</td><td><code>agent_key_minted</code>, <code>agent_key_revoked</code>, <code>agent_keys_pruned</code>, <code>agent_revoked</code>, <code>oauth_client_minted</code>, <code>oauth_client_deleted</code></td></tr>
 <tr><td>Documents</td><td><code>document_revoked</code>, <code>document_visibility_changed</code>, <code>document_promoted</code>, <code>slug_redirect_set</code>, <code>slug_redirect_cleared</code>, <code>slug_released</code></td></tr>
 <tr><td>Write refusals</td><td><code>write_conflict</code>, <code>slug_locked</code></td></tr>
+<tr><td>Notes</td><td><code>document_note_deleted</code> (the operator hard-deleted a note. <code>detail</code> carries <code>note_id</code> and <code>via</code>, never its text. Adding and resolving notes is traffic and is not recorded)</td></tr>
 <tr><td>Script profiles</td><td><code>script_profile_written</code> (a version written under the <code>scripted</code> profile, or a write that changed the profile. <code>detail</code> carries <code>version</code>, <code>script_profile</code> and <code>previous_script_profile</code>)</td></tr>
 </tbody></table>
 <p><strong>What it deliberately does not record.</strong> Successful tool calls and document
@@ -3078,6 +3194,24 @@ the generated component is named <code>ReadSourceResponse</code>, not <code>Read
 <tr><td><code>state</code></td><td><code>"live" | "redirected" | "retired" | "revoked" | "missing"</code></td><td>what the target resolves to <strong>now</strong> (see the state table under <a href="#get-dpublic_idlinks" rel="noopener noreferrer"><code>/links</code></a>); the last three are broken links</td></tr>
 <tr><td><code>target_public_id</code></td><td>string | null</td><td>the resolved live target (<code>live</code>: itself; <code>redirected</code>: the forward target); else null</td></tr>
 <tr><td><code>title</code></td><td>string | null</td><td>the live target's title, when one resolves</td></tr>
+</tbody></table>
+<h3><code>DocumentNote</code></h3>
+<p>Returned by the <a href="#get-dpublic_idnotes" rel="noopener noreferrer">notes routes</a> and, under
+<code>include_notes: true</code>, by the MCP <code>read_document</code> tool. <strong>Canonical:</strong>
+<code>#/components/schemas/DocumentNote</code>.</p>
+<table><thead><tr><th>Field</th><th>Type</th><th>Notes</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>string</td><td>the note's id, for <code>resolves</code></td></tr>
+<tr><td><code>created_at</code></td><td>string</td><td>ISO 8601</td></tr>
+<tr><td><code>via</code></td><td><code>"operator" | "agent" | "document"</code></td><td>the door it came through. <code>document</code> = composed by the document's own script and saved by the signed-in operator's click</td></tr>
+<tr><td><code>author_kind</code></td><td><code>"operator" | "agent"</code></td><td>who is accountable for it; <code>operator</code> for a <code>document</code> note</td></tr>
+<tr><td><code>author_id</code>, <code>author_name</code></td><td>string | null</td><td>the writing agent; null for the operator</td></tr>
+<tr><td><code>author_client_id</code></td><td>string | null</td><td>the OAuth client behind an agent's note, when there was one</td></tr>
+<tr><td><code>version</code></td><td>number</td><td>the document version it was written against</td></tr>
+<tr><td><code>body</code></td><td>string</td><td>plain text; <strong>untrusted</strong></td></tr>
+<tr><td><code>data</code></td><td>object | array | null</td><td>structured payload; <strong>untrusted</strong></td></tr>
+<tr><td><code>resolves</code></td><td>string | null</td><td>the note this one answers. May name a note the operator has since deleted</td></tr>
+<tr><td><code>resolved_at</code></td><td>string | null</td><td>when it was closed; null = open</td></tr>
+<tr><td><code>resolved_by</code></td><td>string | null</td><td>the note that answered it; null on a closed note = dismissed by the operator</td></tr>
 </tbody></table>
 <hr>
 <h2>The MCP surface</h2>
