@@ -1154,6 +1154,8 @@ It's the same accounting the write path enforces, so the number can't drift from
 cap check. A third stat, **pending promotion** (issue #57), counts public documents
 whose `published_ver` doesn't match `current_ver` — the review queue's size — and
 links straight to it; see [Publication](#publication-which-version-the-public-sees).
+A fourth, **with notes for you**, counts documents where an agent left a note you
+haven't answered.
 
 **curl.** The health endpoint surfaces the same counts and the cap without auth,
 plus the three in-band discovery pointers an agent needs to go from "I have a base

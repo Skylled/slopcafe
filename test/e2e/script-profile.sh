@@ -98,7 +98,7 @@ while :; do
   [ "$CURSOR" != "null" ] || break
   [ "$PAGES" -lt 2000 ] || { echo "FATAL: export never terminated"; exit 1; }
 done
-ck "export: header is format v2" "2" "$(jq -r 'select(.kind=="header") | .version' "$WORK/all.ndjson")"
+ck "export: header is format v3" "3" "$(jq -r 'select(.kind=="header") | .version' "$WORK/all.ndjson")"
 DID=$(jq -r --arg d "$D" 'select(.kind=="document" and .public_id==$d) | .id' "$WORK/all.ndjson")
 ck "export: every version record carries script_profile" "static,static,static" \
   "$(jq -r --arg id "$DID" 'select(.kind=="version" and .document_id==$id) | .script_profile' "$WORK/all.ndjson" | paste -sd, -)"
