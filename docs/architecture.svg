@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1100" viewBox="0 0 1100 520" role="img" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" viewBox="0 0 1100 540" role="img" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
 <title>Slopcafe architecture</title>
-<desc>A single Cloudflare Worker on slopcafe.com. Clients reach it through three auth doors or anonymously; the router dispatches to the MCP server, render path, admin console and a shared write/read core; the core and render path persist to five Cloudflare bindings (D1, R2, KV, Vectorize, Workers AI).</desc>
+<desc>A single Cloudflare Worker on slopcafe.com. Clients reach it through three auth doors or anonymously; the router dispatches to the MCP server, render path, admin console and a shared write/read core; the core and render path persist to five Cloudflare bindings (D1, R2, KV, Vectorize, Workers AI). Optionally, documents render from one origin each on a separate content domain, which scripted documents require.</desc>
 <style>
 svg{--muted:#5F5E5A;--edge:#B4B2A9;--lbl:#F1EFE8;
  --cl-bg:#F1EFE8;--cl-bd:#888780;--cl-tx:#2C2C2A;--cl-sub:#5F5E5A;
@@ -75,15 +75,15 @@ svg{--muted:#5F5E5A;--edge:#B4B2A9;--lbl:#F1EFE8;
 <g class="cat-auth"><rect class="bx" x="300" y="80" width="190" height="54" rx="8"/><text class="tt" x="395" y="104" text-anchor="middle">OAuth door</text><text class="ss" x="395" y="122" text-anchor="middle">PKCE · DCR</text></g>
 <g class="cat-auth"><rect class="bx" x="300" y="152" width="190" height="54" rx="8"/><text class="tt" x="395" y="176" text-anchor="middle">Bearer door</text><text class="ss" x="395" y="194" text-anchor="middle">awh_ key</text></g>
 <g class="cat-auth"><rect class="bx" x="300" y="224" width="190" height="54" rx="8"/><text class="tt" x="395" y="248" text-anchor="middle">Op session</text><text class="ss" x="395" y="266" text-anchor="middle">cookie · CSRF</text></g>
-<g class="cat-worker"><rect class="bx" x="300" y="296" width="190" height="54" rx="8"/><text class="tt" x="395" y="320" text-anchor="middle">Worker router</text><text class="ss" x="395" y="338" text-anchor="middle">~73 routes</text></g>
+<g class="cat-worker"><rect class="bx" x="300" y="296" width="190" height="54" rx="8"/><text class="tt" x="395" y="320" text-anchor="middle">Worker router</text><text class="ss" x="395" y="338" text-anchor="middle">110 routes</text></g>
 
-<g class="cat-worker"><rect class="bx" x="560" y="80" width="200" height="54" rx="8"/><text class="tt" x="660" y="104" text-anchor="middle">MCP server</text><text class="ss" x="660" y="122" text-anchor="middle">11 tools</text></g>
+<g class="cat-worker"><rect class="bx" x="560" y="80" width="200" height="54" rx="8"/><text class="tt" x="660" y="104" text-anchor="middle">MCP server</text><text class="ss" x="660" y="122" text-anchor="middle">12 tools</text></g>
 <g class="cat-worker"><rect class="bx" x="560" y="152" width="200" height="54" rx="8"/><text class="tt" x="660" y="176" text-anchor="middle">Admin / console</text><text class="ss" x="660" y="194" text-anchor="middle">ops UI + JSON</text></g>
 <g class="cat-worker"><rect class="bx" x="560" y="224" width="200" height="54" rx="8"/><text class="tt" x="660" y="248" text-anchor="middle">Write / read core</text><text class="ss" x="660" y="266" text-anchor="middle">one sanitize path</text></g>
 <g class="cat-worker"><rect class="bx" x="560" y="296" width="200" height="54" rx="8"/><text class="tt" x="660" y="320" text-anchor="middle">Sanitizer</text><text class="ss" x="660" y="338" text-anchor="middle">Ammonia WASM</text></g>
 <g class="cat-worker"><rect class="bx" x="560" y="368" width="200" height="54" rx="8"/><text class="tt" x="660" y="392" text-anchor="middle">Render path</text><text class="ss" x="660" y="410" text-anchor="middle">iframe + CSP</text></g>
 
-<g class="cat-svc"><rect class="bx" x="850" y="80" width="210" height="54" rx="8"/><text class="tt" x="955" y="104" text-anchor="middle">D1 · META</text><text class="ss" x="955" y="122" text-anchor="middle">metadata · FTS5</text></g>
+<g class="cat-svc"><rect class="bx" x="850" y="80" width="210" height="54" rx="8"/><text class="tt" x="955" y="104" text-anchor="middle">D1 · META</text><text class="ss" x="955" y="122" text-anchor="middle">metadata · FTS5 · notes</text></g>
 <g class="cat-svc"><rect class="bx" x="850" y="152" width="210" height="54" rx="8"/><text class="tt" x="955" y="176" text-anchor="middle">R2 · DOCS</text><text class="ss" x="955" y="194" text-anchor="middle">H + S blobs</text></g>
 <g class="cat-svc"><rect class="bx" x="850" y="224" width="210" height="54" rx="8"/><text class="tt" x="955" y="248" text-anchor="middle">KV</text><text class="ss" x="955" y="266" text-anchor="middle">OAuth state</text></g>
 <g class="cat-svc"><rect class="bx" x="850" y="296" width="210" height="54" rx="8"/><text class="tt" x="955" y="320" text-anchor="middle">Vectorize</text><text class="ss" x="955" y="338" text-anchor="middle">semantic index</text></g>
@@ -97,5 +97,6 @@ svg{--muted:#5F5E5A;--edge:#B4B2A9;--lbl:#F1EFE8;
 <rect x="280" y="462" width="11" height="11" rx="2" fill="var(--wk-bd)"/><text class="lg" x="297" y="471">worker code</text>
 <rect x="415" y="462" width="11" height="11" rx="2" fill="var(--sv-bd)"/><text class="lg" x="432" y="471">cloudflare binding</text>
 
-<text class="lg" x="40" y="500">Serves: sandboxed HTML docs · JSON API · Markdown reads · /openapi.json · hybrid search</text>
+<text class="lg" x="40" y="500">Serves: sandboxed HTML docs · the same docs as Markdown (.md) · JSON API · /openapi.json · /llms.txt · hybrid search · version diffs</text>
+<text class="lg" x="40" y="522">Optional: the render path moves to one origin per document (*.slopcafe.tech), which scripted documents require</text>
 </svg>

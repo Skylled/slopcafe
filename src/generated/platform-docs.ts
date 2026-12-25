@@ -12,7 +12,7 @@
 // its own deployed build by construction (GitHub issue #4).
 
 /** Sanitizer version the bundled HTML was rendered with, for diagnostics. */
-export const DOCS_SANITIZER_VERSION = "ammonia-v1.8";
+export const DOCS_SANITIZER_VERSION = "ammonia-v1.9";
 
 export type PlatformDoc = {
   /** Route segment: `/docs/<name>`. Unique across the corpus. */
@@ -37,6 +37,10 @@ export type PlatformDoc = {
 
 import md_action_plan_v1 from "./docs/action-plan-v1.md";
 import html_action_plan_v1 from "./docs/action-plan-v1.html";
+import md_agent_face_design from "./docs/agent-face-design.md";
+import html_agent_face_design from "./docs/agent-face-design.html";
+import md_agent_skill from "./docs/agent-skill.md";
+import html_agent_skill from "./docs/agent-skill.html";
 import md_api_contract_design from "./docs/api-contract-design.md";
 import html_api_contract_design from "./docs/api-contract-design.html";
 import md_api_contract_phase2_routes from "./docs/api-contract-phase2-routes.md";
@@ -51,6 +55,8 @@ import md_context_packs_design from "./docs/context-packs-design.md";
 import html_context_packs_design from "./docs/context-packs-design.html";
 import md_dcr_design from "./docs/dcr-design.md";
 import html_dcr_design from "./docs/dcr-design.html";
+import md_document_notes_design from "./docs/document-notes-design.md";
+import html_document_notes_design from "./docs/document-notes-design.html";
 import md_feature_roadmap from "./docs/feature-roadmap.md";
 import html_feature_roadmap from "./docs/feature-roadmap.html";
 import md_font_support_design from "./docs/font-support-design.md";
@@ -63,6 +69,8 @@ import md_http_api_quickstart from "./docs/http-api-quickstart.md";
 import html_http_api_quickstart from "./docs/http-api-quickstart.html";
 import md_librarian_design from "./docs/librarian-design.md";
 import html_librarian_design from "./docs/librarian-design.html";
+import md_math_support_design from "./docs/math-support-design.md";
+import html_math_support_design from "./docs/math-support-design.html";
 import md_mcp_apps_design from "./docs/mcp-apps-design.md";
 import html_mcp_apps_design from "./docs/mcp-apps-design.html";
 import md_publishing_guide from "./docs/publishing-guide.md";
@@ -79,6 +87,8 @@ import md_style_support_design from "./docs/style-support-design.md";
 import html_style_support_design from "./docs/style-support-design.html";
 import md_vector_search_design from "./docs/vector-search-design.md";
 import html_vector_search_design from "./docs/vector-search-design.html";
+import md_version_diff_design from "./docs/version-diff-design.md";
+import html_version_diff_design from "./docs/version-diff-design.html";
 import md_viewer_help from "./docs/viewer-help.md";
 import html_viewer_help from "./docs/viewer-help.html";
 
@@ -98,15 +108,41 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     html: html_action_plan_v1,
   },
   {
+    name: "agent-face-design",
+    path: "docs/design/agent-face-design.md",
+    title: "The agent face of a scripted document",
+    description: null,
+    tags: [],
+    seed: false,
+    markdownBytes: 6500,
+    htmlBytes: 7502,
+    sourceSha256: "a596a76746fd38527246fdc4ca5725b7ff55daec0af8f3a37b217de4a8c64389",
+    markdown: md_agent_face_design,
+    html: html_agent_face_design,
+  },
+  {
+    name: "agent-skill",
+    path: "skills/slopcafe/SKILL.md",
+    title: "Slopcafe",
+    description: null,
+    tags: [],
+    seed: false,
+    markdownBytes: 10898,
+    htmlBytes: 14281,
+    sourceSha256: "0b47549b893f64faeb220337bd384e3a271c6d990e9c9295283a686a6767d0f8",
+    markdown: md_agent_skill,
+    html: html_agent_skill,
+  },
+  {
     name: "api-contract-design",
     path: "docs/design/api-contract-design.md",
     title: "Formalizing the API contract (code-first OpenAPI + codegen) — design note",
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 37562,
-    htmlBytes: 45226,
-    sourceSha256: "c1a2268e926acf1656fa0bbaf932eb98c8281ee4cab7329daa463f415f4fb62c",
+    markdownBytes: 37622,
+    htmlBytes: 45284,
+    sourceSha256: "f574e3cd522e3e520aac93f27b587c4cda9f721f3944dc587ed44770e34a5720",
     markdown: md_api_contract_design,
     html: html_api_contract_design,
   },
@@ -156,9 +192,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 267983,
-    htmlBytes: 328642,
-    sourceSha256: "209044f847961700e20a77c14e76cd226a3e4df8df4888220175c0b350b09759",
+    markdownBytes: 280022,
+    htmlBytes: 342387,
+    sourceSha256: "26c8037679cbb010dd723f191eb343b94c1a3f3fc541e073b6f07384b47a7e0d",
     markdown: md_content_domain_design,
     html: html_content_domain_design,
   },
@@ -189,15 +225,28 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     html: html_dcr_design,
   },
   {
+    name: "document-notes-design",
+    path: "docs/design/document-notes-design.md",
+    title: "Document notes: a way back from the reader",
+    description: null,
+    tags: [],
+    seed: false,
+    markdownBytes: 10567,
+    htmlBytes: 12163,
+    sourceSha256: "3a6d4b586b20cf9e74e9536379cc337c42acf65b17dac9b2c6f6c7799d527460",
+    markdown: md_document_notes_design,
+    html: html_document_notes_design,
+  },
+  {
     name: "feature-roadmap",
     path: "docs/feature-roadmap.md",
     title: "Slopcafe — Feature Roadmap",
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 15231,
-    htmlBytes: 18878,
-    sourceSha256: "9b878acc94b6bc25dce9902483cdabed90a93184aecee77e4e384cb215b013b7",
+    markdownBytes: 19526,
+    htmlBytes: 24329,
+    sourceSha256: "6655fff3e7275400c1a2e78f3387500fe5366bae89f8884d9a7a1164d3b045f3",
     markdown: md_feature_roadmap,
     html: html_feature_roadmap,
   },
@@ -221,9 +270,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 17116,
-    htmlBytes: 21416,
-    sourceSha256: "4f9c68fb24639594f57c6294e133c6716943d7fa6fc7a696ac27c7146299a25b",
+    markdownBytes: 21697,
+    htmlBytes: 27234,
+    sourceSha256: "9eaf259e1f23613b17dc6d67eb05d6abb56c0f706b379e17f81c6eab7e90ac82",
     markdown: md_for_agents,
     html: html_for_agents,
   },
@@ -234,9 +283,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 239666,
-    htmlBytes: 317937,
-    sourceSha256: "7da134099a0229cdbe8047d0eba4858ee19da25cc67ae9c59f1cb36756819b66",
+    markdownBytes: 281160,
+    htmlBytes: 373315,
+    sourceSha256: "97c6b83e24ad42748c129dc6f6d54d9c086c818f94810adccdfcd1043d3bb256",
     markdown: md_http_api,
     html: html_http_api,
   },
@@ -247,9 +296,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: "The five-minute HTTP on-ramp: base URL, the auth header, and the four routes a script needs to publish, update, read and list documents without the MCP tools. Companion to the byte-exact curl path.",
     tags: ["slopcafe", "guide", "http", "api"],
     seed: true,
-    markdownBytes: 13044,
-    htmlBytes: 16488,
-    sourceSha256: "f627b4f7e6a157a0d0a4c910991739339212454b2b05e5c99a8455ece0abd13d",
+    markdownBytes: 14165,
+    htmlBytes: 17838,
+    sourceSha256: "b39a5ff4e323e273878a8d78c62fb491e3d8abba822f3e049b956ec5bc956a5f",
     markdown: md_http_api_quickstart,
     html: html_http_api_quickstart,
   },
@@ -265,6 +314,19 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     sourceSha256: "852113e2d3e15ab5d258d1485b6cb546696d90cf96ce34071c1b933aaaf9ac60",
     markdown: md_librarian_design,
     html: html_librarian_design,
+  },
+  {
+    name: "math-support-design",
+    path: "docs/design/math-support-design.md",
+    title: "Math support: native MathML, no script",
+    description: null,
+    tags: [],
+    seed: false,
+    markdownBytes: 9577,
+    htmlBytes: 12047,
+    sourceSha256: "565fdac4ba2e9a2d2c305ef4d371db52dd3c4773471e4c16a79aef46eb0790c7",
+    markdown: md_math_support_design,
+    html: html_math_support_design,
   },
   {
     name: "mcp-apps-design",
@@ -286,9 +348,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: "The Slopcafe document authoring contract: what HTML/CSS/SVG survives sanitization (static-only, inline styles, inline SVG, the allowed tag/attribute list, the URL-scheme allowlist, and the table of what is silently stripped), plus the Markdown input path. Read before publishing anything with layout or visuals.",
     tags: ["slopcafe", "guide", "security", "publishing"],
     seed: true,
-    markdownBytes: 113560,
-    htmlBytes: 142608,
-    sourceSha256: "e53358dd7eae536746e517024b646ccb82ff59349cee9070bbdfcd8863f3ad75",
+    markdownBytes: 138321,
+    htmlBytes: 174083,
+    sourceSha256: "f73d9cb7e7ac6913b16fe528ff45c57a665325c8641422899e583598346354ff",
     markdown: md_publishing_guide,
     html: html_publishing_guide,
   },
@@ -299,9 +361,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 47997,
-    htmlBytes: 58424,
-    sourceSha256: "58f03d81b82b09ffa3ea2d2ba5301d5554480ba62cea46e47b328ab0d03cd722",
+    markdownBytes: 60472,
+    htmlBytes: 72927,
+    sourceSha256: "3206089dc9f27d03cdf0fc0a9ab36bce1ca50c983c7c01957a6c114c4822da34",
     markdown: md_security_model,
     html: html_security_model,
   },
@@ -338,9 +400,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 115001,
-    htmlBytes: 131234,
-    sourceSha256: "dce708fe944daf0b12e016647a6fae97e08779072ac3f06b251130d6a62894b9",
+    markdownBytes: 119214,
+    htmlBytes: 135847,
+    sourceSha256: "8c4a1d26b9d4553bb51adea8811e7b7dd918be3274e1f1dbae5ecf19f548497e",
     markdown: md_spec_solo,
     html: html_spec_solo,
   },
@@ -351,9 +413,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 24456,
-    htmlBytes: 31602,
-    sourceSha256: "747bd753d64e5f7b33ea539c13b04e111abb7608d8bbfbfacf5a402f054f221e",
+    markdownBytes: 24581,
+    htmlBytes: 31791,
+    sourceSha256: "50e70e63d953c60a40babe02a008af038874dbc0de256d158cbceb0e97d177bd",
     markdown: md_style_support_design,
     html: html_style_support_design,
   },
@@ -364,11 +426,24 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 41715,
-    htmlBytes: 48418,
-    sourceSha256: "35726321c8e879ac53aaffecce6fdad15a41a7947140f72c5c6e3b6579edb2f8",
+    markdownBytes: 42167,
+    htmlBytes: 49000,
+    sourceSha256: "97c7eb9c294a550cb4ddbf9287aec62a2f0ff61ef6874c91c1dcf8be447501bd",
     markdown: md_vector_search_design,
     html: html_vector_search_design,
+  },
+  {
+    name: "version-diff-design",
+    path: "docs/design/version-diff-design.md",
+    title: "Version diff and source review",
+    description: null,
+    tags: [],
+    seed: false,
+    markdownBytes: 6941,
+    htmlBytes: 7919,
+    sourceSha256: "5a30cbf02370267b92c50c3daba5a29c54ccaf2f2d4eac2c17a94184c4ac910a",
+    markdown: md_version_diff_design,
+    html: html_version_diff_design,
   },
   {
     name: "viewer-help",
@@ -377,9 +452,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 3655,
-    htmlBytes: 4189,
-    sourceSha256: "81d3553394b9cd7281a19ea9c515ad11443e4591567b2cb41b79c37e469b5d8f",
+    markdownBytes: 4000,
+    htmlBytes: 4570,
+    sourceSha256: "0b12309b97502b8b42553025c3dae00e46ad54c394dd315d71b3936b4a6af40a",
     markdown: md_viewer_help,
     html: html_viewer_help,
   },

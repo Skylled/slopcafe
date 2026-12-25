@@ -97,11 +97,19 @@ class CliErrorCodes {
   /// The response was not the shape the contract promises.
   static const badResponse = 'cli_bad_response';
 
+  /// The server answered an HTML read with a placeholder because the version is
+  /// scripted and the request didn't opt in (`--accept-scripted`).
+  static const scriptWithheld = 'cli_script_withheld';
+
   /// The configured base URL is not a usable absolute http(s) origin.
   static const badBaseUrl = 'cli_bad_base_url';
 
   /// The configured base URL answers, but is not a Slopcafe instance.
   static const notSlopcafe = 'cli_not_slopcafe';
+
+  /// A keyless read of a link on another host failed. Deliberately one code for
+  /// every cause: what that host said is not passed on, except the `status`.
+  static const foreignHost = 'cli_foreign_host';
 
   /// An unexpected internal error (the catch-all).
   static const internal = 'cli_internal';

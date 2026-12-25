@@ -1,0 +1,5 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "slopcafe",
+  "description": "Publish, find, read and update documents on a Slopcafe deployment: its MCP server plus the skill that teaches an agent to use it."
+}

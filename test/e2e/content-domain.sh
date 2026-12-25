@@ -68,7 +68,7 @@ label() {
     let out = "";
     for (let i = 0; i < bits.length; i += 5) out += A[parseInt(bits.slice(i, i + 5), 2)];
     process.stdout.write(out);
-  ' "$1"
+  ' -- "$1"
 }
 dochost() { echo "$(label "$1").localhost:$PORT"; }
 

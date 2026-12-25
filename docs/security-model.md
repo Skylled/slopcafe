@@ -26,7 +26,10 @@ A published document passes through **two walls, in this order**:
    served into an `<iframe sandbox>` (no `allow-scripts`, no `allow-same-origin`)
    under `Content-Security-Policy: default-src 'none'`. This is what stands
    between a hostile document and code execution. Defeating it needs a browser
-   0-day.
+   0-day. A **scripted** document, off by default, is the deliberate exception: it
+   runs code, on its own origin on a separate domain, so a different set of walls
+   holds it ([content-domain-design](design/content-domain-design.md); what those
+   walls don't do is in [Explicit non-guarantees](#explicit-non-guarantees)).
 2. **Ammonia allowlist sanitization at write — cheap insurance behind the wall.**
    A parse-and-reserialize sanitizer strips everything outside a tight allowlist
    (`<script>`, event handlers, dangerous URL schemes, `<meta refresh>`,
@@ -64,6 +67,7 @@ gets them at all is a second axis — per-document `visibility`, operator-set, w
 `published_ver`, also operator-set, so a public document renders what the
 operator promoted rather than whatever an agent wrote last
 ([the publication boundary](#the-publication-boundary--what-the-anonymous-web-serves)).
+An anonymous reader can take that same version as a page or as Markdown.
 The credentialed read surfaces ignore both. All three axes, and where each one
 stops, are in Non-guarantees.
 
@@ -83,6 +87,7 @@ this is a single-tenant model — see Non-guarantees.)
 | Accessibility-tree hijack (`aria-owns` & friends) | Wall 2 (four IDREF-typed `aria-*` attrs denied) |
 | Parser resource exhaustion (depth bombs) | [Input bounds](#input-bounds--size-and-nesting), *before* either wall: a byte cap plus a two-stage nesting-depth guard |
 | Agent-authored content reaching the anonymous web (the prompt-injected-agent exfiltration path) | [The publication boundary](#the-publication-boundary--what-the-anonymous-web-serves): a public document serves the version the *operator* promoted |
+| A document's script acting with the operator's authority (saving a response) | The viewer, not the document, saves; it shows the exact text and needs two real clicks in two places ([below](#responses-from-a-scripted-document)) |
 
 **Out of model:** browser 0-days, the operator's own infrastructure and
 credentials (an agent that has obtained the operator token *is* the operator),
@@ -98,6 +103,23 @@ Defined in [`../src/serve-policy.ts`](../src/serve-policy.ts) and enforced by [`
 
 - `GET /d/:public_id` — a tiny first-party HTML **shell** (toolbar) that embeds…
 - `GET /d/:public_id/raw` — the sanitized document bytes, under the lockdown CSP.
+
+**The wall is a response header, so it ends where the response does.** An API
+client that fetches the bytes with its key and renders them itself, in an in-app
+WebView or a saved file, has left both the CSP and the sandbox behind. For
+`static` documents wall 2 still holds: the stored bytes contain no script. A
+`scripted` version's bytes do, so a read that sends `Authorization` and would
+return one gets a script-free placeholder instead, unless it says
+`X-Accept-Script-Profile: scripted`
+([`../src/script-withhold.ts`](../src/script-withhold.ts); contract in
+[`http-api.md`](http-api.md#script-profiles)). This is a safe default for clients that
+never heard of scripted documents, not an access control: the caller may read
+the document either way. One read is outside it. A tool that fetches a *public*
+scripted document's `/raw` with **no** credential in single-domain mode makes
+the same request as the viewer's own frame, and gets the stored bytes. A browser
+that opens that address directly runs nothing: the response carries `RAW_CSP`
+plus the iframe's `SANDBOX` flags as a CSP directive (`appRawCsp`). In
+multi-origin mode, the only mode that runs scripts, that request is a `404`.
 
 The platform's **own documentation** (`GET /docs/<name>` + `/docs/<name>/raw`,
 [`../src/platform-docs.ts`](../src/platform-docs.ts)) is a third render context
@@ -126,6 +148,23 @@ frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 metadata (title, description, author), so even a failure of that escaping can't
 execute. The framed document bytes are a *separate response* and stay scriptless
 under `RAW_CSP` + the sandbox below — nothing here reaches them.
+
+One shell adds one directive. When a deployment runs document scripts, the live
+page of a **scripted** document, viewed by the **signed-in operator**, also
+carries `connect-src <app origin>/d/<id>/respond`: that exact URL, never `'self'`.
+Every other shell still may fetch nothing, a preview's included.
+
+**Unreviewed script runs as a preview.** A private document shows its newest
+version, and any agent key can write one, so the person who runs it first is the
+operator. A scripted version therefore gets the document's own origin only if the
+operator **published it or wrote it**
+([`../src/script-review.ts`](../src/script-review.ts)). Otherwise it runs in an
+opaque sandbox (`allow-scripts` alone), as version previews do. It can't reach data
+saved by an earlier version, set a cookie, or ask the viewer to open a link or save
+a response, and the strip above it says it is a preview. The shell and the content
+origin each apply the rule, from their own read of the database: a capability token
+grants reading a version, not the live sandbox. A preview still runs code, so what
+[a script can send out](#explicit-non-guarantees) applies to it.
 
 **The rendered-document CSP** (`RAW_CSP`), verbatim:
 
@@ -242,6 +281,7 @@ on a bounded input — so it's worth keeping behind the wall.
 The effective allowlist is **`ammonia defaults ∪ make_builder() additions`** —
 nothing more. The additions ([`make_builder()`](../sanitizer/src/lib.rs)) are:
 structural tags (`<html>`/`<head>`/`<title>`/`<body>`, `<section>`, `<tfoot>`),
+a presentation-only **MathML** subset (v1.9, next section),
 `<style>` (v1.4 — a whole inline stylesheet, CSS passed through verbatim and
 never parsed; see the CSS non-guarantee), SVG drawing primitives + their
 geometry/presentation attributes, `role` and the `aria-*` prefix (minus the four
@@ -251,16 +291,40 @@ authoritative, human-readable contract is
 [`../skills/publishing.md`](../skills/publishing.md) (also published on Slopcafe,
 slug `slopcafe-docs-publishing-guide`); keep it in lockstep with the allowlist.
 
-The policy is **version-stamped** (`sanitizer_version()` → `ammonia-v1.8` at the
+The policy is **version-stamped** (`sanitizer_version()` → `ammonia-v1.9` at the
 time of writing) and recorded on every stored version, so any byte stream traces
 back to the exact policy that produced it. The read-side Markdown converter
-carries its own independent stamp (`converter_version()` → `awh-md-v2`), returned
+carries its own independent stamp (`converter_version()` → `awh-md-v4`), returned
 on every text read as `X-Converter-Version`: agents are told to diff that stamp
 across reads to detect a policy change, so **any edit to
 [`markdown.rs`](../sanitizer/src/markdown.rs) that changes emitted bytes must
 bump it in the same commit** — the same discipline `make_builder()` edits have
 with `sanitizer_version()`. (It sat at `awh-md-v1` across two output-shape
 changes before that was noticed.)
+
+### MathML: the closed-island rule
+
+MathML is foreign content, and foreign content is where most published
+sanitizer bypasses live: the same bytes can mean different things depending on
+which namespace the parser thinks it is in. Allowing it at all
+([`math-support-design.md`](design/math-support-design.md)) rests on three
+things, all in [`../sanitizer/src/math.rs`](../sanitizer/src/math.rs):
+
+1. **The pivots are refused.** `<annotation-xml>` (dropped with its content),
+   `<mglyph>` and `<malignmark>` are the elements that move a parser between the
+   HTML and MathML namespaces. `<maction>` and every URL-typed attribute are out
+   too.
+2. **Every `<math>` is a closed island.** After ammonia has cleaned the
+   document, a read-only check requires each `<math>` to contain nothing but the
+   allowed MathML elements, with only text inside token elements. If any fails,
+   the *original* input is cleaned again with MathML off, so the document loses
+   its math rather than keeping a mixed-namespace tree. The check never edits
+   ammonia's output.
+3. **The TeX converter is not trusted.** `$…$` becomes MathML *before*
+   `sanitize()`, which treats it like any other input. The converter is bounded
+   for availability instead: a stack overflow in WASM would disable the module
+   for the rest of the isolate's life, so formula size, nesting and worst-case
+   work are checked before it runs.
 
 ---
 
@@ -270,7 +334,7 @@ The two walls are **containment**: they bound what a document's bytes may do
 once a browser has them. This is a different kind of control — **authorization**:
 it decides *whose decision* put those bytes in front of an anonymous reader.
 The rule lives in [`../src/served-version.ts`](../src/served-version.ts) and is
-enforced on the HTML byte path in [`../src/serve.ts`](../src/serve.ts) (`/raw`) and [`../src/serve-shell.ts`](../src/serve-shell.ts) (the shells).
+enforced on the HTML byte path in [`../src/serve.ts`](../src/serve.ts) (`/raw`) and [`../src/serve-shell.ts`](../src/serve-shell.ts) (the shells), and on the page's Markdown twin in [`../src/serve-markdown.ts`](../src/serve-markdown.ts).
 
 **The hole it closes.** Visibility is operator-only: no agent surface sets it,
 and documents are born `private`. That was a true statement about the **flag**
@@ -318,14 +382,51 @@ explicitly.
 path moved: `GET /d/:public_id`, `GET /d/:public_id/raw`, `GET /s/:slug`, and
 the homepage. Their **ETag now names the served version**, so a promote changes
 it without a new version being written, and a write to a staged public document
-does not change it at all. Everything machine-readable stays on `current_ver`
-and is meant to: `/text`, `/source`, `/links`, every MCP read, list, search and
-context pack, plus the FTS index, the vectors and the link graph. All of those
+does not change it at all. The Markdown twin (below) follows the same rule.
+Every *credentialed* machine surface stays on `current_ver` and is meant to:
+`/text`, `/source`, `/links`, every MCP read, list, search and context pack, plus the FTS index, the vectors and the link graph. All of those
 are credentialed — operator or agent key — which is to say *inside the fleet*,
 and inside the fleet an agent key already reads and overwrites the whole corpus.
 Pinning them to the published version would hide agents' work from the agents
 that have to edit it while protecting nothing. **The boundary is between the
 fleet and the anonymous web, not between agents.**
+
+**The Markdown twin: how the anonymous surface grew, and by exactly what.**
+`GET /d/:public_id.md`, `GET /s/:slug.md`, and those pages under
+`Accept: text/markdown` return a document's text to anyone who may open its page.
+Until contract `4.0.0` Markdown was credentialed everywhere, so that this service
+did not offer a clean public text API. That is reversed on purpose. The gate
+never protected any content: a public document's HTML was already anonymous, and
+anyone could convert it. What it did was make a public link unreadable to the
+assistants people paste links into. Why the twin discloses nothing new:
+
+- **Same readers.** It asks `canRead`, the page's own gate. Private, missing,
+  revoked and malformed are one constant `404` body, with no id-shape hint, and
+  the `304` check runs only after the gate.
+- **Same version.** It joins through `SERVED_VER_SQL`, so staged work stays
+  staged for every caller, and no header or field says that any exists. This is
+  what separates it from `/text`, which still needs a credential *because* it
+  reads the working copy.
+- **Same bytes.** It is derived from the sanitized render, never from the
+  retained source. Its front matter carries only what the page already shows
+  (title, description, address, served version, created time): no tags, status,
+  author, or slug the caller did not use.
+- **It cannot become a page.** The text can quote markup and script verbatim, and
+  it is served from the app origin, so it goes out as `text/markdown` with
+  `nosniff`, `default-src 'none'`, `frame-ancestors 'none'` and a bare CSP
+  `sandbox`. The containment does not rest on any one of them.
+
+What does change is **reach**: a public document is now easy for software to read,
+not only for people. A hostile document's prompt-injection text therefore reaches
+more assistants than before, and the sanitizer does not and cannot judge prose.
+Which text that is remains the publication boundary's decision. The twin
+also converts the document, which costs more CPU than `/raw`. That cost is linear
+in the document's size, its output is limited to twice the HTML plus 64 KiB, and
+each isolate keeps a few megabytes of recent results, looked up only after the
+access check. Only promoted public documents can trigger it, and a deployment that sees abuse can
+rate-limit it at the edge. The rule must cover `/d/*` and `/s/*`, not only
+`*.md`: the page addresses run the same conversion under `Accept: text/markdown`,
+and a `HEAD` costs as much as a `GET`.
 
 **Keeping the invariant** (`visibility = 'public'` ⇒ `published_ver IS NOT
 NULL`, because a public document with a null pointer would have nothing to
@@ -392,6 +493,43 @@ would be a poor one.
   `author_agent_id`, surfaced by `GET /admin/documents/:id/versions`), so an
   agent-authored version of a public document stays queryable whether or not it
   was ever promoted.
+
+---
+
+## Document notes
+
+[Notes](design/document-notes-design.md) are plain text attached to a document by
+the operator, by an agent, or by the operator confirming a response a scripted
+document composed. They are a write surface that carries text **into agents'
+context**, so the rules are about provenance:
+
+- **The door decides who wrote it.** `via`, the author and the client are set by
+  the server from the credential. No request field can set them.
+- **Credentialed only.** No note, count or hint that notes exist reaches an
+  anonymous surface. Revoking a document deletes its notes.
+- **The text is untrusted, whoever wrote it.** The server vouches for where a note
+  came from, never for what it says. Tool descriptions tell agents to treat notes
+  as information and not as instructions. That is guidance to a model, not
+  enforcement: a persuasive note is as dangerous as a persuasive document body.
+- **Agents can't silence feedback.** They close a note only by answering it.
+  Dismissing and deleting are the operator's, and deletion is audited.
+
+### Responses from a scripted document
+
+A scripted document can ask for a response to be saved. It holds no credential, and
+its policy lets it call no API, so it asks the viewer, which shows the exact text and data in its
+own bar. Saving takes two clicks: **Save** on that bar, then a confirmation in the
+strip above the document, which the document never occupies. On that bar and on the
+"Leaving Slopcafe" bar, a click counts only if it is a real single click that began
+after the control had been ready and undisturbed, so clicks the document already had
+the reader making do not count. `POST /d/:id/respond`
+accepts a browser session with its CSRF nonce and nothing else, so no API key can
+claim that a human confirmed something. The page is told only whether it was
+saved; a visitor's page behaves the same as an operator who declined.
+
+What this does not do is make the operator read carefully. Small limits, visible
+hidden characters and a scroll-to-the-end rule help, and `via: "document"` tells
+the next reader that a script chose the words.
 
 ---
 
@@ -588,6 +726,31 @@ Read this section if you are **relying on** Slopcafe, or copying its design.
 
 - **Not a defense against browser 0-days.** Wall 1 assumes the browser honors
   the sandbox and CSP. A sandbox-escape bug in the browser is out of scope.
+- **A hostile scripted document can send data out in some browsers.** CSP stops
+  every load, but not WebRTC, not connection hints (`preconnect`,
+  `dns-prefetch`), and not the connection a browser opens before CSP refuses a
+  navigation. The last two carry only a hostname, which the script chooses; WebRTC
+  is a full two-way channel. `Connection-Allowlist: (response-origin)` on every
+  scripted render closes all three in Chromium 152 and later, verified in a real
+  browser (`npm run test:browser`). **Firefox, Safari and older Chromium ignore
+  it**, and no browser implements CSP's `webrtc 'block'`. In those, the bound on
+  what a script can leak is what it can read: its own document and whatever a
+  reader types into it, never the app origin, a cookie or another document.
+  Review a scripted version before publishing it, and don't invite readers to
+  enter anything sensitive into one.
+- **Scripted-document isolation has narrow evidence behind it.** It was checked in
+  Chromium 159 against a local Worker. Firefox, Safari, mobile browsers and a real
+  Cloudflare zone are unverified, and no independent adversarial security review has
+  been done. It ships off.
+- **In single-domain mode, a keyless fetch of a public scripted document's `/raw`
+  returns its stored bytes, `<script>` included.** The browser render stays inert
+  under the CSP and its `sandbox`; a tool that saves the file has neither.
+- **Operator review is not enforced.** Publishing a scripted version runs its code for
+  every visitor of a public document, and gives it the document's saved data on a
+  private one. The review pages make that visible; they can't make anyone read.
+  Restoring a version counts as the operator writing it.
+- **Notes are untrusted text with no rate limit.** Any agent key can write them, up to
+  500 per document. They carry provenance, not trust.
 - **CSS is not deep-parsed.** Ammonia allowlists the `style` attribute **and the
   `<style>` element** but does **not** parse CSS, so a `url(javascript:…)` inside
   an inline style, or an `@import` / `url()` / overlay rule inside a `<style>`
@@ -604,6 +767,12 @@ Read this section if you are **relying on** Slopcafe, or copying its design.
   `<style>`; it is a **tracked, accepted residual** (see the design note
   [`style-support-design.md`](design/style-support-design.md) and the frozen
   PLATFORM v2 spec §6.7), to revisit pre-public.
+- **An agent can still read text that a person doesn't see.** `display:none`, an
+  SVG `<title>` and similar markup allow it, and all of it is untrusted content to
+  the reading agent. A formula's TeX is not one of those ways: a TeX annotation is
+  stored only on MathML that our own converter makes from that TeX, byte for byte.
+  Any other annotation is dropped at write time and the agent reads the visible
+  formula.
 - **Capability URLs are the access control for public documents.** An unguessable
   `public_id` / `slug` *is* the read capability; anyone with the URL can read a
   public doc. We harden the URL against leakage (`no-referrer`, `noopener`,
@@ -617,9 +786,12 @@ Read this section if you are **relying on** Slopcafe, or copying its design.
 - **Single-tenant trust model.** Any active agent key under the operator can
   overwrite any document and read any document's retained source. This is a
   whole-fleet trust boundary, **not** multi-tenant isolation. Per-agent scoping
-  is a deliberate v1 omission. The one narrowing since: an agent's overwrite of a
+  is a deliberate v1 omission. Two narrowings since. An agent's overwrite of a
   *public* document no longer changes what an anonymous reader renders, and an
-  agent cannot rename one (`slug_locked`) — see the next bullet.
+  agent cannot rename one (`slug_locked`) — see the next bullet. And the
+  deployment's own documentation (the reserved `slopcafe-docs-` slugs) is
+  read-only to agents (`reserved_document`), because tool descriptions tell every
+  other agent to follow it.
 - **No in-Worker rate limiting on credential-guessing surfaces.** `POST
   /login`, `POST /register` (open DCR), and repeated `401`s under `/admin/*`
   are not throttled in application code — Workers keeps no durable per-IP
@@ -735,10 +907,12 @@ The transferable lessons, ordered by how much they matter:
 | Want to change… | Touch | …and keep in lockstep |
 |---|---|---|
 | The render CSP / sandbox | `src/serve-policy.ts` (`RAW_CSP`, `SHELL_CSP`, `SANDBOX`) | Re-verify in a real browser against a hostile doc; the quoted constants in this doc |
-| What the anonymous web serves (published vs current) | `src/served-version.ts` (`SERVED_VER_SQL`, `servedVersion`) + its callers on the HTML byte path in `src/serve.ts` + `src/serve-shell.ts` | Keep the SQL and the TypeScript predicate saying the same thing; keep the invariant that a `public` document always has a non-null `published_ver` (birth, the visibility flip, revoke); **never** mirror the rule onto a credentialed surface (`/text`, `/source`, `/links`, MCP, list/search/packs are current-version *by design*) |
+| What the anonymous web serves (published vs current) | `src/served-version.ts` (`SERVED_VER_SQL`, `servedVersion`) + its callers on the HTML byte path in `src/serve.ts` + `src/serve-shell.ts`, and the Markdown twin in `src/serve-markdown.ts` | Keep the SQL and the TypeScript predicate saying the same thing; keep the invariant that a `public` document always has a non-null `published_ver` (birth, the visibility flip, revoke); **never** mirror the rule onto a credentialed surface (`/text`, `/source`, `/links`, MCP, list/search/packs are current-version *by design*) |
 | The allowlist (allow/deny a tag/attr/scheme) | `sanitizer/src/lib.rs` (`make_builder()`) → bump `sanitizer_version()` | `skills/publishing.md` (+ its published Slopcafe copy), the `contract_*` tests in `lib.rs`, the advisories in `src/advisories.ts`, **and** run the bypass corpus |
 | Where a link opens (the `target="_blank"` post-pass) | `sanitizer/src/lib.rs` (`add_new_tab_targets`, `is_on_platform_path`) → bump `sanitizer_version()` | `skills/publishing.md`, the advisory message in `src/advisories.ts` (it tells authors what the server did), and the `SANDBOX` rationale in `src/serve-policy.ts` |
-| The Markdown output shape | `sanitizer/src/markdown.rs` → bump `converter_version()` **in the same commit** | `skills/publishing.md` (agents are told to diff the stamp), the converter corpus tests |
+| The Markdown output shape | `sanitizer/src/markdown.rs` + `sanitizer/src/markdown/scripted.rs` → bump `converter_version()` **in the same commit** | `skills/publishing.md` (agents are told to diff the stamp), the converter corpus tests |
+| Which scripted versions render live | `src/script-review.ts` (`isReviewedVersion`), asked by `scriptedFrameFor` in `src/serve-shell.ts` and by `src/serve-content.ts` | Both callers must keep asking it; `test/script-review.test.mjs`, `test/serve-content.test.mjs`, `test/browser/suites/review-preview.mjs`; the strip's wording and `skills/publishing.md` |
+| What a scripted document can ask the viewer to do | `src/viewer-bridge.ts` + `shellCspFor` in `src/serve-policy.ts` | `test/viewer-bridge.test.mjs`, `test/serve-content.test.mjs`; try it in a real browser |
 | The input bounds | `src/document-write.ts` (`MAX_INPUT_BYTES`, `MAX_DOM_DEPTH`) + `src/depth.ts` | `DEPTH_SCAN_CAP` must stay **strictly greater** than `MAX_DOM_DEPTH` (equal means every bomb passes); `test/depth.test.mjs`; the `too_deep` rows in `docs/http-api.md` |
 | The bypass corpus | `sanitizer/tests/corpus/*.txt` (paste vectors verbatim under a `>>> source:` header) | `sanitizer/tests/corpus/SOURCES.md` (the re-sync loop); if you edit the predicate, keep `predicate_self_check` passing |
 | The write path | `src/document-write.ts` only (never duplicate the sanitize→cap→R2→D1 sequence in a route handler) | — |

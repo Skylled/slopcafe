@@ -14,7 +14,7 @@
  * operator decision (issue #9, 2026-09-03); nothing here pretends otherwise.
  *
  * WHAT A BACKUP HOLDS. Every row of `agents`, `agent_keys`, `oauth_clients`,
- * `documents`, `versions`, `document_links` and `slug_tombstones`, and for
+ * `documents`, `versions`, `document_links`, `document_notes` and `slug_tombstones`, and for
  * every version of a live document BOTH R2 blobs inline (base64): the
  * sanitized render H and the retained source S. A backup without bytes is a
  * manifest. Deliberately EXCLUDED, each because it is derivable or owned
@@ -67,6 +67,7 @@ import { parseBackupNdjson, type ParsedBackupLine, type InvalidBackupLine, BACKU
 import type {
   BackupAgentKeyRecord,
   BackupAgentRecord,
+  BackupDocumentNoteRecord,
   BackupDocumentRecord,
   BackupOAuthClientRecord,
   BackupSlugTombstoneRecord,
@@ -76,6 +77,7 @@ import type {
   RestoreOutcome,
   RestoreReport,
 } from "./contract.js";
+import { recountNotesStatement } from "./document-notes.js";
 import { currentStorageUsedBytes, deleteR2Keys, putVersionBlobs, storageCapBytes } from "./document-storage.js";
 import { extractDocumentLinks, linkSyncStatements } from "./document-link-sync.js";
 import { type Prep, screenAndPrepare } from "./document-write.js";
@@ -84,8 +86,10 @@ import type { Env } from "./env.js";
 import { readBodyWithLimit } from "./http-body.js";
 import { sha256Hex } from "./integrity.js";
 import { sanitizeTagsInput, validateDescriptionInput, validateTitleInput } from "./metadata.js";
+import { parseStoredNoteData, validateNoteInput, type ValidNote } from "./note-input.js";
 import { OPENAPI_INFO_VERSION } from "./openapi.js";
 import { converterVersion, htmlToMarkdown, sanitizerVersion } from "./sanitizer.js";
+import { ftsBodyText } from "./search.js";
 import { SERVICE_DESC_LINK } from "./serve-policy.js";
 import { requireOperator } from "./session.js";
 import { deleteDocumentVector, syncDocumentVector, type WaitUntil } from "./vector-io.js";
@@ -173,6 +177,7 @@ type VersionRow = {
   author_client_id: string | null;
   created_at: string;
 };
+type NoteRow = Omit<BackupDocumentNoteRecord, "kind" | "document_id" | "data"> & { data: string | null };
 type LinkRow = { position: number; target_kind: "public_id" | "slug"; target_value: string };
 type TombstoneRow = {
   slug: string;
@@ -234,7 +239,7 @@ function cursorKeyOf(phase: BackupPhase, row: Record<string, unknown>): { ts: st
 }
 
 /** One unit's records. A document is emitted WITH every version (both blobs
- *  inline) and its link rows, so a page never splits a document. */
+ *  inline), its link rows and its notes, so a page never splits a document. */
 async function* emitUnit(env: Env, phase: BackupPhase, row: Record<string, unknown>): AsyncGenerator<string> {
   switch (phase) {
     case "agents": {
@@ -275,6 +280,14 @@ async function* emitUnit(env: Env, phase: BackupPhase, row: Record<string, unkno
     }
     case "documents": {
       const d = row as DocumentRow;
+      // Read first, so `note_count` can't disagree with the records that follow.
+      const noteRows = await env.META.prepare(
+        `select id, created_at, via, author_kind, author_agent_id, author_client_id, version_no, body, data, resolves, resolved_at
+           from document_notes where document_id = ? order by created_at asc, id asc`,
+      )
+        .bind(d.id)
+        .all<NoteRow>();
+      const notes = noteRows.results ?? [];
       yield JSON.stringify({
         kind: "document",
         id: d.id,
@@ -291,6 +304,7 @@ async function* emitUnit(env: Env, phase: BackupPhase, row: Record<string, unkno
         tags: parseStoredTags(d.tags),
         status: d.status,
         superseded_by: d.superseded_by,
+        note_count: notes.length,
       });
       const versions = await env.META.prepare(
         `select version_no, r2_key, size_bytes, sanitizer_v, source_format, script_profile, source_r2_key, source_size_bytes,
@@ -356,13 +370,16 @@ async function* emitUnit(env: Env, phase: BackupPhase, row: Record<string, unkno
           target_value: l.target_value,
         });
       }
+      for (const n of notes) {
+        yield JSON.stringify({ kind: "document_note", document_id: d.id, ...n, data: parseStoredNoteData(n.data) });
+      }
       return;
     }
   }
 }
 
 async function footerRecord(env: Env): Promise<string> {
-  const tables = ["agents", "agent_keys", "oauth_clients", "documents", "versions", "document_links", "slug_tombstones"] as const;
+  const tables = ["agents", "agent_keys", "oauth_clients", "documents", "versions", "document_links", "document_notes", "slug_tombstones"] as const;
   const rows = await env.META.batch(tables.map((t) => env.META.prepare(`select count(*) as n from ${t}`)));
   const counts: Record<string, number> = {};
   tables.forEach((t, i) => {
@@ -523,6 +540,8 @@ type VersionPlan = {
   existing: ExistingVersion | null;
 };
 
+type NotePlan = { line: number; r: BackupDocumentNoteRecord; outcome: RestoreOutcome; note: ValidNote | null };
+
 type DocPlan = {
   line: number;
   r: BackupDocumentRecord;
@@ -534,6 +553,12 @@ type DocPlan = {
   versions: VersionPlan[];
   /** D1 version rows NOT in the page — dropped under `replace` (their blobs purged). */
   extraVersions: ExistingVersion[];
+  notes: NotePlan[];
+  /**
+   * The page's notes for this document are incomplete and the document already
+   * exists here: its current notes stay, and none of the page's are written.
+   */
+  keepNotes: boolean;
 };
 
 const CLEAN: ReadonlySet<RestoreAction> = new Set(["create", "replace", "skip"]);
@@ -563,6 +588,28 @@ function normDescription(d: string | null): string | null {
   return v.length ? v : null;
 }
 
+/** Multi-row INSERTs under D1's 100-bind limit: a document may hold 600 notes. */
+function noteInserts(env: Env, plans: NotePlan[]): D1PreparedStatement[] {
+  const rows = plans.flatMap(({ r, note }) =>
+    note === null
+      ? []
+      : [[r.id, r.document_id, r.created_at, r.via, r.author_kind, r.author_agent_id, r.author_client_id, r.version_no, note.body, note.data, note.resolves, r.resolved_at]],
+  );
+  const PER = 8; // 12 columns each: 8 rows is 96 binds, under D1's 100.
+  const out: D1PreparedStatement[] = [];
+  for (let i = 0; i < rows.length; i += PER) {
+    const chunk = rows.slice(i, i + PER);
+    out.push(
+      env.META.prepare(
+        `insert into document_notes (id, document_id, created_at, via, author_kind, author_agent_id, author_client_id,
+                                     version_no, body, data, resolves, resolved_at)
+         values ${chunk.map((r) => `(${r.map(() => "?").join(", ")})`).join(", ")}`,
+      ).bind(...chunk.flat()),
+    );
+  }
+  return out;
+}
+
 /**
  * Plan (verify) or plan-then-apply (apply) one submitted body. Pure planning
  * first — every record gets an outcome before a single write — then, in apply
@@ -583,6 +630,8 @@ export async function restoreBackupCore(
   for (const inv of parsed.invalid) outcomes.push(outcome(inv.line, null, null, "invalid", inv.reason));
   const aborted: RestoreReport["aborted"] = parsed.invalid.length > 0 ? "invalid_records" : null;
 
+  const writes = (o: RestoreOutcome): boolean => o.action === "create" || o.action === "replace";
+
   // ---- bucket the entity records --------------------------------------------
   const agents: Line<BackupAgentRecord>[] = [];
   const keys: Line<BackupAgentKeyRecord>[] = [];
@@ -590,6 +639,7 @@ export async function restoreBackupCore(
   const docs: Line<BackupDocumentRecord>[] = [];
   const versions: Line<BackupVersionRecord>[] = [];
   const tombstones: Line<BackupSlugTombstoneRecord>[] = [];
+  const noteRecords: Line<BackupDocumentNoteRecord>[] = [];
   let linkCount = 0;
   for (const { line, record } of parsed.records) {
     switch (record.kind) {
@@ -599,6 +649,7 @@ export async function restoreBackupCore(
       case "document": docs.push({ line, r: record }); break;
       case "version": versions.push({ line, r: record }); break;
       case "slug_tombstone": tombstones.push({ line, r: record }); break;
+      case "document_note": noteRecords.push({ line, r: record }); break;
       case "document_link": linkCount++; break;
       default: break; // header / footer / page — structural, nothing to restore
     }
@@ -628,6 +679,7 @@ export async function restoreBackupCore(
     for (const c of clients) outcomes.push(outcome(c.line, "oauth_client", c.r.client_id, "skip", "page_rejected"));
     for (const d of docs) outcomes.push(outcome(d.line, "document", d.r.public_id, "skip", "page_rejected"));
     for (const v of versions) outcomes.push(outcome(v.line, "version", `${v.r.document_id}#v${v.r.version_no}`, "skip", "page_rejected"));
+    for (const n of noteRecords) outcomes.push(outcome(n.line, "document_note", n.r.id, "skip", "page_rejected"));
     for (const t of tombstones) outcomes.push(outcome(t.line, "slug_tombstone", t.r.slug, "skip", "page_rejected"));
     return finish();
   }
@@ -675,6 +727,13 @@ export async function restoreBackupCore(
     list.push(row);
     existingVersionsByDoc.set(row.document_id, list);
   }
+
+  const noteOwner = new Map<string, string>();
+  for (const row of await selectIn<{ id: string; document_id: string }>(
+    env,
+    "select id, document_id from document_notes where id in (__IN__)",
+    noteRecords.map((n) => n.r.id),
+  )) noteOwner.set(row.id, row.document_id);
 
   const slugSet = new Set<string>();
   for (const d of docs) if (d.r.slug !== null) slugSet.add(d.r.slug);
@@ -735,6 +794,12 @@ export async function restoreBackupCore(
     const list = versionsByDoc.get(v.r.document_id) ?? [];
     list.push(v);
     versionsByDoc.set(v.r.document_id, list);
+  }
+  const notesByDoc = new Map<string, Line<BackupDocumentNoteRecord>[]>();
+  for (const n of noteRecords) {
+    const list = notesByDoc.get(n.r.document_id) ?? [];
+    list.push(n);
+    notesByDoc.set(n.r.document_id, list);
   }
   const pageDocs = new Map<string, DocPlan>();
   const pageSlugHolders = new Set<string>();
@@ -816,11 +881,57 @@ export async function restoreBackupCore(
     return base;
   };
 
+  /**
+   * Notes follow their document and never move on their own. A document that is
+   * skipped keeps the notes it has: adding "missing" ones back would undo the
+   * operator's deletions. The recorded text goes through the writer's validator,
+   * since nothing about a file makes an oversized note acceptable.
+   */
+  const planNotes = (plan: DocPlan, list: Line<BackupDocumentNoteRecord>[]): void => {
+    const written = writes(plan.outcome);
+    const live = plan.r.revoked_at === null;
+    for (const n of list) {
+      const np: NotePlan = { line: n.line, r: n.r, note: null, outcome: outcome(n.line, "document_note", n.r.id, "skip", "document_not_written") };
+      plan.notes.push(np);
+      if (!written) continue;
+      const refuse = (reason: string): void => { np.outcome = outcome(n.line, "document_note", n.r.id, "rejected", reason); };
+      const owner = noteOwner.get(n.r.id);
+      if (!live) { refuse("document_revoked: a revoked document holds no notes"); continue; }
+      if (owner !== undefined && owner !== n.r.document_id) { refuse("identity_conflict: this note id belongs to another document"); continue; }
+      const checked = validateNoteInput({ body: n.r.body, data: n.r.data, resolves: n.r.resolves });
+      if (!checked.ok) { refuse(checked.message); continue; }
+      // Claimed: the same id again on this page (either document) is a conflict.
+      if (claimedNotes.has(n.r.id)) { refuse("duplicate note id on this page"); continue; }
+      claimedNotes.add(n.r.id);
+      np.note = checked.note;
+      np.outcome = outcome(n.line, "document_note", n.r.id, owner === undefined ? "create" : "replace");
+    }
+    const mismatch = plan.r.note_count !== undefined && plan.r.note_count !== list.length;
+    if (written && mismatch) {
+      plan.outcome.notes = [...(plan.outcome.notes ?? []), `note_count_mismatch:${list.length}/${plan.r.note_count}`];
+    }
+    // An incomplete set never replaces a complete one. A file cut short, or one
+    // whose notes are partly refused, would otherwise delete notes that exist
+    // here and put back fewer: the one loss a restore must not cause quietly.
+    // A document that is new here has nothing to lose, so it takes what is valid.
+    const refused = plan.notes.some((np) => np.outcome.action === "rejected");
+    if (written && live && plan.existing !== null && plan.existing.revoked_at === null && (mismatch || refused)) {
+      plan.keepNotes = true;
+      plan.outcome.notes = [...(plan.outcome.notes ?? []), "notes_kept"];
+      for (const np of plan.notes) {
+        if (!writes(np.outcome)) continue;
+        np.note = null;
+        np.outcome = outcome(np.line, "document_note", np.r.id, "rejected", "notes_incomplete: the page's notes for this document are incomplete, so the notes it already has were kept");
+      }
+    }
+  };
+  const claimedNotes = new Set<string>();
+
   for (const d of docs) {
     const rec = d.r;
     const byId = existingDocsById.get(rec.id);
     const byPub = existingDocsByPublicId.get(rec.public_id);
-    const plan: DocPlan = { line: d.line, r: rec, outcome: outcome(d.line, "document", rec.public_id, "skip"), existing: byId ?? null, slug: rec.slug, tags: sanitizeTagsInput(rec.tags), versions: [], extraVersions: [] };
+    const plan: DocPlan = { line: d.line, r: rec, outcome: outcome(d.line, "document", rec.public_id, "skip"), existing: byId ?? null, slug: rec.slug, tags: sanitizeTagsInput(rec.tags), versions: [], extraVersions: [], notes: [], keepNotes: false };
     pageDocs.set(rec.id, plan);
     const pageVersions = versionsByDoc.get(rec.id) ?? [];
     versionsByDoc.delete(rec.id);
@@ -897,8 +1008,14 @@ export async function restoreBackupCore(
         }
       }
     }
+    planNotes(plan, notesByDoc.get(rec.id) ?? []);
+    notesByDoc.delete(rec.id);
     outcomes.push(plan.outcome);
     for (const vp of plan.versions) outcomes.push(vp.outcome);
+    for (const np of plan.notes) outcomes.push(np.outcome);
+  }
+  for (const list of notesByDoc.values()) {
+    for (const n of list) outcomes.push(outcome(n.line, "document_note", n.r.id, "missing_dependency", "a note restores only together with its document, which is not on this page"));
   }
 
   // Versions whose document is NOT on this page: restorable only into an
@@ -942,7 +1059,6 @@ export async function restoreBackupCore(
   if (opts.mode === "verify") return finish();
 
   // ==== APPLY ================================================================
-  const writes = (o: RestoreOutcome): boolean => o.action === "create" || o.action === "replace";
   const fail = (o: RestoreOutcome, err: unknown): void => {
     o.action = "failed";
     o.reason = errTag(err);
@@ -1055,7 +1171,7 @@ export async function restoreBackupCore(
       body,
       statements: [
         env.META.prepare("delete from documents_fts where document_id = ?").bind(docId),
-        env.META.prepare("insert into documents_fts (document_id, title, description, body) values (?, ?, ?, ?)").bind(docId, title, description, body),
+        env.META.prepare("insert into documents_fts (document_id, title, description, body) values (?, ?, ?, ?)").bind(docId, title, description, ftsBodyText(body)),
         ...linkSyncStatements(env, docId, extractDocumentLinks(html, origin, { publicId, slug })),
       ],
     };
@@ -1111,6 +1227,12 @@ export async function restoreBackupCore(
           env.META.prepare("delete from document_links where src_doc_id = ?").bind(rec.id),
         );
       }
+      // A revoked document holds no notes whatever the file says; otherwise only a
+      // file that knows about notes (v3) may replace the ones here.
+      if (!docLive || (!plan.keepNotes && (rec.note_count !== undefined || plan.notes.length > 0))) {
+        statements.push(env.META.prepare("delete from document_notes where document_id = ?").bind(rec.id));
+        statements.push(...noteInserts(env, plan.notes), recountNotesStatement(env, rec.id));
+      }
       await env.META.batch(statements);
       // Committed: purge the blobs this unit replaced (its own old keys only)
       // and any dropped extra versions'. Best-effort — orphaned R2 objects are
@@ -1131,6 +1253,7 @@ export async function restoreBackupCore(
       await purge(newKeys);
       fail(plan.outcome, err);
       for (const vp of plan.versions) if (writes(vp.outcome)) fail(vp.outcome, err);
+      for (const np of plan.notes) if (writes(np.outcome)) fail(np.outcome, err);
     }
   }
 

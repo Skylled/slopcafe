@@ -7,17 +7,17 @@
 #
 # MODE-AWARE. It reads /healthz first:
 #   - rung 3 OFF (single-domain, or multi without ALLOW_DOCUMENT_SCRIPTS): the
-#     operator door REFUSES `script_profile: "scripted"` (400), static writes
+#     operator door REFUSES `script_profile: "scripted"` (409), static writes
 #     echo `script_profile: "static"`, the `?script_profile=` filter validates,
 #     and no COOP is sent — then it stops. scripts/run-e2e.sh runs it this way
 #     in phases 1 and 2.
 #   - rung 3 ON (multi + ALLOW_DOCUMENT_SCRIPTS=true, phase 3): the full flow —
-#     operator scripted create/update/inherit, the agent-write downgrade, the
+#     operator scripted create/update/inherit, an agent switch to static, the
 #     409 → promote → public sequence, the scripted shell (sandbox, bridge
 #     attributes, badge, reset item, COOP), the framed scripted render (CSP,
 #     doctype-first prelude, stored script kept), the opaque /v/:n preview, the
-#     reset route, Markdown ordering, the console filter + badge, and no COOP on
-#     /login.
+#     reset route, Markdown ordering, the console filter + badge, no COOP on
+#     /login, and the agent face (what /text, MCP and search see of a tool).
 #
 # NOT covered (real browsers only — the PR's staging checklist): that script
 # actually runs / is blocked, user-activation propagation (Safari), the confirm
@@ -59,14 +59,14 @@ ck "0. /healthz reports document_scripts as a boolean" yes "$( [ "$SCRIPTS" = tr
 # ------------------------------------------------------------------------------
 if [ "$SCRIPTS" != true ]; then
   R=$(opjson POST /admin/documents '{"content":"<p>x</p><script>1</script>","format":"html","script_profile":"scripted"}')
-  ck "off. operator scripted create → 400" 400 "$(st)"
-  ck "off. error code bad_request" bad_request "$(echo "$R" | jq -r '.error')"
+  ck "off. operator scripted create → 409" 409 "$(st)"
+  ck "off. error code scripts_disabled" scripts_disabled "$(echo "$R" | jq -r '.error')"
   R=$(opjson POST /admin/documents '{"content":"<p>static e2e</p><script>1</script>","format":"html"}')
   ck "off. static create → 201" 201 "$(st)"
   ck "off. write echoes script_profile static" static "$(echo "$R" | jq -r '.script_profile')"
   SID=$(echo "$R" | jq -r '.public_id')
   R=$(opjson PUT "/admin/documents/$SID" '{"content":"<p>static e2e 2</p>","format":"html","script_profile":"scripted"}')
-  ck "off. operator update to scripted → 400" 400 "$(st)"
+  ck "off. operator update to scripted → 409" 409 "$(st)"
   R=$(opjson PUT "/admin/documents/$SID" '{"content":"<p>static e2e 2</p>","format":"html","script_profile":"module"}')
   ck "off. unknown profile → 400" 400 "$(st)"
   ck "off. ?script_profile=bogus → 400" 400 "$(curl -sS -o /dev/null -w '%{http_code}' -H "authorization: Bearer $OP" "$B/admin/documents?script_profile=bogus")"
@@ -94,7 +94,7 @@ label() {
     let bits = ""; for (const b of mac) bits += b.toString(2).padStart(8, "0"); bits += "00";
     let out = ""; for (let i = 0; i < bits.length; i += 5) out += A[parseInt(bits.slice(i, i + 5), 2)];
     process.stdout.write(out);
-  ' "$1"
+  ' -- "$1"
 }
 dochost() { echo "$(label "$1").localhost:$PORT"; }
 iframe_src() { sed -n 's/.*<iframe[^>]* src="\([^"]*\)".*/\1/p' | head -1; }
@@ -153,6 +153,8 @@ has "5. frame-ancestors = app" "frame-ancestors $APP;" "$CSP"
 has "5. live sandbox allow-scripts allow-same-origin" "sandbox allow-scripts allow-same-origin" "$CSP"
 lacks "5. no unsafe-eval" "unsafe-eval" "$CSP"
 lacks "5. no wasm-unsafe-eval" "wasm-unsafe-eval" "$CSP"
+CA=$(curl -sS -o /dev/null -D - -H "Host: $H" "${FR[@]}" "http://127.0.0.1:$PORT$P" | tr -d '\r' | awk 'tolower($1)=="connection-allowlist:"{print $2}')
+ck "5. connection-allowlist closes WebRTC and connection hints" "(response-origin)" "$CA"
 XP=$(curl -sS -o /dev/null -D - -H "Host: $H" "${FR[@]}" "http://127.0.0.1:$PORT$P" | tr -d '\r' | awk 'tolower($1)=="x-script-profile:"{print $2}')
 ck "5. x-script-profile scripted" scripted "$XP"
 RAW=$(c "$H" "$P" "${FR[@]}")
@@ -169,12 +171,12 @@ ck "6. top-level reset → 404" 404 "$(curl -sS -o /dev/null -w '%{http_code}' -
 OTHER=$(dochost "AAAAAAAAAAAAAAAAAAAAAA")
 ck "6. reset on another doc's host → 404" 404 "$(curl -sS -o /dev/null -w '%{http_code}' -H "Host: $OTHER" "${FR[@]}" "http://127.0.0.1:$PORT/d/$D/reset")"
 
-# --- 7. inheritance + the agent downgrade ---------------------------------------------------
+# --- 7. inheritance + an agent switching to static (agent doors: scripted-agents.sh) --------
 R=$(opjson PUT "/admin/documents/$D" "$(jq -n --arg c "${BODY1/ONE/TWO}" '{content:$c,format:"html"}')")
 ck "7. operator update, profile omitted → inherits scripted" scripted "$(echo "$R" | jq -r '.script_profile')"
 ck "7. … as v2" 2 "$(echo "$R" | jq -r '.version')"
-R=$(curl -sS -X PUT "$B/d/$D" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'if-match: *' --data-binary "${BODY1/ONE/THREE}")
-ck "7. agent update of a scripted doc → stored static (4a)" static "$(echo "$R" | jq -r '.script_profile')"
+R=$(curl -sS -X PUT "$B/d/$D" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'if-match: *' -H 'x-doc-script-profile: static' --data-binary "${BODY1/ONE/THREE}")
+ck "7. agent update sending static explicitly → stored static" static "$(echo "$R" | jq -r '.script_profile')"
 ck "7. … as v3" 3 "$(echo "$R" | jq -r '.version')"
 has "7. … and the stripped script is reported" "script" "$(echo "$R" | jq -c '.stripped')"
 R=$(opjson PUT "/admin/documents/$D" "$(jq -n --arg c "${BODY1/ONE/FOUR}" '{content:$c,format:"html",script_profile:"scripted"}')")
@@ -191,6 +193,16 @@ has "8. anonymous sees the badge" "Scripted document" "$ASH"
 ARAW=$(c "$H" "/d/$D/raw" "${FR[@]}")
 has "8. anonymous framed render serves the promoted v4" "SCRIPTED FOUR" "$ARAW"
 ck "8. anonymous framed render runs scripted" "<!doctype html>" "$(echo "$ARAW" | head -1)"
+
+# The Bearer byte fail-safe in the mode that actually runs scripts: the app
+# origin withholds from a credential, by id and by slug, and the content origin
+# (above) does not.
+BR=$(curl -sS -D "$TMP/h" "$B/d/$D" -H "authorization: Bearer $KEY")
+lacks "8. Bearer read of the live scripted doc → no <script>" "<script" "$BR"
+has "8. … it names the viewer" "href=\"$APP/d/$D\"" "$BR"
+has "8. … and is marked" "x-script-withheld: 1" "$(tr -d '\r' < "$TMP/h" | tr A-Z a-z)"
+has "8. … under the bare CSP sandbox" "sandbox" "$(grep -i '^content-security-policy:' "$TMP/h")"
+has "8. Bearer read that opts in → the stored bytes" 'addEventListener("click"' "$(curl -sS "$B/d/$D" -H "authorization: Bearer $KEY" -H 'x-accept-script-profile: scripted')"
 
 # --- 9. the opaque history preview ------------------------------------------------------------
 VSH=$(curl -sS -b "$TMP/jar" "$B/d/$D/v/1")
@@ -227,6 +239,86 @@ ck "11. manage sends COOP" same-origin "$(hdr cross-origin-opener-policy -b "$TM
 ck "11. /login sends NO COOP (OAuth popup opener)" "" "$(hdr cross-origin-opener-policy "$B/login")"
 ck "11. /authorize sends NO COOP" "" "$(hdr cross-origin-opener-policy "$B/authorize?client_id=x")"
 has "11. /shell.js carries the bridge" "Leaving Slopcafe" "$(curl -sS "$B/shell.js")"
+
+# --- 12. the agent face: data, logic and controls in the text channel (awh-md-v4) ------------------
+TOOL='<h1>Loan calculator</h1><p>Monthly payment for a fixed-rate loan.</p>
+<p>Amount <input type="number" id="loan_amount" min="1000" step="1000" value="200000"></p>
+<p>Term <select id="term"><option value="15">15 years</option><option value="30" selected>30 years</option></select></p>
+<button id="go">Calculate</button>
+<script type="application/json" id="rates">{"15": 5.9, "30": 6.5}</script>
+<script>
+// Monthly payment for principal p, yearly rate r (%), n years.
+function zzpayment(p, r, n) { return p * r / n; }
+</script>'
+WANT='# Loan calculator
+
+Monthly payment for a fixed-rate loan.
+
+Amount [input number #loan_amount min=1000 step=1000 default=200000]
+
+Term [select #term options: "15 years"=15, "30 years"=30 (default)]
+
+[button #go "Calculate"]
+
+```json #rates
+{"15": 5.9, "30": 6.5}
+```
+
+```js
+// Monthly payment for principal p, yearly rate r (%), n years.
+function zzpayment(p, r, n) { return p * r / n; }
+```'
+mkscripted() { opjson POST /admin/documents "$(jq -n --rawfile c "$1" '{content:$c,format:"html",visibility:"private",script_profile:"scripted"}')"; }
+mcp() { # mcp <tool> <args json> → the structuredContent
+  curl -sS "$B/mcp" -H "authorization: Bearer $KEY" -H 'content-type: application/json' -H 'accept: application/json, text/event-stream' \
+    -d "$(jq -n --arg t "$1" --argjson a "$2" '{jsonrpc:"2.0",id:1,method:"tools/call",params:{name:$t,arguments:$a}}')" \
+    | sed 's/^data: //' | grep '^{' | jq '.result.structuredContent'
+}
+printf '%s' "$TOOL" > "$TMP/tool.html"
+R=$(mkscripted "$TMP/tool.html"); T=$(echo "$R" | jq -r '.public_id')
+ck "12. a tool with static content gets no advisory" "[]" "$(echo "$R" | jq -c '.will_not_render')"
+ck "12. /text carries prose, controls, data and logic" "$WANT" "$(curl -sS "$B/d/$T/text" -H "authorization: Bearer $KEY")"
+ck "12. x-converter-version" awh-md-v4 "$(hdr x-converter-version "$B/d/$T/text" -H "authorization: Bearer $KEY")"
+RD=$(mcp read_document "$(jq -n --arg d "$T" '{public_id:$d}')")
+ck "12. MCP read_document returns the same text" "$WANT" "$(echo "$RD" | jq -r '.content')"
+ck "12. … under the scripted profile" "scripted awh-md-v4" "$(echo "$RD" | jq -r '"\(.script_profile) \(.converter_v)"')"
+ck "12. an identifier in the code is found by keyword search" "$T" "$(curl -sS "$B/d/search?q=zzpayment&mode=keyword" -H "authorization: Bearer $KEY" | jq -r '.documents[0].public_id')"
+ck "12. an underscored control id is found too" "$T" "$(curl -sS "$B/d/search?q=loan_amount%20calculator&mode=keyword" -H "authorization: Bearer $KEY" | jq -r '.documents[0].public_id')"
+
+{ printf '<p>Before</p><script id="lib">'; head -c 40000 /dev/zero | tr '\0' 'x'; printf '</script><p>After</p>'; } > "$TMP/big.html"
+R=$(mkscripted "$TMP/big.html"); BIG=$(echo "$R" | jq -r '.public_id')
+ck "12. an oversize block is elided with its size" 'Before
+
+[js block #lib elided: 40000 bytes; full body via format:"html" or representation:"source"]
+
+After' "$(curl -sS "$B/d/$BIG/text" -H "authorization: Bearer $KEY")"
+ck "12. … and format:html really has the full body" true "$(mcp read_document "$(jq -n --arg d "$BIG" '{public_id:$d,format:"html"}')" | jq '.content | length > 40000')"
+
+printf '<div id="app"></div><script>app.innerHTML = "<h1>Built</h1><p>All of it</p>";</script>' > "$TMP/built.html"
+R=$(mkscripted "$TMP/built.html"); BUILT=$(echo "$R" | jq -r '.public_id')
+has "12. a body built by script gets the advisory" "body built by script (NO static text" "$(echo "$R" | jq -r '.will_not_render[]')"
+ck "12. … and its code is not taken for a title" null "$(curl -sS "$B/admin/documents/$BUILT" -H "authorization: Bearer $OP" | jq -r '.title')"
+
+# --- 13. a response the document composed → a note (document-notes-design.md) ------------------
+OPS=$(curl -sS -b "$TMP/jar" "$B/d/$D"); ANS=$(curl -sS "$B/d/$D")
+OPCSP=$(hdr content-security-policy -b "$TMP/jar" "$B/d/$D")
+RV=$(echo "$OPS" | sed -n 's/.*data-version="\([0-9]*\)".*/\1/p')
+has "13. operator shell names the respond route" "data-respond=\"/d/$D/respond\"" "$OPS"
+has "13. operator shell may POST to that ONE URL" "connect-src $APP/d/$D/respond" "$OPCSP"
+lacks "13. ...never to the whole app origin" "connect-src 'self'" "$OPCSP"
+lacks "13. anonymous shell has no respond attribute" "data-respond" "$ANS"
+lacks "13. anonymous shell may fetch nothing" "connect-src" "$(hdr content-security-policy "$B/d/$D")"
+lacks "13. an opaque version preview can't respond" "data-respond" "$VSH"
+lacks "13. ...nor fetch" "connect-src" "$(hdr content-security-policy -b "$TMP/jar" "$B/d/$D/v/1")"
+has "13. the document itself still has no network" "connect-src 'none'" "$(curl -sS -o /dev/null -D - -H "Host: $H" "${FR[@]}" "http://127.0.0.1:$PORT/d/$D/raw" | tr -d '\r' | grep -i '^content-security-policy:')"
+CS=$(awk '$6=="awh_csrf"{print $7}' "$TMP/jar")
+respond() { curl -sS -o "$TMP/body" -w '%{http_code}' -X POST "$B/d/$D/respond" -H 'content-type: application/json' "$@"; }
+RB=$(jq -n --argjson v "${RV:-0}" '{version:$v,body:"Option B",data:{pick:"B"}}')
+ck "13. no session → 401" 401 "$(respond -d "$RB")"
+ck "13. session without the CSRF nonce → 403" 403 "$(respond -b "$TMP/jar" -d "$RB")"
+ck "13. a Bearer key can't claim a document response" 401 "$(respond -H "authorization: Bearer $OP" -d "$RB")"
+ck "13. what the bar sends → 201" 201 "$(respond -b "$TMP/jar" -H "x-csrf-token: $CS" -d "$RB")"
+ck "13. saved as the operator's, via the document, about that version" "operator document $RV B" "$(jq -r '.note | "\(.author_kind) \(.via) \(.version) \(.data.pick)"' "$TMP/body")"
 
 echo
 echo "scripted-docs (rung 3): $pass passed, $fail failed"

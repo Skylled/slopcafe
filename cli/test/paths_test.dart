@@ -279,6 +279,31 @@ void main() {
       );
     });
 
+    test('a symlink as the target is refused, wherever it points', () {
+      File('$root/real.md').writeAsStringSync('r');
+      Link('$root/dangling-out').createSync('${tmp.path}/not-there.md');
+      Link('$root/dangling-in').createSync('$root/not-there.md');
+      Link('$root/live-in').createSync('$root/real.md');
+      for (final name in [
+        'dangling-out', 'dangling-in', 'live-in', //
+        'dangling-out/', 'dangling-in/',
+      ]) {
+        expect(
+          () => guardOutputPath('$root/$name', root: root),
+          throwsA(isA<CliException>()
+              .having((e) => e.message, 'message', contains('symbolic link'))
+              .having((e) => e.exitCode, 'exitCode', ExitCodes.usage)),
+          reason: name,
+        );
+      }
+    });
+
+    test('a symlinked directory INSIDE the root still works', () {
+      Directory('$root/real').createSync();
+      Link('$root/sub').createSync('$root/real');
+      expect(guardOutputPath('$root/sub/out.md', root: root), '$root/real/out.md');
+    });
+
     test('a new file whose parent is a symlink out of the root is rejected', () {
       Directory('${tmp.path}/elsewhere').createSync();
       Link('$root/sub').createSync('${tmp.path}/elsewhere');

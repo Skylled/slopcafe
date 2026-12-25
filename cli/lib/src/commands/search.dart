@@ -31,6 +31,9 @@ class SearchCommand extends SlopcafeCommand {
       ..addOption('status',
           allowed: ['active', 'deprecated'],
           help: 'Lifecycle filter (omit to include everything).')
+      ..addOption('open-notes',
+          allowed: ['agent', 'operator'],
+          help: 'Only documents with an open note waiting for that side.')
       ..addOption('limit', help: 'Max hits, 1–200 (default 50).')
       ..addFlag('include-bodies',
           negatable: false,
@@ -82,6 +85,7 @@ class SearchCommand extends SlopcafeCommand {
     final mode = argResults!['mode'] as String?;
     final slug = argResults!['slug'] as String?;
     final status = argResults!['status'] as String?;
+    final openNotes = openNotesParam(argResults!);
 
     final client = buildClient();
     try {
@@ -96,6 +100,7 @@ class SearchCommand extends SlopcafeCommand {
           tags: tags,
           slug: slug,
           status: status,
+          openNotes: openNotes,
           limit: limit,
           budgetBytes: intOption('budget'),
           maxDocuments: intOption('max-docs'),
@@ -119,6 +124,7 @@ class SearchCommand extends SlopcafeCommand {
         tags: tags,
         slug: slug,
         status: status,
+        openNotes: openNotes,
         limit: limit,
       );
       out.result(res.toJson(), () => _human(res));

@@ -12,6 +12,7 @@ import {
   McpReadDocumentResponseSchema,
   McpWriteResponseSchema,
   McpEditResponseSchema,
+  McpAddNoteResponseSchema,
   McpSetTagsResponseSchema,
   McpSetStatusResponseSchema,
   McpViewDocumentResponseSchema,
@@ -79,6 +80,7 @@ function descriptions(node, keyName, out = []) {
 const schemas = {
   McpWriteResponse: McpWriteResponseSchema,
   McpEditResponse: McpEditResponseSchema,
+  McpAddNoteResponse: McpAddNoteResponseSchema,
   McpSetTagsResponse: McpSetTagsResponseSchema,
   McpSetStatusResponse: McpSetStatusResponseSchema,
   McpReadDocumentResponse: McpReadDocumentResponseSchema,

@@ -6,7 +6,7 @@
 import { z } from "zod";
 
 import type { DocumentMetadataInput } from "./metadata.js";
-import { PUBLICATION_FILTERS } from "./pagination.js";
+import { OPEN_NOTES_FILTERS, PUBLICATION_FILTERS } from "./pagination.js";
 
 // -- shared schema fields: document identity ----------------------------------
 // Every document-addressing tool uses this same pair, exactly one
@@ -53,7 +53,8 @@ export const WRITE_FORMAT_FIELD = z
   .describe(
     "REQUIRED. How to interpret `content`: \"html\" (raw static HTML) or \"markdown\" " +
     "(CommonMark + GFM, converted to HTML server-side). Prefer \"markdown\" for prose; " +
-    "\"html\" when you need precise layout or inline SVG.",
+    "\"html\" when you need precise layout or inline SVG. In markdown, $…$ and $$…$$ " +
+    "are TeX math; write a literal dollar as \\$ if in doubt.",
   );
 
 export const READ_FORMAT_FIELD = z
@@ -117,6 +118,16 @@ export const PUBLICATION_FILTER_FIELD = z
     "PUBLIC doc readers see older bytes and a promote is owed; on a private doc it " +
     "also covers never-published. \"current\" = the published version IS the newest. " +
     "You cannot move the pointer — promotion is operator-only.",
+  );
+
+// The notes filter on list_documents (migration 0023).
+export const OPEN_NOTES_FILTER_FIELD = z
+  .enum(OPEN_NOTES_FILTERS)
+  .optional()
+  .describe(
+    "Optional. Only documents with unresolved notes: \"for_agent\" = written by the " +
+    "operator or saved from a document's form, waiting for an agent; " +
+    "\"for_operator\" = written by agents, waiting for the operator.",
   );
 
 // -- shared schema fields for optional metadata -------------------------------
@@ -209,6 +220,28 @@ export const NEW_SLUG_FIELD_UPDATE = z
     "public its slug is a reader-facing address, so any rename or clear from an agent " +
     "→ `slug_locked` and the ENTIRE call is refused (your content change included). " +
     "Omit this field to update such a document.",
+  );
+
+export const SCRIPT_PROFILE_FIELD = z
+  .enum(["static", "scripted"])
+  .optional()
+  .describe(
+    "Optional; omit for \"static\" (no JavaScript), which is right for almost every " +
+    "document. \"scripted\" keeps inline <script> and interactive controls. A scripted " +
+    "document is ALWAYS born private and only the operator can make it public; until " +
+    "they publish a version you wrote, it runs for them as a preview that can't save " +
+    "data or open links. An " +
+    "instance that doesn't run scripts answers `scripts_disabled`.",
+  );
+
+export const SCRIPT_PROFILE_FIELD_UPDATE = z
+  .enum(["static", "scripted"])
+  .optional()
+  .describe(
+    "Optional. INHERITS the current version's script profile when omitted, so an update " +
+    "to a scripted document stays scripted. When the new content is derived from input " +
+    "you don't control, pass \"static\" explicitly. \"scripted\", inherited or explicit, " +
+    "on an instance that doesn't run scripts → `scripts_disabled`; pass \"static\" there.",
   );
 
 /**

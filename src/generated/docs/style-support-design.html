@@ -286,7 +286,7 @@ invariant: html5ever serializes a <code>&lt;style&gt;</code> text node <strong>u
 <strong>HTML-namespace</strong> <code>&lt;style&gt;</code>, and the tokenizer guarantees such a node can never contain a
 literal <code>&lt;/style&gt;</code> — so single-pass serialization can't be tricked into an early close. An
 SVG/MathML-namespaced <code>&lt;style&gt;</code> serializes <strong>escaped</strong>, and ammonia's <code>check_expected_namespace</code>
-drops any element that switched namespace unexpectedly. Our allowlist has <strong>zero MathML tags</strong>
+drops any element that switched namespace unexpectedly. Our allowlist had <strong>zero MathML tags</strong> when this was written (MathML arrived in v1.9 under its own rule, see <a href="/docs/math-support-design" rel="noopener noreferrer" target="_blank"><code>math-support-design.md</code></a>)
 and denies <code>&lt;foreignObject&gt;</code>, which collapses the highest-value integration-point divergences
 (e.g. <code>annotation-xml encoding="text/html"</code>) to the empty string. Under the exact <code>RAW_CSP</code>,
 no <code>&lt;style&gt;</code>-borne external load or data-exfiltration channel exists (no external origin in any

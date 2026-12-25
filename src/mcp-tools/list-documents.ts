@@ -9,7 +9,7 @@ import { ListDocumentsResponseSchema } from "../contract.js";
 import { listDocumentsCore } from "../document-query.js";
 import { textError } from "../mcp-error-result.js";
 import { leanOutputSchema } from "../mcp-lean-schema.js";
-import { PUBLICATION_FILTER_FIELD, STATUS_FILTER_FIELD, VISIBILITY_FILTER_FIELD } from "../mcp-tool-fields.js";
+import { OPEN_NOTES_FILTER_FIELD, PUBLICATION_FILTER_FIELD, STATUS_FILTER_FIELD, VISIBILITY_FILTER_FIELD } from "../mcp-tool-fields.js";
 import { coerceInt } from "../mcp-tool-input.js";
 import { logUnexpectedMcpThrow, structuredOk } from "../mcp-tool-result.js";
 import { LIST_ORDERS, MAX_LIMIT, MCP_DEFAULT_LIMIT, parseMcpListArgs } from "../pagination.js";
@@ -31,7 +31,9 @@ export function registerListDocumentsTool(
         "SLUG LOOKUP: pass `slug` for 0 or 1 rows (`documents[0]`); to READ or WRITE a " +
         "doc you know by name, those tools take the slug directly. " +
         "FILTERS compose with each other and the cursor: `tags` (AND), " +
-        "`slug`, `status`, `visibility`, `publication`. " +
+        "`slug`, `status`, `visibility`, `publication`, `open_notes`. " +
+        "AT THE START OF A SESSION, `open_notes:\"for_agent\"` lists the documents where " +
+        "someone left feedback that nobody has answered. " +
         "`visibility:\"public\", " +
         "publication:\"pending\"` is the REVIEW QUEUE — public docs whose readers " +
         "are still seeing older bytes because the newest version hasn't been " +
@@ -64,9 +66,9 @@ export function registerListDocumentsTool(
           .describe(
             "Optional, default \"created\" (newest-published first). \"updated\" walks " +
             "most-recently-CHANGED first — a new version, a classification edit " +
-            "(tags/slug/visibility/status), or a revoke. Compare each " +
+            "(tags/slug/visibility/status), a note, or a revoke. Compare each " +
             "row's `updated_at` against `current_version_at` to tell a content write " +
-            "from a reclassification.",
+            "from a reclassification or a note.",
           ),
         updated_since: z
           .string()
@@ -98,6 +100,7 @@ export function registerListDocumentsTool(
         status: STATUS_FILTER_FIELD,
         visibility: VISIBILITY_FILTER_FIELD,
         publication: PUBLICATION_FILTER_FIELD,
+        open_notes: OPEN_NOTES_FILTER_FIELD,
       },
       outputSchema: leanOutputSchema(ListDocumentsResponseSchema),
       annotations: {
@@ -106,7 +109,7 @@ export function registerListDocumentsTool(
         openWorldHint: false,
       },
     },
-    async ({ limit, cursor, order, updated_since, tags, slug, status, visibility, publication }) => {
+    async ({ limit, cursor, order, updated_since, tags, slug, status, visibility, publication, open_notes }) => {
       try {
         const parsed = parseMcpListArgs({
           limit,
@@ -118,6 +121,7 @@ export function registerListDocumentsTool(
           status,
           visibility,
           publication,
+          open_notes,
         });
         if (!parsed.ok) {
           return textError(parsed.code, parsed.message);

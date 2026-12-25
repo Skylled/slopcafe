@@ -70,6 +70,7 @@ void main() {
       sourceFormat: 'markdown',
       versionNo: 4,
       sanitizerV: 'ammonia-v1.5',
+      scriptProfile: 'static',
       stripped: const ['script'],
       willNotRender: const [],
       tags: const ['finance'],

@@ -33,6 +33,9 @@
  * to redefine it.
  */
 
+import type { ScriptProfile } from "./contract.js";
+
+
 // ---------------------------------------------------------------------------
 // Public limits & constants
 // ---------------------------------------------------------------------------
@@ -309,6 +312,27 @@ export function isReservedSlug(slug: string): boolean {
 }
 
 /**
+ * True when a document holding `slug` is READ-ONLY to this author: an agent may
+ * not change the content, tags or status of a document in the reserved
+ * namespace. Tool descriptions and the Agent Skill tell every agent to follow
+ * those documents, so only the deployment and its operator may say what they
+ * contain. Keyed on the document's CURRENT slug, which is set at birth by the
+ * seeder and which no agent write can change. Notes stay open: they change no
+ * content and are marked untrusted wherever they are listed.
+ *
+ * Enforced inside the cores (`updateDocumentCore`, `setDocumentTagsCore`,
+ * `setDocumentStatusCore`), never in a route handler, as `reserved_document`.
+ */
+export function isReadOnlyToAuthor(authorKind: "operator" | "agent", slug: string | null): boolean {
+  return authorKind === "agent" && slug !== null && isReservedSlug(slug);
+}
+
+/** The one message behind `reserved_document`, on HTTP (403) and MCP alike. */
+export const RESERVED_DOCUMENT_MESSAGE =
+  "this document is maintained by the deployment and is read-only to agents, so nothing was changed; " +
+  "ask the operator if it needs correcting (a note on it is allowed)";
+
+/**
  * Validate an agent-supplied slug for storage.
  *
  * Returns `{ ok: true, slug }` on success (lowercased + trimmed input that
@@ -372,6 +396,13 @@ const H1_RE = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i;
 /** Strip every HTML tag — used to flatten H1 inner content (or whole-doc). */
 const TAG_RE = /<[^>]+>/g;
 
+/**
+ * `<script>` elements, whose body is code rather than text. `<style>` is matched
+ * (and kept) only so its CSS can't be misread as opening a script. A static
+ * document has no `<script>`, so this never changes its title.
+ */
+const SCRIPT_OR_STYLE_RE = /<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+
 /** Cap on the fallback-to-first-N-chars derivation when no <h1> exists. */
 const TITLE_FALLBACK_CHARS = 80;
 
@@ -389,7 +420,10 @@ const TITLE_FALLBACK_CHARS = 80;
  * stripped can't leak back through the title channel.
  */
 export function deriveTitleFromHtml(cleanedHtml: string): string | null {
-  const h1 = H1_RE.exec(cleanedHtml);
+  const html = cleanedHtml.replace(SCRIPT_OR_STYLE_RE, (el, tag: string) =>
+    tag.toLowerCase() === "script" ? " " : el,
+  );
+  const h1 = H1_RE.exec(html);
   if (h1) {
     const text = flattenHtmlText(h1[1]!);
     if (text.length > 0) {
@@ -398,9 +432,26 @@ export function deriveTitleFromHtml(cleanedHtml: string): string | null {
   }
 
   // Fallback: whole-document text, first N chars.
-  const allText = flattenHtmlText(cleanedHtml);
+  const allText = flattenHtmlText(html);
   if (allText.length === 0) return null;
   return allText.slice(0, TITLE_FALLBACK_CHARS);
+}
+
+const MATH_RE = /<math\b[\s\S]*?<\/math>/g;
+const ANNOTATION_RE = /<annotation\b((?:"[^"]*"|[^">])*)>([\s\S]*?)<\/annotation>/g;
+const TEX_ENCODING_RE = /\sencoding="application\/x-tex"/i;
+
+/**
+ * A formula in a heading becomes `$tex$`, as in the text channel. Without this
+ * the tag strip would print it twice: once as loose tokens, once as TeX. Any
+ * other annotation is invisible on the page, so it stays out of the title.
+ */
+function mathToText(math: string): string {
+  for (const [, attrs, body] of math.matchAll(ANNOTATION_RE)) {
+    const tex = TEX_ENCODING_RE.test(attrs!) ? body!.trim() : "";
+    if (tex) return `$${tex}$`;
+  }
+  return math.replace(ANNOTATION_RE, " ");
 }
 
 /**
@@ -410,7 +461,7 @@ export function deriveTitleFromHtml(cleanedHtml: string): string | null {
  * so a small regex is sufficient.
  */
 function flattenHtmlText(html: string): string {
-  return decodeEntities(html.replace(TAG_RE, " "))
+  return decodeEntities(html.replace(MATH_RE, mathToText).replace(TAG_RE, " "))
     .replace(WS_RUN_RE, " ")
     .trim();
 }
@@ -626,4 +677,21 @@ export function parseMetadataHeaders(req: Request): DocumentMetadataInput {
   }
 
   return opts;
+}
+
+/**
+ * `X-Doc-Script-Profile: static | scripted` on `POST /d` / `PUT /d/:id` (QL-871).
+ *
+ * Separate from `parseMetadataHeaders` because its rules differ: the profile
+ * picks the sanitizer allowlist rather than describing the document, so an
+ * unknown value is REJECTED (`null`), never ignored — silently storing a typo'd
+ * `scriptd` as static would strip the caller's scripts, and silently inheriting
+ * would be worse. An empty value is unknown too: there is nothing to "clear".
+ * Header absent → `undefined` (static on create, inherit on update).
+ */
+export function parseScriptProfileHeader(req: Request): ScriptProfile | undefined | null {
+  const raw = req.headers.get("x-doc-script-profile");
+  if (raw === null) return undefined;
+  const value = raw.trim().toLowerCase();
+  return value === "static" || value === "scripted" ? value : null;
 }

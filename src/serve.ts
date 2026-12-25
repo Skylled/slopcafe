@@ -58,7 +58,7 @@ import {
   resolvePrincipal,
   type Visibility,
 } from "./access.js";
-import { etagForVersion, ifNoneMatchSatisfied } from "./conditional.js";
+import { ifNoneMatchSatisfied, ifNoneMatchWithheld } from "./conditional.js";
 import { isMultiOrigin, rawSrc } from "./content-origin.js";
 import { findDocumentBySlugCore, resolvePublicIdBySlug } from "./document-query.js";
 import { readDocumentSourceCore, readDocumentTextCore } from "./document-read.js";
@@ -69,14 +69,13 @@ import { PUBLIC_ID_RE } from "./ids.js";
 import { documentLinksCore } from "./links-core.js";
 import { validateSlugInput } from "./metadata.js";
 import {
-  BEARER_RAW_CSP,
+  appRawCsp,
   COMMON_HEADERS,
   coopHeaders,
   idShapeHint,
   notFound,
   notFoundBrowser,
   notFoundJson,
-  RAW_CSP,
   requireReader,
 } from "./serve-policy.js";
 import {
@@ -88,6 +87,7 @@ import {
 } from "./serve-retired-slug.js";
 import {
   liveCapFor,
+  creatorName,
   publishNoticeFor,
   READER_THEME_PREFIX,
   renderShell,
@@ -96,6 +96,7 @@ import {
   serveShell,
   streamWithPrefix,
 } from "./serve-shell.js";
+import { byteRepresentation, withheldPlaceholder } from "./script-withhold.js";
 import { SERVED_VER_SQL, servedVersion } from "./served-version.js";
 import { authenticateOperatorRequest } from "./session.js";
 
@@ -228,7 +229,8 @@ export async function serveDocument(
  * — `resolveBearerPrincipal`), and the 200 carries `BEARER_RAW_CSP` (RAW_CSP +
  * a bare `sandbox`) in case an API client ever renders the bytes anyway. The
  * credentialed bytes branch of `/d/:id` and `/s/:slug` lands here too, so it
- * gets the same CSP. Single-domain mode is unchanged, byte for byte.
+ * gets the same CSP. In single-domain mode a static version is unchanged, byte
+ * for byte, and a scripted one adds a CSP `sandbox` (`appRawCsp`).
  */
 export async function serveRaw(publicId: string, req: Request, env: Env): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
@@ -312,7 +314,13 @@ export async function serveRaw(publicId: string, req: Request, env: Env): Promis
   // principal that passed the gate: it describes the bytes this URL returns,
   // which that caller can read anyway. A consumer that renders H itself (the
   // mobile app, a CORS web client) branches on it before trusting the bytes.
-  const profileHeaders: Record<string, string> = { "x-script-profile": row.script_profile };
+  //
+  // Fail-safe (src/script-withhold.ts): a scripted version read with an
+  // `Authorization` header is WITHHELD — a static placeholder under its own
+  // ETag — unless the request opts in. `x-script-profile` still names the
+  // stored profile, and the writer headers above are unaffected.
+  const rep = byteRepresentation(req.headers, row.script_profile, row.version_no);
+  const profileHeaders: Record<string, string> = { "x-script-profile": row.script_profile, ...rep.headers };
 
   // Conditional GET: if the client already holds this version, answer a bodyless
   // 304 and skip the R2 GET + body transfer. MUST stay AFTER the revoke +
@@ -327,24 +335,30 @@ export async function serveRaw(publicId: string, req: Request, env: Env): Promis
   // most likely to carry `If-None-Match`, and withholding it there would break
   // the caller it exists for (the 304 already discloses the served version via
   // the ETag, so this adds nothing beyond what the 200 does).
-  if (ifNoneMatchSatisfied(req.headers.get("if-none-match"), row.version_no)) {
+  const inm = req.headers.get("if-none-match");
+  if (rep.withheld ? ifNoneMatchWithheld(inm, row.version_no) : ifNoneMatchSatisfied(inm, row.version_no)) {
     return new Response(null, {
       status: 304,
-      headers: { etag: etagForVersion(row.version_no), ...profileHeaders, ...writerHeaders, ...COMMON_HEADERS },
+      headers: { etag: rep.etag, ...profileHeaders, ...writerHeaders, ...COMMON_HEADERS },
     });
   }
 
-  const obj = await env.DOCS.get(row.r2_key);
-  if (!obj) return notFound(); // shouldn't happen — D1 says it should exist
-
   const headers = {
     "content-type": "text/html; charset=utf-8",
-    "content-security-policy": multi ? BEARER_RAW_CSP : RAW_CSP,
-    etag: etagForVersion(row.version_no),
+    "content-security-policy": appRawCsp(multi, row.script_profile),
+    etag: rep.etag,
     ...profileHeaders,
     ...writerHeaders,
     ...COMMON_HEADERS,
   };
+
+  if (rep.withheld) {
+    const viewerUrl = `${new URL(req.url).origin}/d/${publicId}`;
+    return new Response(withheldPlaceholder(viewerUrl), { status: 200, headers });
+  }
+
+  const obj = await env.DOCS.get(row.r2_key);
+  if (!obj) return notFound(); // shouldn't happen — D1 says it should exist
 
   // Markdown docs get the reading theme + doctype spliced ahead of their bytes
   // (presentation only — never stored, never seen by the sanitizer or the
@@ -409,28 +423,39 @@ export async function serveVersionRaw(
   // Conditional GET (see serveRaw). Operator-gated + row-resolved above, so a
   // non-operator or an absent version still 404s opaquely before this point.
   // Historical versions are immutable, so a cached client always 304s here.
-  if (ifNoneMatchSatisfied(req.headers.get("if-none-match"), row.version_no)) {
+  // A scripted version is withheld from a Bearer read that did not opt in,
+  // exactly as in serveRaw.
+  const rep = byteRepresentation(req.headers, row.script_profile, row.version_no);
+  const inm = req.headers.get("if-none-match");
+  if (rep.withheld ? ifNoneMatchWithheld(inm, row.version_no) : ifNoneMatchSatisfied(inm, row.version_no)) {
     return new Response(null, {
       status: 304,
       headers: {
-        etag: etagForVersion(row.version_no),
+        etag: rep.etag,
         "x-script-profile": row.script_profile,
+        ...rep.headers,
         ...COMMON_HEADERS,
       },
     });
   }
 
+  const headers = {
+    "content-type": "text/html; charset=utf-8",
+    "content-security-policy": appRawCsp(multi, row.script_profile),
+    etag: rep.etag,
+    // THIS historical version's profile (QL-871 PR 3).
+    "x-script-profile": row.script_profile,
+    ...rep.headers,
+    ...COMMON_HEADERS,
+  };
+  if (rep.withheld) {
+    const viewerUrl = `${new URL(req.url).origin}/d/${publicId}/v/${versionNo}`;
+    return new Response(withheldPlaceholder(viewerUrl), { status: 200, headers });
+  }
+
   const obj = await env.DOCS.get(row.r2_key);
   if (!obj) return notFound();
 
-  const headers = {
-    "content-type": "text/html; charset=utf-8",
-    "content-security-policy": multi ? BEARER_RAW_CSP : RAW_CSP,
-    etag: etagForVersion(row.version_no),
-    // THIS historical version's profile (QL-871 PR 3).
-    "x-script-profile": row.script_profile,
-    ...COMMON_HEADERS,
-  };
   // Same reader-theme injection as serveRaw, keyed on THIS version's format.
   const body =
     row.source_format === "markdown"
@@ -548,11 +573,11 @@ async function renderTextResponse(publicId: string, env: Env, asJson: boolean): 
  * **Requires a credential — an agent key OR operator (token/session)** (401 to
  * anonymous). The two `/text` endpoints are credentialed ingestion channels, not
  * public surfaces — both this and `/s/:slug/text` are gated identically, and
- * both honor the operator ≥ agent hierarchy (see `requireReader`). (Note: the
- * rendered bytes themselves stay publicly reachable at `/d/:public_id/raw`,
- * which the sandboxed iframe loads uncredentialed, so this gate keeps a clean
- * public Markdown API from existing rather than enforcing confidentiality of the
- * content.) The auth check runs before the id-shape check, matching
+ * both honor the operator ≥ agent hierarchy (see `requireReader`). The gate is
+ * about WHICH version this reads: `current_ver`, the fleet's working copy,
+ * which on a public document can be ahead of anything an operator promoted. The
+ * anonymous Markdown of the PUBLISHED version is the page's own twin,
+ * `/d/:public_id.md` (src/serve-markdown.ts). The auth check runs before the id-shape check, matching
  * `/s/:slug/text`.
  *
  * Response carries the sanitizer + converter version tags as headers so a
@@ -580,10 +605,10 @@ export async function serveText(publicId: string, req: Request, env: Env): Promi
  * Markdown derivation + headers are produced by exactly one code path.
  *
  * **Requires a credential — an agent key OR operator (token/session)** (401 to
- * anonymous), identical to `/d/:public_id/text`. On the slug surface the only
- * public variant is the browser-friendly shell at `/s/:slug`; every
- * machine-readable form by slug (the raw bytes via content negotiation on
- * `/s/:slug`, and this Markdown form) is gated. The auth check runs FIRST, before
+ * anonymous), identical to `/d/:public_id/text`. On the slug surface the public
+ * variants are the shell at `/s/:slug` and its Markdown twin `/s/:slug.md`,
+ * both of the served version; the raw bytes via content negotiation on
+ * `/s/:slug` and this current-version Markdown are gated. The auth check runs FIRST, before
  * slug validation or any DB hit, so an unauthenticated caller can't use this as a
  * slug-existence oracle.
  *
@@ -807,7 +832,8 @@ export async function serveLinks(publicId: string, req: Request, env: Env): Prom
  * here instead — same contract, one fewer hop, slug stays in the bar for
  * browsers. (For the Markdown derivation by slug use `GET /s/:slug/text` — same
  * credential gate as the bytes branch here; or the MCP `read_document` slug+format
- * route. Only the no-auth shell above is public on the slug surface.)
+ * route. The no-auth shell above and its `.md` twin are what the slug surface
+ * makes public.)
  *
  * Slugs are agent/human-typeable handles, distinct from the unguessable
  * `public_id` capability. The endpoint is intentionally public: a slug is a
@@ -927,7 +953,7 @@ export async function serveBySlug(slug: string, req: Request, env: Env): Promise
     {
       createdAtIso: d.created_at,
       version: servedVer,
-      agentName: d.created_by_name,
+      agentName: creatorName(d.created_by_kind, d.created_by_name),
       title: servedTitle,
       description: servedDescription,
       visibility: d.visibility,

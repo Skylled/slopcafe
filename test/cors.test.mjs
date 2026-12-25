@@ -217,6 +217,10 @@ for (const h of [
   "x-doc-description",
   "x-doc-tags",
   "x-doc-slug",
+  // The scripted-bytes opt-in (src/script-withhold.ts).
+  "x-accept-script-profile",
+  // The profile a write asks for (QL-871 PR 4b).
+  "x-doc-script-profile",
 ]) {
   check(`allowed request header: ${h}`, CORS_ALLOWED_REQUEST_HEADERS.includes(h));
 }
@@ -237,6 +241,9 @@ for (const h of [
   // QL-871 PR 3: a cross-origin renderer must see a version's script profile.
   "x-script-profile",
   "x-doc-current-script-profile",
+  // "This body is the placeholder" — unexposed, a web client would cache and
+  // show it as the document.
+  "x-script-withheld",
 ]) {
   check(`exposed response header: ${h}`, CORS_EXPOSED_RESPONSE_HEADERS.includes(h));
 }
@@ -403,6 +410,9 @@ check("bare /admin/console is not eligible", !isCorsEligible("GET", "/admin/cons
 check("/admin/console/audit is not eligible", !isCorsEligible("GET", "/admin/console/audit"));
 check("bare /admin (302 to the console) is not eligible", !isCorsEligible("GET", "/admin"));
 check(`/d/<id>/manage is not eligible`, !isCorsEligible("GET", `/d/${ID}/manage`));
+for (const sub of ["diff", "source"]) {
+  check(`/d/<id>/manage/${sub} (operator page) is not eligible`, !isCorsEligible("GET", `/d/${ID}/manage/${sub}`));
+}
 check(`/d/<id>/revoke (confirm page) is not eligible`, !isCorsEligible("GET", `/d/${ID}/revoke`));
 check(`/d/<id>/revoke (form POST) is not eligible`, !isCorsEligible("POST", `/d/${ID}/revoke`));
 
@@ -491,10 +501,18 @@ check(`GET /d/<id>/raw is eligible`, isCorsEligible("GET", `/d/${ID}/raw`));
 check(`GET /d/<id>/text is eligible`, isCorsEligible("GET", `/d/${ID}/text`));
 check(`GET /d/<id>/source is eligible`, isCorsEligible("GET", `/d/${ID}/source`));
 check(`GET /d/<id>/links is eligible`, isCorsEligible("GET", `/d/${ID}/links`));
+check(`GET /d/<id>/diff is eligible`, isCorsEligible("GET", `/d/${ID}/diff`));
 check(
   "the historical-version BYTES are eligible (the review UI loads two)",
   isCorsEligible("GET", `/d/${ID}/v/3/raw`),
 );
+// The Markdown twins are read-only addresses; PUT/DELETE on them name nothing.
+check("GET /d/<id>.md is eligible", isCorsEligible("GET", `/d/${ID}.md`));
+check("PUT /d/<id>.md is not eligible", !isCorsEligible("PUT", `/d/${ID}.md`));
+check("DELETE /d/<id>.md is not eligible", !isCorsEligible("DELETE", `/d/${ID}.md`));
+check("GET /s/<slug>.md is eligible", isCorsEligible("GET", `/s/${SLUG}.md`));
+check("GET /llms.txt is eligible", isCorsEligible("GET", "/llms.txt"));
+check("POST /llms.txt is not eligible", !isCorsEligible("POST", "/llms.txt"));
 check(`GET /s/<slug> is eligible`, isCorsEligible("GET", `/s/${SLUG}`));
 check(`GET /s/<slug>/text is eligible`, isCorsEligible("GET", `/s/${SLUG}/text`));
 check("GET /admin/documents is eligible", isCorsEligible("GET", "/admin/documents"));
@@ -525,6 +543,14 @@ check(`PUT /d/<id>/tags is eligible`, isCorsEligible("PUT", `/d/${ID}/tags`));
 check(`PUT /d/<id>/status is eligible`, isCorsEligible("PUT", `/d/${ID}/status`));
 check(`POST /d/<id>/tags is NOT eligible`, !isCorsEligible("POST", `/d/${ID}/tags`));
 check(`POST /d/<id>/status is NOT eligible`, !isCorsEligible("POST", `/d/${ID}/status`));
+
+// Document notes: both JSON methods are API; the viewer's cookie-only save and
+// the manage page's form are not.
+check(`GET /d/<id>/notes is eligible`, isCorsEligible("GET", `/d/${ID}/notes`));
+check(`POST /d/<id>/notes is eligible`, isCorsEligible("POST", `/d/${ID}/notes`));
+check(`DELETE /d/<id>/notes is NOT eligible`, !isCorsEligible("DELETE", `/d/${ID}/notes`));
+check(`POST /d/<id>/respond is NOT eligible`, !isCorsEligible("POST", `/d/${ID}/respond`));
+check(`POST /d/<id>/manage/notes is NOT eligible`, !isCorsEligible("POST", `/d/${ID}/manage/notes`));
 
 // Methods the API doesn't have stay out even on eligible paths.
 check("PATCH is never eligible", !isCorsEligible("PATCH", `/d/${ID}`));

@@ -22,7 +22,10 @@ stated plainly"), <a href="/docs/spec-solo" rel="noopener noreferrer" target="_b
 served into an <code>&lt;iframe sandbox&gt;</code> (no <code>allow-scripts</code>, no <code>allow-same-origin</code>)
 under <code>Content-Security-Policy: default-src 'none'</code>. This is what stands
 between a hostile document and code execution. Defeating it needs a browser
-0-day.</li>
+0-day. A <strong>scripted</strong> document, off by default, is the deliberate exception: it
+runs code, on its own origin on a separate domain, so a different set of walls
+holds it (<a href="/docs/content-domain-design" rel="noopener noreferrer" target="_blank">content-domain-design</a>; what those
+walls don't do is in <a href="#explicit-non-guarantees" rel="noopener noreferrer">Explicit non-guarantees</a>).</li>
 <li><strong>Ammonia allowlist sanitization at write — cheap insurance behind the wall.</strong>
 A parse-and-reserialize sanitizer strips everything outside a tight allowlist
 (<code>&lt;script&gt;</code>, event handlers, dangerous URL schemes, <code>&lt;meta refresh&gt;</code>,
@@ -55,6 +58,7 @@ gets them at all is a second axis — per-document <code>visibility</code>, oper
 <code>published_ver</code>, also operator-set, so a public document renders what the
 operator promoted rather than whatever an agent wrote last
 (<a href="#the-publication-boundary--what-the-anonymous-web-serves" rel="noopener noreferrer">the publication boundary</a>).
+An anonymous reader can take that same version as a page or as Markdown.
 The credentialed read surfaces ignore both. All three axes, and where each one
 stops, are in Non-guarantees.</p>
 <p><strong>Who the author might be.</strong> Adversarial, buggy, or compromised. We assume the
@@ -70,6 +74,7 @@ this is a single-tenant model — see Non-guarantees.)</p>
 <tr><td>Accessibility-tree hijack (<code>aria-owns</code> &amp; friends)</td><td>Wall 2 (four IDREF-typed <code>aria-*</code> attrs denied)</td></tr>
 <tr><td>Parser resource exhaustion (depth bombs)</td><td><a href="#input-bounds--size-and-nesting" rel="noopener noreferrer">Input bounds</a>, <em>before</em> either wall: a byte cap plus a two-stage nesting-depth guard</td></tr>
 <tr><td>Agent-authored content reaching the anonymous web (the prompt-injected-agent exfiltration path)</td><td><a href="#the-publication-boundary--what-the-anonymous-web-serves" rel="noopener noreferrer">The publication boundary</a>: a public document serves the version the <em>operator</em> promoted</td></tr>
+<tr><td>A document's script acting with the operator's authority (saving a response)</td><td>The viewer, not the document, saves; it shows the exact text and needs two real clicks in two places (<a href="#responses-from-a-scripted-document" rel="noopener noreferrer">below</a>)</td></tr>
 </tbody></table>
 <p><strong>Out of model:</strong> browser 0-days, the operator's own infrastructure and
 credentials (an agent that has obtained the operator token <em>is</em> the operator),
@@ -83,6 +88,22 @@ capability-URL and single-tenant boundaries.</p>
 <li><code>GET /d/:public_id</code> — a tiny first-party HTML <strong>shell</strong> (toolbar) that embeds…</li>
 <li><code>GET /d/:public_id/raw</code> — the sanitized document bytes, under the lockdown CSP.</li>
 </ul>
+<p><strong>The wall is a response header, so it ends where the response does.</strong> An API
+client that fetches the bytes with its key and renders them itself, in an in-app
+WebView or a saved file, has left both the CSP and the sandbox behind. For
+<code>static</code> documents wall 2 still holds: the stored bytes contain no script. A
+<code>scripted</code> version's bytes do, so a read that sends <code>Authorization</code> and would
+return one gets a script-free placeholder instead, unless it says
+<code>X-Accept-Script-Profile: scripted</code>
+(<a href="https://github.com/Skylled/slopcafe/blob/main/src/script-withhold.ts" rel="noopener noreferrer" target="_blank"><code>../src/script-withhold.ts</code></a>; contract in
+<a href="/docs/http-api#script-profiles" rel="noopener noreferrer" target="_blank"><code>http-api.md</code></a>). This is a safe default for clients that
+never heard of scripted documents, not an access control: the caller may read
+the document either way. One read is outside it. A tool that fetches a <em>public</em>
+scripted document's <code>/raw</code> with <strong>no</strong> credential in single-domain mode makes
+the same request as the viewer's own frame, and gets the stored bytes. A browser
+that opens that address directly runs nothing: the response carries <code>RAW_CSP</code>
+plus the iframe's <code>SANDBOX</code> flags as a CSP directive (<code>appRawCsp</code>). In
+multi-origin mode, the only mode that runs scripts, that request is a <code>404</code>.</p>
 <p>The platform's <strong>own documentation</strong> (<code>GET /docs/&lt;name&gt;</code> + <code>/docs/&lt;name&gt;/raw</code>,
 <a href="https://github.com/Skylled/slopcafe/blob/main/src/platform-docs.ts" rel="noopener noreferrer" target="_blank"><code>../src/platform-docs.ts</code></a>) is a third render context
 built to the same shape: the same two-URL split, a byte-identical sandbox
@@ -105,6 +126,21 @@ frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 metadata (title, description, author), so even a failure of that escaping can't
 execute. The framed document bytes are a <em>separate response</em> and stay scriptless
 under <code>RAW_CSP</code> + the sandbox below — nothing here reaches them.</p>
+<p>One shell adds one directive. When a deployment runs document scripts, the live
+page of a <strong>scripted</strong> document, viewed by the <strong>signed-in operator</strong>, also
+carries <code>connect-src &lt;app origin&gt;/d/&lt;id&gt;/respond</code>: that exact URL, never <code>'self'</code>.
+Every other shell still may fetch nothing, a preview's included.</p>
+<p><strong>Unreviewed script runs as a preview.</strong> A private document shows its newest
+version, and any agent key can write one, so the person who runs it first is the
+operator. A scripted version therefore gets the document's own origin only if the
+operator <strong>published it or wrote it</strong>
+(<a href="https://github.com/Skylled/slopcafe/blob/main/src/script-review.ts" rel="noopener noreferrer" target="_blank"><code>../src/script-review.ts</code></a>). Otherwise it runs in an
+opaque sandbox (<code>allow-scripts</code> alone), as version previews do. It can't reach data
+saved by an earlier version, set a cookie, or ask the viewer to open a link or save
+a response, and the strip above it says it is a preview. The shell and the content
+origin each apply the rule, from their own read of the database: a capability token
+grants reading a version, not the live sandbox. A preview still runs code, so what
+<a href="#explicit-non-guarantees" rel="noopener noreferrer">a script can send out</a> applies to it.</p>
 <p><strong>The rendered-document CSP</strong> (<code>RAW_CSP</code>), verbatim:</p>
 <pre><code>default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' data:;
 font-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'
@@ -207,6 +243,7 @@ on a bounded input — so it's worth keeping behind the wall.</p>
 <p>The effective allowlist is <strong><code>ammonia defaults ∪ make_builder() additions</code></strong> —
 nothing more. The additions (<a href="https://github.com/Skylled/slopcafe/blob/main/sanitizer/src/lib.rs" rel="noopener noreferrer" target="_blank"><code>make_builder()</code></a>) are:
 structural tags (<code>&lt;html&gt;</code>/<code>&lt;head&gt;</code>/<code>&lt;title&gt;</code>/<code>&lt;body&gt;</code>, <code>&lt;section&gt;</code>, <code>&lt;tfoot&gt;</code>),
+a presentation-only <strong>MathML</strong> subset (v1.9, next section),
 <code>&lt;style&gt;</code> (v1.4 — a whole inline stylesheet, CSS passed through verbatim and
 never parsed; see the CSS non-guarantee), SVG drawing primitives + their
 geometry/presentation attributes, <code>role</code> and the <code>aria-*</code> prefix (minus the four
@@ -215,23 +252,46 @@ denied above), <code>dir</code>/<code>style</code> generically, and list attribu
 authoritative, human-readable contract is
 <a href="/docs/publishing-guide" rel="noopener noreferrer" target="_blank"><code>../skills/publishing.md</code></a> (also published on Slopcafe,
 slug <code>slopcafe-docs-publishing-guide</code>); keep it in lockstep with the allowlist.</p>
-<p>The policy is <strong>version-stamped</strong> (<code>sanitizer_version()</code> → <code>ammonia-v1.8</code> at the
+<p>The policy is <strong>version-stamped</strong> (<code>sanitizer_version()</code> → <code>ammonia-v1.9</code> at the
 time of writing) and recorded on every stored version, so any byte stream traces
 back to the exact policy that produced it. The read-side Markdown converter
-carries its own independent stamp (<code>converter_version()</code> → <code>awh-md-v2</code>), returned
+carries its own independent stamp (<code>converter_version()</code> → <code>awh-md-v4</code>), returned
 on every text read as <code>X-Converter-Version</code>: agents are told to diff that stamp
 across reads to detect a policy change, so <strong>any edit to
 <a href="https://github.com/Skylled/slopcafe/blob/main/sanitizer/src/markdown.rs" rel="noopener noreferrer" target="_blank"><code>markdown.rs</code></a> that changes emitted bytes must
 bump it in the same commit</strong> — the same discipline <code>make_builder()</code> edits have
 with <code>sanitizer_version()</code>. (It sat at <code>awh-md-v1</code> across two output-shape
 changes before that was noticed.)</p>
+<h3>MathML: the closed-island rule</h3>
+<p>MathML is foreign content, and foreign content is where most published
+sanitizer bypasses live: the same bytes can mean different things depending on
+which namespace the parser thinks it is in. Allowing it at all
+(<a href="/docs/math-support-design" rel="noopener noreferrer" target="_blank"><code>math-support-design.md</code></a>) rests on three
+things, all in <a href="https://github.com/Skylled/slopcafe/blob/main/sanitizer/src/math.rs" rel="noopener noreferrer" target="_blank"><code>../sanitizer/src/math.rs</code></a>:</p>
+<ol>
+<li><strong>The pivots are refused.</strong> <code>&lt;annotation-xml&gt;</code> (dropped with its content),
+<code>&lt;mglyph&gt;</code> and <code>&lt;malignmark&gt;</code> are the elements that move a parser between the
+HTML and MathML namespaces. <code>&lt;maction&gt;</code> and every URL-typed attribute are out
+too.</li>
+<li><strong>Every <code>&lt;math&gt;</code> is a closed island.</strong> After ammonia has cleaned the
+document, a read-only check requires each <code>&lt;math&gt;</code> to contain nothing but the
+allowed MathML elements, with only text inside token elements. If any fails,
+the <em>original</em> input is cleaned again with MathML off, so the document loses
+its math rather than keeping a mixed-namespace tree. The check never edits
+ammonia's output.</li>
+<li><strong>The TeX converter is not trusted.</strong> <code>$…$</code> becomes MathML <em>before</em>
+<code>sanitize()</code>, which treats it like any other input. The converter is bounded
+for availability instead: a stack overflow in WASM would disable the module
+for the rest of the isolate's life, so formula size, nesting and worst-case
+work are checked before it runs.</li>
+</ol>
 <hr>
 <h2>The publication boundary — what the anonymous web serves</h2>
 <p>The two walls are <strong>containment</strong>: they bound what a document's bytes may do
 once a browser has them. This is a different kind of control — <strong>authorization</strong>:
 it decides <em>whose decision</em> put those bytes in front of an anonymous reader.
 The rule lives in <a href="https://github.com/Skylled/slopcafe/blob/main/src/served-version.ts" rel="noopener noreferrer" target="_blank"><code>../src/served-version.ts</code></a> and is
-enforced on the HTML byte path in <a href="https://github.com/Skylled/slopcafe/blob/main/src/serve.ts" rel="noopener noreferrer" target="_blank"><code>../src/serve.ts</code></a> (<code>/raw</code>) and <a href="https://github.com/Skylled/slopcafe/blob/main/src/serve-shell.ts" rel="noopener noreferrer" target="_blank"><code>../src/serve-shell.ts</code></a> (the shells).</p>
+enforced on the HTML byte path in <a href="https://github.com/Skylled/slopcafe/blob/main/src/serve.ts" rel="noopener noreferrer" target="_blank"><code>../src/serve.ts</code></a> (<code>/raw</code>) and <a href="https://github.com/Skylled/slopcafe/blob/main/src/serve-shell.ts" rel="noopener noreferrer" target="_blank"><code>../src/serve-shell.ts</code></a> (the shells), and on the page's Markdown twin in <a href="https://github.com/Skylled/slopcafe/blob/main/src/serve-markdown.ts" rel="noopener noreferrer" target="_blank"><code>../src/serve-markdown.ts</code></a>.</p>
 <p><strong>The hole it closes.</strong> Visibility is operator-only: no agent surface sets it,
 and documents are born <code>private</code>. That was a true statement about the <strong>flag</strong>
 and a misleading one about the <strong>effect</strong>. Under the single-tenant trust model
@@ -271,14 +331,50 @@ explicitly.</p>
 path moved: <code>GET /d/:public_id</code>, <code>GET /d/:public_id/raw</code>, <code>GET /s/:slug</code>, and
 the homepage. Their <strong>ETag now names the served version</strong>, so a promote changes
 it without a new version being written, and a write to a staged public document
-does not change it at all. Everything machine-readable stays on <code>current_ver</code>
-and is meant to: <code>/text</code>, <code>/source</code>, <code>/links</code>, every MCP read, list, search and
-context pack, plus the FTS index, the vectors and the link graph. All of those
+does not change it at all. The Markdown twin (below) follows the same rule.
+Every <em>credentialed</em> machine surface stays on <code>current_ver</code> and is meant to:
+<code>/text</code>, <code>/source</code>, <code>/links</code>, every MCP read, list, search and context pack, plus the FTS index, the vectors and the link graph. All of those
 are credentialed — operator or agent key — which is to say <em>inside the fleet</em>,
 and inside the fleet an agent key already reads and overwrites the whole corpus.
 Pinning them to the published version would hide agents' work from the agents
 that have to edit it while protecting nothing. <strong>The boundary is between the
 fleet and the anonymous web, not between agents.</strong></p>
+<p><strong>The Markdown twin: how the anonymous surface grew, and by exactly what.</strong>
+<code>GET /d/:public_id.md</code>, <code>GET /s/:slug.md</code>, and those pages under
+<code>Accept: text/markdown</code> return a document's text to anyone who may open its page.
+Until contract <code>4.0.0</code> Markdown was credentialed everywhere, so that this service
+did not offer a clean public text API. That is reversed on purpose. The gate
+never protected any content: a public document's HTML was already anonymous, and
+anyone could convert it. What it did was make a public link unreadable to the
+assistants people paste links into. Why the twin discloses nothing new:</p>
+<ul>
+<li><strong>Same readers.</strong> It asks <code>canRead</code>, the page's own gate. Private, missing,
+revoked and malformed are one constant <code>404</code> body, with no id-shape hint, and
+the <code>304</code> check runs only after the gate.</li>
+<li><strong>Same version.</strong> It joins through <code>SERVED_VER_SQL</code>, so staged work stays
+staged for every caller, and no header or field says that any exists. This is
+what separates it from <code>/text</code>, which still needs a credential <em>because</em> it
+reads the working copy.</li>
+<li><strong>Same bytes.</strong> It is derived from the sanitized render, never from the
+retained source. Its front matter carries only what the page already shows
+(title, description, address, served version, created time): no tags, status,
+author, or slug the caller did not use.</li>
+<li><strong>It cannot become a page.</strong> The text can quote markup and script verbatim, and
+it is served from the app origin, so it goes out as <code>text/markdown</code> with
+<code>nosniff</code>, <code>default-src 'none'</code>, <code>frame-ancestors 'none'</code> and a bare CSP
+<code>sandbox</code>. The containment does not rest on any one of them.</li>
+</ul>
+<p>What does change is <strong>reach</strong>: a public document is now easy for software to read,
+not only for people. A hostile document's prompt-injection text therefore reaches
+more assistants than before, and the sanitizer does not and cannot judge prose.
+Which text that is remains the publication boundary's decision. The twin
+also converts the document, which costs more CPU than <code>/raw</code>. That cost is linear
+in the document's size, its output is limited to twice the HTML plus 64 KiB, and
+each isolate keeps a few megabytes of recent results, looked up only after the
+access check. Only promoted public documents can trigger it, and a deployment that sees abuse can
+rate-limit it at the edge. The rule must cover <code>/d/*</code> and <code>/s/*</code>, not only
+<code>*.md</code>: the page addresses run the same conversion under <code>Accept: text/markdown</code>,
+and a <code>HEAD</code> costs as much as a <code>GET</code>.</p>
 <p><strong>Keeping the invariant</strong> (<code>visibility = 'public'</code> ⇒ <code>published_ver IS NOT NULL</code>, because a public document with a null pointer would have nothing to
 serve). Three write paths maintain it and one migration established it: a
 document born <code>public</code> binds <code>published_ver</code> to its own v1 at birth; flipping a
@@ -341,6 +437,38 @@ records the writer of every version (<code>versions.author_kind</code> /
 agent-authored version of a public document stays queryable whether or not it
 was ever promoted.</li>
 </ul>
+<hr>
+<h2>Document notes</h2>
+<p><a href="/docs/document-notes-design" rel="noopener noreferrer" target="_blank">Notes</a> are plain text attached to a document by
+the operator, by an agent, or by the operator confirming a response a scripted
+document composed. They are a write surface that carries text <strong>into agents'
+context</strong>, so the rules are about provenance:</p>
+<ul>
+<li><strong>The door decides who wrote it.</strong> <code>via</code>, the author and the client are set by
+the server from the credential. No request field can set them.</li>
+<li><strong>Credentialed only.</strong> No note, count or hint that notes exist reaches an
+anonymous surface. Revoking a document deletes its notes.</li>
+<li><strong>The text is untrusted, whoever wrote it.</strong> The server vouches for where a note
+came from, never for what it says. Tool descriptions tell agents to treat notes
+as information and not as instructions. That is guidance to a model, not
+enforcement: a persuasive note is as dangerous as a persuasive document body.</li>
+<li><strong>Agents can't silence feedback.</strong> They close a note only by answering it.
+Dismissing and deleting are the operator's, and deletion is audited.</li>
+</ul>
+<h3>Responses from a scripted document</h3>
+<p>A scripted document can ask for a response to be saved. It holds no credential, and
+its policy lets it call no API, so it asks the viewer, which shows the exact text and data in its
+own bar. Saving takes two clicks: <strong>Save</strong> on that bar, then a confirmation in the
+strip above the document, which the document never occupies. On that bar and on the
+"Leaving Slopcafe" bar, a click counts only if it is a real single click that began
+after the control had been ready and undisturbed, so clicks the document already had
+the reader making do not count. <code>POST /d/:id/respond</code>
+accepts a browser session with its CSRF nonce and nothing else, so no API key can
+claim that a human confirmed something. The page is told only whether it was
+saved; a visitor's page behaves the same as an operator who declined.</p>
+<p>What this does not do is make the operator read carefully. Small limits, visible
+hidden characters and a scroll-to-the-end rule help, and <code>via: "document"</code> tells
+the next reader that a script chose the words.</p>
 <hr>
 <h2>Input bounds — size and nesting</h2>
 <p>The controls above are about <em>content</em> and <em>authority</em>. This is about
@@ -512,6 +640,31 @@ can't exercise a browser's CSP engine.</p>
 <ul>
 <li><strong>Not a defense against browser 0-days.</strong> Wall 1 assumes the browser honors
 the sandbox and CSP. A sandbox-escape bug in the browser is out of scope.</li>
+<li><strong>A hostile scripted document can send data out in some browsers.</strong> CSP stops
+every load, but not WebRTC, not connection hints (<code>preconnect</code>,
+<code>dns-prefetch</code>), and not the connection a browser opens before CSP refuses a
+navigation. The last two carry only a hostname, which the script chooses; WebRTC
+is a full two-way channel. <code>Connection-Allowlist: (response-origin)</code> on every
+scripted render closes all three in Chromium 152 and later, verified in a real
+browser (<code>npm run test:browser</code>). <strong>Firefox, Safari and older Chromium ignore
+it</strong>, and no browser implements CSP's <code>webrtc 'block'</code>. In those, the bound on
+what a script can leak is what it can read: its own document and whatever a
+reader types into it, never the app origin, a cookie or another document.
+Review a scripted version before publishing it, and don't invite readers to
+enter anything sensitive into one.</li>
+<li><strong>Scripted-document isolation has narrow evidence behind it.</strong> It was checked in
+Chromium 159 against a local Worker. Firefox, Safari, mobile browsers and a real
+Cloudflare zone are unverified, and no independent adversarial security review has
+been done. It ships off.</li>
+<li><strong>In single-domain mode, a keyless fetch of a public scripted document's <code>/raw</code>
+returns its stored bytes, <code>&lt;script&gt;</code> included.</strong> The browser render stays inert
+under the CSP and its <code>sandbox</code>; a tool that saves the file has neither.</li>
+<li><strong>Operator review is not enforced.</strong> Publishing a scripted version runs its code for
+every visitor of a public document, and gives it the document's saved data on a
+private one. The review pages make that visible; they can't make anyone read.
+Restoring a version counts as the operator writing it.</li>
+<li><strong>Notes are untrusted text with no rate limit.</strong> Any agent key can write them, up to
+500 per document. They carry provenance, not trust.</li>
 <li><strong>CSS is not deep-parsed.</strong> Ammonia allowlists the <code>style</code> attribute <strong>and the
 <code>&lt;style&gt;</code> element</strong> but does <strong>not</strong> parse CSS, so a <code>url(javascript:…)</code> inside
 an inline style, or an <code>@import</code> / <code>url()</code> / overlay rule inside a <code>&lt;style&gt;</code>
@@ -528,6 +681,12 @@ possible via inline <code>style</code> today, made easier (not newly possible) b
 <code>&lt;style&gt;</code>; it is a <strong>tracked, accepted residual</strong> (see the design note
 <a href="/docs/style-support-design" rel="noopener noreferrer" target="_blank"><code>style-support-design.md</code></a> and the frozen
 PLATFORM v2 spec §6.7), to revisit pre-public.</li>
+<li><strong>An agent can still read text that a person doesn't see.</strong> <code>display:none</code>, an
+SVG <code>&lt;title&gt;</code> and similar markup allow it, and all of it is untrusted content to
+the reading agent. A formula's TeX is not one of those ways: a TeX annotation is
+stored only on MathML that our own converter makes from that TeX, byte for byte.
+Any other annotation is dropped at write time and the agent reads the visible
+formula.</li>
 <li><strong>Capability URLs are the access control for public documents.</strong> An unguessable
 <code>public_id</code> / <code>slug</code> <em>is</em> the read capability; anyone with the URL can read a
 public doc. We harden the URL against leakage (<code>no-referrer</code>, <code>noopener</code>,
@@ -541,9 +700,12 @@ next-but-one bullet.</li>
 <li><strong>Single-tenant trust model.</strong> Any active agent key under the operator can
 overwrite any document and read any document's retained source. This is a
 whole-fleet trust boundary, <strong>not</strong> multi-tenant isolation. Per-agent scoping
-is a deliberate v1 omission. The one narrowing since: an agent's overwrite of a
+is a deliberate v1 omission. Two narrowings since. An agent's overwrite of a
 <em>public</em> document no longer changes what an anonymous reader renders, and an
-agent cannot rename one (<code>slug_locked</code>) — see the next bullet.</li>
+agent cannot rename one (<code>slug_locked</code>) — see the next bullet. And the
+deployment's own documentation (the reserved <code>slopcafe-docs-</code> slugs) is
+read-only to agents (<code>reserved_document</code>), because tool descriptions tell every
+other agent to follow it.</li>
 <li><strong>No in-Worker rate limiting on credential-guessing surfaces.</strong> <code>POST /login</code>, <code>POST /register</code> (open DCR), and repeated <code>401</code>s under <code>/admin/*</code>
 are not throttled in application code — Workers keeps no durable per-IP
 request-count state without an extra binding, and a constant-time credential
@@ -651,10 +813,12 @@ rules that produced it (and so you can reason about drift across upgrades).</li>
 <h2>If you maintain this</h2>
 <table><thead><tr><th>Want to change…</th><th>Touch</th><th>…and keep in lockstep</th></tr></thead><tbody>
 <tr><td>The render CSP / sandbox</td><td><code>src/serve-policy.ts</code> (<code>RAW_CSP</code>, <code>SHELL_CSP</code>, <code>SANDBOX</code>)</td><td>Re-verify in a real browser against a hostile doc; the quoted constants in this doc</td></tr>
-<tr><td>What the anonymous web serves (published vs current)</td><td><code>src/served-version.ts</code> (<code>SERVED_VER_SQL</code>, <code>servedVersion</code>) + its callers on the HTML byte path in <code>src/serve.ts</code> + <code>src/serve-shell.ts</code></td><td>Keep the SQL and the TypeScript predicate saying the same thing; keep the invariant that a <code>public</code> document always has a non-null <code>published_ver</code> (birth, the visibility flip, revoke); <strong>never</strong> mirror the rule onto a credentialed surface (<code>/text</code>, <code>/source</code>, <code>/links</code>, MCP, list/search/packs are current-version <em>by design</em>)</td></tr>
+<tr><td>What the anonymous web serves (published vs current)</td><td><code>src/served-version.ts</code> (<code>SERVED_VER_SQL</code>, <code>servedVersion</code>) + its callers on the HTML byte path in <code>src/serve.ts</code> + <code>src/serve-shell.ts</code>, and the Markdown twin in <code>src/serve-markdown.ts</code></td><td>Keep the SQL and the TypeScript predicate saying the same thing; keep the invariant that a <code>public</code> document always has a non-null <code>published_ver</code> (birth, the visibility flip, revoke); <strong>never</strong> mirror the rule onto a credentialed surface (<code>/text</code>, <code>/source</code>, <code>/links</code>, MCP, list/search/packs are current-version <em>by design</em>)</td></tr>
 <tr><td>The allowlist (allow/deny a tag/attr/scheme)</td><td><code>sanitizer/src/lib.rs</code> (<code>make_builder()</code>) → bump <code>sanitizer_version()</code></td><td><code>skills/publishing.md</code> (+ its published Slopcafe copy), the <code>contract_*</code> tests in <code>lib.rs</code>, the advisories in <code>src/advisories.ts</code>, <strong>and</strong> run the bypass corpus</td></tr>
 <tr><td>Where a link opens (the <code>target="_blank"</code> post-pass)</td><td><code>sanitizer/src/lib.rs</code> (<code>add_new_tab_targets</code>, <code>is_on_platform_path</code>) → bump <code>sanitizer_version()</code></td><td><code>skills/publishing.md</code>, the advisory message in <code>src/advisories.ts</code> (it tells authors what the server did), and the <code>SANDBOX</code> rationale in <code>src/serve-policy.ts</code></td></tr>
-<tr><td>The Markdown output shape</td><td><code>sanitizer/src/markdown.rs</code> → bump <code>converter_version()</code> <strong>in the same commit</strong></td><td><code>skills/publishing.md</code> (agents are told to diff the stamp), the converter corpus tests</td></tr>
+<tr><td>The Markdown output shape</td><td><code>sanitizer/src/markdown.rs</code> + <code>sanitizer/src/markdown/scripted.rs</code> → bump <code>converter_version()</code> <strong>in the same commit</strong></td><td><code>skills/publishing.md</code> (agents are told to diff the stamp), the converter corpus tests</td></tr>
+<tr><td>Which scripted versions render live</td><td><code>src/script-review.ts</code> (<code>isReviewedVersion</code>), asked by <code>scriptedFrameFor</code> in <code>src/serve-shell.ts</code> and by <code>src/serve-content.ts</code></td><td>Both callers must keep asking it; <code>test/script-review.test.mjs</code>, <code>test/serve-content.test.mjs</code>, <code>test/browser/suites/review-preview.mjs</code>; the strip's wording and <code>skills/publishing.md</code></td></tr>
+<tr><td>What a scripted document can ask the viewer to do</td><td><code>src/viewer-bridge.ts</code> + <code>shellCspFor</code> in <code>src/serve-policy.ts</code></td><td><code>test/viewer-bridge.test.mjs</code>, <code>test/serve-content.test.mjs</code>; try it in a real browser</td></tr>
 <tr><td>The input bounds</td><td><code>src/document-write.ts</code> (<code>MAX_INPUT_BYTES</code>, <code>MAX_DOM_DEPTH</code>) + <code>src/depth.ts</code></td><td><code>DEPTH_SCAN_CAP</code> must stay <strong>strictly greater</strong> than <code>MAX_DOM_DEPTH</code> (equal means every bomb passes); <code>test/depth.test.mjs</code>; the <code>too_deep</code> rows in <code>docs/http-api.md</code></td></tr>
 <tr><td>The bypass corpus</td><td><code>sanitizer/tests/corpus/*.txt</code> (paste vectors verbatim under a <code>&gt;&gt;&gt; source:</code> header)</td><td><code>sanitizer/tests/corpus/SOURCES.md</code> (the re-sync loop); if you edit the predicate, keep <code>predicate_self_check</code> passing</td></tr>
 <tr><td>The write path</td><td><code>src/document-write.ts</code> only (never duplicate the sanitize→cap→R2→D1 sequence in a route handler)</td><td>—</td></tr>

@@ -28,21 +28,127 @@
 //!  - SVG collapses to `[Image: <alt>]` using `<title>` / `<desc>` /
 //!    `aria-label` in that order. Agents reading text care that a visual
 //!    was there and what it depicted — not the path data.
+//!  - Scripts and form controls exist only in SCRIPTED documents; their whole
+//!    notation lives in the `scripted` submodule. Every path into it is an
+//!    element the static allowlist drops, so static output can't move with it.
+//!  - `<math>` collapses to the TeX it carries as an annotation (`$…$`), so an
+//!    agent reads the formula its author wrote, not a pile of tokens.
+//!  - Output is budgeted (`output_budget`). Line prefixes repeat per line and
+//!    fences grow with their content, so a small document could otherwise ask
+//!    for a very large text. Every write goes through `put` (dropped once the
+//!    budget is gone) or `close` (the end of a construct already begun, whose
+//!    room was set aside by `reserve`), so a cut never leaves a fence, code
+//!    span or link open, and the notice that ends a cut text can't land in one.
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 
 use html5ever::driver::{parse_document, ParseOpts};
-use html5ever::interface::Attribute;
-use html5ever::tendril::TendrilSink;
+use html5ever::interface::{Attribute, ElementFlags, ExpandedName, NodeOrText, QuirksMode, TreeSink};
+use html5ever::tendril::{StrTendril, TendrilSink};
+use html5ever::QualName;
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
+
+mod scripted;
+
+/// The tree both passes in this file read: `RcDom`'s, built without one step.
+///
+/// For every `</option>` it reads, `RcDom` looks through the whole `<select>`
+/// for a `<selectedcontent>` to copy the option into, so a list of n options
+/// costs n² (16,000 of them: four seconds). Nothing here wants that copy.
+/// Sanitized HTML can't hold the element, the sanitizer's own parse doesn't
+/// make the copy either, and where the element does exist the copy would only
+/// say the chosen option twice. Everything else goes to `RcDom` unchanged;
+/// the hooks it leaves at the trait's defaults stay there.
+struct Dom(RcDom);
+
+/// Parse `html` as a whole document, in time linear in its length.
+fn parse(html: &str) -> RcDom {
+    parse_document(Dom(RcDom::default()), ParseOpts::default()).one(html)
+}
+
+impl TreeSink for Dom {
+    type Output = RcDom;
+    type Handle = Handle;
+    type ElemName<'a>
+        = ExpandedName<'a>
+    where
+        Self: 'a;
+
+    fn finish(self) -> RcDom {
+        self.0
+    }
+    // Nobody reads the list `RcDom` keeps, and its length is the author's to choose.
+    fn parse_error(&self, _msg: Cow<'static, str>) {}
+    fn get_document(&self) -> Handle {
+        self.0.get_document()
+    }
+    fn get_template_contents(&self, target: &Handle) -> Handle {
+        self.0.get_template_contents(target)
+    }
+    fn set_quirks_mode(&self, mode: QuirksMode) {
+        self.0.set_quirks_mode(mode)
+    }
+    fn same_node(&self, x: &Handle, y: &Handle) -> bool {
+        self.0.same_node(x, y)
+    }
+    fn elem_name<'a>(&'a self, target: &'a Handle) -> ExpandedName<'a> {
+        self.0.elem_name(target)
+    }
+    fn create_element(&self, name: QualName, attrs: Vec<Attribute>, flags: ElementFlags) -> Handle {
+        self.0.create_element(name, attrs, flags)
+    }
+    fn create_comment(&self, text: StrTendril) -> Handle {
+        self.0.create_comment(text)
+    }
+    fn create_pi(&self, target: StrTendril, data: StrTendril) -> Handle {
+        self.0.create_pi(target, data)
+    }
+    fn append(&self, parent: &Handle, child: NodeOrText<Handle>) {
+        self.0.append(parent, child)
+    }
+    fn append_before_sibling(&self, sibling: &Handle, child: NodeOrText<Handle>) {
+        self.0.append_before_sibling(sibling, child)
+    }
+    fn append_based_on_parent_node(&self, element: &Handle, prev_element: &Handle, child: NodeOrText<Handle>) {
+        self.0.append_based_on_parent_node(element, prev_element, child)
+    }
+    fn append_doctype_to_document(&self, name: StrTendril, public_id: StrTendril, system_id: StrTendril) {
+        self.0.append_doctype_to_document(name, public_id, system_id)
+    }
+    fn add_attrs_if_missing(&self, target: &Handle, attrs: Vec<Attribute>) {
+        self.0.add_attrs_if_missing(target, attrs)
+    }
+    fn remove_from_parent(&self, target: &Handle) {
+        self.0.remove_from_parent(target)
+    }
+    fn reparent_children(&self, node: &Handle, new_parent: &Handle) {
+        self.0.reparent_children(node, new_parent)
+    }
+    fn is_mathml_annotation_xml_integration_point(&self, target: &Handle) -> bool {
+        self.0.is_mathml_annotation_xml_integration_point(target)
+    }
+}
 
 /// Public entry — convert a sanitized HTML string to GFM Markdown.
 pub fn convert(html: &str) -> String {
-    let dom = parse_document(RcDom::default(), ParseOpts::default()).one(html);
-    let mut em = Emitter::new();
+    let dom = parse(html);
+    let mut em = Emitter::new(output_budget(html.len()));
     em.walk(&dom.document);
     em.finish()
 }
+
+/// Most text one conversion may produce, not counting `CUT_NOTICE`. Real
+/// documents come out smaller than their HTML (the bundled docs reach 0.98x),
+/// and text made only of characters that need a backslash doubles.
+fn output_budget(html_len: usize) -> usize {
+    html_len * 2 + 64 * 1024
+}
+
+/// Ends a text that ran into its budget. In the converter's own notation: see
+/// `MARKER_KINDS`, which keeps document text from writing it.
+const CUT_NOTICE: &str = "[document text elided: the output limit was reached here; \
+                          full body via format:\"html\" or representation:\"source\"]";
 
 /// Maximum node-nesting depth of `html`'s parsed DOM.
 ///
@@ -57,7 +163,7 @@ pub fn convert(html: &str) -> String {
 /// `html5ever` wraps a fragment in `html`>`head`/`body`, so a bare top-level
 /// element reports ~3; the cap has ~10× headroom over real content regardless.
 pub fn max_depth(html: &str) -> u32 {
-    let dom = parse_document(RcDom::default(), ParseOpts::default()).one(html);
+    let dom = parse(html);
     let mut max = 0u32;
     // (node, depth) work-stack — mirrors ammonia's own stack-safe `clean_dom`.
     // CLONE the root handle rather than moving `dom.document` out: `dom` must
@@ -99,7 +205,15 @@ struct Emitter {
     pending_break: bool,
     /// True until any visible content has been emitted — suppresses the
     /// leading paragraph break that block boundaries would otherwise add.
+    /// Markup alone (`**`, `> `) leaves it set: see `start_line_block`.
     at_doc_start: bool,
+    /// While `at_doc_start`: how much of `out` is blockquote prefix, i.e. still
+    /// the start of a line as far as Markdown is concerned.
+    quote_len: usize,
+    /// Longest `out` may grow, less what open constructs have reserved.
+    limit: usize,
+    /// The budget is gone: nothing more is written, except closers.
+    full: bool,
     /// True while rendering inside a `<th>`/`<td>` sub-emitter. GFM splits a
     /// table row on `|` before inline/code parsing runs, so a literal pipe
     /// must be escaped (`\|`) even inside a code span. `emit_text` already
@@ -107,10 +221,31 @@ struct Emitter {
     /// (`emit_raw`, used by inline `<code>`/`<pre>`) so code-span pipes in a
     /// cell don't break the row.
     in_table_cell: bool,
+    /// > 0 while inside a construct that can't contain a fenced block (heading,
+    /// inline wrapper, `<pre>`, table). Scripts met there wait in
+    /// `held_scripts` and are emitted right after the outermost one closes.
+    hold_scripts: u32,
+    held_scripts: Vec<Handle>,
+    /// Script/data bytes emitted so far, against the per-document limit.
+    code_bytes: usize,
+    /// Set by the first control marker; always false for a static document.
+    has_markers: bool,
+    /// Inside `<s>`/`<del>`. A second `~~` would make `~~~~`, which opens a
+    /// fenced block at the start of a line.
+    in_strike: bool,
+}
+
+/// Elements whose Markdown form a fenced block would break apart.
+fn holds_scripts(local: &str) -> bool {
+    matches!(
+        local,
+        "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "pre" | "code" | "strong" | "b" | "em"
+            | "i" | "s" | "del" | "a" | "dt" | "table" | "svg" | "select" | "button"
+    )
 }
 
 impl Emitter {
-    fn new() -> Self {
+    fn new(limit: usize) -> Self {
         Self {
             out: String::new(),
             line_prefix: String::new(),
@@ -118,14 +253,66 @@ impl Emitter {
             raw_text: false,
             pending_break: false,
             at_doc_start: true,
+            quote_len: 0,
+            limit,
+            full: false,
             in_table_cell: false,
+            hold_scripts: 0,
+            held_scripts: Vec::new(),
+            code_bytes: 0,
+            has_markers: false,
+            in_strike: false,
         }
+    }
+
+    /// Append `s` whole, or not at all once the budget is spent. Anything that
+    /// must not be split (an escape, a line break and its prefix) is one call.
+    fn put(&mut self, s: &str) {
+        if !self.full {
+            self.close(s);
+        }
+    }
+
+    fn put_char(&mut self, c: char) {
+        self.put(c.encode_utf8(&mut [0; 4]));
+    }
+
+    /// `put` for the end of a construct whose content may have been cut. False
+    /// if there was no room, which `reserve` rules out for a fixed closer.
+    fn close(&mut self, s: &str) -> bool {
+        let fits = self.out.len() + s.len() <= self.limit;
+        if fits {
+            self.out.push_str(s);
+        } else {
+            self.full = true;
+        }
+        fits
+    }
+
+    /// Set `n` bytes aside for a closer; give them back with `release`.
+    fn reserve(&mut self, n: usize) -> bool {
+        if self.full || self.out.len() + n > self.limit {
+            self.full = true;
+            return false;
+        }
+        self.limit -= n;
+        true
+    }
+
+    fn release(&mut self, n: usize) {
+        self.limit += n;
     }
 
     /// Trim trailing whitespace and end with exactly one newline.
     fn finish(mut self) -> String {
         while self.out.ends_with(|c: char| c.is_whitespace()) {
             self.out.pop();
+        }
+        if self.full {
+            if !self.out.is_empty() {
+                self.out.push_str("\n\n");
+            }
+            self.out.push_str(CUT_NOTICE);
         }
         if !self.out.is_empty() {
             self.out.push('\n');
@@ -134,107 +321,89 @@ impl Emitter {
     }
 
     fn walk(&mut self, node: &Handle) {
+        if self.full {
+            return;
+        }
         match &node.data {
             NodeData::Document => self.walk_children(node),
             NodeData::Element { name, attrs, .. } => {
                 let local = name.local.as_ref();
+                let holds = holds_scripts(local);
+                if holds {
+                    self.hold_scripts += 1;
+                }
                 match local {
                     // Structural wrappers: descend transparently.
                     "html" | "body" => self.walk_children(node),
-                    // `<head>` carries no rendered content; drop wholesale.
-                    "head" => {}
+                    // `<head>` carries no rendered content, except that a
+                    // `<script>` opening the document is parsed into it.
+                    "head" => {
+                        self.hold_descendant_scripts(node);
+                        self.emit_held_scripts();
+                    }
                     // `<title>` is metadata, not document content.
                     "title" => {}
-                    // Shouldn't survive the sanitizer; never emit their
-                    // contents if they somehow do.
-                    "script" | "style" | "noscript" => {}
-                    // Scripted-profile controls (QL-871 PR 3, awh-md-v3): no
-                    // prose lives in a control's value, a canvas's pixels or a
-                    // select's option list, so they emit nothing. (A select's
-                    // option labels would otherwise run together as one word.)
-                    "canvas" | "input" | "select" | "option" | "optgroup" | "textarea" => {}
-                    // A button's label is inline text; walk it transparently.
-                    "button" => self.walk_children(node),
+                    // CSS is not content; <noscript> never survives.
+                    "style" | "noscript" => {}
+                    // Scripted profile only (awh-md-v4) — see `scripted`.
+                    "script" => self.script(node),
+                    "button" | "input" | "select" | "option" | "optgroup" | "textarea"
+                    | "canvas" | "dialog" => self.control(local, node, attrs),
 
                     // Headings — `#` count matches the level.
                     "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
                         let level = local.as_bytes()[1] - b'0';
-                        self.start_block();
+                        self.start_line_block();
                         self.flush_pending();
-                        for _ in 0..level {
-                            self.out.push('#');
-                        }
-                        self.out.push(' ');
+                        self.put(&"###### "[6 - level as usize..]);
                         self.walk_children(node);
-                        self.end_block();
+                        self.end_line_block();
                     }
 
                     // Paragraph-ish blocks.
                     "p" | "div" | "section" | "article" | "aside" | "header"
                     | "footer" | "nav" | "hgroup" | "figure" | "figcaption"
-                    | "details" | "summary" | "dialog" => {
+                    | "details" | "summary" => {
                         self.start_block();
                         self.walk_children(node);
                         self.end_block();
                     }
 
                     "hr" => {
-                        self.start_block();
+                        self.start_line_block();
                         self.flush_pending();
-                        self.out.push_str("---");
-                        self.end_block();
+                        self.put("---");
+                        self.end_line_block();
                     }
 
                     // Soft line break inside a paragraph.
                     "br" => self.emit_hard_break(),
 
                     // Code: fenced block inside `<pre>`, inline span otherwise.
-                    "pre" => {
-                        self.start_block();
-                        self.flush_pending();
-                        // The fence is sized to the CONTENT, so emit the
-                        // content first and insert the opening fence after —
-                        // measuring what we actually emitted (a link's URL, an
-                        // inline `<code>` run) rather than re-deriving it from
-                        // the text nodes. See `fence_len` for why a fixed
-                        // ``` fence is a correctness bug, not a cosmetic one.
-                        let fence_at = self.out.len();
-                        self.out.push('\n');
-                        self.write_indent();
-                        let was = std::mem::replace(&mut self.raw_text, true);
-                        self.walk_children(node);
-                        self.raw_text = was;
-                        let fence = "`".repeat(fence_len(&self.out[fence_at..]));
-                        if !self.out.ends_with('\n') {
-                            self.out.push('\n');
-                            self.write_indent();
-                        }
-                        self.out.push_str(&fence);
-                        // Only the block's own bytes move — `fence_at` is where
-                        // this `<pre>` started and nothing has been appended
-                        // past it, so the whole pass stays linear.
-                        self.out.insert_str(fence_at, &fence);
-                        self.end_block();
+                    "pre" => self.emit_pre(node),
+                    // A formula that couldn't be typeset: its text already IS
+                    // `$tex$`, so hand it back as math, not as a code span.
+                    "code" if !self.raw_text && is_unrendered_math(attrs) => {
+                        self.emit_unrendered_math(node)
                     }
                     "code" => {
                         if self.raw_text {
                             // Already inside a fenced `<pre>`; render raw.
                             self.walk_children(node);
                         } else {
-                            self.flush_pending();
-                            self.at_doc_start = false;
-                            self.out.push('`');
-                            let was = std::mem::replace(&mut self.raw_text, true);
-                            self.walk_children(node);
-                            self.raw_text = was;
-                            self.out.push('`');
+                            self.emit_code_span(node);
                         }
                     }
 
                     // Inline emphasis.
                     "strong" | "b" => self.wrap_inline(node, "**", "**"),
                     "em" | "i" => self.wrap_inline(node, "*", "*"),
-                    "s" | "del" => self.wrap_inline(node, "~~", "~~"),
+                    "s" | "del" if self.in_strike => self.walk_children(node),
+                    "s" | "del" => {
+                        self.in_strike = true;
+                        self.wrap_inline(node, "~~", "~~");
+                        self.in_strike = false;
+                    }
 
                     // No Markdown analogue — emit text only.
                     "u" | "kbd" | "samp" | "var" | "cite" | "q" | "abbr"
@@ -243,20 +412,7 @@ impl Emitter {
                     | "span" => self.walk_children(node),
 
                     // Blockquote: extend line prefix with `> ` for nesting.
-                    "blockquote" => {
-                        self.start_block();
-                        self.flush_pending();
-                        let added = "> ";
-                        self.line_prefix.push_str(added);
-                        self.write_indent();
-                        // Walking children will produce its own block breaks,
-                        // which `flush_pending` will indent with the new prefix.
-                        self.walk_children(node);
-                        for _ in 0..added.len() {
-                            self.line_prefix.pop();
-                        }
-                        self.end_block();
-                    }
+                    "blockquote" => self.emit_blockquote(node),
 
                     // Lists.
                     "ul" => self.walk_list(node, ListKind::Unordered),
@@ -268,36 +424,54 @@ impl Emitter {
                         self.end_block();
                     }
                     "dt" => {
-                        self.start_block();
+                        self.start_line_block();
                         self.flush_pending();
-                        self.out.push_str("**");
-                        self.walk_children(node);
-                        self.out.push_str("**");
-                        self.end_block();
+                        if self.reserve(2) {
+                            self.put("**");
+                            self.walk_children(node);
+                            self.release(2);
+                            self.close("**");
+                        }
+                        self.end_line_block();
                     }
                     "dd" => {
-                        self.start_block();
+                        self.start_line_block();
                         self.flush_pending();
-                        self.out.push_str(": ");
+                        self.put(": ");
                         self.walk_children(node);
-                        self.end_block();
+                        self.end_line_block();
                     }
 
                     "a" => self.emit_link(node, attrs),
 
-                    "table" => self.emit_table(node),
+                    "table" => {
+                        self.emit_table(node);
+                        // Cells render through sub-emitters whose held scripts
+                        // are discarded; the outermost table collects them all.
+                        if !self.in_table_cell {
+                            self.hold_descendant_scripts(node);
+                        }
+                    }
                     // Cells/rows are handled inside `emit_table`; if we
                     // land on one outside that context, just walk through.
                     "thead" | "tbody" | "tfoot" | "tr" | "th" | "td"
                     | "caption" | "colgroup" | "col" => self.walk_children(node),
 
-                    "svg" => self.emit_svg(node, attrs),
+                    "svg" => {
+                        self.emit_svg(node, attrs);
+                        self.hold_descendant_scripts(node);
+                    }
+                    "math" => self.emit_math(node, attrs),
 
                     // Unknown / not explicitly handled: walk through so text
-                    // content survives even when structure is lost. Form
-                    // controls land here — the sanitizer keeps their text
-                    // but drops the elements per skills/publishing.md.
+                    // content survives even when structure is lost.
                     _ => self.walk_children(node),
+                }
+                if holds {
+                    self.hold_scripts -= 1;
+                    if self.hold_scripts == 0 && !self.held_scripts.is_empty() {
+                        self.emit_held_scripts();
+                    }
                 }
             }
             NodeData::Text { contents } => {
@@ -338,6 +512,24 @@ impl Emitter {
         }
     }
 
+    /// `start_block` for a construct Markdown only recognises at the start of a
+    /// line (a fence, heading, table, …). At the start of the document `out` can
+    /// already hold markup, and `**` or `# ` in front of a fence would keep it
+    /// from opening: the code in it would then read as Markdown.
+    fn start_line_block(&mut self) {
+        if self.at_doc_start && self.out.len() > self.quote_len {
+            self.at_doc_start = false;
+        }
+        self.start_block();
+    }
+
+    /// `end_block` for a construct that wrote markup of its own, so there is a
+    /// line to end even when it held no text.
+    fn end_line_block(&mut self) {
+        self.at_doc_start = false;
+        self.end_block();
+    }
+
     /// Flush a pending paragraph break: writes `\n\n` + `line_prefix` once.
     /// No-op at the document start or when there's nothing to flush.
     fn flush_pending(&mut self) {
@@ -352,15 +544,19 @@ impl Emitter {
         while self.out.ends_with(' ') || self.out.ends_with('\t') {
             self.out.pop();
         }
-        if !self.out.ends_with('\n') {
-            self.out.push('\n');
-        }
-        self.out.push('\n');
-        self.write_indent();
+        self.new_line(if self.out.ends_with('\n') { "\n" } else { "\n\n" });
     }
 
-    fn write_indent(&mut self) {
-        self.out.push_str(&self.line_prefix);
+    /// `br`, a run of characters ending in a line break, then `line_prefix`.
+    fn new_line(&mut self, br: &str) {
+        // One piece: a line of a quoted fence without its prefix would end it.
+        if !self.full && self.out.len() + br.len() + self.line_prefix.len() > self.limit {
+            self.full = true;
+        }
+        if !self.full {
+            self.out.push_str(br);
+            self.out.push_str(&self.line_prefix);
+        }
     }
 
     /// GFM hard break (`  \n`) — used by `<br>` inside a paragraph.
@@ -368,8 +564,7 @@ impl Emitter {
         if self.out.is_empty() || self.out.ends_with('\n') {
             return;
         }
-        self.out.push_str("  \n");
-        self.write_indent();
+        self.new_line("  \n");
     }
 
     /// Emit a text run with Markdown escaping and whitespace collapsing.
@@ -383,18 +578,26 @@ impl Emitter {
                 return;
             }
             if !self.out.is_empty() && !self.out.ends_with(|c: char| c.is_whitespace()) {
-                self.out.push(' ');
+                self.put(" ");
             }
             return;
         }
         self.flush_pending();
         self.at_doc_start = false;
+        // Keep a control marker and the text after it separate words, so
+        // `<input>(required)` can't read as a `[…](…)` link.
+        if self.has_markers && self.out.ends_with(']') && !self.out.ends_with("\\]") {
+            self.put(" ");
+        }
         let mut prev_space = self.out.is_empty()
             || self.out.ends_with(|c: char| c.is_whitespace());
         for c in s.chars() {
+            if self.full {
+                return;
+            }
             if c.is_whitespace() {
                 if !prev_space {
-                    self.out.push(' ');
+                    self.put(" ");
                     prev_space = true;
                 }
                 continue;
@@ -405,12 +608,17 @@ impl Emitter {
             // than tracking line/inline context.
             match c {
                 '\\' | '`' | '*' | '_' | '[' | ']' | '<' | '>' | '|' | '#' | '~' => {
-                    self.out.push('\\');
-                    self.out.push(c);
+                    self.put_escaped(c);
                 }
-                _ => self.out.push(c),
+                _ => self.put_char(c),
             }
         }
+    }
+
+    fn put_escaped(&mut self, c: char) {
+        let mut pair = [b'\\', 0, 0, 0, 0];
+        let n = c.encode_utf8(&mut pair[1..]).len();
+        self.put(std::str::from_utf8(&pair[..=n]).unwrap_or_default());
     }
 
     /// Raw text run (inside `<pre>` or SVG title/desc): no escaping,
@@ -420,35 +628,157 @@ impl Emitter {
         self.flush_pending();
         self.at_doc_start = false;
         for c in s.chars() {
+            if self.full {
+                return;
+            }
             if c == '\n' {
-                self.out.push('\n');
-                self.write_indent();
+                self.new_line("\n");
             } else {
                 // A literal `|` inside a table cell splits the GFM row even
                 // when it sits in a code span — the table parser runs before
                 // inline/code parsing. Raw runs skip `emit_text`'s escaping,
                 // so escape it here when we're rendering a cell.
                 if c == '|' && self.in_table_cell {
-                    self.out.push('\\');
+                    self.put("\\|");
+                } else {
+                    self.put_char(c);
                 }
-                self.out.push(c);
             }
         }
+    }
+
+    /// Code block. `#[inline(never)]` here and below: `walk` recurses through
+    /// these, and the shipped stack is 1 MiB, so its own frame stays small.
+    #[inline(never)]
+    fn emit_pre(&mut self, node: &Handle) {
+        self.start_line_block();
+        self.flush_pending();
+        // Room for a cut block to end properly: two minimal fences and a line.
+        let room = 2 * 3 + 1 + self.line_prefix.len();
+        if !self.reserve(room) {
+            return;
+        }
+        // The fence is sized to the CONTENT, so emit the content first and
+        // insert the opening fence after — measuring what we actually emitted
+        // (a link's URL, an inline `<code>` run) rather than re-deriving it from
+        // the text nodes. See `fence_len` for why a fixed ``` fence is a
+        // correctness bug, not a cosmetic one.
+        let fence_at = self.out.len();
+        self.new_line("\n");
+        let was = std::mem::replace(&mut self.raw_text, true);
+        self.walk_children(node);
+        self.raw_text = was;
+        self.release(room);
+        if self.out.len() == fence_at {
+            return; // the budget ended before the first line
+        }
+
+        let fence = "`".repeat(fence_len(&self.out[fence_at..]));
+        let end = if self.out.ends_with('\n') {
+            fence.clone()
+        } else {
+            format!("\n{}{fence}", self.line_prefix)
+        };
+        if self.out.len() + fence.len() + end.len() > self.limit {
+            self.full = true;
+            self.out.truncate(fence_at);
+            return;
+        }
+        self.out.push_str(&end);
+        // Only the block's own bytes move — `fence_at` is where this `<pre>`
+        // started and nothing has been appended past it.
+        self.out.insert_str(fence_at, &fence);
+        self.end_line_block();
+    }
+
+    /// Blockquote: extend the line prefix with `> ` for nesting.
+    #[inline(never)]
+    fn emit_blockquote(&mut self, node: &Handle) {
+        self.start_block();
+        self.flush_pending();
+        let at_line_start = self.at_doc_start && self.out.len() == self.quote_len;
+        self.line_prefix.push_str("> ");
+        self.new_line("");
+        if at_line_start {
+            self.quote_len = self.out.len();
+        }
+        // Walking children will produce its own block breaks, which
+        // `flush_pending` will indent with the new prefix.
+        self.walk_children(node);
+        self.line_prefix.truncate(self.line_prefix.len() - 2);
+        self.end_line_block();
+    }
+
+    /// `<code>` outside `<pre>`: a code span that its own content cannot leave.
+    ///
+    /// The content is unescaped, so it must stay on one line (a blank line ends
+    /// the paragraph, and a line-start ``` opens a fence, whatever span was
+    /// open) and its delimiter must outgrow any backtick run inside. Otherwise
+    /// document text could write a bare `[input …]` or a ```js line, which only
+    /// `scripted` may produce. A line break becomes a space, which is what both
+    /// HTML and CommonMark make of one here.
+    #[inline(never)]
+    fn emit_code_span(&mut self, node: &Handle) {
+        let undo = (self.out.len(), self.pending_break, self.at_doc_start);
+        self.flush_pending();
+        self.at_doc_start = false;
+        // Two one-backtick delimiters and a space before them.
+        if !self.reserve(3) {
+            return;
+        }
+        let at = self.out.len();
+        let was = std::mem::replace(&mut self.raw_text, true);
+        // The lines are about to be joined, so give them no prefix to remove.
+        let prefix = std::mem::take(&mut self.line_prefix);
+        self.walk_children(node);
+        self.line_prefix = prefix;
+        self.raw_text = was;
+        self.release(3);
+
+        let mut body = self.out.split_off(at);
+        if body.contains('\n') {
+            body = body.replace('\n', " ").trim().to_string();
+        }
+        // Three empty spans in a row would otherwise be a fence.
+        if body.is_empty() {
+            self.out.truncate(undo.0);
+            (self.pending_break, self.at_doc_start) = (undo.1, undo.2);
+            return;
+        }
+        self.push_code_span(&body);
+    }
+
+    /// Write `body`, already on one line, between delimiters that outgrow any
+    /// backtick run inside it.
+    fn push_code_span(&mut self, body: &str) {
+        // Touching spans would merge their delimiters into a longer run, and
+        // the pairing could then leave part of one span outside any code.
+        let gap = if self.out.ends_with('`') { " " } else { "" };
+        let run = longest_backtick_run(body);
+        let delim = "`".repeat(run + 1);
+        // CommonMark strips one space from each side; needed only when a
+        // backtick would touch the delimiter, harmless for the rest.
+        let pad = if run > 0 { " " } else { "" };
+        self.close(&format!("{gap}{delim}{pad}{body}{pad}{delim}"));
     }
 
     /// Wrap an inline element with prefix/suffix markers. If no content
     /// gets emitted, undo the markers so we don't leave bare `****` etc.
     fn wrap_inline(&mut self, node: &Handle, open: &str, close: &str) {
         self.flush_pending();
+        if !self.reserve(close.len()) {
+            return;
+        }
         let buf = self.out.len();
-        self.out.push_str(open);
+        self.put(open);
         let before = self.out.len();
         self.walk_children(node);
+        self.release(close.len());
         if self.out.len() == before {
             self.out.truncate(buf);
             return;
         }
-        self.out.push_str(close);
+        self.close(close);
     }
 
     fn walk_list(&mut self, node: &Handle, kind: ListKind) {
@@ -481,12 +811,11 @@ impl Emitter {
         // pushed its own continuation indent before recursing into us. We
         // just need a fresh line at that prefix, then the marker.
         if self.out.is_empty() {
-            self.write_indent();
+            self.new_line("");
         } else if !self.out.ends_with('\n') {
-            self.out.push('\n');
-            self.write_indent();
+            self.new_line("\n");
         }
-        self.out.push_str(&marker);
+        self.put(&marker);
 
         // Continuation lines inside this item must align under the text
         // after the marker. Push that width onto the prefix stack for the
@@ -499,9 +828,7 @@ impl Emitter {
         self.pending_break = false;
         self.at_doc_start = false;
         self.walk_children(node);
-        for _ in 0..cont.len() {
-            self.line_prefix.pop();
-        }
+        self.line_prefix.truncate(self.line_prefix.len() - cont.len());
         // Items don't trigger paragraph breaks — the next `<li>` will
         // handle its own newline.
         self.pending_break = false;
@@ -512,162 +839,66 @@ impl Emitter {
             .borrow()
             .iter()
             .find(|a| a.name.local.as_ref() == "href")
-            .map(|a| a.value.to_string());
+            .map(|a| one_line_url(&a.value));
+
+        let tail = href.as_deref().map(link_tail);
+        let tail_len = tail.as_ref().map_or(0, String::len);
 
         self.flush_pending();
+        if !self.reserve(tail_len) {
+            return;
+        }
         let buf_start = self.out.len();
-        self.out.push('[');
+        self.put("[");
         let text_start = self.out.len();
         self.walk_children(node);
-        let text_end = self.out.len();
-
-        let empty_text = text_end == text_start;
-        match (href, empty_text) {
-            (Some(h), true) => {
-                // No inner text — fall back to the URL as visible text.
-                for c in h.chars() {
-                    match c {
-                        '[' | ']' | '\\' => {
-                            self.out.push('\\');
-                            self.out.push(c);
+        let empty_text = self.out.len() == text_start;
+        self.release(tail_len);
+        match (href, tail) {
+            (Some(h), Some(tail)) => {
+                if empty_text {
+                    // No inner text — fall back to the URL as visible text.
+                    for c in h.chars() {
+                        match c {
+                            '[' | ']' | '\\' => self.put_escaped(c),
+                            _ => self.put_char(c),
                         }
-                        _ => self.out.push(c),
                     }
                 }
-                self.out.push(']');
-                self.out.push('(');
-                self.push_url(&h);
-                self.out.push(')');
-            }
-            (Some(h), false) => {
-                self.out.push(']');
-                self.out.push('(');
-                self.push_url(&h);
-                self.out.push(')');
-            }
-            (None, false) => {
-                // Anchor with no href — strip the brackets, keep text.
-                let inner = self.out[text_start..text_end].to_string();
-                self.out.truncate(buf_start);
-                self.out.push_str(&inner);
-            }
-            (None, true) => {
-                // Contentless anchor — undo entirely.
-                self.out.truncate(buf_start);
-            }
-        }
-    }
-
-    /// Emit a URL inside `(...)`. Escapes `(` and `)`; leaves URL-encoded
-    /// content alone (don't double-escape).
-    fn push_url(&mut self, url: &str) {
-        for c in url.chars() {
-            match c {
-                '(' | ')' | '\\' => {
-                    self.out.push('\\');
-                    self.out.push(c);
+                if (empty_text && self.full) || !self.close(&tail) {
+                    self.out.truncate(buf_start); // no half links
                 }
-                _ => self.out.push(c),
             }
+            // Contentless anchor — undo entirely.
+            _ if empty_text => self.out.truncate(buf_start),
+            // Anchor with no href — strip the bracket, keep text.
+            _ => self.out.replace_range(buf_start..text_start, ""),
         }
     }
 
+    #[inline(never)]
     fn emit_table(&mut self, node: &Handle) {
-        let mut rows: Vec<Vec<String>> = Vec::new();
-        let mut header_row: Option<usize> = None;
-
-        // Inner walker: collect cell text into the current row. `<thead>`/
-        // `<tbody>`/`<tfoot>` are transparent; each `<tr>` contributes one row.
-        fn collect(
-            node: &Handle,
-            rows: &mut Vec<Vec<String>>,
-            header_row: &mut Option<usize>,
-        ) {
-            if let NodeData::Element { name, .. } = &node.data {
-                match name.local.as_ref() {
-                    "thead" => {
-                        let before = rows.len();
-                        for c in node.children.borrow().iter() {
-                            collect(c, rows, header_row);
-                        }
-                        // GFM tables have exactly one header row; if `<thead>`
-                        // contained any rows, mark the last as the divider.
-                        if rows.len() > before {
-                            *header_row = Some(rows.len() - 1);
-                        }
-                        return;
-                    }
-                    "tbody" | "tfoot" => {
-                        for c in node.children.borrow().iter() {
-                            collect(c, rows, header_row);
-                        }
-                        return;
-                    }
-                    "tr" => {
-                        let mut row: Vec<String> = Vec::new();
-                        for c in node.children.borrow().iter() {
-                            if let NodeData::Element { name, .. } = &c.data {
-                                let n = name.local.as_ref();
-                                if n == "th" || n == "td" {
-                                    // Render via a sub-emitter, then flatten —
-                                    // GFM table cells are single-line. The
-                                    // `in_table_cell` flag makes both the text
-                                    // and raw-text paths escape `|` as `\|`, so
-                                    // a pipe survives the row split even inside
-                                    // an inline-code span.
-                                    let mut sub = Emitter::new();
-                                    sub.at_doc_start = false;
-                                    sub.in_table_cell = true;
-                                    sub.walk_children(c);
-                                    let mut t = sub.out;
-                                    while t.ends_with(|c: char| c.is_whitespace()) {
-                                        t.pop();
-                                    }
-                                    row.push(t.replace('\n', " "));
-                                }
-                            }
-                        }
-                        if !row.is_empty() {
-                            rows.push(row);
-                        }
-                        return;
-                    }
-                    // Caption could be emitted above the table; skip for v1.
-                    "caption" | "colgroup" => return,
-                    _ => {}
-                }
-            }
-            for c in node.children.borrow().iter() {
-                collect(c, rows, header_row);
-            }
-        }
-
-        collect(node, &mut rows, &mut header_row);
-        if rows.is_empty() {
+        // Two lines (the paragraph break) before it, plus the delimiter row.
+        let line = 3 + self.line_prefix.len();
+        let mut table = Table {
+            line,
+            left: self.limit.saturating_sub(self.out.len() + 2 * line),
+            ..Table::default()
+        };
+        table.collect(node);
+        if table.rows.is_empty() {
+            self.full |= table.full;
             return;
         }
 
-        // Normalize to max column count.
-        let cols = rows.iter().map(|r| r.len()).max().unwrap_or(0);
-        if cols == 0 {
-            return;
-        }
-        for row in rows.iter_mut() {
-            while row.len() < cols {
-                row.push(String::new());
-            }
-        }
-
-        // GFM requires a header row. Default to the first row if no `<thead>`.
-        let header_idx = header_row.unwrap_or(0);
-
-        self.start_block();
+        self.start_line_block();
         self.flush_pending();
-
-        for (i, row) in rows.iter().enumerate() {
+        // GFM requires a header row. Default to the first row if no `<thead>`.
+        let header_idx = table.header_row.unwrap_or(0);
+        for (i, row) in table.rows.iter().enumerate() {
             if i > 0 {
                 self.out.push('\n');
-                self.write_indent();
+                self.out.push_str(&self.line_prefix);
             }
             self.out.push('|');
             for cell in row {
@@ -675,16 +906,19 @@ impl Emitter {
                 self.out.push_str(cell);
                 self.out.push_str(" |");
             }
+            // The header and delimiter rows set the column count and must agree
+            // on it. A shorter body row is valid GFM, and stays as it is: padded,
+            // one wide row would widen all the others.
             if i == header_idx {
+                self.out.push_str(&"  |".repeat(table.cols - row.len()));
                 self.out.push('\n');
-                self.write_indent();
+                self.out.push_str(&self.line_prefix);
                 self.out.push('|');
-                for _ in 0..cols {
-                    self.out.push_str(" --- |");
-                }
+                self.out.push_str(&" --- |".repeat(table.cols));
             }
         }
-        self.end_block();
+        self.full |= table.full;
+        self.end_line_block();
     }
 
     /// SVG → `[Image: <alt>] `. Alt text comes from the first descendant
@@ -737,21 +971,456 @@ impl Emitter {
         // No usable alt → drop the SVG entirely. Don't touch `pending_break`
         // or `at_doc_start`: the SVG is simply not part of the text view.
         let Some(s) = alt else { return };
+        // One line, or the alt text could write a line of its own (a fake
+        // ```js fence) into the text channel.
+        let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
 
         self.flush_pending();
         self.at_doc_start = false;
-        self.out.push_str("[Image: ");
+        let mut image = String::from("[Image: ");
         for c in s.chars() {
-            match c {
-                '[' | ']' | '\\' => {
-                    self.out.push('\\');
-                    self.out.push(c);
+            let escape = match c {
+                '[' | ']' | '\\' => true,
+                // A tag, or a backtick that would pair with a later code span.
+                '<' | '>' | '`' => !self.raw_text,
+                '|' => self.in_table_cell,
+                _ => false,
+            };
+            if escape {
+                image.push('\\');
+            }
+            image.push(c);
+        }
+        image.push_str("] ");
+        self.put(&image);
+    }
+
+    // ----- math (awh-md-v4) -------------------------------------------------
+
+    /// `<math>` → the TeX it was written in, delimited the way the Markdown
+    /// ingress reads it back; without a TeX annotation (hand-written MathML), a
+    /// linear text form.
+    fn emit_math(&mut self, node: &Handle, attrs: &RefCell<Vec<Attribute>>) {
+        let display = attrs
+            .borrow()
+            .iter()
+            .any(|a| a.name.local.as_ref() == "display" && a.value.eq_ignore_ascii_case("block"));
+        match tex_annotation(node) {
+            Some(tex) => self.emit_tex(&tex, display),
+            None => {
+                let mut linear = String::new();
+                linear_math(node, &mut linear);
+                if self.raw_text {
+                    self.emit_raw(linear.trim());
+                } else {
+                    self.emit_text(linear.trim());
                 }
-                _ => self.out.push(c),
             }
         }
-        self.out.push(']');
-        self.out.push(' ');
+    }
+
+    fn emit_unrendered_math(&mut self, node: &Handle) {
+        let text = collect_text(node);
+        let t = text.trim();
+        if let Some(tex) = t.strip_prefix("$$").and_then(|t| t.strip_suffix("$$")) {
+            self.emit_tex(tex, true);
+        } else if let Some(tex) = t.strip_prefix('$').and_then(|t| t.strip_suffix('$')) {
+            self.emit_tex(tex, false);
+        } else {
+            self.emit_text_code_span(t);
+        }
+    }
+
+    /// Emit `$tex$` / `$$tex$$`. TeX goes out unescaped (backslashes and
+    /// underscores are its syntax), so TeX that could end the span early, or
+    /// write a line or a marker that only this converter may write, is emitted
+    /// as a code span instead (`is_delimitable`, `lay_out`).
+    fn emit_tex(&mut self, tex: &str, display: bool) {
+        let tex = tex.trim();
+        if tex.is_empty() {
+            return;
+        }
+        if self.raw_text {
+            self.emit_raw(tex);
+            return;
+        }
+        if !is_delimitable(tex) {
+            self.emit_text_code_span(tex);
+            return;
+        }
+        // A heading, link, emphasis or table cell can't hold a paragraph, and a
+        // heading or cell can't hold a line break either.
+        let inline = self.hold_scripts > 0 || self.in_table_cell;
+        let Some(body) = lay_out(&defuse_tags(tex), inline) else {
+            self.emit_text_code_span(tex);
+            return;
+        };
+        if !display || inline {
+            let fence = if display { "$$" } else { "$" };
+            self.flush_pending();
+            self.at_doc_start = false;
+            // `$a$$b$` and `5$$x$` don't read back as they were meant.
+            let gap = if self.out.ends_with('$') { " " } else { "" };
+            self.emit_whole(&format!("{gap}{fence}{body}{fence}"));
+            return;
+        }
+        // Display math stands as its own paragraph.
+        self.start_line_block();
+        self.flush_pending();
+        self.at_doc_start = false;
+        let nl = if body.contains('\n') { "\n" } else { "" };
+        self.emit_whole(&format!("$${nl}{body}{nl}$$"));
+        self.end_block();
+    }
+
+    /// `emit_raw` for text that means nothing cut short.
+    fn emit_whole(&mut self, s: &str) {
+        let at = self.out.len();
+        self.emit_raw(s);
+        if self.full {
+            self.out.truncate(at);
+        }
+    }
+
+    /// A code span around literal text (math that can't go between dollars),
+    /// on one line. `emit_code_span` is its twin for a `<code>` element.
+    fn emit_text_code_span(&mut self, s: &str) {
+        let mut flat = s.split_whitespace().collect::<Vec<_>>().join(" ");
+        if flat.is_empty() {
+            return; // empty spans in a row would be a fence
+        }
+        if self.in_table_cell {
+            flat = flat.replace('|', "\\|");
+        }
+        self.flush_pending();
+        self.at_doc_start = false;
+        self.push_code_span(&flat);
+    }
+}
+
+/// The cells of one `<table>`, rendered and buffered: GFM's delimiter row can't
+/// be written until the column count is known.
+#[derive(Default)]
+struct Table {
+    rows: Vec<Vec<String>>,
+    header_row: Option<usize>,
+    cols: usize,
+    /// What a row costs besides its cells.
+    line: usize,
+    /// Output bytes still free. Charged as cells are buffered, for everything
+    /// `emit_table` will write, so its own writes need no check.
+    left: usize,
+    full: bool,
+}
+
+impl Table {
+    /// `<thead>`/`<tbody>`/`<tfoot>` are transparent; each `<tr>` contributes one row.
+    fn collect(&mut self, node: &Handle) {
+        match element_name(node) {
+            Some("tr") => return self.collect_row(node),
+            // Caption could be emitted above the table; skip for v1.
+            Some("caption" | "colgroup") => return,
+            _ => {}
+        }
+        let before = self.rows.len();
+        for c in node.children.borrow().iter() {
+            if self.full {
+                break;
+            }
+            self.collect(c);
+        }
+        // GFM tables have exactly one header row; if `<thead>` contained any
+        // rows, mark the last as the divider.
+        if element_name(node) == Some("thead") && self.rows.len() > before {
+            self.header_row = Some(self.rows.len() - 1);
+        }
+    }
+
+    fn charge(&mut self, n: usize) -> bool {
+        self.full |= n > self.left;
+        self.left = self.left.saturating_sub(n);
+        !self.full
+    }
+
+    /// Render the cells via sub-emitters, then flatten — GFM table cells are
+    /// single-line. The `in_table_cell` flag makes both the text and raw-text
+    /// paths escape `|` as `\|`, so a pipe survives the row split even inside an
+    /// inline-code span.
+    fn collect_row(&mut self, tr: &Handle) {
+        let mut row: Vec<String> = Vec::new();
+        for c in tr.children.borrow().iter() {
+            if !matches!(element_name(c), Some("th" | "td")) {
+                continue;
+            }
+            // Its separators, and a wider header and delimiter row.
+            let columns = if row.len() == self.cols { "  | --- |".len() } else { 0 };
+            let line = if row.is_empty() { self.line } else { 0 };
+            if !self.charge(3 + columns + line) {
+                break;
+            }
+            let mut sub = Emitter::new(self.left);
+            sub.at_doc_start = false;
+            sub.in_table_cell = true;
+            sub.hold_scripts = 1;
+            sub.walk_children(c);
+            self.full |= sub.full;
+            let cell = sub.out.trim_end().replace('\n', " ");
+            self.left -= cell.len();
+            row.push(cell);
+            self.cols = self.cols.max(row.len());
+            if self.full {
+                break;
+            }
+        }
+        if !row.is_empty() {
+            self.rows.push(row);
+        }
+    }
+}
+
+/// `<code class="math-unrendered">` — the Markdown ingress's fallback.
+fn is_unrendered_math(attrs: &RefCell<Vec<Attribute>>) -> bool {
+    attrs.borrow().iter().any(|a| {
+        a.name.local.as_ref() == "class"
+            && a.value.split_ascii_whitespace().any(|c| c == crate::math::FALLBACK_CLASS)
+    })
+}
+
+fn element_name(node: &Handle) -> Option<&str> {
+    match &node.data {
+        NodeData::Element { name, .. } => Some(name.local.as_ref()),
+        _ => None,
+    }
+}
+
+/// `](url)`. Escapes `(` and `)`; leaves URL-encoded content alone (don't
+/// double-escape).
+fn link_tail(url: &str) -> String {
+    let mut out = String::from("](");
+    for c in url.chars() {
+        if matches!(c, '(' | ')' | '\\') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push(')');
+    out
+}
+
+/// The TeX in `<semantics>`'s `<annotation encoding="application/x-tex">`.
+/// Looked for only where it is meaningful (a direct child of a `<semantics>`
+/// at the top of the formula, possibly under one `<mrow>`/`<mstyle>`).
+fn tex_annotation(math: &Handle) -> Option<String> {
+    fn find(node: &Handle, levels: u32) -> Option<String> {
+        for c in node.children.borrow().iter() {
+            match element_name(c) {
+                Some("annotation") => {
+                    let NodeData::Element { attrs, .. } = &c.data else { continue };
+                    let is_tex = attrs.borrow().iter().any(|a| {
+                        a.name.local.as_ref() == "encoding"
+                            && a.value.eq_ignore_ascii_case(crate::math::TEX_ENCODING)
+                    });
+                    if is_tex {
+                        let tex = collect_text(c);
+                        if !tex.trim().is_empty() {
+                            return Some(tex);
+                        }
+                    }
+                }
+                Some("semantics" | "mrow" | "mstyle") if levels > 0 => {
+                    if let Some(t) = find(c, levels - 1) {
+                        return Some(t);
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+    find(math, 2)
+}
+
+/// How every marker and elision notice starts (`scripted`, `emit_svg`). An
+/// unescaped one outside code has to be real, inside math as much as in prose.
+const MARKER_KINDS: &[&str] = &[
+    "input", "select", "button", "textarea", "canvas", "dialog", "/dialog", "js block",
+    "json block", "text block", "Image:", "document text",
+];
+
+fn contains_marker(tex: &str) -> bool {
+    tex.match_indices('[').any(|(i, _)| {
+        MARKER_KINDS.iter().any(|kind| {
+            // Any white space may stand where the marker has one space. Only a
+            // prefix of the rest is ever looked at.
+            let mut rest = &tex[i + 1..];
+            for word in kind.split(' ') {
+                let Some(after) = rest.trim_start().strip_prefix(word) else { return false };
+                rest = after;
+                if !rest.is_empty() && !rest.starts_with(|c: char| c.is_whitespace() || c == ']') {
+                    return false;
+                }
+            }
+            true
+        })
+    })
+}
+
+/// Can `tex` sit between dollars and be read back as the same span, without
+/// looking like anything else? A backtick can't: it would pair with the next
+/// code span's delimiter, which Markdown reads before math.
+fn is_delimitable(tex: &str) -> bool {
+    if tex.contains('`') || contains_marker(tex) {
+        return false;
+    }
+    let mut depth = 0i32;
+    let mut escaped = false;
+    for c in tex.chars() {
+        match c {
+            _ if escaped => {
+                escaped = false;
+                continue;
+            }
+            '\\' => escaped = true,
+            '$' => return false,
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth < 0 {
+                    return false;
+                }
+            }
+            _ => {}
+        }
+    }
+    // A trailing backslash would escape the closing dollar.
+    depth == 0 && !escaped && !tex.lines().any(|l| l.trim().is_empty())
+}
+
+/// Insert a space into anything that reads as the start of an HTML tag
+/// (`a<b` → `a< b`). TeX ignores the space; a Markdown reader that does NOT
+/// know `$…$` would otherwise see live markup that the sanitizer had escaped
+/// (the same hazard `fence_len` closes for `<pre>`).
+fn defuse_tags(tex: &str) -> String {
+    let mut out = String::with_capacity(tex.len());
+    let mut chars = tex.chars().peekable();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        if c == '<' && chars.peek().is_some_and(|n| n.is_ascii_alphabetic() || matches!(n, '/' | '!' | '?')) {
+            out.push(' ');
+        }
+    }
+    out
+}
+
+/// The TeX as it goes between its dollars. Its own line breaks stay unless the
+/// place takes only one line, or a line would start a Markdown block and cut the
+/// span short; then the lines are joined. `None` when they can't be, because a
+/// `%` comment would swallow what follows it.
+fn lay_out(tex: &str, one_line: bool) -> Option<String> {
+    if !tex.contains('\n') {
+        return Some(tex.to_string());
+    }
+    // The first line counts too: a multi-line display body starts on its own.
+    if !one_line && !tex.lines().any(starts_a_line_construct) {
+        return Some(tex.to_string());
+    }
+    if tex.lines().any(|l| crate::math::strip_tex_comment(l).len() < l.len()) {
+        return None;
+    }
+    Some(tex.lines().map(str::trim).collect::<Vec<_>>().join(" "))
+}
+
+/// `starts_a_block`, plus what doesn't interrupt a paragraph but still reads as
+/// a block to a line-based reader: a fence.
+fn starts_a_line_construct(line: &str) -> bool {
+    let l = line.trim();
+    crate::math::starts_a_block(l) || l.starts_with("~~~")
+}
+
+/// Linear reading of Presentation MathML: `(a+b)/(2a)`, `x^2`, `sqrt(x)`.
+/// For a reader, not a parser — it favours legibility over completeness.
+fn linear_math(node: &Handle, out: &mut String) {
+    let kids: Vec<Handle> = match &node.data {
+        NodeData::Text { .. } => return, // inter-element whitespace
+        _ => node
+            .children
+            .borrow()
+            .iter()
+            .filter(|c| element_name(c).is_some())
+            .cloned()
+            .collect(),
+    };
+    let arg = |i: usize| -> String {
+        let mut s = String::new();
+        if let Some(k) = kids.get(i) {
+            linear_math(k, &mut s);
+        }
+        let s = s.trim().to_string();
+        // One token (or an already bracketed group) needs no parentheses.
+        let bracketed = s.starts_with('(') && s.find(')') == Some(s.len() - 1);
+        if s.chars().all(|c| c.is_alphanumeric() || c == '.') || s.chars().count() == 1 || bracketed {
+            s
+        } else {
+            format!("({s})")
+        }
+    };
+    match element_name(node).unwrap_or("") {
+        "mi" | "mn" | "mtext" | "ms" => out.push_str(
+            &collect_text(node).split_whitespace().collect::<Vec<_>>().join(" "),
+        ),
+        "mo" => {
+            let t = collect_text(node);
+            // Invisible operators (function application, times, separator, plus).
+            let t = t.trim().trim_matches(|c| ('\u{2061}'..='\u{2064}').contains(&c));
+            let spaced = matches!(
+                t,
+                "=" | "+" | "-" | "−" | "±" | "×" | "⋅" | "<" | ">" | "≤" | "≥" | "≠" | "≈" | "≡"
+                    | "∈" | "∉" | "⊂" | "⊆" | "∪" | "∩" | "→" | "←" | "⇒" | "⇔" | "↦" | "∣" | "∧" | "∨"
+            );
+            if spaced {
+                out.push_str(&format!(" {t} "));
+            } else {
+                out.push_str(t);
+                if t == "," || t == ";" {
+                    out.push(' ');
+                }
+            }
+        }
+        "mspace" => out.push(' '),
+        "mphantom" | "annotation" | "mprescripts" => {}
+        // Only the first child is presentation; the rest annotate it.
+        "semantics" => {
+            if let Some(k) = kids.first() {
+                linear_math(k, out);
+            }
+        }
+        "mfrac" => out.push_str(&format!("{}/{}", arg(0), arg(1))),
+        "msqrt" => {
+            let mut s = String::new();
+            kids.iter().for_each(|k| linear_math(k, &mut s));
+            out.push_str(&format!("sqrt({})", s.trim()));
+        }
+        "mroot" => out.push_str(&format!("root({}, {})", arg(0), arg(1))),
+        "msub" | "munder" => out.push_str(&format!("{}_{}", arg(0), arg(1))),
+        "msup" | "mover" => out.push_str(&format!("{}^{}", arg(0), arg(1))),
+        "msubsup" | "munderover" => out.push_str(&format!("{}_{}^{}", arg(0), arg(1), arg(2))),
+        "mtable" | "mtr" => {
+            let (sep, open, close) = if element_name(node) == Some("mtable") {
+                ("; ", "[", "]")
+            } else {
+                (", ", "", "")
+            };
+            let parts: Vec<String> = kids
+                .iter()
+                .map(|k| {
+                    let mut s = String::new();
+                    linear_math(k, &mut s);
+                    s.trim().to_string()
+                })
+                .collect();
+            out.push_str(&format!("{open}{}{close}", parts.join(sep)));
+        }
+        _ => kids.iter().for_each(|k| linear_math(k, out)),
     }
 }
 
@@ -767,27 +1436,54 @@ impl Emitter {
 /// on-platform authoring guide, whose ```pack manifest example read as an empty
 /// code block plus loose prose to any agent reading it as markdown.
 fn fence_len(content: &str) -> usize {
+    (longest_backtick_run(content) + 1).max(3)
+}
+
+/// An `href` as the browser reads it: tabs and line breaks are dropped (the URL
+/// parser ignores them), and spaces, angle brackets and backticks are encoded.
+/// Verbatim, a line break would let a link write whole lines into the text
+/// channel, `<b>` would be a tag there, and a backtick would pair with a later
+/// code span and turn that span's content loose.
+fn one_line_url(href: &str) -> String {
+    let mut out = String::with_capacity(href.len());
+    for c in href.trim().chars() {
+        match c {
+            '\t' | '\n' | '\r' => {}
+            ' ' => out.push_str("%20"),
+            '`' => out.push_str("%60"),
+            '<' => out.push_str("%3C"),
+            '>' => out.push_str("%3E"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn longest_backtick_run(content: &str) -> usize {
     let mut longest = 0usize;
     let mut run = 0usize;
-    for c in content.chars() {
-        if c == '`' {
+    for c in content.bytes() {
+        if c == b'`' {
             run += 1;
             longest = longest.max(run);
         } else {
             run = 0;
         }
     }
-    (longest + 1).max(3)
+    longest
 }
 
-/// Concatenate every descendant text node into a single string. Used by
-/// SVG alt-text extraction where we want the raw text of `<title>`/`<desc>`,
-/// not Markdown-formatted text.
+/// Concatenate every descendant text node into a single string. Used where we
+/// want raw text rather than Markdown: SVG `<title>`/`<desc>` alt text, and the
+/// labels of scripted controls. Script bodies are never label text.
 fn collect_text(node: &Handle) -> String {
     let mut out = String::new();
     fn walk(node: &Handle, out: &mut String) {
         match &node.data {
             NodeData::Text { contents } => out.push_str(&contents.borrow()),
+            NodeData::Element { name, .. } if name.local.as_ref() == "script" => {}
+            // Its text nodes are the tokens AND the TeX: read it once, as math.
+            NodeData::Element { name, .. } if name.local.as_ref() == "math" => linear_math(node, out),
             _ => {
                 for c in node.children.borrow().iter() {
                     walk(c, out);
@@ -805,12 +1501,13 @@ fn collect_text(node: &Handle) -> String {
 // Mostly positive assertions ("given X, produces Y") — unlike the sanitizer
 // tests, where negative assertions are the safety property. Here the safety
 // property is "no script/style content leaks into text," and that's covered
-// by the post-sanitization tests at the bottom.
+// by the post-sanitization tests at the bottom. The scripted profile, where
+// script IS content, is covered by tests/scripted_text.rs.
 // ============================================================================
 
 #[cfg(test)]
 mod tests {
-    use super::{convert, max_depth};
+    use super::{convert, max_depth, parse, Emitter, CUT_NOTICE};
     use crate::{markdown_to_html, sanitize};
 
     /// Assert exact equality. Most tests use this since the converter is
@@ -1279,5 +1976,146 @@ mod tests {
         let deep = format!("{}{}", "<div>".repeat(12_000), "</div>".repeat(12_000));
         let d = max_depth(&deep);
         assert!(d >= 12_000, "deep nesting under-measured: {d}");
+    }
+
+    // ----- math (awh-md-v4) -----
+
+    fn round(md: &str) -> String {
+        convert(&crate::sanitize(&crate::markdown_to_html(md))).trim().to_string()
+    }
+
+    #[test]
+    fn math_returns_the_tex_it_was_written_in() {
+        for md in [
+            r"Euler: $e^{i\pi} + 1 = 0$, neat.",
+            r"$a_1 * b_2 * c$",
+            r"$$\int_0^1 x^2 \, dx$$",
+            "$$\n\\begin{pmatrix} a & b \\\\\nc & d \\end{pmatrix}\n$$",
+            r"## Energy $E=mc^2$",
+            r"**bold $x$** and [$y$](https://e.x)",
+        ] {
+            assert_eq!(round(md), md);
+            assert_eq!(round(&round(md)), round(md));
+        }
+    }
+
+    #[test]
+    fn math_in_a_table_cell_keeps_the_table() {
+        let md = "| a | b |\n| --- | --- |\n| $\\frac{1}{2}$ | $\\|x\\|$ |";
+        assert_eq!(round(md), md);
+    }
+
+    #[test]
+    fn unrendered_math_reads_back_as_math() {
+        assert_eq!(round(r"water is $\ce{H2O}$."), r"water is $\ce{H2O}$.");
+    }
+
+    #[test]
+    fn math_without_tex_gets_a_linear_form() {
+        for (inner, want) in [
+            ("<mfrac><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mn>2</mn></mfrac>", "(a + b)/2"),
+            ("<msup><mi>x</mi><mn>2</mn></msup>", "x^2"),
+            ("<msqrt><mi>x</mi></msqrt>", "sqrt(x)"),
+            ("<mroot><mi>x</mi><mn>3</mn></mroot>", "root(x, 3)"),
+            ("<munderover><mo>∑</mo><mi>i</mi><mi>n</mi></munderover><mi>x</mi>", "∑\\_i^nx"),
+            ("<mi>x</mi><mphantom><mi>y</mi></mphantom>", "x"),
+        ] {
+            assert_eq!(convert(&format!("<math>{inner}</math>")).trim(), want);
+        }
+        assert_eq!(
+            convert("<math><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable></math>").trim(),
+            "\\[a, b; c, d\\]"
+        );
+    }
+
+    #[test]
+    fn hostile_tex_annotation_cannot_leave_its_span() {
+        // `sanitize` drops an annotation that isn't the formula's own TeX. The
+        // converter doesn't lean on that, so these don't go through it.
+        let m = |tex: &str| {
+            let h = format!(
+                "<p>a <math><semantics><mi>x</mi><annotation encoding=\"application/x-tex\">{tex}</annotation></semantics></math> b</p>"
+            );
+            convert(&h).trim().to_string()
+        };
+        assert_eq!(m("x$ [click](javascript:alert(1)) $y"), "a `x$ [click](javascript:alert(1)) $y` b");
+        assert_eq!(m("x\n\n# heading"), "a `x # heading` b");
+        assert_eq!(m("x \\"), "a `x \\` b");
+        assert_eq!(m("}{"), "a `}{` b");
+        assert_eq!(m("&lt;img src=x onerror=alert(1)&gt;"), "a $< img src=x onerror=alert(1)>$ b");
+        assert_eq!(m("x\n- y"), "a $x - y$ b");
+    }
+
+    #[test]
+    fn documents_without_math_convert_as_before() {
+        // `$` stays unescaped in text, and ordinary code is still code.
+        assert_eq!(convert("<p>costs $5 to $10</p>").trim(), "costs $5 to $10");
+        assert_eq!(convert("<p><code class=\"x\">$x$</code></p>").trim(), "`$x$`");
+    }
+
+    // ----- start of the document --------------------------------------------
+
+    #[test]
+    fn a_block_after_opening_markup_starts_its_own_line() {
+        assert_md("<hr><pre>a\n[input text]</pre>", "---\n\n```\na\n[input text]\n```\n");
+        assert_md("<hr><p>after</p>", "---\n\nafter\n");
+        assert_md("<table><tr><td>1</td></tr></table>after", "| 1 |\n| --- |\n\nafter\n");
+        assert_md("<h1></h1>after", "#\n\nafter\n");
+        assert_md("<dl><dt></dt><dd>x</dd></dl>", "****\n\n: x\n");
+        // Markup still open in front of a block that has to start a line.
+        for open in ["b", "em", "s", "h1", "a href=\"/d/x\"", "dl><dt", "dl><dd"] {
+            let md = convert(&format!("<{open}><pre>code</pre>"));
+            assert!(md.contains("\n```\ncode\n```"), "<{open}>: {md:?}");
+        }
+        // A blockquote's prefix is the start of the line.
+        assert_md("<blockquote><pre>a</pre></blockquote>", "> ```\n> a\n> ```\n");
+        assert_md("<blockquote><hr></blockquote>", "> ---\n");
+    }
+
+    // ----- output budget ----------------------------------------------------
+
+    /// Cut at every possible byte, a text still ends every construct it began,
+    /// so the notice reads as a paragraph of its own.
+    #[test]
+    fn a_cut_text_is_well_formed_wherever_the_cut_falls() {
+        use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+        const TEX: &str = "<semantics><mi>x</mi><annotation encoding=\"application/x-tex\">\\frac{a}{b}</annotation></semantics>";
+        let html = format!(
+            "<h1>T *x* <b>b</b></h1><p>one <a href=\"https://e.example/(a)\">li|nk <em>e</em></a> <code>a `` b</code> <s>s</s></p>\
+             <pre>x\n```\n[input text]\n</pre><blockquote><p>q</p><pre>a\nb</pre><blockquote><code>c</code><pre>````\nz</pre></blockquote></blockquote>\
+             <ul><li>i<ol><li>é<br>ü<pre>p\nq</pre></li></ol></li></ul><p><math>{TEX}</math></p><math display=\"block\">{TEX}</math>\
+             <table><thead><tr><th>A|</th><th><code>|`</code></th></tr></thead><tbody><tr><td>1</td></tr><tr><td><a href=\"/d/x\">y</a></td><td>2</td><td>3</td></tr></tbody></table>\
+             <a href=\"/d/y\"></a><svg><title>alt</title></svg><dl><dt>t</dt><dd>d</dd></dl>\
+             <input id=\"q\"><blockquote><script id=\"s\">f()\ng()</script></blockquote><dialog>d</dialog>"
+        );
+        let dom = parse(html.as_str());
+        let run = |limit: usize| {
+            let mut em = Emitter::new(limit);
+            em.walk(&dom.document);
+            em.finish()
+        };
+        let whole = run(usize::MAX / 2);
+        assert!(!whole.contains(CUT_NOTICE));
+        assert_eq!(run(whole.len() + 64), whole);
+        for limit in 0..whole.len() - 1 {
+            let md = run(limit);
+            let Some(text) = md.strip_suffix(&format!("{CUT_NOTICE}\n")) else {
+                panic!("limit {limit}: no notice in {md:?}");
+            };
+            assert!(text.len() <= limit + 2, "limit {limit}: {} bytes", text.len());
+            let events: Vec<Event> = Parser::new_ext(&md, Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH).collect();
+            let start = events.iter().rposition(|e| matches!(e, Event::Start(Tag::Paragraph))).unwrap();
+            let depth = events[..start].iter().fold(0, |d, e| match e {
+                Event::Start(_) => d + 1,
+                Event::End(_) => d - 1,
+                _ => d,
+            });
+            let said: String =
+                events[start..].iter().filter_map(|e| if let Event::Text(t) = e { Some(&**t) } else { None }).collect();
+            assert!(
+                depth == 0 && said == CUT_NOTICE && events.last() == Some(&Event::End(TagEnd::Paragraph)),
+                "limit {limit}: {md:?}"
+            );
+        }
     }
 }

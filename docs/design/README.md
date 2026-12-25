@@ -36,15 +36,19 @@ reading.
 | [`dcr-design.md`](dcr-design.md) | Dynamic client registration — the paste-the-URL connect flow for OAuth clients. | Built | `/docs/dcr-design` |
 | [`context-packs-design.md`](context-packs-design.md) | Bulk-read-under-budget "packs," the lifecycle/status axis, and config-as-document curation. | Built (all three phases) | `/docs/context-packs-design` |
 | [`backlinks-design.md`](backlinks-design.md) | The document link graph (wiki-style backlinks, issue #40): write-time extraction, late-binding resolution, backlinks/orphans/broken-link surfaces. | Built | `/docs/backlinks-design` |
+| [`version-diff-design.md`](version-diff-design.md) | Version diff and source review: what changed between two versions, over HTTP, MCP `read_document` and the operator's review pages. | Built | `/docs/version-diff-design` |
+| [`document-notes-design.md`](document-notes-design.md) | Document notes: feedback, annotations and saved responses attached to a document, read by the next agent. Threat model, the viewer's response bar, and what is deliberately not built. | Built | `/docs/document-notes-design` |
 | [`style-support-design.md`](style-support-design.md) | Allow `<style>` blocks through the sanitizer — class-driven theming, `:hover`/`@media`/`@keyframes`/`prefers-color-scheme`, data: `@font-face`. Verbatim CSS passthrough; safety owned by the render CSP+sandbox. | Built (v1.4) | `/docs/style-support-design` |
-| [`mcp-apps-design.md`](mcp-apps-design.md) | MCP Apps (SEP-1865): the `view_document` tool + `ui://` viewer template, so documents render as inline interactive views in Apps-capable hosts (Claude web/desktop, ChatGPT); non-Apps hosts degrade to plain JSON. | Built (mcp-2026-07-28 branch) | `/docs/mcp-apps-design` |
+| [`math-support-design.md`](math-support-design.md) | Math as native MathML: `$…$` in Markdown converted at write time, a presentation-only MathML allowlist, TeX back out for agents. Threat analysis and limits. | Built | `/docs/math-support-design` |
+| [`mcp-apps-design.md`](mcp-apps-design.md) | MCP Apps (SEP-1865): the `view_document` tool + `ui://` viewer template, so documents render as inline interactive views in Apps-capable hosts (Claude web/desktop, ChatGPT); non-Apps hosts degrade to plain JSON. | Built | `/docs/mcp-apps-design` |
+| [`content-domain-design.md`](content-domain-design.md) | One origin per document on a separate content domain, and the scripted (JavaScript) documents it makes possible. | Built (4.0), off by default; checked in Chromium only, not on a real zone | `/docs/content-domain-design` |
+| [`agent-face-design.md`](agent-face-design.md) | What an agent reads when a document is a JavaScript tool: scripts and data as fenced code, controls as one-line markers, and what search does with them. | Built (4.0) | `/docs/agent-face-design` |
 
 ## Design notes — proposed / deferred
 
 | Doc | What it argues for | Status | Route |
 |---|---|---|---|
 | [`librarian-design.md`](librarian-design.md) | A curation agent that classifies docs against a controlled tag vocabulary. | Partially shipped (data model built; classifier pending) | `/docs/librarian-design` |
-| [`content-domain-design.md`](content-domain-design.md) | Serve document bytes from a separate content domain so scripted (JS) documents become possible. | Deferred — post-V1 | `/docs/content-domain-design` |
 
 > **Keeping these honest.** Per `CLAUDE.md`, a code change that builds something a
 > note filed as *deferred*, or that moves the model a spec describes, must update the

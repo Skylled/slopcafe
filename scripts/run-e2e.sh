@@ -17,15 +17,76 @@ cd "$REPO_ROOT"
 
 CLEANUP_DEV_VARS=0
 CLEANUP_WRANGLER_TOML=0
+CLEANUP_PERSIST=0
 WRANGLER_PID=""
 WRANGLER_LOG="/tmp/slopcafe-e2e-wrangler-$$.log"
+PORT="${PORT:-8787}"
+export PORT
+# wrangler's devtools inspector defaults to 9229 for every instance, so two runs
+# on one machine collide there even on different PORTs. Derive it from PORT
+# (8787 → 9229, the usual default) unless the caller pins one.
+INSPECTOR_PORT="${INSPECTOR_PORT:-$((PORT + 442))}"
+
+# Every run gets its OWN local D1/R2/KV state. The suites assert on absolute
+# corpus facts ("no scripted document exists yet"), so a second run against the
+# state a first run left behind fails for reasons that have nothing to do with
+# the code under test — and a run against the developer's everyday
+# `.wrangler/state` would fill it with test documents. E2E_PERSIST_TO is read
+# by the suites' own `wrangler d1 execute` helpers, so they look at the same
+# database the dev server writes. Set it yourself to keep the state afterwards.
+if [ -z "${E2E_PERSIST_TO:-}" ]; then
+  E2E_PERSIST_TO="$(mktemp -d "${TMPDIR:-/tmp}/slopcafe-e2e-state-XXXXXX")"
+  CLEANUP_PERSIST=1
+fi
+export E2E_PERSIST_TO
+
+# Launch the project's own wrangler binary directly when it is installed. A
+# wrapper in between (`npx`) is one more process that has to forward the stop
+# signal, and npm >= 11's does not.
+if [ -x "$REPO_ROOT/node_modules/.bin/wrangler" ]; then
+  WRANGLER=("$REPO_ROOT/node_modules/.bin/wrangler")
+else
+  WRANGLER=(npx wrangler)
+fi
+
+# Stop the dev server AND everything it spawned, then wait for the port to go
+# quiet. Killing only the launcher PID is not enough when it does not forward
+# the signal: the real server is orphaned and keeps the port, so the next
+# phase's readiness probe is answered by the OLD process in the OLD mode (the
+# multi-origin suite then fails its "mode = multi" check, or worse, passes
+# vacuously against the wrong server).
+stop_wrangler() {
+  [ -n "$WRANGLER_PID" ] || return 0
+  local pids="$WRANGLER_PID" frontier="$WRANGLER_PID" next p c
+  while [ -n "$frontier" ]; do
+    next=""
+    for p in $frontier; do
+      for c in $(pgrep -P "$p" 2>/dev/null || true); do next="$next $c"; done
+    done
+    pids="$pids$next"
+    frontier="$next"
+  done
+  # shellcheck disable=SC2086 -- deliberate word splitting: a list of PIDs
+  kill $pids 2>/dev/null || true
+  wait "$WRANGLER_PID" 2>/dev/null || true
+  WRANGLER_PID=""
+  local i
+  for i in $(seq 1 40); do
+    if ! curl -s -o /dev/null "http://127.0.0.1:$PORT/healthz" 2>/dev/null \
+      && ! curl -s -o /dev/null "http://localhost:$PORT/healthz" 2>/dev/null; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "FATAL: port $PORT still answers after stopping wrangler dev"
+  return 1
+}
 
 cleanup() {
   local exit_code=$?
-  if [ -n "$WRANGLER_PID" ] && kill -0 "$WRANGLER_PID" 2>/dev/null; then
+  if [ -n "$WRANGLER_PID" ]; then
     echo "== stopping wrangler dev (pid $WRANGLER_PID) =="
-    kill "$WRANGLER_PID" 2>/dev/null || true
-    wait "$WRANGLER_PID" 2>/dev/null || true
+    stop_wrangler || true
   fi
   if [ "$CLEANUP_DEV_VARS" = "1" ] && [ -f .dev.vars ]; then
     echo "== removing synthesized .dev.vars =="
@@ -40,6 +101,9 @@ cleanup() {
     cat "$WRANGLER_LOG"
   fi
   rm -f "$WRANGLER_LOG"
+  if [ "$CLEANUP_PERSIST" = "1" ]; then
+    rm -rf "$E2E_PERSIST_TO"
+  fi
   exit "$exit_code"
 }
 trap cleanup EXIT INT TERM
@@ -70,12 +134,11 @@ fi
 
 # 3. Apply local D1 database migrations
 echo "== applying local D1 migrations =="
-npx wrangler d1 migrations apply META --local
+"${WRANGLER[@]}" d1 migrations apply META --local --persist-to "$E2E_PERSIST_TO"
 
 # 4. Start wrangler dev in the background
-PORT="${PORT:-8787}"
 echo "== starting wrangler dev on port $PORT =="
-npx wrangler dev --port "$PORT" --var CORS_ALLOWED_ORIGINS:https://app.example > "$WRANGLER_LOG" 2>&1 &
+"${WRANGLER[@]}" dev --port "$PORT" --inspector-port "$INSPECTOR_PORT" --persist-to "$E2E_PERSIST_TO" --var CORS_ALLOWED_ORIGINS:https://app.example > "$WRANGLER_LOG" 2>&1 &
 WRANGLER_PID=$!
 
 # 5. Wait for the server to be ready
@@ -102,15 +165,23 @@ echo "== wrangler dev is ready =="
 # 6. Execute all E2E test suites in order
 SCRIPTS=(
   test/e2e/published-version.sh
+  test/e2e/markdown-twin.sh
+  test/e2e/anonymous-surface.sh
   test/e2e/no-op-collapse.sh
+  test/e2e/large-document.sh
+  test/e2e/math.sh
   test/e2e/mcp-apps.sh
   test/e2e/mcp-toolset.sh
   test/e2e/cors.sh
   test/e2e/curation-and-detail.sh
+  test/e2e/diff.sh
   test/e2e/backup-restore.sh
   test/e2e/script-profile.sh
   test/e2e/scripted-docs.sh
+  test/e2e/scripted-agents.sh
   test/e2e/audit.sh
+  test/e2e/notes.sh
+  test/e2e/refusals.sh
   test/e2e/oauth.sh
 )
 
@@ -129,11 +200,10 @@ done
 # The label key is random per run; the script recomputes labels from it.
 echo
 echo "== restarting wrangler dev in multi-origin mode (QL-871) =="
-kill "$WRANGLER_PID" 2>/dev/null || true
-wait "$WRANGLER_PID" 2>/dev/null || true
+stop_wrangler
 E2E_ORIGIN_LABEL_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(36).toString("base64url"))')"
 export E2E_ORIGIN_LABEL_KEY
-npx wrangler dev --port "$PORT" \
+"${WRANGLER[@]}" dev --port "$PORT" --inspector-port "$INSPECTOR_PORT" --persist-to "$E2E_PERSIST_TO" \
   --var "APP_ORIGIN:http://127.0.0.1:$PORT" \
   --var "CONTENT_ORIGIN:http://localhost:$PORT" \
   --var "ORIGIN_LABEL_KEY:$E2E_ORIGIN_LABEL_KEY" > "$WRANGLER_LOG" 2>&1 &
@@ -154,17 +224,24 @@ echo "== RUNNING: test/e2e/content-domain.sh (multi-origin) =="
 echo "================================================================================"
 PORT="$PORT" bash test/e2e/content-domain.sh
 echo
+echo "== RUNNING: test/e2e/markdown-twin.sh (multi-origin) =="
+PORT="$PORT" bash test/e2e/markdown-twin.sh
+echo
+echo "== RUNNING: test/e2e/anonymous-surface.sh (multi-origin) =="
+PORT="$PORT" bash test/e2e/anonymous-surface.sh
+echo
 echo "== RUNNING: test/e2e/scripted-docs.sh (multi-origin, scripts OFF) =="
 PORT="$PORT" bash test/e2e/scripted-docs.sh
+echo "== RUNNING: test/e2e/scripted-agents.sh (multi-origin, scripts OFF) =="
+PORT="$PORT" bash test/e2e/scripted-agents.sh
 
 # 8. Phase 3 — scripted documents (QL-871 PR 4a). Same multi-origin pair plus
 # ALLOW_DOCUMENT_SCRIPTS=true (rung 3). content-domain.sh runs again first: its
 # static documents must be untouched by the third rung.
 echo
 echo "== restarting wrangler dev at rung 3 (ALLOW_DOCUMENT_SCRIPTS=true) =="
-kill "$WRANGLER_PID" 2>/dev/null || true
-wait "$WRANGLER_PID" 2>/dev/null || true
-npx wrangler dev --port "$PORT" \
+stop_wrangler
+"${WRANGLER[@]}" dev --port "$PORT" --inspector-port "$INSPECTOR_PORT" --persist-to "$E2E_PERSIST_TO" \
   --var "APP_ORIGIN:http://127.0.0.1:$PORT" \
   --var "CONTENT_ORIGIN:http://localhost:$PORT" \
   --var "ORIGIN_LABEL_KEY:$E2E_ORIGIN_LABEL_KEY" \
@@ -181,10 +258,15 @@ done
 [ "$READY" -eq 1 ] || { echo "FATAL: timed out waiting for rung-3 wrangler dev"; exit 1; }
 echo
 echo "================================================================================"
-echo "== RUNNING: test/e2e/content-domain.sh + scripted-docs.sh (rung 3) =="
+echo "== RUNNING: test/e2e/content-domain.sh + scripted-docs.sh + scripted-agents.sh + diff.sh + anonymous-surface.sh + refusals.sh (rung 3) =="
 echo "================================================================================"
 PORT="$PORT" bash test/e2e/content-domain.sh
 PORT="$PORT" bash test/e2e/scripted-docs.sh
+PORT="$PORT" bash test/e2e/scripted-agents.sh
+# Again with scripts on: the review page's scripted-version checks need rung 3.
+PORT="$PORT" bash test/e2e/diff.sh
+PORT="$PORT" bash test/e2e/anonymous-surface.sh
+PORT="$PORT" bash test/e2e/refusals.sh
 
 echo
 echo "================================================================================"

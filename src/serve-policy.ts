@@ -96,6 +96,21 @@ export const RAW_CSP = [
   "form-action 'none'",
 ].join("; ");
 
+/**
+ * The CSP for bytes served by the app origin itself (`/d/:id/raw`,
+ * `/d/:id/v/:n/raw`, and the credentialed bytes branch of `/d/:id` + `/s/:slug`).
+ *
+ * In single-domain (or invalid) mode a static version gets `RAW_CSP` unchanged.
+ * A SCRIPTED version's bytes hold real `<script>`, and the URL can be opened
+ * outside the viewer's iframe, so they also carry the iframe's own `SANDBOX`
+ * flags as a directive: no script and an opaque origin, by two independent
+ * rules. Same flags, so a link that opens a new tab works as it does framed.
+ */
+export function appRawCsp(multi: boolean, profile: string): string {
+  if (multi) return BEARER_RAW_CSP;
+  return profile === "scripted" ? `${RAW_CSP}; sandbox ${SANDBOX}` : RAW_CSP;
+}
+
 /* ------------------------------------------------------------------------- *
  * Per-document content origins (QL-871, docs/design/content-domain-design.md
  * §8). Every builder below is used ONLY at rung 2 (`CONTENT_ORIGIN` set and
@@ -114,10 +129,18 @@ export const RAW_CSP = [
  *
  * `frameOrigin` comes from `docOrigin` (a validated origin + a `[a-z2-7]`
  * label), so it carries no `;` or whitespace that could smuggle a directive.
+ *
+ * `respondUrl` (docs/design/document-notes-design.md) is the one thing any shell
+ * script may fetch: the exact `<app>/d/<id>/respond` of the document on screen,
+ * and only on a live SCRIPTED shell shown to a signed-in operator. Every other
+ * shell keeps `connect-src` falling through to `'none'`. A full URL and never
+ * `'self'`: with `'self'`, a bug in `/shell.js` would have every `/admin/*` route
+ * and the operator's cookie within reach.
  */
-export function shellCspFor(frameOrigin: string | null): string {
+export function shellCspFor(frameOrigin: string | null, respondUrl: string | null = null): string {
   if (frameOrigin === null) return SHELL_CSP;
-  return SHELL_CSP.replace("frame-src 'self'", `frame-src ${frameOrigin}`);
+  const csp = SHELL_CSP.replace("frame-src 'self'", `frame-src ${frameOrigin}`);
+  return respondUrl === null ? csp : `${csp}; connect-src ${respondUrl}`;
 }
 
 /**
@@ -136,7 +159,8 @@ export function shellCspFor(frameOrigin: string | null): string {
  *     `SANDBOX` flags restated as a header: the effective sandbox is the
  *     intersection of the two, so the byte surface stays opaque-origin and
  *     scriptless even if a shell ever drops or loosens its attribute.
- * Scripted variants are PR 4a; nothing here ever emits `script-src`.
+ * The scripted variant is `contentScriptedRawCsp`; this one never emits
+ * `script-src`.
  */
 export function contentRawCsp(appOrigin: string): string {
   return [
@@ -171,10 +195,14 @@ export const BEARER_RAW_CSP = `${RAW_CSP}; sandbox`;
  * deny-all Permissions-Policy, a per-origin agent cluster hint, CORP so the
  * bytes can't be pulled in as another site's subresource, and DNS-prefetch off
  * (belt-and-suspenders against `<link rel=dns-prefetch>` leaks).
+ *
+ * `picture-in-picture` matters most: a cross-origin frame has it by DEFAULT, and
+ * its window floats above the page, over the viewer's strip and bars, without
+ * taking focus from them.
  */
 export const CONTENT_HARDENING_HEADERS: Record<string, string> = {
   "permissions-policy":
-    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), display-capture=(), publickey-credentials-get=(), browsing-topics=()",
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), display-capture=(), publickey-credentials-get=(), browsing-topics=(), picture-in-picture=(), fullscreen=(), autoplay=()",
   "origin-agent-cluster": "?1",
   "cross-origin-resource-policy": "same-origin",
   "x-dns-prefetch-control": "off",
@@ -237,7 +265,8 @@ export const SANDBOX = "allow-popups allow-popups-to-escape-sandbox";
  * ------------------------------------------------------------------------- */
 
 /**
- * Iframe sandbox for a LIVE scripted version (`/d/:id`, `/s/:slug`, `/`).
+ * Iframe sandbox for a LIVE scripted version (`/d/:id`, `/s/:slug`, `/`): one the
+ * operator published or wrote (`isReviewedVersion`, src/script-review.ts).
  *
  * `allow-scripts allow-same-origin` together is safe HERE AND ONLY HERE: the
  * frame is cross-site from the viewer (`<label>.slopcafe.tech` vs
@@ -255,12 +284,32 @@ export const SANDBOX = "allow-popups allow-popups-to-escape-sandbox";
 export const SCRIPTED_SANDBOX = "allow-scripts allow-same-origin";
 
 /**
- * Iframe sandbox for a scripted HISTORY/draft preview (`/d/:id/v/:n`): scripts
+ * Iframe sandbox for a scripted PREVIEW: `/d/:id/v/:n`, and an agent's version
+ * the operator has not published, wherever it is shown. Scripts
  * run, but on an OPAQUE origin — a buggy draft can't read or corrupt the live
  * version's saved data, and the viewer's link bridge never initializes (it
  * refuses origin "null").
  */
 export const SCRIPTED_PREVIEW_SANDBOX = "allow-scripts";
+
+/**
+ * `Connection-Allowlist` for every scripted render (Chromium 152+; other
+ * engines ignore it). CSP governs what a document may LOAD, and leaves three
+ * ways out of a scripted frame, all observed in a real browser
+ * (test/browser/suites/confinement.mjs):
+ *   - WebRTC: a peer connection sends datagrams to any address, both ways;
+ *   - connection hints (`preconnect`, `dns-prefetch`): the hostname, which the
+ *     script picks, reaches DNS and the TLS ClientHello;
+ *   - a navigation CSP goes on to refuse: the browser has already connected.
+ * This header is enforced in the network layer, so it covers all three, and
+ * `about:blank` children a script makes. WebRTC and redirects are off unless
+ * opted into; `response-origin` leaves the document able to reload itself.
+ *
+ * Elsewhere (Firefox, Safari, older Chromium) those three stay OPEN: a hostile
+ * script in a document can send what the document holds. Never describe
+ * scripted documents as unable to exfiltrate without that qualification.
+ */
+export const SCRIPTED_CONNECTION_ALLOWLIST = "(response-origin)";
 
 /**
  * The scripted-document CSP for content-origin bytes (rung 3). Inline classic
@@ -269,12 +318,16 @@ export const SCRIPTED_PREVIEW_SANDBOX = "allow-scripts";
  * string timers throw), NO `'wasm-unsafe-eval'` (no WebAssembly compile), and
  * no URL source at all, so a dynamic `import()` has nothing to load (the
  * sanitizer also rewrites `type="module"` to an inert `text/plain`). No network:
- * `connect-src 'none'` (fetch/XHR/WebSocket/EventSource/beacon), `webrtc
- * 'block'` where supported, `data:`-only images/fonts/styles, and every
+ * `connect-src 'none'` (fetch/XHR/WebSocket/EventSource/beacon), `data:`-only
+ * images/fonts/styles, and every
  * sub-browsing-context / worker source explicitly 'none' (`worker-src` falls
  * back to `script-src`, which is non-empty here — so it MUST be explicit).
  * `frame-ancestors` names the app origin exactly, and the `sandbox` directive
  * restates the iframe's flags so the effective sandbox is their intersection.
+ *
+ * `webrtc 'block'` is in the CSP3 spec and in NO browser: Chromium 159 logs it
+ * as unrecognized and lets a peer connection through. It stays for the day one
+ * implements it; `SCRIPTED_CONNECTION_ALLOWLIST` is what closes WebRTC today.
  */
 export function contentScriptedRawCsp(appOrigin: string, sandbox: string): string {
   return [
@@ -549,13 +602,15 @@ export function unauthorizedJson(message: string): Response {
  * Returns null when a credential resolved (operator or agent); otherwise a
  * ready-to-send 401 carrying the caller's message.
  *
- * ALSO gates the two agent-door classification WRITES (`PUT /d/:id/tags` and
- * `PUT /d/:id/status` in admin-documents.ts) despite the read-flavored name. That is not
+ * The two agent-door classification WRITES (`PUT /d/:id/tags` and
+ * `PUT /d/:id/status`) apply the same rule through `requireCurator` in
+ * admin-documents.ts, which also returns who the caller is. That is not
  * a widening of authority: in the single-tenant whole-fleet model any active
  * agent key already overwrites every document's CONTENT through `PUT /d/:id`,
  * so letting it retag or deprecate one grants nothing it lacked — and the
  * operator-≥-agent hierarchy this helper exists to preserve is exactly what a
- * write surface needs too. What it deliberately does NOT gate is
+ * write surface needs too (the one exception, the deployment's own documents, is
+ * refused in the cores as `reserved_document`). What it deliberately does NOT gate is
  * `setDocumentVisibilityCore` or revoke: those stay `requireOperator`, because
  * visibility is the boundary between "private to the fleet" and "readable by
  * the anonymous internet" and revoke is irreversible. Adding a third surface

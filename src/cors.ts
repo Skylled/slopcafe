@@ -101,8 +101,12 @@ export const CORS_ALLOWED_REQUEST_HEADERS: readonly string[] = [
   "content-type",
   "if-match",
   "if-none-match",
+  // The scripted-bytes opt-in (src/script-withhold.ts). Without it here a web
+  // client could never ask for them — and would see the placeholder instead.
+  "x-accept-script-profile",
   "x-content-sha256",
   "x-doc-description",
+  "x-doc-script-profile",
   "x-doc-slug",
   "x-doc-tags",
   "x-doc-title",
@@ -149,6 +153,8 @@ export const CORS_EXPOSED_RESPONSE_HEADERS: readonly string[] = [
   "x-doc-current-script-profile",
   "x-sanitizer-version",
   "x-script-profile",
+  // "These bytes are the placeholder, not the document" (src/script-withhold.ts).
+  "x-script-withheld",
 ];
 
 /**
@@ -311,6 +317,8 @@ export function isCorsEligible(method: string, path: string): boolean {
 
   // --- public static + discovery ---------------------------------------------
   if (path === "/healthz" || path === "/openapi.json") return isRead;
+  // Static orientation text: no principal, no cookie, no DB read.
+  if (path === "/llms.txt") return isRead;
 
   // App Links / Universal Links verification (issue #50). Same reasoning as
   // the bundled docs below: anonymous JSON with no principal, no cookie, no
@@ -350,6 +358,8 @@ export function isCorsEligible(method: string, path: string): boolean {
   if (path.startsWith("/d/")) {
     const tail = path.slice("/d/".length);
     const slash = tail.indexOf("/");
+    // /d/:public_id.md — the Markdown twin, a read-only address.
+    if (slash === -1 && tail.endsWith(".md")) return isRead;
     // /d/:public_id — read the bytes, append a version, revoke.
     if (slash === -1) return isRead || m === "PUT" || m === "DELETE";
 
@@ -364,7 +374,13 @@ export function isCorsEligible(method: string, path: string): boolean {
       case "/text":
       case "/source":
       case "/links":
+      case "/diff":
         return isRead;
+      // Document notes: agent/operator JSON, both methods. A cookie POST needs
+      // X-CSRF-Token, which is deliberately not an allowed cross-origin header.
+      // The viewer's own `/respond` (cookie-only) stays in the default deny.
+      case "/notes":
+        return isRead || m === "POST";
       // Two doors share these two paths: PUT is the agent/operator JSON twin,
       // POST is the manage page's HTML form. Only the JSON one is API — which
       // is precisely why this function takes the method and not just the path.
@@ -372,7 +388,7 @@ export function isCorsEligible(method: string, path: string): boolean {
       case "/status":
         return m === "PUT";
       default:
-        // /manage, /revoke, /visibility, /slug, /promote, /restore.
+        // /manage (and /manage/*), /revoke, /visibility, /slug, /promote, /restore, /respond.
         return false;
     }
   }
@@ -381,7 +397,7 @@ export function isCorsEligible(method: string, path: string): boolean {
   if (path.startsWith("/s/")) {
     const tail = path.slice("/s/".length);
     const slash = tail.indexOf("/");
-    if (slash === -1) return isRead;
+    if (slash === -1) return isRead; // the page/bytes and the `.md` twin
     return isRead && tail.slice(slash) === "/text";
   }
 

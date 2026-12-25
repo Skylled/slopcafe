@@ -471,6 +471,28 @@ export async function requireOperator(req: Request, env: Env): Promise<Response 
  * This is the FORM-FIELD CSRF twin of `requireOperator` (which reads the
  * `X-CSRF-Token` *header* a no-JS form can't send), kept separate on purpose.
  */
+/**
+ * A form POST whose body is not a form (JSON, or nothing at all) makes
+ * `Request.formData()` throw. Unguarded, that surfaced as a 500 on every manage,
+ * console and consent form route. The handlers read their body through
+ * `readForm`, and the dispatcher turns this error into a `400 bad_request`:
+ * one guard for all of them instead of a try/catch at each call.
+ */
+export class MalformedFormError extends Error {
+  constructor() {
+    super("request body is not a submitted form");
+    this.name = "MalformedFormError";
+  }
+}
+
+export async function readForm(req: Request): Promise<FormData> {
+  try {
+    return await req.formData();
+  } catch {
+    throw new MalformedFormError();
+  }
+}
+
 export type FormAuthz =
   | { ok: true; via: "bearer" }
   | { ok: true; via: "cookie"; csrf: string }

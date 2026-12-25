@@ -1,6 +1,6 @@
 # CLI design note
 
-**Status: BUILT — v3.0.0 (the CLI adopted the contract's major at the 3.0 landing; 0.4.1 was the last independent number).** A Dart command-line client for the agent-key-reachable
+**Status: BUILT — v4.0.0 (the CLI takes the contract's major since the 3.0 landing; 0.4.1 was the last independent number).** A Dart command-line client for the agent-key-reachable
 HTTP surface, living in [`cli/`](../../cli/). The headless counterpart to the MCP
 connector — for `claude` in headless mode, scripts, CI, and devices where a
 single binary beats wiring an MCP server. Also makes **byte-exact publishing**
@@ -17,7 +17,11 @@ deadline, and in a different shape per command is not one. **0.4.1** kept the
 `--if-match auto` preflight pointed at the right number when the backend split
 *what a document is* from *what it publishes*: the `ETag` the preflight had been
 reading became the **served** version, so an update to a public document with a
-staged write began failing its own precondition.
+staged write began failing its own precondition. **4.0.0** makes the CLI aware
+of scripted documents, closes the generator hole that made re-pinning past
+contract 3.0.1 unsafe, and adds the release's agent-key features: keyless public
+reads, document URLs as identifiers, `notes`, `diff`, and the note and
+script-profile list filters.
 
 ## Scope
 
@@ -42,6 +46,11 @@ CLI is as capable as the MCP connector for a single agent:
   accounting + omitted-members menu go to stderr — so a boot prompt gets a
   one-call ingest and `--json` gets the raw `PackResponse` envelope. `from` is
   resolved server-side (live-slug-first), so `pack` skips `resolveDocId`.
+- **Public reads:** `read` without a key (or with `--public`) uses the Markdown
+  twin, `GET /d/:id.md` / `GET /s/:slug.md`.
+- **Review:** `diff` (`GET /d/:id/diff`), `notes list` and `notes add`
+  (`GET`/`POST /d/:id/notes`). Dismissing and deleting notes are operator doors
+  and stay out.
 - Meta: `GET /healthz`, `GET /openapi.json`; a key-acceptance probe (`whoami`)
   — which verifies it is talking to a *Slopcafe* instance before sending the key,
   rather than reading any non-401 as success.
@@ -105,8 +114,24 @@ iteration; `dart pub global activate` puts `slopcafe` on the PATH.
 The Flutter app (`slopcafe_ui`) already has a bespoke, **pure-Dart** generator
 (`tool/generate_api.dart`) that reads the backend's OpenAPI 3.1 spec and emits
 freezed/json_serializable models with **correct 3.1 nullability** (the
-`anyOf:[T,null]` case that crashes naive generators on revoked docs), plus the
+case that crashes naive generators on revoked docs), plus the
 `ErrorCode` enum from the `ErrorBody` `oneOf`. None of it touches Flutter.
+
+**Nullability has two spellings, and the generator must know both.** Up to
+contract 3.0.1 every nullable was `anyOf: [T, {type: "null"}]`. A dependency bump
+in 3.0.2 re-spelled most of them `type: ["string", "null"]` and left the rest
+(enums, `$ref`s, inline objects) as `anyOf`. The generator as vendored read
+`type` as a string, so about 40 fields fell through to `required dynamic`. That
+compiles, so nothing failed. Both spellings now resolve through one path, and a
+shape the generator can't map **aborts the run** (allowlist: `_dynamicProps`), so
+the next re-spelling is loud.
+
+**A property can also break the generated code by its name.** `identical`, on the
+diff response, shadowed the `dart:core` function freezed calls, and the models
+stopped compiling. `dart analyze` stayed green because generated files are
+excluded; only `dart test` showed it. Such names now get a `Value` suffix in Dart
+and keep their wire name. The Flutter app's original generator needs both changes
+before its own re-pin.
 
 Rather than extract a shared package (which would mean refactoring the working
 app and coordinating a third repo), the CLI **vendors the generator** and
@@ -120,8 +145,12 @@ does today.
 is not automatically bumped when this repo's `openapi.json` moves: a contract
 version becomes stable when it lands on `main`, and until then the CLI keeps
 building against the last one that did. (`cli/tool/CONTRACT_VERSION` therefore
-lags on purpose whenever a contract change is in flight on a branch.) Re-pin with
-`cp openapi.json cli/tool/openapi.json`, update `cli/tool/CONTRACT_VERSION`, then
+lags on purpose whenever a contract change is in flight on a branch. The 4.0
+window is the exception: the CLI was re-pinned mid-window, on the integration
+branch, to prove the fixed generator, and is re-pinned again when the contract
+is final.) Re-pin with
+`cp openapi.json cli/tool/openapi.json`, update `cli/tool/CONTRACT_VERSION` and
+`contractVersion` in `cli/lib/src/runner.dart`, then
 `dart run tool/generate_api.dart && dart run build_runner build`. The pin is also
 what makes forward-compat a *decision* rather than a bug: a wire error code newer
 than the pinned contract passes through the error envelope verbatim instead of
@@ -150,13 +179,15 @@ cli/
     errors.dart        # CliException (errorCode/status/fields/retryable), the CliErrorCodes
                        #   vocabulary for client-side failures, exit codes, JSON error envelope
     read_envelope.dart # the one-call read envelope: body + version/title/tags/status metadata
+    script_profile.dart # script-profile header names, values, and every message about them (pure)
     command_base.dart  # shared base: globals, config, client, input reading, intOption;
                        #   HasCommandIo, the runner-scoped stdout/stderr seam
     entrypoint.dart    # the single error funnel: every throw → one CliException → one render
     runner.dart        # CommandRunner + global flags; stashes GlobalOptions so a throw can see --json
     commands/*.dart    # publish, update, edit, read, get, list, search, pack, find, links, health, whoami, spec, config
                        #   doc_render.dart      — shared listing/hit row formatters AND the pack renderers
-                       #   metadata_args.dart   — the shared --title/--description/--tags/--slug flag set
+                       #   metadata_args.dart   — the shared --title/--description/--tags/--slug/--script-profile
+                       #                          flag set + the post-write profile report
   bin/slopcafe.dart    # thin main(): delegates to entrypoint.dart
 ```
 
@@ -244,6 +275,98 @@ Design choices worth recording:
   command closes in a `finally`, so a shared long-lived client would work in
   production and fail on the second test in a file. Neither is a "simplify me"
   target.
+- **Script profiles: report what happened, not what should happen.** The server
+  isolates a scripted document with response headers (CSP, `sandbox`), and the
+  CLI's job is to take bytes away from those headers, so it has to say what the
+  bytes are. Four choices:
+  - *A write reports the response's `script_profile`,* never a prediction from
+    the flag. Whether an agent key may write `scripted`, and whether an omitted
+    profile inherits, are server policy that has already changed between
+    releases; an older server ignores `X-Doc-Script-Profile` outright. Comparing
+    requested, previous and stored covers every one of those servers with no
+    version check.
+  - *`--accept-scripted` is a separate flag, off by default.* Sending
+    `X-Accept-Script-Profile` on every HTML read would defeat the fail-safe it
+    belongs to. It is rejected without `--as html`, where it could mean nothing.
+  - *A withheld placeholder is a failure, not a body.* It arrives as a `200` with
+    valid HTML, so passing it through would write a "view this elsewhere" page
+    under the document's name and exit 0. It is raised in `client.readRaw`, so no
+    caller can forget the check. Detection is the presence of
+    `X-Script-Withheld`, so a server without the feature behaves exactly as it
+    did.
+  - *The live-script warning survives `--accept-scripted`.* The flag speaks for
+    whoever ran the command, not for whoever opens the file later.
+- **A write reports the publication gap from its own response.** Contract 4.0.0
+  puts `visibility` and `published_version` on every write, so "stored as v8,
+  readers still see v4" is now a statement of fact. It replaces a comparison of
+  the preflight's two version numbers, which `--force`, `--if-match` and `edit`
+  never ran, and which could not see the most common case: the first unpublished
+  write to a fully published document.
+- **Two markdown reads, always labelled.** The keyless twin serves the
+  *published* version and `/text` the *current* one. Keyed `read` stays on
+  `/text`, since an agent about to write needs what it is writing onto; a note
+  on stderr and `version_kind` under `--json` say which one was returned. A
+  rejected key is an error, never a fall-back: silently swapping current for
+  published is the one mistake here a caller could not detect. The twin's
+  version comes from its front matter, because its `ETag` is an opaque validator
+  whose format has already changed once.
+- **A URL is an identifier, and the key stays home** (`doc_ref.dart`). Commands
+  accept `/d/…` and `/s/…` links on the configured base. For any other origin,
+  `read` builds a client that has no key, and everything else is a usage error.
+  Sending the key to whatever host a pasted link names would hand the whole
+  corpus to it. Redirects are reported rather than followed for the same reason.
+  The refusal names no flag: whoever wrote the link chose that host, so advice
+  on how to reach it with a key would be advice on their behalf.
+- **A key is bound to the origin it was configured for** (`mergeConfig`). Base
+  and key used to resolve independently, so redirecting the base took the stored
+  key along. Now a key's origin is the base that applies when only its own source
+  and the ones below it are consulted (environment → profile → default), and the
+  key is withheld when the base in effect is anywhere else. The rule covers a
+  base from the environment over a profile's key as well as `--base`, since both
+  redirect one invocation. `--key` is exempt: it was typed next to the base it is
+  for. The cost is that a profile with a key and no base belongs to the default
+  deployment, so a self-hoster needs `config set base`; the error says so by
+  naming both origins. A withheld key is a usage error (`64`), not `77`: the
+  credential is fine, the command line doesn't match it.
+- **Another host's words are not the CLI's.** When a keyless read of a foreign
+  link fails, the CLI prints fixed text with the HTTP status, under one code
+  (`cli_foreign_host`), and never exits `77`. An agent reads an error message, a
+  `hint` field or "you need a key" as coming from its own tool, so none of that
+  may be written by a server the user never configured. A successful read passes
+  the document on, labelled with its `origin`.
+- **Other people's text is defused for a terminal, never for a program**
+  (`terminal.dart`). Titles, snippets, notes and diffs are written by whoever
+  holds a key. `Output.result` and the stderr helpers replace control and bidi
+  characters with `<U+001B>`-style markers, so a new command gets this without
+  asking. `diff` also marks zero-width characters, because it is what someone
+  approves a change from; elsewhere they are left alone, since emoji and
+  right-to-left text need them. Document bodies get the same treatment when
+  stdout is a terminal (`Output.body`) and are byte-exact to a pipe or `-o`.
+  `--json` is the exact text, with DEL, C1 and bidi controls as `\u` escapes,
+  which `dart:convert` leaves raw. Each line of a note sits behind a `|` gutter,
+  so a body can't imitate the next note's header, and the payload line has a
+  different one (`=`), so a body can't imitate that either.
+- **Terminal detection for the filter uses `stdioType`, not `hasTerminal`.** The
+  latter is false on a terminal that reports no window size, which many
+  pseudo-terminals in CI and agent harnesses are.
+- **`diff` says what its text leaves out.** Truncation, a markup-only change, a
+  changed title or script profile, and the markdown view's omission of large
+  scripts all go to stderr. It exits `0` on a difference: in this CLI a non-zero
+  code means failure, and a third meaning for `1` would break callers.
+- **No `visibility`/`publication` list filters**, though `GET /d` accepts them
+  from an agent key. They are harmless reads, but the rule that the CLI never
+  grows a visibility flag is easier to keep whole than to qualify; `--json` rows
+  carry both fields. A test walks every command and flag for the banned verbs.
+- **A 2xx that doesn't decode is explained, and a write says it happened.** The
+  generated models treat every required field as present, so a server older than
+  the pin used to surface as `type 'Null' is not a subtype of type 'String'`.
+  On a write that error is dangerous as well as opaque, because the document is
+  already stored and a retried `publish` makes a second one: the envelope is
+  `cli_bad_response` with `stored: true`, the `public_id` and the version.
+- **A keyless 404 on `/raw` mentions the key.** In multi-origin mode the server
+  requires a key on app-origin `/raw` even for public documents, and refuses with
+  the same opaque 404 as a missing one. The CLI adds the one fact it holds, that
+  it sent no key; it can't and doesn't claim which case applies.
 - **File arguments are path-confined** (`paths.dart`, since 0.3.0). Every
   user-supplied file path (`publish`/`update <file>`, `-o <file>`) must resolve
   — **after symlink resolution** — under a single allowed root: the CWD, or
@@ -267,7 +390,9 @@ Design choices worth recording:
   explicit, visible act in the invocation a harness permission prompt or audit
   log shows, never the silent default. Both chokepoints (`readInput`/`emitBody` in
   `command_base.dart`) read/write the *canonical* path the check approved, so a
-  symlink can't split "what was checked" from "what was opened"; internal CLI
+  symlink can't split "what was checked" from "what was opened". An output target
+  that is itself a link is refused outright, because a dangling one resolves to
+  nothing that could be checked. Internal CLI
   paths (the XDG config file) are not confined — only command-line values.
   stdin/stdout (`-`) always pass.
 
@@ -349,7 +474,7 @@ older backend is the one being written — and for the reported read version.)
   rejections, ancestor widening, Windows drive-root case-insensitivity), and
   real-filesystem escapes against temp dirs — `../` traversal, symlinks
   pointing out of the root (input, existing output, and
-  new-output-under-a-symlinked-parent), and the reserved null-root passthrough.
+  new-output-under-a-symlinked-parent, a link as the target), and the reserved null-root passthrough.
 - **Edit logic** (`test/edit_test.dart`): the pure `applyEdits` find/replace
   (unique-or-`--replace-all`, missing/empty/non-unique rejection, literal
   replacement), the `--find`/`--replace` parser (comma-bearing values stay a
@@ -367,14 +492,28 @@ older backend is the one being written — and for the reported read version.)
   reverted rather than merely passing by construction.
 - **Read envelope** (`test/read_envelope_test.dart`) and **pack rendering**
   (`test/pack_render_test.dart`): the two pure shapes the discovery verbs emit.
+- **Generator** (`test/generate_api_test.dart`): schema shape → Dart type over
+  miniature specs (both nullable spellings, arrays, inline objects, `$ref`s, the
+  abort on an unmappable shape), plus `DocumentListing` from the real pinned spec.
+- **Script profiles** (`test/script_profile_test.dart`): every read/write message
+  against both kinds of server (returns scripted HTML / withholds it; honours the
+  profile header / ignores it), including that stdout is never touched.
+- **Public reads and links** (`test/public_read_test.dart`): above all that no
+  request to another origin carries the key (from a link, `--base` or the
+  environment), that a foreign host's words don't reach the output, and which
+  version each read reports. `test/config_test.dart` has the full matrix of where
+  the key and the base came from.
+- **Notes, diff and terminal safety** (`test/notes_diff_test.dart`).
 - **Version drift** (`test/version_test.dart`): pins `runner.dart`'s `cliVersion`
   to `pubspec.yaml`'s `version:` — they once read 0.3.0 and 0.1.0, so neither
   `--version` nor `dart pub global list` could tell an operator which build was
   installed — and `contractVersion` to `tool/CONTRACT_VERSION`, so the CLI can't
   claim a contract its generated models weren't built from.
-- **Live**: validated end-to-end against a local `wrangler dev` (publish →
-  read → `--if-match auto` update → source/links), including a byte-exact
-  `source_sha256` match and the UTF-8-body / non-ASCII-header behaviors.
+- **Live** (`cli/tool/live_check.sh`): every command against a local Worker the
+  script starts itself, in single-origin mode, with per-document origins and
+  scripts on, and with scripts switched off over the same corpus. Run it after a
+  re-pin: the fixtures can only confirm what we believe the server says. It is
+  not in CI, and has no option to target a deployment.
 
 ## Not bundled, not mirrored
 

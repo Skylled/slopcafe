@@ -20,6 +20,8 @@
  *   POST /d/:public_id/status     → lifecycle status (setDocumentStatusCore)
  *   POST /d/:public_id/restore    → restore a version as a NEW version
  *   POST /d/:public_id/promote    → promote a version to `published_ver`
+ *   POST /d/:public_id/manage/notes → add / resolve / delete a note
+ *                                   (panel + actions: src/notes-panel.ts)
  *
  * Edges are strictly one-way: this module imports serve-policy.ts (`COMMON_HEADERS` +
  * `notFound`, so its 404s stay byte-identical to the render wall's), the document cores,
@@ -46,8 +48,19 @@ import { escapeHtml, formatCreatedAt } from "./html.js";
 import { PUBLIC_ID_RE } from "./ids.js";
 import { documentLinksCore } from "./links-core.js";
 import { formatSlugReject, normalizeTitleForDisplay, SITE_BRAND } from "./metadata.js";
+import {
+  applyNotesForm,
+  loadNotesPanel,
+  type NoteDraft,
+  NOTES_PANEL_CSS,
+  type NotesPanel,
+  renderNotesAlert,
+  renderNotesPanel,
+} from "./notes-panel.js";
+import { diffHref, manageHref, versionReviewLinks } from "./review-html.js";
+import { parseVersionParam } from "./serve-diff.js";
 import { COMMON_HEADERS, notFound } from "./serve-policy.js";
-import { authenticateOperatorRequest, authorizeOperatorForm, csrfMatches } from "./session.js";
+import { authenticateOperatorRequest, authorizeOperatorForm, csrfMatches, readForm } from "./session.js";
 import type { WaitUntil } from "./vector-io.js";
 
 /**
@@ -55,7 +68,7 @@ import type { WaitUntil } from "./vector-io.js";
  * except `form-action 'self'` so the confirmation form can POST same-origin.
  * No iframe is loaded from these pages, so `frame-src` is irrelevant.
  */
-const REVOKE_CSP = [
+export const REVOKE_CSP = [
   "default-src 'none'",
   "style-src 'unsafe-inline'",
   "frame-ancestors 'none'",
@@ -178,7 +191,7 @@ export async function handleRevokeForm(
     );
   }
 
-  const form = await req.formData();
+  const form = await readForm(req);
   const operatorToken = String(form.get("operator_token") ?? "");
 
   if (operatorToken) {
@@ -364,10 +377,12 @@ type ManageState = {
     target_public_id: string | null;
     title: string | null;
   }>;
+  /** Document notes (migration 0023); null on a revoke race. */
+  notes: NotesPanel | null;
 };
 
 /** A one-line banner above the manage sections after a POST. */
-type ManageNotice = { kind: "ok" | "err"; message: string };
+type ManageNotice = { kind: "ok" | "err"; message: string; draft?: NoteDraft };
 
 /**
  * Load the live document's management-relevant state. Returns null for a
@@ -424,6 +439,7 @@ async function loadManageState(env: Env, publicId: string): Promise<ManageState 
       ? links.backlinks.map((b) => ({ public_id: b.public_id, slug: b.slug, title: b.title }))
       : [],
     outbound: links.ok ? links.outbound : [],
+    notes: await loadNotesPanel(env, publicId),
   };
 }
 
@@ -454,14 +470,16 @@ export async function serveManagePage(
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
 
+  // Set by the review pages' link back here: the version that was just read.
+  const reviewed = parseVersionParam(new URL(req.url).searchParams.get("reviewed")) ?? undefined;
   const auth = await authenticateOperatorRequest(req, env);
   if (!auth.ok || auth.via !== "cookie") {
-    return manageResponse(renderManageSignin(publicId));
+    return manageResponse(renderManageSignin(publicId, reviewed));
   }
 
   const state = await loadManageState(env, publicId);
   if (!state) return notFound();
-  return manageResponse(renderManagePage(state, auth.csrf));
+  return manageResponse(renderManagePage(state, auth.csrf, undefined, reviewed));
 }
 
 /**
@@ -476,22 +494,35 @@ export async function handleVisibilityForm(
   waitUntil?: WaitUntil,
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
 
   const target = String(form.get("visibility") ?? "");
-  const result = await setDocumentVisibilityCore(env, publicId, target, waitUntil);
+  // Sent by the "Make public" button when nothing is published yet: the version
+  // reviewed, or else the one the button named. Absent on a hand-rolled POST,
+  // which keeps the plain flip.
+  const reviewed = Number(form.get("reviewed_version") ?? NaN);
+  const result = await setDocumentVisibilityCore(
+    env,
+    publicId,
+    target,
+    waitUntil,
+    Number.isInteger(reviewed) ? reviewed : undefined,
+  );
   if (!result.ok) {
     const msg =
       result.code === "invalid_visibility"
         ? "Invalid visibility value."
         : result.code === "scripted_version_requires_promote"
           ? `Not made public: nothing is published and the current version v${result.version} is scripted. Review it, then publish a version from the version history below first.`
-          : "Document not found.";
-    const status =
-      result.code === "not_found" ? 404 : result.code === "scripted_version_requires_promote" ? 409 : 400;
-    return finishManage(publicId, env, authz, { kind: "err", message: msg }, status);
+          : result.code === "version_conflict"
+            ? `Not made public: the document changed after you opened this page. The current version is now v${result.version}. Review it, then try again.`
+            : "Document not found.";
+    const status = result.code === "not_found" ? 404 : result.code === "invalid_visibility" ? 400 : 409;
+    // Keep the reviewed version on the page that comes back. Restamping it with
+    // the newer one would let a second click publish what was just refused.
+    return finishManage(publicId, env, authz, { kind: "err", message: msg }, status, reviewed);
   }
   const msg =
     result.visibility === "public"
@@ -512,7 +543,7 @@ export async function handleSlugForm(
   env: Env,
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
 
@@ -562,7 +593,7 @@ export async function handleTagsForm(
   env: Env,
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
 
@@ -573,7 +604,7 @@ export async function handleTagsForm(
     .split(",")
     .map((t) => t.trim())
     .filter((t) => t.length > 0);
-  const result = await setDocumentTagsCore(env, publicId, tags);
+  const result = await setDocumentTagsCore(env, publicId, tags, { kind: "operator" });
   if (!result.ok) {
     return finishManage(publicId, env, authz, { kind: "err", message: "Document not found." }, 404);
   }
@@ -594,13 +625,13 @@ export async function handleStatusForm(
   env: Env,
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
 
   const status = String(form.get("status") ?? "");
   const supersededBy = String(form.get("superseded_by") ?? "").trim();
-  const result = await setDocumentStatusCore(env, publicId, status, supersededBy || null);
+  const result = await setDocumentStatusCore(env, publicId, status, supersededBy || null, { kind: "operator" });
   if (!result.ok) {
     let msg: string;
     let httpStatus: number;
@@ -608,6 +639,10 @@ export async function handleStatusForm(
       case "not_found":
         msg = "Document not found.";
         httpStatus = 404;
+        break;
+      case "reserved_document": // agents only, so unreachable from this form
+        msg = "This document is maintained by the deployment.";
+        httpStatus = 403;
         break;
       case "invalid_status":
         msg = "Invalid status value.";
@@ -644,7 +679,7 @@ export async function handleRestoreForm(
   ctx: ExecutionContext,
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
 
@@ -738,7 +773,7 @@ export async function handlePromoteForm(
   waitUntil?: WaitUntil,
 ): Promise<Response> {
   if (!PUBLIC_ID_RE.test(publicId)) return notFound();
-  const form = await req.formData();
+  const form = await readForm(req);
   const authz = await authorizeOperatorForm(req, env, form);
   if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
 
@@ -768,6 +803,22 @@ export async function handlePromoteForm(
   });
 }
 
+/** POST /d/:public_id/manage/notes — `action=add|resolve|delete`. Not `/notes`:
+ *  that path is the JSON API, whose cookie door wants X-CSRF-Token. */
+export async function handleNotesForm(
+  publicId: string,
+  req: Request,
+  env: Env,
+  waitUntil: WaitUntil,
+): Promise<Response> {
+  if (!PUBLIC_ID_RE.test(publicId)) return notFound();
+  const form = await readForm(req);
+  const authz = await authorizeOperatorForm(req, env, form);
+  if (!authz.ok) return manageResultCard(publicId, authz.status, { kind: "err", message: authz.message });
+  const r = await applyNotesForm(env, publicId, form, waitUntil);
+  return finishManage(publicId, env, authz, { kind: r.ok ? "ok" : "err", message: r.message, draft: r.draft }, r.status);
+}
+
 /** Human-readable success line for a slug change, by which transition occurred. */
 function slugSuccessMessage(r: SetSlugOk): string {
   if (r.slug === null) {
@@ -793,11 +844,12 @@ async function finishManage(
   authz: { ok: true; via: "bearer" } | { ok: true; via: "cookie"; csrf: string },
   notice: ManageNotice,
   status = 200,
+  reviewed?: number,
 ): Promise<Response> {
   if (authz.via === "cookie") {
     const state = await loadManageState(env, publicId);
     if (!state) return manageResultCard(publicId, 404, { kind: "err", message: "Document not found." });
-    return manageResponse(renderManagePage(state, authz.csrf, notice), status);
+    return manageResponse(renderManagePage(state, authz.csrf, notice, reviewed), status);
   }
   return manageResultCard(publicId, status, notice);
 }
@@ -812,7 +864,7 @@ function manageHtmlDoc(title: string, body: string): string {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 body{font:14px/1.5 system-ui,sans-serif;margin:0;padding:48px 24px;color:#222;background:#fafafa}
-.card{max-width:520px;margin:0 auto;background:#fff;border:1px solid #e5e5e5;border-radius:8px;padding:28px}
+.card{max-width:760px;margin:0 auto;background:#fff;border:1px solid #e5e5e5;border-radius:8px;padding:28px}
 h1{font-size:18px;margin:0 0 4px;font-weight:600}
 .sub{font-size:13px;color:#777;margin:0 0 8px;word-break:break-word}
 h2{font-size:14px;margin:0 0 8px;font-weight:600}
@@ -850,13 +902,20 @@ table.vers .pub{color:#1d4f8a;font-weight:600;font-size:12px}
 table.vers .nosrc{color:#999;font-size:12px}
 table.vers .client{color:#999;font-size:12px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 table.vers td:nth-child(7){white-space:normal;max-width:170px;overflow:hidden;text-overflow:ellipsis}
+table.vers .review{font-size:12px}
 table.vers .prof{color:#999;font-size:12px}
 table.vers .prof.scripted{color:#7a5c12;background:#fdf6e3;border:1px solid #ecd9a0;border-radius:3px;padding:1px 6px;font-weight:600}
+/* The actions (Publish / Restore) stay in view however far the table scrolls
+   sideways: nine nowrap columns don't fit the card, and the buttons this
+   page's own warnings point at must never sit behind a scrollbar. */
+table.vers th:last-child,table.vers td:last-child{position:sticky;right:0;background:#fff;box-shadow:-1px 0 0 #eee}
+table.vers th:last-child{background:#fafafa;z-index:1}
 table.vers form{display:inline;margin:0 6px 0 0}
 table.vers form:last-child{margin-right:0}
 button.link-restore,button.link-publish{padding:4px 11px;font-size:12px}
 button.link-publish{background:#1d4f8a;border-color:#1d4f8a}
 button.link-publish.scripted{background:#8a5a00;border-color:#8a5a00}
+${NOTES_PANEL_CSS}
 </style>
 </head>
 <body>
@@ -890,7 +949,7 @@ ${body}
  */
 function renderVersionHistory(state: ManageState, csrf: string): string {
   const rows = state.versions
-    .map((ver) => {
+    .map((ver, i) => {
       const when = escapeHtml(formatCreatedAt(ver.created_at));
       const tRaw = ver.title ? normalizeTitleForDisplay(ver.title) : "";
       const t = escapeHtml(tRaw.length > 0 ? tRaw : "(untitled)");
@@ -934,8 +993,15 @@ function renderVersionHistory(state: ManageState, csrf: string): string {
       const clientCell = ver.author_client_id
         ? `<span class="client" title="OAuth client that authorized this write">${escapeHtml(ver.author_client_id)}</span>`
         : "";
+      // Newest first, so the row below is the version this one replaced.
+      const review = versionReviewLinks(
+        state.publicId,
+        ver.version_no,
+        state.versions[i + 1]?.version_no ?? null,
+        state.publishedVer,
+      );
 
-      return `<tr><td><a class="mono" href="${viewHref}">v${ver.version_no}</a></td><td>${when}</td><td>${t}</td><td>${sizeKb}</td><td>${profileCell}</td><td>${badges}</td><td>${clientCell}</td><td>${publishBtn}${restoreBtn}</td></tr>`;
+      return `<tr><td><a class="mono" href="${viewHref}">v${ver.version_no}</a></td><td>${when}</td><td>${t}</td><td>${sizeKb}</td><td>${profileCell}</td><td>${badges}</td><td>${clientCell}</td><td class="review">${review}</td><td>${publishBtn}${restoreBtn}</td></tr>`;
     })
     .join("");
   const count = state.versions.length;
@@ -951,8 +1017,12 @@ function renderVersionHistory(state: ManageState, csrf: string): string {
       ? `<p class="notice err">No version is published — the public page has nothing to serve. Publish one below.</p>`
       : `<p class="hint">No version is published yet. Publishing one decides what the open web sees the moment this document is made public.</p>`;
   } else if (state.publishedVer !== state.currentVer) {
+    const review =
+      state.currentVer === null
+        ? ""
+        : ` <a href="${diffHref(state.publicId, state.publishedVer, state.currentVer)}">Review changes</a>`;
     pubLine = isPublic
-      ? `<p class="notice err">Readers see <b>v${state.publishedVer}</b>. <b>v${state.currentVer}</b> is newer and is <b>not</b> visible to them.</p>`
+      ? `<p class="notice err">Readers see <b>v${state.publishedVer}</b>. <b>v${state.currentVer}</b> is newer and is <b>not</b> visible to them.${review}</p>`
       : `<p class="hint"><b>v${state.publishedVer}</b> is the published version — that's what goes live when this document is made public, not the newer <b>v${state.currentVer}</b>.</p>`;
   }
 
@@ -965,15 +1035,15 @@ function renderVersionHistory(state: ManageState, csrf: string): string {
       (v) => v.script_profile === "scripted" && (state.publishedVer === null || v.version_no > state.publishedVer),
     );
   const scriptedLine = pendingScripted
-    ? `<p class="notice warn">A newer version is <b>scripted</b>. Publishing it (<b>Publish scripted</b>) runs its sandboxed JavaScript for every anonymous visitor — review it first via <b>View</b>.</p>`
+    ? `<p class="notice warn">A newer version is <b>scripted</b>. Publishing it (<b>Publish scripted</b>) runs its sandboxed JavaScript for every anonymous visitor — review it first via the links in the <b>Review</b> column.</p>`
     : "";
 
   return `<section>
 <h2>Version history</h2>
-<p>${count} version${plural}. <b>View</b> opens that version (operator-only). <b>Publish</b> makes it the version the public page serves — a pointer move, no new version is written. <b>Restore</b> re-publishes that version's content and title/description as a NEW version — the current custom link and tags are kept. <b>Client</b> names the OAuth client whose grant authorized the write, when one did — blank for your own writes, for a static <code>awh_</code> key, and for versions written before this was recorded. Older bytes stay in R2 until the document is revoked.</p>
+<p>${count} version${plural}. <b>View</b> opens that version (operator-only). <b>Review</b> shows what it changed, and its source as plain text. <b>Publish</b> makes it the version the public page serves — a pointer move, no new version is written. <b>Restore</b> re-publishes that version's content and title/description as a NEW version — the current custom link and tags are kept. <b>Client</b> names the OAuth client whose grant authorized the write, when one did — blank for your own writes, for a static <code>awh_</code> key, and for versions written before this was recorded. Older bytes stay in R2 until the document is revoked.</p>
 ${pubLine}
 ${scriptedLine}
-<div class="vers-wrap"><table class="vers"><thead><tr><th>Version</th><th>When</th><th>Title</th><th>Size</th><th>Profile</th><th>State</th><th>Client</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+<div class="vers-wrap"><table class="vers"><thead><tr><th>Version</th><th>When</th><th>Title</th><th>Size</th><th>Profile</th><th>State</th><th>Client</th><th>Review</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
 </section>`;
 }
 
@@ -1040,7 +1110,7 @@ ${outHtml}
 
 /** The full management page: visibility toggle, slug editor, status, tags, link
  *  graph, version history (publish + restore), revoke. */
-function renderManagePage(state: ManageState, csrfToken: string, notice?: ManageNotice): string {
+function renderManagePage(state: ManageState, csrfToken: string, notice?: ManageNotice, reviewed?: number): string {
   const safeId = escapeHtml(state.publicId);
   const titleRaw = state.title ? normalizeTitleForDisplay(state.title) : "";
   const subtitle = escapeHtml(titleRaw.length > 0 ? titleRaw : "(untitled)");
@@ -1056,7 +1126,6 @@ function renderManagePage(state: ManageState, csrfToken: string, notice?: Manage
   // "public" exposes is the promoted version, not whatever an agent wrote last,
   // and an operator reading this page shouldn't have to infer that.
   const visTarget = isPrivate ? "public" : "private";
-  const visButton = isPrivate ? "Make public" : "Make private";
   const visState = isPrivate
     ? "<b>Private</b> — hidden from the open web. You and your agents can open it; the public URL returns 404 to anyone else."
     : state.publishedVer !== null
@@ -1104,12 +1173,38 @@ function renderManagePage(state: ManageState, csrfToken: string, notice?: Manage
     : stagedScripted
       ? `\n<p class="notice warn">Making this public will serve <b>v${state.publishedVer} (scripted)</b> — its sandboxed JavaScript runs for every anonymous visitor.</p>`
       : "";
+  // Going public with nothing published publishes the current version, so the
+  // form names a version and the core refuses if that isn't the current one. It
+  // names the version the operator came from reviewing, when there is one: an
+  // agent may have written a newer one since, and nobody has read that.
+  const publishesCurrent = isPrivate && state.publishedVer === null && state.currentVer !== null;
+  const currentVer = state.currentVer ?? 0;
+  const reviewedVer =
+    reviewed !== undefined && Number.isSafeInteger(reviewed) && reviewed >= 1 && reviewed <= currentVer
+      ? reviewed
+      : currentVer;
+  const reviewedField = publishesCurrent
+    ? `\n<input type="hidden" name="reviewed_version" value="${escapeHtml(String(reviewedVer))}">`
+    : "";
+  const newerWarn =
+    publishesCurrent && reviewedVer < currentVer
+      ? `\n<p class="notice warn"><b>v${currentVer} is newer than the v${escapeHtml(String(reviewedVer))} you reviewed.</b> <a href="${diffHref(state.publicId, reviewedVer, currentVer)}">Review what changed</a> before making this document public.</p>`
+      : "";
+  // The button names the version readers would get.
+  const goesPublic = state.publishedVer ?? state.currentVer;
+  const visButton = !isPrivate
+    ? "Make private"
+    : stagedScripted
+      ? `Make public (scripted v${state.publishedVer})`
+      : goesPublic === null
+        ? "Make public"
+        : `Make public (publishes v${goesPublic})`;
   const visForm = unstagedScripted
     ? ""
     : `<form method="POST" action="/d/${state.publicId}/visibility">
 <input type="hidden" name="csrf_token" value="${csrf}">
-<input type="hidden" name="visibility" value="${visTarget}">
-<button type="submit">${stagedScripted ? `Make public (scripted v${state.publishedVer})` : visButton}</button>
+<input type="hidden" name="visibility" value="${visTarget}">${reviewedField}
+<button type="submit">${visButton}</button>
 </form>`;
 
   // Slug: current link + a text field (prefilled). The HTML pattern mirrors the
@@ -1151,10 +1246,10 @@ function renderManagePage(state: ManageState, csrfToken: string, notice?: Manage
 
   const body = `<h1>Manage <span class="mono">${safeId}</span></h1>
 <p class="sub">${subtitle}</p>
-${noticeHtml}
+${noticeHtml}${renderNotesAlert(state.notes)}
 <section>
 <h2>Visibility</h2>
-<p>${visState}</p>${visWarn}${scriptedVisWarn}
+<p>${visState}</p>${visWarn}${scriptedVisWarn}${newerWarn}
 ${visForm}
 </section>
 <section>
@@ -1184,6 +1279,7 @@ ${statusForm}
 <button type="submit">Save tags</button>
 </form>
 </section>
+${renderNotesPanel(state.publicId, state.currentVer, csrf, state.notes, notice?.draft)}
 ${renderLinkGraph(state)}
 ${renderVersionHistory(state, csrf)}
 <section class="danger">
@@ -1201,8 +1297,8 @@ ${renderVersionHistory(state, csrf)}
 
 /** Sign-in prompt for a non-cookie caller of the manage page. Discloses no
  *  document state (rendered without a DB hit). */
-function renderManageSignin(publicId: string): string {
-  const loginHref = escapeHtml(`/login?next=${encodeURIComponent(`/d/${publicId}/manage`)}`);
+function renderManageSignin(publicId: string, reviewed?: number): string {
+  const loginHref = escapeHtml(`/login?next=${encodeURIComponent(manageHref(publicId, reviewed))}`);
   const body = `<h1>Sign in to manage</h1>
 <p>Managing a document (visibility, custom link, revoke) needs an operator browser session.</p>
 <p><a class="btn" href="${loginHref}">Sign in</a></p>

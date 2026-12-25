@@ -130,9 +130,12 @@ class CliResult {
 /// under the working directory (so `-o <file>` passes path confinement without
 /// mutating the process CWD, which is global and shared with other suites).
 class CliSandbox {
-  CliSandbox({Map<String, String> extraEnv = const {}})
-      : dir = _tempUnderCwd(),
-        _extraEnv = extraEnv;
+  CliSandbox({
+    Map<String, String> extraEnv = const {},
+    Set<String> withoutEnv = const {},
+  })  : dir = _tempUnderCwd(),
+        _extraEnv = extraEnv,
+        _withoutEnv = withoutEnv;
 
   /// The base URL the stub environment configures. Nothing ever resolves it —
   /// the injected adapter answers first — but it must be a well-formed absolute
@@ -141,6 +144,10 @@ class CliSandbox {
 
   final Directory dir;
   final Map<String, String> _extraEnv;
+
+  /// Variables to leave unset. Not the same as setting one to `''`: an empty
+  /// `SLOPCAFE_KEY` shadows a profile's key, an absent one doesn't.
+  final Set<String> _withoutEnv;
 
   static Directory _tempUnderCwd() {
     final parent = Directory('.dart_tool/slopcafe_cli_tests')
@@ -157,7 +164,7 @@ class CliSandbox {
         'SLOPCAFE_BASE': baseUrl,
         'SLOPCAFE_KEY': 'awh_test',
         ..._extraEnv,
-      };
+      }..removeWhere((k, _) => _withoutEnv.contains(k));
 
   /// Absolute-ish path of [name] inside the sandbox (relative to the CWD, which
   /// is what a caller would type).
@@ -176,7 +183,12 @@ class CliSandbox {
   /// Run the CLI once. [reply] answers the requests the command makes; the
   /// default answers nothing (any request is reported as an unstubbed 599, so a
   /// command that unexpectedly hits the wire fails loudly rather than silently).
-  Future<CliResult> run(List<String> args, {ReplyHandler? reply}) async {
+  /// [terminal] makes the captured stdout pose as a terminal.
+  Future<CliResult> run(
+    List<String> args, {
+    ReplyHandler? reply,
+    bool terminal = false,
+  }) async {
     final calls = <Call>[];
     final dio = Dio(
       BaseOptions(
@@ -192,6 +204,7 @@ class CliSandbox {
       dio: dio,
       stdoutSink: out,
       stderrSink: err,
+      stdoutIsTerminal: terminal,
     );
     // `--no-color` keeps the captured prose free of ANSI wherever the parsed
     // globals are consulted. (The sinks strip escapes anyway, because the

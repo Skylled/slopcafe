@@ -36,9 +36,22 @@ routes you to that detail; it does not supersede it.
 | Authentication or authorization | `src/auth.ts`, `src/access.ts`, `src/session.ts`, `src/oauth.ts` | matching unit tests plus `docs/security-model.md` |
 | API response shape or error code | `src/contract.ts` | `src/openapi.ts`, `test/contract.test.mjs`, regenerate `openapi.json` when needed |
 | Backup/restore | `src/backup-format.ts`, then `src/backup.ts` | `test/backup-format.test.mjs`, `test/e2e/backup-restore.sh` |
-| Sanitization or HTML→Markdown conversion | `sanitizer/src/lib.rs`, `sanitizer/src/markdown.rs` | `sanitizer/tests/`, `skills/publishing.md`, `docs/security-model.md` |
+| Which host answers what; per-document origins; capability tokens | `src/serve-content.ts`, `src/content-origin.ts`, `src/content-cap.ts` | `docs/design/content-domain-design.md`, `test/content-origin.test.mjs`, `test/content-cap.test.mjs`, `test/serve-content.test.mjs`, `test/e2e/content-domain.sh` |
+| Scripted documents in the viewer (link bridge, response bar, runtime prelude; live or preview) | `src/viewer-bridge.ts`, `src/serve-shell.ts`, `src/script-review.ts`; CSPs in `src/serve-policy.ts` | `test/viewer-bridge.test.mjs`, `test/script-review.test.mjs`, `test/e2e/scripted-docs.sh`, `test/e2e/scripted-agents.sh`, `npm run test:browser` |
+| The placeholder a credentialed byte read gets for a scripted version | `src/script-withhold.ts` | `test/script-withhold.test.mjs`, `test/e2e/script-profile.sh` |
+| The anonymous Markdown twin (`.md`, `Accept: text/markdown`) or `/llms.txt` | `src/serve-markdown.ts`, `src/markdown-twin.ts`, `src/converted-cache.ts`, `src/llms-txt.ts` | `src/served-version.ts`, `test/markdown-twin.test.mjs`, `test/converted-cache.test.mjs`, `test/e2e/markdown-twin.sh` |
+| Version diff, or the operator's review pages | `src/document-diff.ts` over `src/diff.ts`; `src/serve-diff.ts`, `src/manage-diff.ts`, `src/review-html.ts` | `docs/design/version-diff-design.md`, `test/diff.test.mjs`, `test/review-html.test.mjs`, `test/review-pages.test.mjs`, `test/e2e/diff.sh` |
+| Document notes and saved responses | `src/document-notes.ts`; doors in `src/notes-http.ts`, `src/notes-panel.ts`, `src/mcp-tools/add-document-note.ts` | `src/note-input.ts`, migration 0023, `docs/design/document-notes-design.md`, `test/notes.test.mjs`, `test/e2e/notes.sh` |
+| Math | `sanitizer/src/math.rs` | `docs/design/math-support-design.md`, `test/math.test.mjs`, `test/e2e/math.sh` |
+| The installable skill or the plugin bundle | `skills/slopcafe/SKILL.md`; `plugin.json`, `mcp.json` | `test/agent-skill.test.mjs`, `test/agent-plugin.test.mjs`, `docs/agent-plugin.md` |
+| The command-line client | `cli/lib/src/` | `cli/README.md`, `docs/design/cli-design.md`, `cli/test/` |
+| Sanitization or HTML→Markdown conversion | `sanitizer/src/lib.rs`, `sanitizer/src/markdown.rs` | `sanitizer/tests/` (incl. `conformance.rs`), `test/sanitizer-conformance.test.mjs` (release WASM), `skills/publishing.md`, `docs/security-model.md` |
 
 ## Runtime flow
+
+When `CONTENT_ORIGIN` is set, `src/serve-content.ts` sees every request first and
+answers the content hosts itself; only the app host goes further. Otherwise it
+passes everything through.
 
 `src/index.ts` is the Worker entry point. It classifies the request and delegates
 to narrowly scoped transport modules. HTTP and MCP writes converge on the same
@@ -73,6 +86,7 @@ APIs are split the same way — `admin-agents` / `admin-documents` /
 - Repository behavior and implementation invariants: `CLAUDE.md`.
 - Runtime response/data schemas and error codes: `src/contract.ts`.
 - HTTP operations: `src/openapi.ts`; `openapi.json` is generated output.
+- Which version the anonymous web sees: `src/served-version.ts`.
 - MCP tool names and presets: `src/mcp-toolset.ts`.
 - Database shape: ordered files under `migrations/`.
 - Static authoring/sanitization contract: `skills/publishing.md` plus the Rust
@@ -81,9 +95,9 @@ APIs are split the same way — `admin-agents` / `admin-documents` /
 
 ## Generated files
 
-Do not hand-edit `openapi.json`, `src/generated/platform-docs.ts`, or files
-under `src/generated/docs/`. Use `npm run build:openapi` or
-`npm run build:docs`, then commit the resulting artifacts with their source.
+Do not hand-edit `openapi.json`, `src/generated/platform-docs.ts`, files under
+`src/generated/docs/`, or `skills/slopcafe/references/publishing-guide.md`. Use
+`npm run build:openapi`, `npm run build:docs` or `npm run build:skill`, then commit the resulting artifacts with their source.
 
 The Dart API client under `cli/lib/api/` is also generated; follow the three-pin
 procedure in `CLAUDE.md` when intentionally updating it.
@@ -94,3 +108,7 @@ Run `npm run typecheck` and `npm test` for every structural move. Then run the
 specific E2E script named by `CLAUDE.md` whenever the change crosses a D1/R2,
 OAuth/MCP, CORS, publication, audit, or backup boundary. A source-only move is
 not exempt when tests inspect source placement or generated documentation.
+
+After touching a CSP, a sandbox or the viewer bridge, also run
+`npm run test:browser`. It needs Playwright and prints `SKIP` without it, which is
+not a pass.

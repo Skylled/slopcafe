@@ -24,7 +24,7 @@
 #
 # Reads OPERATOR_TOKEN from .dev.vars and mints a throwaway agent + key. It
 # writes to the LOCAL D1/R2 only, and never echoes a secret.
-B=http://localhost:8787
+B=http://localhost:${PORT:-8787}
 OP=$(grep -E '^OPERATOR_TOKEN=' "$(git rev-parse --show-toplevel)/.dev.vars" | cut -d= -f2- | tr -d '"'"'"'')
 [ -n "$OP" ] || { echo "FATAL: no OPERATOR_TOKEN in .dev.vars"; exit 1; }
 
@@ -60,7 +60,7 @@ echo "== doc $ID published =="
 # use it: a stored-state claim should not be mediated by a projection that can
 # change. D1 is the authority; HTTP is used only for behaviour.
 col() { # col <public_id> <column>
-  npx wrangler d1 execute META --local --json \
+  npx wrangler d1 execute META --local ${E2E_PERSIST_TO:+--persist-to "$E2E_PERSIST_TO"} --json \
     --command "select $2 as v from documents where public_id = '$1'" 2>/dev/null \
     | jq -r '.[0].results[0].v'
 }
@@ -173,6 +173,54 @@ ck "an unknown publication value is rejected" "400" \
   "$(curl -sS -o /dev/null -w '%{http_code}' "$B/d?publication=stale" -H "authorization: Bearer $KEY")"
 ck "  ...as bad_request" "bad_request" \
   "$(curl -sS "$B/d?visibility=world" -H "authorization: Bearer $KEY" | jq -r '.error')"
+
+# --- 11b. "Make public" publishes the version that was on the page, or nothing --
+# The manage page is opened at v1, an agent writes v2, then the operator clicks.
+RID=$(curl -sS -X POST "$B/d" -H "authorization: Bearer $KEY" -H 'content-type: text/html' \
+  --data-binary '<p>REVIEWED BODY</p>' | jq -r '.public_id')
+JAR=$(mktemp)
+curl -sS -o /dev/null -c "$JAR" --data-urlencode "operator_token=$OP" --data-urlencode 'next=/' "$B/login"
+field() { curl -sS -b "$JAR" "$B/d/$RID/manage" | grep -o "name=\"$1\" value=\"[^\"]*\"" | head -1 | sed 's/.*value="//;s/"$//'; }
+CSRF=$(field csrf_token); SEEN=$(field reviewed_version)
+ck "the manage page names the version it shows" "1" "$SEEN"
+curl -sS -o /dev/null -X PUT "$B/d/$RID" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'if-match: *' \
+  --data-binary '<p>UNREVIEWED BODY</p>'
+flip() { curl -sS -o /dev/null -w '%{http_code}' -b "$JAR" -X POST "$B/d/$RID/visibility" \
+  --data-urlencode "csrf_token=$CSRF" -d visibility=public -d "reviewed_version=$1"; }
+ck "a write after the page was opened refuses the flip" "409 private null" \
+  "$(flip "$SEEN") $(col "$RID" visibility) $(col "$RID" published_ver)"
+ck "reviewing again publishes exactly that version" "200 public 2" \
+  "$(flip "$(field reviewed_version)") $(col "$RID" visibility) $(col "$RID" published_ver)"
+
+# Reviewed v1 on the review page, then v2 arrives before the return to Manage.
+RID=$(curl -sS -X POST "$B/d" -H "authorization: Bearer $KEY" -H 'content-type: text/html' \
+  --data-binary '<p>REVIEWED BODY</p>' | jq -r '.public_id')
+BACK=$(curl -sS -b "$JAR" "$B/d/$RID/manage/diff" | grep -o "/d/$RID/manage?reviewed=[0-9]*" | head -1)
+ck "the review page links back with the version it showed" "/d/$RID/manage?reviewed=1" "$BACK"
+curl -sS -o /dev/null -X PUT "$B/d/$RID" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'if-match: *' \
+  --data-binary '<p>UNREVIEWED BODY</p>'
+SEEN=$(curl -sS -b "$JAR" "$B$BACK" | grep -o 'name="reviewed_version" value="[0-9]*"' | grep -o '[0-9]*')
+ck "Manage still offers only the reviewed version, and the click is refused" "1 409 private null" \
+  "$SEEN $(flip "$SEEN") $(col "$RID" visibility) $(col "$RID" published_ver)"
+rm -f "$JAR"
+
+# --- 11c. the JSON door has the same guard, as `expected_version` -------------
+JID=$(curl -sS -X POST "$B/d" -H "authorization: Bearer $KEY" -H 'content-type: text/html' \
+  --data-binary '<p>REVIEWED BODY</p>' | jq -r '.public_id')
+curl -sS -o /dev/null -X PUT "$B/d/$JID" -H "authorization: Bearer $KEY" -H 'content-type: text/html' -H 'if-match: *' \
+  --data-binary '<p>UNREVIEWED BODY</p>'
+jflip() { curl -sS -o "$TMPJ" -w '%{http_code}' -X POST "$B/admin/documents/$JID/visibility" \
+  -H "authorization: Bearer $OP" -H 'content-type: application/json' -d "$1"; }
+TMPJ=$(mktemp)
+ck "a stale expected_version refuses the JSON flip" "412 precondition_failed 2 1 private null" \
+  "$(jflip '{"visibility":"public","expected_version":1}') $(jq -r '"\(.error) \(.current_version) \(.expected)"' "$TMPJ") $(col "$JID" visibility) $(col "$JID" published_ver)"
+ck "a malformed expected_version is a 400" "400 bad_request" \
+  "$(jflip '{"visibility":"public","expected_version":"2"}') $(jq -r '.error' "$TMPJ")"
+ck "the reviewed version publishes" "200 public 2" \
+  "$(jflip '{"visibility":"public","expected_version":2}') $(col "$JID" visibility) $(col "$JID" published_ver)"
+ck "once something is published the guard no longer applies" "200" \
+  "$(jflip '{"visibility":"public","expected_version":1}')"
+rm -f "$TMPJ"
 
 # --- 12. revoke nulls the pointer --------------------------------------------
 curl -sS -X DELETE "$B/d/$ID" -H "authorization: Bearer $OP" >/dev/null

@@ -6,7 +6,7 @@ is to do that safely, so security reports are genuinely welcome.
 
 Before reporting, it helps to read **[`docs/security-model.md`](docs/security-model.md)** —
 the two-wall architecture (sandboxed iframe + strict CSP at render; ammonia
-allowlist sanitization at write), the assurance layer (the inline sanitizer tests
+allowlist sanitization at write), the separate origins that hold scripted documents, the assurance layer (the inline sanitizer tests
 and the [bypass corpus](sanitizer/tests/bypass_corpus.rs)), and the **explicit
 non-guarantees**. Several things that look like vulnerabilities are deliberate
 design choices; they're listed under [Out of scope](#out-of-scope) below.
@@ -46,6 +46,10 @@ we want to hear about:
   execution, data exfiltration, framing, or redirect-hijack past the iframe
   sandbox + `default-src 'none'` CSP through a flaw in *how we serve* (a weaker
   CSP than documented, a shell/`raw` split mistake, a `frame-ancestors` gap).
+- **A scripted-document escape** — a document's script reaching the app origin, the
+  operator's session, another document's storage, or saving a note without the
+  operator's click; or a scripted version reaching anonymous readers without an
+  operator promote.
 - **Authentication or authorization bypass** — forging or sidestepping an agent
   key or the operator token; reading or overwriting a document without a valid
   credential; flaws in the OAuth Door A flow (consent bypass, `redirect_uri`
@@ -67,6 +71,10 @@ Reports about them will be closed as intended behavior:
 
 - **Browser 0-days / sandbox-escape bugs in the browser itself.** Wall 1 assumes
   the browser honors the sandbox and CSP.
+- **A scripted document sending out what it can already read** (its own content, or
+  what a reader types into it) through WebRTC, connection hints or a hostname, in a
+  browser that ignores `Connection-Allowlist`. Only Chromium 152 and later enforce
+  it. A way past it there is in scope.
 - **CSS-only vectors inside an inline `style="…"` attribute.** Ammonia allowlists
   the `style` attribute but does not parse CSS; such vectors are neutralized by
   Wall 1's `default-src 'none'`, deliberately, not by the sanitizer.

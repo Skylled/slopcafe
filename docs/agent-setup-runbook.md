@@ -326,7 +326,9 @@ curl -s -X POST "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/rulesets/$R
 ```
 
 Free-plan zones get exactly **one** rate limiting rule — that's why `/login` and
-`/register` share this single expression instead of a rule each.
+`/register` share this single expression instead of a rule each. If the plan
+allows a second rule, §13 also recommends a per-IP one on `/d/*` and `/s/*`, for
+the cost of converting public documents to Markdown. Never merge the two.
 
 A separate, optional edge rule — throttling or blocking individual MCP tool
 calls on `/mcp` via the SEP-2243 `Mcp-Method`/`Mcp-Name` headers, not a
@@ -373,7 +375,8 @@ A malformed value degrades that platform's route back to the plain 404 rather
 than erroring the deploy — if the curl above still 404s after redeploying,
 recheck the value against
 [`cloudflare-setup.md` §14](cloudflare-setup.md#14-app-links--universal-links-optional),
-which has the exact format (and where to find each value) in detail.
+which has the exact format (and where to find each value) in detail. Tell the
+operator that `.md` document addresses may open the app too.
 
 ## Phase 9d — per-document content origins (optional, operator decision)
 
@@ -426,7 +429,7 @@ Uncomment `CONTENT_ORIGIN = "https://slopcafe.tech"`, then:
 ```sh
 npm run deploy
 curl -s "$BASE/healthz" | jq .content_origin
-# expect: {"mode":"multi","reason":null,"app_origin":"https://slopcafe.com","content_origin":"https://slopcafe.tech"}
+# expect: {"mode":"multi","reason":null,"app_origin":"https://slopcafe.com","content_origin":"https://slopcafe.tech","document_scripts":false}
 ```
 
 **If it fails:** `"mode":"invalid"` names a `reason` — fix that value, or
@@ -439,6 +442,20 @@ Run the §15.4 curl checks and hand the operator the browser checklist there
 renders in Chrome/Firefox/Safari, third-party framing refused, no `/cdn-cgi/`
 injection, WAF/rate-limit blocking, the cookie-bombing test). Report each
 result; the browser items are the operator's to tick.
+
+**Scripted documents (§15.5) are a separate decision, and the operator's alone.**
+Don't offer to turn them on as part of setup. If the operator asks, have them read
+§15.5 first: the isolation is verified in Chromium only. Then, with every check
+above passing, set `ALLOW_DOCUMENT_SCRIPTS = "true"` under `[vars]` and:
+
+```sh
+npm run deploy
+curl -s "$BASE/healthz" | jq .content_origin.document_scripts
+# expect: true
+```
+
+**If it fails:** `false` means the value isn't exactly `"true"` or `"mode"` isn't
+`"multi"`. Setting it back to `"false"` and redeploying is the rollback.
 
 ## When something fails
 

@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Skylled / Kyle Bradshaw
 // SPDX-License-Identifier: Apache-2.0
 
+import 'package:args/args.dart';
+
 import '../../api/api.dart';
+import '../script_profile.dart';
 
 /// A bracketed `[private, deprecated, revoked]` suffix for a listing row, or
 /// `''` when the document is a plain live public active doc. Shared so `list`,
@@ -17,6 +20,14 @@ import '../../api/api.dart';
 /// Silent on a private document however the numbers look: nothing anonymous can
 /// read it, so `published_ver` has no effect there and flagging it would be
 /// noise on the common case.
+///
+/// Open notes are flagged per side. "for agents" is the one this CLI's holder
+/// can act on: somebody asked for something and nobody has answered.
+///
+/// `scripted` marks a document whose CURRENT version carries live script;
+/// `static` is the default and stays silent. When readers are served an older
+/// version under a DIFFERENT profile, that profile is named beside it —
+/// publishing would change whether the page runs code, not just its text.
 String statusFlags({
   required String visibility,
   required String status,
@@ -24,21 +35,38 @@ String statusFlags({
   String? supersededBy,
   int? publishedVer,
   int? currentVer,
+  String? currentProfile,
+  String? publishedProfile,
+  int notesForAgent = 0,
+  int notesForOperator = 0,
 }) {
   final flags = <String>[];
   if (revoked) flags.add('revoked');
   if (visibility == 'private') flags.add('private');
+  if (currentProfile == ScriptProfiles.scripted) flags.add('scripted');
   if (!revoked &&
       visibility == 'public' &&
       publishedVer != null &&
       currentVer != null &&
       publishedVer != currentVer) {
-    flags.add('readers see v$publishedVer');
+    final profile =
+        publishedProfile != null && publishedProfile != currentProfile
+        ? ' ($publishedProfile)'
+        : '';
+    flags.add('readers see v$publishedVer$profile');
   }
   if (status != 'active') {
     flags.add(supersededBy != null ? '$status→$supersededBy' : status);
   }
+  if (notesForAgent > 0) flags.add('notes: $notesForAgent open for agents');
+  if (notesForOperator > 0) flags.add('notes: $notesForOperator open for the operator');
   return flags.isEmpty ? '' : '  [${flags.join(', ')}]';
+}
+
+/// The wire value of `--open-notes agent|operator` (shared by `list`/`search`).
+String? openNotesParam(ArgResults args) {
+  final side = args['open-notes'] as String?;
+  return side == null ? null : 'for_$side';
 }
 
 /// One human-readable line for a [DocumentListing] row: id, version, title,
@@ -53,6 +81,10 @@ String listingLine(DocumentListing d) {
     supersededBy: d.supersededBy,
     publishedVer: d.publishedVer,
     currentVer: d.currentVer,
+    currentProfile: d.currentScriptProfile,
+    publishedProfile: d.publishedScriptProfile,
+    notesForAgent: d.openNotesForAgent,
+    notesForOperator: d.openNotesForOperator,
   );
   return '${d.publicId}  $ver  ${d.title ?? '(untitled)'}$slug$flags';
 }
@@ -141,6 +173,10 @@ String hitBlock(SearchHit h) {
     supersededBy: h.supersededBy,
     publishedVer: h.publishedVer,
     currentVer: h.currentVer,
+    currentProfile: h.currentScriptProfile,
+    publishedProfile: h.publishedScriptProfile,
+    notesForAgent: h.openNotesForAgent,
+    notesForOperator: h.openNotesForOperator,
   );
   final score = h.score.toStringAsFixed(4);
   final b = StringBuffer()

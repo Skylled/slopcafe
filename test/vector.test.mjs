@@ -15,6 +15,7 @@
 import {
   MAX_CHUNKS,
   chunkEmbedInputs,
+  withoutScriptBlocks,
   chunkVectorId,
   chunkVectorIdRange,
   collapseChunksToDocs,
@@ -164,6 +165,30 @@ checkJson(
   chunkEmbedInputs(null, null, "# Title\nIntro para.\n\n## Section\nMore text."),
   ["# Title\nIntro para.\n\n## Section\nMore text."],
 );
+
+// ----- a scripted document's code stays out of the embeddings ---------------
+
+checkJson(
+  "script and data blocks are dropped, prose and controls kept",
+  chunkEmbedInputs(null, null, "# Calc\n\n[input number #a default=5]\n\n```json #rates\n{\"a\":1}\n```\n\nMiddle.\n\n````js\nf(`x`);\n\n```\n````\n\nEnd.\n"),
+  ["# Calc\n\n[input number #a default=5]\n\nMiddle.\n\nEnd."],
+);
+checkJson("a code-only body leaves just the head", chunkEmbedInputs("T", null, "```js\ngo()\n```\n"), ["T"]);
+check("blocks inside a quote or list are dropped", withoutScriptBlocks("> a\n\n> ```text #x\n> 1\n> ```\n\n  ```js\n  b\n  ```\nz"), "> a\n\n\nz");
+{
+  // Static documents: a <pre> has no info string, so nothing may change — even
+  // when its content looks like a script block.
+  const same = (label, md) => check(`static text untouched: ${label}`, withoutScriptBlocks(md), md);
+  same("plain fence", "a\n\n```\nlet x;\n```\n\nb\n");
+  same("a sample containing a js fence", "````\n```js #x\nlet x;\n```\n````\n\nb\n");
+  same("an unclosed look-alike", "```js\nno close\n");
+  same("inline code", "use ```` ```js ```` here\n");
+}
+{
+  const t = performance.now();
+  withoutScriptBlocks("```js\n".repeat(200_000));
+  check("unclosed fences don't go quadratic", performance.now() - t < 2000, true);
+}
 
 // ----- long docs: multiple chunks, head ONLY in chunk 0 ---------------------
 

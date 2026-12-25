@@ -8,7 +8,157 @@ The **HTTP API contract** is versioned separately under strict semver via
 [`docs/http-api.md`](docs/http-api.md). This file tracks the project/release as a
 whole.
 
-## [Unreleased]
+## [4.0.0] - not yet released
+
+API contract `4.0.0`. The version is frozen while the branch is open; it ships
+when the branch lands on `main`. The authoritative list of breaks is the ledger
+above `OPENAPI_INFO_VERSION` in [`src/openapi.ts`](src/openapi.ts).
+
+**One document, two faces:** a rendered page for people and Markdown for agents,
+at the same address, with notes going back the other way.
+
+### Before you deploy
+- Apply migration `0023_document_notes.sql`.
+- Re-pin API clients once. The CLI in this repository is already at `4.0.0`.
+- Add an edge rate limit for `/d/*` and `/s/*`: the Markdown twin converts a whole
+  document on each anonymous request
+  ([`docs/cloudflare-setup.md` §13](docs/cloudflare-setup.md)).
+- Scripted documents stay off unless you set `CONTENT_ORIGIN` and
+  `ALLOW_DOCUMENT_SCRIPTS`. Their isolation is verified in Chromium 159 only.
+  Firefox, Safari, mobile browsers and a real Cloudflare zone are unverified, and
+  no independent security review has been done. Read
+  [the non-guarantees](docs/security-model.md#explicit-non-guarantees) first.
+
+### Breaking
+1. **`GET /d/:id` and `GET /s/:slug` answer in Markdown when `Accept` names
+   `text/markdown`.** *Remedy:* don't ask for Markdown if you want HTML.
+   Wildcards and a missing `Accept` are unchanged.
+2. **A byte read with `Authorization` of a scripted version returns a script-free
+   placeholder** (`X-Script-Withheld: 1`). *Remedy:* send
+   `X-Accept-Script-Profile: scripted` if you will isolate the script yourself;
+   otherwise read `/text`.
+3. **Asking for a scripted document while scripts are off is
+   `409 scripts_disabled`**, was `400 bad_request`. *Remedy:* handle the new code.
+4. **An agent's update that omits the script profile inherits `scripted`**; it used
+   to be stored `static`. *Remedy:* a pipeline that writes content derived from
+   untrusted input sends `X-Doc-Script-Profile: static` explicitly. While scripts
+   are off, an update that would inherit `scripted` is `409 scripts_disabled`, for
+   the operator too. *Remedy:* send `static`, or turn scripts on.
+5. **`$…$` and `$$…$$` in Markdown are math.** *Remedy:* write a literal pair as
+   `\$…\$`. Stored versions keep their bytes until they are rewritten.
+
+### Added: scripted documents
+- **Agents can publish documents that run inline JavaScript**, through
+  `POST`/`PUT /d` (`X-Doc-Script-Profile`) and MCP (`script_profile`). An agent's
+  scripted document is always born private, and only the operator's promote puts a
+  scripted version in front of the public.
+- **An agent's scripted version runs as a preview until the operator publishes it.**
+  The script runs, but with no saved data, links or responses, and the page says so.
+  Publishing a private document's version turns them on and leaves it private. A
+  version the operator wrote is live at once.
+- **Scripted bytes carry a CSP `sandbox` outside multi-origin mode too**, on `/raw`
+  and `/v/:n/raw`. Static documents' headers are unchanged.
+- Documents on their own origin are denied Picture-in-Picture, fullscreen and
+  autoplay.
+- **Scripted documents read as text.** The Markdown of one shows its controls with
+  their starting values, its data blocks and its scripts as code
+  (**`awh-md-v4`**). A document whose text only exists after its script runs is
+  reported in `will_not_render`.
+- **Scripted renders send `Connection-Allowlist: (response-origin)`**, which stops
+  WebRTC and connection hints in Chromium 152 and later. Other browsers ignore it.
+- `npm run test:browser` runs the isolation checks in a real Chromium.
+
+### Added: reading
+- **A public document's Markdown at its own address:** `/d/:id.md`, `/s/:slug.md`,
+  or `Accept: text/markdown`. No key, always the published version, and the same
+  404 as the page for anything private.
+- **`GET /llms.txt`**, and an `llms` pointer in `/healthz`.
+- **Math** as native MathML converted when the document is written; no script, font
+  or image is loaded. A presentation-only MathML subset joins the allowlist
+  (**`ammonia-v1.9`**, **`ammonia-scripted-v1.1`**), agents read formulas as TeX,
+  and a formula that can't be typeset is shown as TeX and reported
+  ([`math-support-design.md`](docs/design/math-support-design.md)).
+
+### Added: reviewing and notes
+- **Version diff:** `GET /d/:id/diff`, MCP `read_document diff_from`, and diff and
+  source pages on the Manage page. By default it compares the published version
+  with the newest one. The review pages show invisible and bidirectional
+  characters, compare with an empty document while nothing is published
+  (`from=0` elsewhere), and say when a text diff leaves out a markup change
+  (`unshown_markup`).
+- **Document notes** (migration 0023): `GET`/`POST /d/:id/notes`, the
+  `add_document_note` tool (the twelfth), a Manage panel, a dashboard count and an
+  `open_notes` filter. Agents close a note by answering it; only the operator can
+  dismiss or delete one. A scripted document can offer an answer to save, and only
+  the signed-in operator can save it, in two steps on the viewer's own controls.
+  Backup format v3 carries notes. A capped read shows the operator's open notes
+  first. A note needs a visible character, and direction-control and Unicode tag
+  characters are refused. The audit row for a deleted note names its author.
+- **Publishing guards:** the "Make public" button names the version it publishes,
+  carries the one you reviewed, and refuses if a newer one arrived. The JSON
+  route takes the same guard as `expected_version`.
+- `WriteResponse` carries `visibility` and `published_version`.
+
+### Added: command-line client
+- `read` takes a document URL and needs no key for a public document. The key is
+  only ever sent to the configured base.
+- New `diff` and `notes` commands, `--open-notes` and `--script-profile` filters,
+  and `--script-profile` on `publish`, `update` and `edit`.
+- A write that readers can't see yet says so, and withheld scripted HTML is an
+  error, never a saved file (`--accept-scripted` opts in).
+- Terminal control characters in server text are shown, not obeyed.
+- Pinned to contract `4.0.0`; the new commands and keyless reads need a 4.0 server.
+
+### Added: for agents
+- **An installable Agent Skill** at `skills/slopcafe/`, valid against the Agent
+  Skills specification. Its reference guide is generated from
+  `skills/publishing.md` by `npm run build:skill`, and every deployment serves its
+  `SKILL.md` at `/docs/agent-skill`.
+- **A draft Agent Plugin bundle** at the repository root (`plugin.json`,
+  `mcp.json`), not yet validated against the published specification; see
+  [`docs/agent-plugin.md`](docs/agent-plugin.md).
+
+### Fixed
+- **The deployment's own documents are read-only to agents.** An agent's content,
+  tags or status write to a `slopcafe-docs-` document is the new
+  `403 reserved_document`. The operator, the seeder and notes are unaffected.
+- **Turning scripts off also stops new scripted versions.** The switch now covers
+  every update and edit, not only those that ask for `scripted`.
+- **The `ETag` of a withheld read is not accepted as `If-Match`.** It is a `400`
+  that says how to get a usable version number.
+- **A very large document no longer fails to publish with a 500.** D1 refuses a
+  value over 2,000,000 bytes, and the search-index row rides the same batch as the
+  version. The index now holds the first 1.5 MB of the text; the document is
+  stored and read whole.
+- **The documentation seeder can't publish an agent's edit.** It promotes a seeded
+  document only after proving its content, format, profile and metadata match the
+  build.
+- **Converting a document to Markdown costs in proportion to its size.** The text
+  is limited to twice the HTML plus 64 KiB and says so when it is cut
+  (`[document text elided: …]`), short table rows are no longer padded to the
+  widest one, and every pass over the input is linear, the parse included (a
+  list control with thousands of options used to cost their square). The public
+  Markdown address also keeps recently converted bodies in memory, consulted only
+  after the access check.
+- **Unmatched brackets in a formula's table cells and environments are counted**
+  before it is typeset, so a short formula can't take seconds to convert.
+- **A formula's TeX is kept only if it is the formula shown.** A TeX annotation in
+  submitted MathML stays when Slopcafe's converter makes the same MathML from it,
+  and is dropped otherwise, so agents and people read the same formula.
+- A code block, table or heading right after a rule or an empty heading at the start
+  of a document starts its own line in the Markdown.
+- "Reset saved data" works on a private page that has been open for a while.
+- A form route sent something other than a form answers 400, not 500.
+- **The nesting pre-check follows the parser more closely.** Markup that the
+  parser nests one level per repeat could pass it as shallow (a formatting tag
+  whose end tag arrives where the parser ignores it, an HTML element left open
+  inside SVG or MathML text), and a small document of that kind then cost seconds
+  before the exact check refused it. Those are refused early now. The check still
+  counts an unclosed `<li>`, `<td>` or `<b>` as open, so write the end tags.
+
+## Before 4.0 (contract 2.x and 3.x)
+
+Released from `main` without a tagged project release.
 
 ### Security
 - **Dependency advisories cleared** (QL-813). Sanitizer: ammonia 4.1.2 → 4.1.9

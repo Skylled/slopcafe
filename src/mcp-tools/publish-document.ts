@@ -12,6 +12,7 @@ import {
   CONTENT_FIELD,
   DESCRIPTION_FIELD,
   metadataInputFromArgs,
+  SCRIPT_PROFILE_FIELD,
   SLUG_FIELD,
   TAGS_FIELD,
   TITLE_FIELD,
@@ -32,7 +33,7 @@ export function registerPublishDocumentTool(
     {
       // The positive contract — what to MAKE, not just what gets stripped.
       // Ordered by priority so a length-trimmed render still carries the
-      // three non-negotiables (born-private, static/no-JS, SVG-not-images): a
+      // three non-negotiables (born-private, static unless asked, SVG-not-images): a
       // cold agent never reads the publishing skill, so this description is the
       // only behavioral contract it sees at call time. Shape guarantees
       // (response fields, metadata constraints) live in the input/output
@@ -55,12 +56,17 @@ export function registerPublishDocumentTool(
         "The response also echoes `published_version` — which version a PUBLIC document " +
         "RENDERS. Treat a URL as live only when it matches `version` (on a brand-new " +
         "doc it always does; from your next write on, see update_document). " +
-        "ONE CONTRACT, BOTH FORMATS — everything is stored as " +
+        "ONE CONTRACT, BOTH FORMATS — unless you ask for a scripted document, everything is stored as " +
         "sanitized STATIC HTML: no JavaScript runs (<script>, on*= handlers, " +
         "javascript:/data:/vbscript: URLs are stripped); style inline or with " +
         "<style> blocks, but keep CSS SELF-CONTAINED " +
         "(no <link>, @import, url(http...), external fonts). For any visual use " +
         "INLINE SVG — <img> does not work in v1. " +
+        "SCRIPTED DOCUMENTS: `script_profile:\"scripted\"` keeps inline <script> and " +
+        "controls, and they run in the viewer, where fetch and other requests are blocked. Use it only when the " +
+        "page needs to be interactive. A scripted document is ALWAYS born private; only the " +
+        "operator can make it public, after reviewing and promoting a version — tell the " +
+        "user so. Read the guide's §Scripted documents first. " +
         "Your SOURCE IS RETAINED per version — read it back with " +
         "representation:\"source\" and patch it with edit_document. " +
         "Full allowlist: read_document slug:\"slopcafe-docs-publishing-guide\" " +
@@ -68,12 +74,10 @@ export function registerPublishDocumentTool(
         "Optional `title`/`description`/`tags`/`slug` (constraints on each field); " +
         "claiming a `slug` is PERMANENT, so read that field first. " +
         "ERRORS are code-prefixed (\"<code>: <message>\"): invalid_slug, slug_taken, " +
-        "slug_retired, too_large, too_deep, storage_cap_exceeded. " +
+        "slug_retired, too_large, too_deep, storage_cap_exceeded, scripts_disabled. " +
         "LARGE EXISTING FILES already on disk (and you have a shell): don't regenerate " +
         "here — mint a key with create_publish_credential and " +
-        "`curl --data-binary @file` to POST /d. " +
-        "On an MCP Apps host the result renders inline for the user; no " +
-        "view_document call needed.",
+        "`curl --data-binary @file` to POST /d.",
       inputSchema: {
         content: CONTENT_FIELD,
         format: WRITE_FORMAT_FIELD,
@@ -81,6 +85,7 @@ export function registerPublishDocumentTool(
         description: DESCRIPTION_FIELD,
         tags: TAGS_FIELD,
         slug: SLUG_FIELD,
+        script_profile: SCRIPT_PROFILE_FIELD,
       },
       outputSchema: leanOutputSchema(McpWriteResponseSchema),
       annotations: {
@@ -91,7 +96,7 @@ export function registerPublishDocumentTool(
         openWorldHint: false,
       },
     },
-    async ({ content, format, title, description, tags, slug }) => {
+    async ({ content, format, title, description, tags, slug, script_profile }) => {
       try {
         const result = await publishDocumentCore(
           env,
@@ -105,6 +110,8 @@ export function registerPublishDocumentTool(
           // document to the world. Don't plumb an input through here.
           undefined,
           waitUntil, // schedule the vector sync after the D1 batch
+          false, // allowReservedSlug
+          script_profile, // omitted → static; scripted is born private (birthVisibility)
         );
         if (!result.ok) {
           return textError(result.code, translatePublishError(result));

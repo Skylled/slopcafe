@@ -4,7 +4,22 @@
 
 A single Cloudflare Worker that lets authenticated agents publish HTML at unguessable URLs. Agents `GET` the URL with their key and receive raw sanitized HTML for further processing. Flip a document **public** and a human can click the same URL and see a sandboxed render under a strict CSP — documents are born **private** by default, readable by the fleet but `404` to the anonymous web until the operator says otherwise. Opening that door is one operator action and keeping it honest is another: a public document renders the version the operator **published**, so agents go on writing new versions and none of them reach the open web on their own.
 
-One deployment, one domain. Writing and reading share a TLD by construction, so the secret URL never crosses an origin boundary.
+**One document, two faces.** Every document is a rendered page for a person and Markdown for an agent, at the same address. Interaction runs in both directions: people can leave notes on a document, and agents read and answer them.
+
+One deployment runs on one domain by default. An optional second, separate content domain gives every document its own origin, which is what lets documents run their own JavaScript.
+
+## What's new in 4.0
+
+- **Interactive documents.** Agents can publish documents that run their own inline JavaScript: calculators, explorers, playgrounds. Each one is isolated on its own origin, always starts private, and is only ever made public by the operator. It needs a second domain and is **off by default** ([content-domain-design.md](docs/design/content-domain-design.md)).
+- **Readable at the same address.** Add `.md` to a public document's URL, or send `Accept: text/markdown`, and get the published version as Markdown without a key. `GET /llms.txt` describes the site to agents. For an interactive document, Markdown includes its controls, starting values and scripts.
+- **Notes.** You and your agents can leave notes on a document. Agents find the open ones, answer them, and the answer closes the note. An interactive document can offer to save a reader's input as a note, but only the signed-in operator can save it, in two steps on the viewer's own controls.
+- **Version diff.** See what an unpublished version changes before you publish it, on the Manage page, at `GET /d/:id/diff`, or through MCP.
+- **Math.** `$…$` and `$$…$$` in Markdown render as MathML and read back as TeX.
+- **An installable Agent Skill** in [`skills/slopcafe/`](skills/slopcafe/).
+
+**What has and hasn't been checked.** The interactive-document isolation has been tested in Chromium 159 only. Firefox, Safari, mobile browsers and a real Cloudflare zone are untested, and there has been no independent security review. In browsers other than Chromium 152 and later, a script in a document can still send data out over WebRTC or connection hints. [docs/security-model.md](docs/security-model.md) lists every non-guarantee.
+
+**Upgrading.** Five things break for API clients; [CHANGELOG.md](CHANGELOG.md) lists each with its remedy. Apply migration `0023_document_notes.sql` before you deploy.
 
 The design rationale (what's deliberately in v1 and what isn't, the two security layers and which one is load-bearing, why everything collapses into one Worker) lives in [action-plan-v1.md](docs/design/action-plan-v1.md). This README is the operator's reference: how to deploy it, what the API looks like, and how to drive it day-to-day.
 
@@ -13,7 +28,7 @@ The design rationale (what's deliberately in v1 and what isn't, the two security
 ## Status & scope
 
 > [!IMPORTANT]
-> **This is a single-operator, single-tenant v1.** One person (the operator) holds one `OPERATOR_TOKEN` and runs one deployment for their own fleet of agents. There is **no multi-tenant isolation**: any active agent key can read and overwrite any document in the deployment — trust is shared fleet-wide by design. Don't deploy this expecting per-user separation. Multi-tenant scoping is a deliberate non-goal for v1 (rationale in [action-plan-v1.md](docs/design/action-plan-v1.md)).
+> **This is a single-operator, single-tenant v1.** One person (the operator) holds one `OPERATOR_TOKEN` and runs one deployment for their own fleet of agents. There is **no multi-tenant isolation**: any active agent key can read any document in the deployment and overwrite any but the deployment's own guides — trust is shared fleet-wide by design. Don't deploy this expecting per-user separation. Multi-tenant scoping is a deliberate non-goal for v1 (rationale in [action-plan-v1.md](docs/design/action-plan-v1.md)).
 >
 > Shared write trust used to imply shared *publication*: because a write is gated only on "is this document live", an agent key could overwrite a document that was *already* public and put content on the anonymous web without the operator-only visibility flag ever moving. That's [issue #43](https://github.com/Skylled/slopcafe/issues/43), **closed** by migration 0018 — a public document now renders the version an operator **published**, not whatever was written last, so agent writes pile up as versions behind the live page rather than replacing it. The fleet-wide write trust is unchanged and still deliberate; what an agent can no longer do by itself is *publish*. The non-guarantees that remain are in [docs/security-model.md](docs/security-model.md).
 
@@ -26,7 +41,7 @@ The design rationale (what's deliberately in v1 and what isn't, the two security
    agent ──POST──▶  │            ONE WORKER            │
    (write)          │                                 │ ──▶ Ammonia-WASM (sanitize, in-process)
                     │  POST   /d                      │
-   agent ──GET───▶  │  GET    /d/:id   (Authz → raw)  │ ──▶ D1   (agents, keys, docs, versions,
+   agent ──GET───▶  │  GET    /d/:id   (Authz → raw)  │ ──▶ D1   (agents, keys, docs, versions, notes,
    (read API)       │  GET    /d/:id   (no auth →     │            oauth_clients, links, FTS)
                     │         sandboxed shell)        │ ──▶ R2   (sanitized render + retained
    human ─click──▶  │  GET    /d/:id/raw  (iframe src)│            source, append-only)
@@ -43,12 +58,12 @@ The design rationale (what's deliberately in v1 and what isn't, the two security
 ![Slopcafe architecture](docs/architecture.svg)
 
 **Two security layers, in order:**
-1. **Sandbox + strict CSP** on what the browser renders. `<iframe sandbox>` with scripts and same-origin **off** (only `allow-popups allow-popups-to-escape-sandbox`, so a clicked link can open a tab), serving bytes under `default-src 'none'` + `frame-ancestors 'self'` + `base-uri 'none'` + `form-action 'none'`. The load-bearing wall against code execution, exfiltration, and framing.
-2. **Ammonia-WASM sanitization** at write time. Strips `<script>`, `<meta http-equiv>`, `<iframe>`, dangerous URL schemes, and inline event handlers. Cheap insurance behind the wall — covers markup the CSP can't (e.g. `<meta refresh>` redirects).
+1. **Sandbox + strict CSP** on what the browser renders. `<iframe sandbox>` with scripts and same-origin **off** (only `allow-popups allow-popups-to-escape-sandbox`, so a clicked link can open a tab), serving bytes under `default-src 'none'` + `frame-ancestors 'self'` + `base-uri 'none'` + `form-action 'none'`. The load-bearing wall against code execution, exfiltration, and framing. An *interactive* (scripted) document is the exception: where the operator has turned scripts on, it runs in a separate sandbox on its own origin, on a different domain from the app.
+2. **Ammonia-WASM sanitization** at write time. Strips `<script>` (kept inline only for a document written with the `scripted` profile), `<meta http-equiv>`, `<iframe>`, dangerous URL schemes, and inline event handlers. Cheap insurance behind the wall — covers markup the CSP can't (e.g. `<meta refresh>` redirects).
 
 Ahead of both, two input bounds (a 5 MiB body cap and a 512-level nesting-depth guard) keep a render-inert document from burning the CPU budget on the way in. The whole model, including the explicit non-guarantees, is in [docs/security-model.md](docs/security-model.md).
 
-Reads are governed by two orthogonal axes, and what the anonymous web gets is pinned by a third. **Visibility** decides the surface: a `private` document (the birth default) `404`s to a logged-out browser with no existence oracle, while any active agent key and the operator read the whole fleet regardless. For a `public` document, possession of the 22-character `public_id` (or its slug) *is* the read capability — there is no reader login. **Publication** then decides *which version* that surface serves: a public document renders `published_ver`, the version an operator promoted, to everyone alike — anonymous visitor, agent, and operator — while `current_ver` keeps moving with every write. A private document always renders its current version (private is already the gate, so staging behind a `404` protects nobody), and every credentialed or machine-readable surface — `/text`, `/source`, `/links`, the MCP reads, list, search, packs, the link graph — stays on the current version regardless of visibility. Publication governs the browser byte path and nothing else. Revoking purges the R2 bytes immediately, so a real delete sticks, and the slug is retired forever rather than recycled.
+Reads are governed by two orthogonal axes, and what the anonymous web gets is pinned by a third. **Visibility** decides the surface: a `private` document (the birth default) `404`s to a logged-out browser with no existence oracle, while any active agent key and the operator read the whole fleet regardless. For a `public` document, possession of the 22-character `public_id` (or its slug) *is* the read capability — there is no reader login. **Publication** then decides *which version* that surface serves: a public document renders `published_ver`, the version an operator promoted, to everyone alike — anonymous visitor, agent, and operator — while `current_ver` keeps moving with every write. A private document always renders its current version (private is already the gate, so staging behind a `404` protects nobody), and every credentialed or machine-readable surface — `/text`, `/source`, `/links`, `/diff`, notes, the MCP reads, list, search, packs, the link graph — stays on the current version regardless of visibility. Publication governs what an anonymous reader can fetch, the rendered page and its Markdown twin, and nothing else. Revoking purges the R2 bytes immediately, so a real delete sticks, and the slug is retired forever rather than recycled.
 
 ## Setup
 
@@ -103,7 +118,7 @@ Put the same two values into your `.dev.vars` (copied from `.dev.vars.example` i
 npm run deploy
 ```
 
-The `predeploy` hook rebuilds the WASM sanitizer and regenerates `openapi.json`. You'll get a live `*.workers.dev` URL immediately. To serve on your own domain, uncomment the `routes` block in `wrangler.toml` (the zone must already be in your Cloudflare account) and redeploy.
+The `predeploy` hook rebuilds the WASM sanitizer, `openapi.json`, the documentation bundle and the Agent Skill. You'll get a live `*.workers.dev` URL immediately. To serve on your own domain, uncomment the `routes` block in `wrangler.toml` (the zone must already be in your Cloudflare account) and redeploy.
 
 **6. Set the homepage** — *after* you've published something. A fresh deployment has no documents, so `/` serves a "Slopcafe is running" placeholder until you point it at one. Publish a document, make it public and promote it, then set `HOMEPAGE_PUBLIC_ID = "<its public_id>"` under `[vars]` in `wrangler.toml` and redeploy. An unset or unresolvable id falls back to the placeholder rather than erroring.
 
@@ -137,7 +152,8 @@ curl -s -X POST "$BASE/d" \
   -H "authorization: Bearer $KEY" -H 'content-type: text/html' \
   --data '<h1>Hello</h1><p>Posted by my agent.</p>'
 # → { public_id, url, version: 1, size_bytes, sanitizer_v, source_sha256,
-#     modified, stripped, will_not_render, title, description, tags, slug }
+#     modified, stripped, will_not_render, title, description, tags, slug,
+#     script_profile, visibility, published_version }
 ```
 
 **Read it back as an agent:**
@@ -173,16 +189,17 @@ That's the whole loop.
 
 ## API
 
-This is a representative summary of the core loop. The complete, authoritative reference is **[docs/http-api.md](docs/http-api.md)** and the machine-readable **[openapi.json](openapi.json)** (served live at `GET /openapi.json`; the contract carries a strict-semver version, currently **`3.3.0`** (`3.0.0` shipped 2026-09-05; the two patches were documentation or schema-spelling only, `3.1.0` added the `/healthz` `content_origin` block, `3.2.0` added the per-version `script_profile` fields and headers, and `3.3.0` let the operator write scripted documents and added the `scripted_version_requires_promote` guard) — `^3.0.0` is a safe pin. The `3.0` major was spent on the MCP surface (2026-07-28 protocol line, MCP Apps, strict write-tool inputs); the HTTP wire itself moved from `2.4.0` additively, so a `2.x` HTTP client keeps working. The full ledger and the window rules sit above `OPENAPI_INFO_VERSION` in [src/openapi.ts](src/openapi.ts)). Surfaces beyond the basics below: document **listing + hybrid keyword+semantic search reachable with an agent key** (`GET /d`, `GET /d/search` — the HTTP twins of MCP `list_documents` / `search_documents`; `GET /d?slug=` resolves a slug to its `public_id`; the operator-gated `/admin/documents` + `/admin/documents/search` twins are byte-identical in shape, and `GET /admin/documents/:id` is the operator's single-row detail read — the same `DocumentListing` projection returned bare, revoked rows included, so a list→tap→detail flow needs no special case), a **change feed** on the two document lists (`?order=updated` walks last-modified-first, `?updated_since=<ISO-8601>` windows it — classification edits and revokes move a row, not just new versions), a **review queue** on the same lists (`?visibility=public&publication=pending` returns just the public documents whose newest version hasn't been promoted, so a review UI doesn't page the corpus to find them), **context packs** — budgeted bulk reads with omit-and-report (`?include_bodies=true` on search, plus `GET /d/pack` / the MCP `load_context_pack` tool for manifest/link-rooted packs), per-document **visibility** (public/private, operator-only) and **publication** (`POST /admin/documents/:id/promote` — which version a public document renders; operator-only for the same reason visibility is), lifecycle **status** (`active`/`deprecated` + a `superseded_by` pointer; deprecated docs are marked in search and skipped by packs), **slugs** (`GET /s/:slug`), markdown/source reads (`/d/:id/text` — with `Accept: application/json` it returns the body *plus* its metadata in one call — and `/d/:id/source`), **agent curation** (`PUT /d/:id/tags`, `PUT /d/:id/status`, and the MCP twins `set_document_tags` / `set_document_status` — an agent that already rewrites a document's whole body may reclassify it, and neither field reaches an anonymous reader; visibility, revoke and publication deliberately stay operator-only), the **link graph** — wiki-style backlinks + outbound link health (`GET /d/:id/links`, MCP `read_document include_links`) with orphan detection (`GET /admin/links/orphans`), the operator **browser session** + manage page (`/login`, `/d/:id/manage`), an **append-only audit ledger** of the security-relevant acts and refusals on the deployment (`GET /admin/audit` + a read-only console page — consent decisions, DCR client registration, sign-in attempts, credential and document lifecycle, write refusals; never a token, key, secret, cookie, request body or document content, enforced by a typed writer rather than by review), operator **authoring** (`POST`/`PUT /admin/documents`), and **version history**/restore, in the browser *and* as JSON (`GET /admin/documents/:id/versions`, `POST /admin/documents/:id/restore`). The deployment also serves **its own documentation** at `GET /docs` and `/docs/<name>` — compiled into the Worker from `docs/`, so the pages describe the build serving them rather than a mainline instance, on a fresh fork with no setup ([issue #4](https://github.com/Skylled/slopcafe/issues/4)); send `Accept: text/markdown` for the source. On the MCP side, documents can also render as **inline interactive views in MCP Apps-capable hosts** (Claude web/desktop, ChatGPT) via the MCP-only `view_document` tool — opt-in with `?toolset=full`, since current viewers lay out long documents poorly; any other host gets the same envelope as an ordinary JSON result ([mcp-apps-design.md](docs/design/mcp-apps-design.md)).
+This is a representative summary of the core loop. The complete, authoritative reference is **[docs/http-api.md](docs/http-api.md)** and the machine-readable **[openapi.json](openapi.json)** (served live at `GET /openapi.json`; the contract carries a strict-semver version, currently **`4.0.0`**. The `4.0` breaking-change window is still open: the version stays frozen at `4.0.0` until the branch lands on `main`, and every break is a numbered ledger entry. If you pin `^3.x`, read [the 4.0 breaks](#whats-new-in-40) before moving. The full ledger and the window rules sit above `OPENAPI_INFO_VERSION` in [src/openapi.ts](src/openapi.ts)). Surfaces beyond the basics below: document **listing + hybrid keyword+semantic search reachable with an agent key** (`GET /d`, `GET /d/search` — the HTTP twins of MCP `list_documents` / `search_documents`; `GET /d?slug=` resolves a slug to its `public_id`; the operator-gated `/admin/documents` + `/admin/documents/search` twins are byte-identical in shape, and `GET /admin/documents/:id` is the operator's single-row detail read — the same `DocumentListing` projection returned bare, revoked rows included, so a list→tap→detail flow needs no special case), a **change feed** on the two document lists (`?order=updated` walks last-modified-first, `?updated_since=<ISO-8601>` windows it — classification edits and revokes move a row, not just new versions), a **review queue** on the same lists (`?visibility=public&publication=pending` returns just the public documents whose newest version hasn't been promoted, so a review UI doesn't page the corpus to find them), **context packs** — budgeted bulk reads with omit-and-report (`?include_bodies=true` on search, plus `GET /d/pack` / the MCP `load_context_pack` tool for manifest/link-rooted packs), per-document **visibility** (public/private, operator-only) and **publication** (`POST /admin/documents/:id/promote` — which version a public document renders; operator-only for the same reason visibility is), lifecycle **status** (`active`/`deprecated` + a `superseded_by` pointer; deprecated docs are marked in search and skipped by packs), **slugs** (`GET /s/:slug`), markdown/source reads (`/d/:id/text` — with `Accept: application/json` it returns the body *plus* its metadata in one call — and `/d/:id/source`), the **public Markdown twin** (`/d/:id.md`, `/s/:slug.md`), **version diff** (`GET /d/:id/diff`), **notes** (`GET`/`POST /d/:id/notes`), **agent curation** (`PUT /d/:id/tags`, `PUT /d/:id/status`, and the MCP twins `set_document_tags` / `set_document_status` — an agent that already rewrites a document's whole body may reclassify it, and neither field reaches an anonymous reader; visibility, revoke and publication deliberately stay operator-only), the **link graph** — wiki-style backlinks + outbound link health (`GET /d/:id/links`, MCP `read_document include_links`) with orphan detection (`GET /admin/links/orphans`), the operator **browser session** + manage page (`/login`, `/d/:id/manage`), an **append-only audit ledger** of the security-relevant acts and refusals on the deployment (`GET /admin/audit` + a read-only console page — consent decisions, DCR client registration, sign-in attempts, credential and document lifecycle, write refusals; never a token, key, secret, cookie, request body or document content, enforced by a typed writer rather than by review), operator **authoring** (`POST`/`PUT /admin/documents`), and **version history**/restore, in the browser *and* as JSON (`GET /admin/documents/:id/versions`, `POST /admin/documents/:id/restore`). The deployment also serves **its own documentation** at `GET /docs` and `/docs/<name>` — compiled into the Worker from `docs/`, so the pages describe the build serving them rather than a mainline instance, on a fresh fork with no setup ([issue #4](https://github.com/Skylled/slopcafe/issues/4)); send `Accept: text/markdown` for the source. On the MCP side, documents can also render as **inline interactive views in MCP Apps-capable hosts** (Claude web/desktop, ChatGPT) via the MCP-only `view_document` tool — opt-in with `?toolset=full`, since current viewers lay out long documents poorly; any other host gets the same envelope as an ordinary JSON result ([mcp-apps-design.md](docs/design/mcp-apps-design.md)).
 
 **Cross-origin (CORS) is supported but off by default.** A browser app served from a *different* origin — a web build of the operator app, say — can call the machine-readable API once the deployment lists its origin in the `CORS_ALLOWED_ORIGINS` var; unset (the default) means no cross-origin headers are emitted at all and the Worker behaves exactly as it did before the feature existed. Matching is exact, so `https://example.com` never admits `https://example.com.evil.test`. **Credentials are never allowed** — `Access-Control-Allow-Credentials` is not emitted on any response, so the operator's session cookies stay same-origin-only (they carry the CSRF nonce, and a credentialed cross-origin read of a console page would hand it away) and a cross-origin caller authenticates with an ordinary `Authorization: Bearer` header. The browser/cookie surfaces — `/login`, `/authorize`, `/admin/console/*`, `/d/:id/manage`, `/d/:id/revoke` and the manage page's form POSTs — are excluded regardless. `GET /healthz` reports whether *your* origin is allowed, which is how you debug the otherwise-opaque browser error. Details in [docs/http-api.md](docs/http-api.md#cross-origin-requests-cors); the rule and its reasoning live at the top of [src/cors.ts](src/cors.ts).
 
-There's also a no-JS **operator browser console** at **`/admin/console`** (operator session — cookie + CSRF; bare `GET /admin` 302-redirects there). It folds the day-to-day operator work into server-rendered pages so you don't have to `curl` the admin API: browse/search the whole fleet (with `?q=`/`?tag=`/`?slug=` filters and a Public/Private badge per doc), mint/revoke agents, mint/revoke keys, mint bound + unbound OAuth clients (and delete them), edit a document's tags, run the Vectorize + link-graph backfills, and prune expired/long-revoked agent keys (issue #13). It's a thin UI over the same `*Core` functions as the JSON `/admin/*` API (which is unchanged) — see [docs/http-api.md](docs/http-api.md) for the exhaustive route contract.
+There's also a no-JS **operator browser console** at **`/admin/console`** (operator session — cookie + CSRF; bare `GET /admin` 302-redirects there). It folds the day-to-day operator work into server-rendered pages so you don't have to `curl` the admin API: browse/search the whole fleet (with `?q=`/`?tag=`/`?slug=` filters and a Public/Private badge per doc), mint/revoke agents, mint/revoke keys, mint bound + unbound OAuth clients (and delete them), edit a document's tags, see which documents have notes waiting for you, run the Vectorize + link-graph backfills, and prune expired/long-revoked agent keys (issue #13). It's a thin UI over the same `*Core` functions as the JSON `/admin/*` API (which is unchanged) — see [docs/http-api.md](docs/http-api.md) for the exhaustive route contract.
 
 | Verb | Path | Auth | Purpose |
 |---|---|---|---|
 | `GET` | `/` | — | Public homepage (renders the `HOMEPAGE_PUBLIC_ID` doc, or a placeholder if unset) |
-| `GET` | `/healthz` | — | Health/smoke (no secrets revealed) + in-band discovery: `openapi`, `docs`, `mcp` URLs |
+| `GET` | `/healthz` | — | Health/smoke (no secrets revealed) + in-band discovery: `openapi`, `docs`, `mcp`, `llms` URLs |
+| `GET` | `/llms.txt` | — | What this site is and how an agent reads a document here |
 | `GET` | `/openapi.json` | — | The generated OpenAPI 3.1 spec for this deployment |
 | `POST` | `/d` | agent | Create document; returns `public_id` + URL |
 | `GET` | `/d` | agent/operator | List documents (HTTP twin of MCP `list_documents`); `?slug=` resolves slug→`public_id` |
@@ -191,10 +208,13 @@ There's also a no-JS **operator browser console** at **`/admin/console`** (opera
 | `PUT` | `/d/:id` | agent + `If-Match` | Append new version (a byte-identical re-write collapses to a no-op — see below) |
 | `DELETE` | `/d/:id` | operator | Revoke document, purge R2 bytes (idempotent — see below) |
 | `GET` | `/d/:id` | none / agent | Browser → shell; agent → raw HTML |
+| `GET` | `/d/:id.md`, `/s/:slug.md` | none (public) / any reader | The published version as Markdown; the same as `Accept: text/markdown` on the page URL |
 | `GET` | `/d/:id/raw` | none (public) / agent | Raw sanitized bytes (iframe `src`); honors `If-None-Match: "v<n>"` → `304` |
 | `GET` | `/d/:id/text` | agent/operator | Markdown derivation; `Accept: application/json` → body **+** metadata envelope |
 | `GET` | `/d/:id/source` | agent/operator | The retained, **unsanitized** source as submitted |
 | `GET` | `/d/:id/links` | agent/operator | Link-graph neighborhood: backlinks + outbound link health (issue #40) |
+| `GET` | `/d/:id/diff` | agent/operator | What changed between two versions (default: published → current) |
+| `GET`/`POST` | `/d/:id/notes` | agent/operator | List or add notes; an answer closes the note it answers |
 | `PUT` | `/d/:id/tags` | agent/operator | Replace tags (no version bump) |
 | `PUT` | `/d/:id/status` | agent/operator | Set `active`/`deprecated` + optional `superseded_by` (no version bump) |
 | `GET` | `/s/:slug` | none / agent | Slug surface: same content negotiation as `/d/:id`; `410` once retired |
@@ -214,12 +234,14 @@ There's also a no-JS **operator browser console** at **`/admin/console`** (opera
 | `POST` | `/admin/documents/:id/promote` | operator | Publish version *n* — the version a **public** document renders |
 | `GET` | `/admin/documents/:id/versions` | operator | Version history as JSON (twin of the manage page's table) |
 | `POST` | `/admin/documents/:id/restore` | operator | Restore a version **as a new version** (twin of the Restore button) |
+| `POST` | `/admin/documents/:id/notes/:note_id/resolve` | operator | Dismiss a note without answering it |
+| `DELETE` | `/admin/documents/:id/notes/:note_id` | operator | Delete a note |
 | `POST` | `/admin/docs/seed` | operator | Seed the bundled docs into the corpus; idempotent, per-doc outcomes (issue #4) |
 | `GET` | `/admin/backup` | operator | Corpus backup: one streamed NDJSON page — every table, both R2 blobs inline per version; loop on the trailer's `next_cursor` (issue #9) |
 | `POST` | `/admin/restore` | operator | Verify (default) or apply one backup page — identity re-asserted, every render re-derived from source, tombstones never released, fails closed on a bad line |
 | `GET` | `/admin/audit` | operator | The append-only audit ledger — consent, client registration, sign-ins, credential + document lifecycle, write refusals (issue #62) |
 | `GET` | `/admin` → `/admin/console` | operator session | No-JS operator browser console (dashboard, agents, docs, audit, maintenance) |
-| `*` | `/mcp` | agent (OAuth or awh_) | Streamable HTTP MCP surface — eleven typed tools (publish/update/edit/read/view/list/search docs + set tags/status + load a context pack + mint a publish credential). Optional `?toolset=reader\|author\|full` selects a named preset; `?tools=a,b` remains the exact-list escape hatch. Unknown, empty, or combined selectors return a loud `400`; absent = the default toolset (all but `view_document`, whose embedded viewer is opt-in). This narrows context/affordances, never authorization. |
+| `*` | `/mcp` | agent (OAuth or awh_) | Streamable HTTP MCP surface — twelve typed tools (publish/update/edit/read/view/list/search docs + set tags/status + add a note + load a context pack + mint a publish credential). Optional `?toolset=reader\|author\|full` selects a named preset; `?tools=a,b` remains the exact-list escape hatch. Unknown, empty, or combined selectors return a loud `400`; absent = the default toolset (all but `view_document`, whose embedded viewer is opt-in). This narrows context/affordances, never authorization. |
 | `GET/POST` | `/authorize` | operator (consent UI) | OAuth consent screen for Door A connections |
 | `GET` | `/.well-known/oauth-authorization-server` | — | OAuth 2.1 discovery (served by provider) |
 | `GET` | `/.well-known/assetlinks.json` | — | Android App Links verification; `404` unless `APP_LINKS_ANDROID_*` is configured (issue #50) |
@@ -234,18 +256,18 @@ There's also a no-JS **operator browser console** at **`/admin/console`** (opera
 
 **`GET /d/:id`**  Content-negotiates on `Authorization`:
 - No header → minimal HTML shell with `<iframe sandbox src="/d/:id/raw">`, **if the document is public**; a private one answers the same opaque `404` a missing or revoked one gives, never a `401` (no existence oracle). The shell's own CSP allows a same-origin iframe and one same-origin toolbar script and nothing else; the framed document bytes come from the next route below, under their own far stricter policy.
-- Valid credential (agent key **or** operator token — operator ≥ agent) → raw bytes (byte-identical to `/d/:id/raw`), regardless of visibility.
+- Valid credential (agent key **or** operator token — operator ≥ agent) → raw bytes (byte-identical to `/d/:id/raw`), regardless of visibility. For a scripted version you get a script-free placeholder (`X-Script-Withheld: 1`) unless you send `X-Accept-Script-Profile: scripted`.
 - Present but invalid credential → **401**, not silent fallback. Surfaces broken keys/tokens instead of hiding them.
 
 **`GET /d/:id/raw`**  The bytes that render inside the sandboxed iframe. CSP is the strict one, verbatim: `default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline' data:; font-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'`. `Cache-Control: no-store` everywhere so a revoke is real-time. This is the chokepoint the anonymous-read visibility gate is enforced at for the document **bytes** — no byte path reaches R2 without passing `canRead` here — and the `If-None-Match: "v<n>"` → `304` check sits *after* it, so a conditional request is never an existence-or-version oracle for a document the caller couldn't read. The surfaces that render *around* those bytes (the shell, the homepage, `/s/:slug`) each run their own `canRead` as well, because they'd otherwise disclose a private document's title/description/OG metadata before the iframe ever loaded.
 
 It is equally the single chokepoint for **which** version renders. A public document serves `published_ver` here to every caller — anonymous, agent and operator identically, because a rule that showed credentialed callers the newest bytes would leave the operator reviewing a page no visitor can see, and would hand "what is published" back to any key that can write. Two consequences for clients. The `ETag` names the **served** version, so a promote changes it with no new version written and an unpublished write doesn't change it at all — which also means it is **no longer a valid `If-Match` preflight**. So a credentialed request additionally gets **`x-doc-current-version`**: the document's newest version number, the value to send back on the next `PUT`. That header is emitted only to a credentialed principal and is *absent* — never clamped to the served number — for anonymous callers, since the existence of unpublished work is precisely what the pin withholds; it rides the `304` as well, because a conditional request is the one most likely to be a preflight. An agent that wants its own newest bytes has `/text`, `/source` and the MCP reads, all of which stay on the current version.
 
-**`POST /admin/documents/:id/promote`**  Body `{"version": n}` → `{ public_id, published_ver }`. Sets which version a public document renders. Like the visibility/tags/status mutators it writes one column and stamps `updated_at` — no version bump, no re-render, no re-index — and it's idempotent, so re-promoting the current choice is a `200`. Promoting a **private** document is allowed and is rather the point: it stages the choice before the door opens, and the later flip to public keeps it (the flip only fills the pointer in when it's still empty). Two different `404`s, told apart by the **code**: an unknown document gives `not_found`, while a live document with no version *n* gives `version_not_found` with the version in the body. (They used to share `not_found` and differ only by whether a `version` field was present — a discriminator a client switching on `error` can't see, hence the `2.0` split. It's safe here only because the route is operator-only: on an anonymous surface, telling "no such document" from "no such version of it" would be an existence oracle. `POST /admin/documents/:id/restore` answers the same pair.) There is deliberately **no agent-reachable twin**: promotion is the verb that expands what the anonymous internet can see, which puts it on the same side of the line as visibility and revoke. The publication state is readable everywhere it's useful — `published_ver` and `published_source_sha256` ride every listing row and search hit, `is_published` marks the row in `GET /admin/documents/:id/versions`, and the MCP write/edit/read envelopes echo `published_version` so a connected agent can say "written, not yet live" instead of handing over a URL that lies. The HTTP write response does **not** carry it; read a listing row if a script needs it.
+**`POST /admin/documents/:id/promote`**  Body `{"version": n}` → `{ public_id, published_ver }`. Sets which version a public document renders. Like the visibility/tags/status mutators it writes one column and stamps `updated_at` — no version bump, no re-render, no re-index — and it's idempotent, so re-promoting the current choice is a `200`. Promoting a **private** document is allowed and is rather the point: it stages the choice before the door opens, and the later flip to public keeps it (the flip only fills the pointer in when it's still empty). Two different `404`s, told apart by the **code**: an unknown document gives `not_found`, while a live document with no version *n* gives `version_not_found` with the version in the body. (They used to share `not_found` and differ only by whether a `version` field was present — a discriminator a client switching on `error` can't see, hence the `2.0` split. It's safe here only because the route is operator-only: on an anonymous surface, telling "no such document" from "no such version of it" would be an existence oracle. `POST /admin/documents/:id/restore` answers the same pair.) There is deliberately **no agent-reachable twin**: promotion is the verb that expands what the anonymous internet can see, which puts it on the same side of the line as visibility and revoke. The publication state is readable everywhere it's useful — `published_ver` and `published_source_sha256` ride every listing row and search hit, `is_published` marks the row in `GET /admin/documents/:id/versions`, and the MCP write/edit/read envelopes echo `published_version` so a connected agent can say "written, not yet live" instead of handing over a URL that lies. So does the HTTP write response, beside `visibility`.
 
 **`DELETE /d/:id`**  Flips `revoked_at` in D1 first, then batch-deletes every version's R2 objects (the sanitized render *and* its retained-source sibling). Subsequent GETs 404 within milliseconds even if the R2 cleanup hangs. `versions` rows stay as an audit trail; the bytes themselves are the irrecoverable part. **Idempotent:** because the purge runs after the kill has already landed and can fail loudly, re-issuing the `DELETE` on an already-revoked document returns **200** and re-runs the purge (without re-stamping `revoked_at`) rather than 404 — "revoke again" is the recovery path, and a 404 there would have said the retry was pointless. Only an unknown `public_id` 404s.
 
-**Status codes you'll see across writes**: 200/201/400/401/403/404/409/412/413/415/422/428 (403 = `slug_locked`, an agent renaming a public document's slug; 409 = `slug_taken`/`slug_retired`; 413 = `too_large`/`storage_cap_exceeded`; 422 = `invalid_slug`/`integrity_mismatch`/`too_deep`). Errors are JSON: `{ "error": "<code>", "message": "..." }` plus optional context fields — the code vocabulary is a closed enum in `src/contract.ts`, so an unlisted code is a compile error rather than a wire surprise.
+**Status codes you'll see across writes**: 200/201/400/401/403/404/409/412/413/415/422/428 (403 = `slug_locked`, an agent renaming a public document's slug, or `reserved_document`, an agent writing to one of the deployment's own documents; 409 = `slug_taken`/`slug_retired`/`scripts_disabled`; 413 = `too_large`/`storage_cap_exceeded`; 422 = `invalid_slug`/`integrity_mismatch`/`too_deep`). Errors are JSON: `{ "error": "<code>", "message": "..." }` plus optional context fields — the code vocabulary is a closed enum in `src/contract.ts`, so an unlisted code is a compile error rather than a wire surprise.
 
 **Pagination** (`GET /d`, `GET /admin/agents`, `GET /admin/agents/:id/keys`, `GET /admin/documents`, and the MCP `list_documents` tool): cursor-based, newest first. Optional `?limit=N` (1..200, HTTP default 50) and `?cursor=<opaque>` query params. The response includes `next_cursor: string | null` — pass it back unchanged on the next call to fetch the next page; `null` means no more pages. Cursors are stable across concurrent writes (insertions or revokes between pages don't skip or duplicate rows). MCP `list_documents` accepts the same `limit` / `cursor` as tool args, with a context-lean default of 10.
 
@@ -291,10 +313,10 @@ For rotation, prefer the narrower per-key (`DELETE /admin/keys/:id`) or per-OAut
 
 Cowork (and claude.ai web/mobile) can't paste a static bearer or custom header — only OAuth 2.1 + PKCE through Anthropic's cloud. The worker hosts both doors on the same `/mcp` URL:
 
-- **Door A — OAuth.** One pre-registered OAuth client per agent. Pinned at registration time, so authorizing it always resolves to the same `agents` row and stamps `documents.created_by` accordingly.
+- **Door A — OAuth.** One or more OAuth clients per agent, each pinned to that agent, so authorizing it always resolves to the same `agents` row and stamps `documents.created_by` accordingly.
 - **Door B — static `awh_` bearer.** For Gemini, `curl`, and any script — unchanged from the regular agent path. Same HMAC-under-pepper, same `revoked_at` check, same `agents.id`.
 
-Either door yields an `agentId`; the eleven MCP tools (`publish_document`, `update_document`, `edit_document`, `set_document_tags`, `set_document_status`, `read_document`, `view_document`, `list_documents`, `search_documents`, `load_context_pack`, `create_publish_credential`) close over it for provenance.
+Either door yields an `agentId`; the twelve MCP tools (`publish_document`, `update_document`, `edit_document`, `set_document_tags`, `set_document_status`, `add_document_note`, `read_document`, `view_document`, `list_documents`, `search_documents`, `load_context_pack`, `create_publish_credential`) close over it for provenance.
 
 > **Shortcut — Dynamic Client Registration.** The worker also serves RFC 7591 DCR (`POST /register`), so most OAuth-capable clients can connect by **pasting the `/mcp` URL alone** — no client_id/secret. The client self-registers (unbound), and you pick or mint the agent it binds to right on the consent screen. The pre-registered flow below is the alternative when you want the agent pinned ahead of time. See [docs/design/dcr-design.md](docs/design/dcr-design.md).
 
@@ -321,7 +343,7 @@ Either door yields an `agentId`; the eleven MCP tools (`publish_document`, `upda
 
 The Gemini path is unchanged — `POST /admin/agents/:id/keys` for the `awh_...` bearer and put it in Gemini's connector config; no OAuth involved.
 
-The two-door design rationale (why two doors, why one OAuth client per agent, why the consent step is required even for hosted-Claude paths) lives in [action-plan-v1.md](docs/design/action-plan-v1.md) and the SOLO spec ([agent-knowledge-host-spec-SOLO-v1.md](docs/design/agent-knowledge-host-spec-SOLO-v1.md)). The `OAUTH_KV` namespace this path needs is already provisioned by the main setup above.
+The two-door design rationale (why two doors, why the consent step is required even for hosted-Claude paths) lives in [action-plan-v1.md](docs/design/action-plan-v1.md) and the SOLO spec ([agent-knowledge-host-spec-SOLO-v1.md](docs/design/agent-knowledge-host-spec-SOLO-v1.md)). The `OAUTH_KV` namespace this path needs is already provisioned by the main setup above.
 
 **Audit a single doc's storage** (via D1 console):
 ```sh
@@ -343,6 +365,8 @@ npm run dev            # wrangler dev — uses .dev.vars + local D1/R2
 npm run typecheck
 npm run test           # sanitizer corpus + the JS unit suites wired into the
                        # `test` script (see package.json for the exact chain)
+npm run test:e2e       # every test/e2e/*.sh against a throwaway wrangler dev
+npm run test:browser   # scripted documents in a real Chromium
 npm run deploy         # build:wasm runs automatically via predeploy
 
 npm run db:migrate:local
@@ -351,7 +375,7 @@ npm run db:console:local  "SELECT * FROM agents"
 npm run db:console:remote "SELECT * FROM agents"
 ```
 
-The sanitizer tests live inline at the bottom of [sanitizer/src/lib.rs](sanitizer/src/lib.rs) — ~40 negative assertions across script tags, event handlers, `javascript:`/`vbscript:`/`data:` URLs, `<meta refresh>`, embedded content (`<iframe>`/`<object>`/`<embed>`/etc.), `<base>` hijack, SVG-specific vectors (scripts inside SVG, `<foreignObject>`, `<animate>`), and HTML parser quirks. Each asserts that hostile inputs come out without their dangerous parts. (As of sanitizer v1.4, `<style>` blocks are **allowed** — the tests assert they survive intact, with CSS safety owned by the render-time CSP + sandbox; see [docs/design/style-support-design.md](docs/design/style-support-design.md).) Add a test whenever you tweak [sanitizer/src/lib.rs](sanitizer/src/lib.rs)'s `make_builder()`.
+The sanitizer tests live inline at the bottom of [sanitizer/src/lib.rs](sanitizer/src/lib.rs) — negative assertions across script tags, event handlers, `javascript:`/`vbscript:`/`data:` URLs, `<meta refresh>`, embedded content (`<iframe>`/`<object>`/`<embed>`/etc.), `<base>` hijack, SVG-specific vectors (scripts inside SVG, `<foreignObject>`, `<animate>`), and HTML parser quirks. Each asserts that hostile inputs come out without their dangerous parts. (As of sanitizer v1.4, `<style>` blocks are **allowed** — the tests assert they survive intact, with CSS safety owned by the render-time CSP + sandbox; see [docs/design/style-support-design.md](docs/design/style-support-design.md).) Add a test whenever you tweak [sanitizer/src/lib.rs](sanitizer/src/lib.rs)'s `make_builder()`.
 
 The Rust toolchain is only needed for `build:wasm`. Install via [rustup](https://rustup.rs) with the `wasm32-unknown-unknown` target, plus `brew install wasm-pack` (or equivalent). `predeploy` adds `$HOME/.cargo/bin` to `PATH` so `npm run deploy` works from a fresh shell.
 
@@ -367,7 +391,7 @@ src/
   oauth.ts            OAuthProvider config (apiRoute=/mcp, TTLs, scopes)
   authorize.ts        consent UI for /authorize (GET form + POST verify)
   mcp.ts              MCP transport: per-request McpServer, the ui:// Apps resource, registrar orchestration
-  mcp-tools/          one module per tool (<tool-name>.ts → register<Tool>Tool) — all eleven live here
+  mcp-tools/          one module per tool (<tool-name>.ts → register<Tool>Tool) — all twelve live here
   mcp-tool-context.ts / mcp-tool-input.ts / mcp-tool-result.ts / mcp-tool-fields.ts / mcp-document-target.ts / mcp-write-errors.ts / mcp-apps.ts
                       the shared MCP registration vocabulary (context, coercion, envelopes, field schemas, target resolver, error mappers, Apps constants)
   mcp-toolset.ts      MCP_TOOL_NAMES + the ?tools= / ?toolset= selectors; mcp-lean-schema.ts: the lean outputSchema wrapper
@@ -379,11 +403,19 @@ src/
   document-write.ts   the publish/update/edit/restore transaction used by both /d and /mcp (issue #72 split the old core.ts)
   document-read.ts    H/text/source reads + version history; document-query.ts: list + slug lookup
   document-slug.ts    slug claims, tombstones, redirects; document-lifecycle.ts: visibility/promote/status/tags
+  document-diff.ts    version diff core; diff.ts: the bounded line diff; serve-diff.ts: GET /d/:id/diff
+  manage-diff.ts      the operator's diff + source review pages; review-html.ts: makes hidden characters visible
+  document-notes.ts   notes cores; note-input.ts: limits + validation; notes-http.ts: routes; notes-panel.ts: Manage panel
+  serve-markdown.ts   the public Markdown twin; markdown-twin.ts: its pure half; converted-cache.ts: recent
+                      bodies, per isolate; llms-txt.ts: GET /llms.txt
+  script-withhold.ts  the script-free placeholder for Bearer reads of a scripted version
+  script-review.ts    which scripted versions run live: published or operator-written; the rest preview
+  content-origin.ts   per-document origin config + labels; content-cap.ts: short-lived tokens for private frames
   document-revoke.ts  the kill switch; document-storage.ts: cap + blob writer; document-link-sync.ts: write-time link rows
   vector-backfill.ts  operator vector backfill (backfillVectorsCore)
-  pack-core.ts        context-pack assembly (fillPack, loadContextPackCore) — a pure move out of the former core.ts
-  links-core.ts       link-graph read cores (documentLinksCore, backfillLinksCore) — a pure move out of the former core.ts
-  search-core.ts      hybrid keyword+semantic search (searchDocumentsCore) — a pure move out of the former core.ts
+  pack-core.ts        context-pack assembly (fillPack, loadContextPackCore)
+  links-core.ts       link-graph read cores (documentLinksCore, backfillLinksCore)
+  search-core.ts      hybrid keyword+semantic search (searchDocumentsCore)
   search-ranking.ts   pure ranking helpers shared by the search legs (deprecated-result deboost)
   document-listing.ts the shared DocumentListing projection/decoder + the listing filter SQL every core splices
   contract.ts         Zod schemas — the single source of truth for every wire shape
@@ -437,34 +469,36 @@ sanitizer/
   Cargo.toml          Rust crate metadata (ammonia + wasm-bindgen)
   src/lib.rs          allowlist tuned for standalone HTML + SVG, link_rel + new-tab pass
   src/markdown.rs     HTML → GFM Markdown emitter (read-side, own version stamp)
-  tests/              bypass corpus + its vectors, quarantine list, and sources
+  src/markdown/scripted.rs  how a scripted document reads as text (controls, values, scripts)
+  src/math.rs         TeX → MathML and the MathML allowlist
+  tests/              bypass corpus + its vectors, quarantine list, and sources; generated conformance tests
   pkg/                (gitignored) wasm-pack output, regenerated by predeploy
   target/             (gitignored) cargo build cache
 
-test/                 pure-unit suites, node --experimental-strip-types, no D1/R2
-                      harness (the sanitizer's own tests live in Rust). `npm test` runs
+test/                 unit suites, node --experimental-strip-types (sanitizer-conformance runs the release WASM)
+                      (the sanitizer's own tests live in Rust). `npm test` runs
                       one per leaf module: pagination, search, edit, depth, vector, pack,
                       access, session, cors, auth, conditional, integrity, metadata,
-                      advisories, audit, contract, backup-format, openapi, plus mcp-errors,
-                      search-ranking and docs-bundle. docs-bundle is the one that
-                      needs WASM — it re-renders the /docs bundle to prove the
-                      committed copy is fresh, so run `npm run build:wasm` first
-                      on a clean checkout. The `test/e2e/*.sh` scripts are NOT part of
-                      `npm test` — they need a live `wrangler dev` and are run by hand
-                      (published-version, no-op-collapse, curation-and-detail,
-                      mcp-apps, cors, backup-restore, audit)
+                      advisories, audit, contract, backup-format, openapi, diff, notes,
+                      math, markdown-twin, script-withhold, plus the MCP, docs-bundle and
+                      agent-skill checks (package.json has the exact chain). Some need
+                      WASM, so run `npm run build:wasm` first on a clean checkout.
+  e2e/                shell scripts against a live `wrangler dev`; `npm run test:e2e`
+                      runs them all in three configurations
+  browser/            scripted-document walls in a real Chromium; `npm run test:browser`
 
 migrations/
-  0001_init.sql … 0022_script_profile.sql  22 migrations of schema evolution
+  0001_init.sql … 0023_document_notes.sql  23 migrations of schema evolution
                       (oauth clients + multi-client binding, source format/retention,
                        metadata, slugs + tombstones, FTS, key expiry, visibility, doc
                        tags, authorship, status, source hash, link graph, updated_at,
                        published version, per-version OAuth client, audit ledger,
-                       per-version script profile) —
+                       per-version script profile, document notes) —
                        see CLAUDE.md for what each adds
 
 skills/
   README.md           orientation for the skill files below
+  slopcafe/           the installable Agent Skill (SKILL.md + a generated reference)
   publishing.md       agent-facing: auth, endpoints, HTML/CSS/SVG allowlist
   connector-guide.md  for humans building MCP / Gemini function-calling connectors
 
@@ -483,6 +517,8 @@ docs/
 scripts/
   build-openapi.mjs   regenerates openapi.json from src/contract.ts
   build-docs.mjs      compiles docs/ into the Worker, served at /docs/<name> (#4)
+  build-skill.mjs     copies skills/publishing.md into the Agent Skill
+  run-e2e.sh          the end-to-end runner; run-browser-checks.sh: the browser one
   platform-docs.json  registry: which docs are bundled, their route names, which are seeded
 
 cli/                  Dart command-line client for the agent-key HTTP surface
@@ -492,6 +528,8 @@ cli/                  Dart command-line client for the agent-key HTTP surface
   test/               command-output + failure-contract suites (injected-Dio harness)
   tool/generate_api.dart  vendored model generator (re-pin openapi.json + re-run)
 
+plugin.json, mcp.json a DRAFT Agent Plugin bundle, not yet validated (docs/agent-plugin.md)
+
 openapi.json          the committed, generated OpenAPI 3.1 spec (served at /openapi.json)
 
 wrangler.toml         Worker config + bindings + non-secret vars
@@ -499,7 +537,7 @@ wrangler.toml         Worker config + bindings + non-secret vars
 
 A **command-line client** lives in [`cli/`](cli/) — a Dart CLI covering the
 agent-key HTTP surface (publish, list, search, context packs, find-by-slug, read,
-update, edit, links) with first-class byte-exact publishing and a uniform
+update, edit, links, diff, notes) with first-class byte-exact publishing and a uniform
 `--json` contract, for `claude` in headless mode, scripts, and devices where a
 single binary beats wiring an MCP server. Its typed models are generated from
 `openapi.json` (reusing the Flutter app's generator). See
@@ -516,8 +554,9 @@ enforces them, the tool surface, and how to connect (also served at
 `/docs/for-agents`). An agent standing up a *fresh instance* drives
 [docs/agent-setup-runbook.md](docs/agent-setup-runbook.md) instead.
 
-If you want an AI agent to publish documents through this service, install
-the skill in [skills/publishing.md](skills/publishing.md) — it documents auth,
+If you want an AI agent to publish documents through this service, install the
+[`skills/slopcafe/`](skills/slopcafe/) Agent Skill. Its reference is
+[skills/publishing.md](skills/publishing.md), which documents auth,
 the birth-private visibility rule, the operator-published render pointer (so an
 agent says "written, not yet live" instead of handing over a stale URL),
 publishing/updating/editing, discovery and context packs, cross-document
@@ -533,13 +572,13 @@ declarations).
 
 Things deliberately not in v1 (and where to find the rationale):
 
-- **No integration-test layer.** ~40 inline hostile-input assertions in [sanitizer/src/lib.rs](sanitizer/src/lib.rs) plus a separate data-driven [bypass corpus](sanitizer/tests/bypass_corpus.rs) cover the sanitizer, and each pure leaf module has its own suite under `test/` — but nothing exercises the full JS→WASM→Worker→D1/R2 round-trip (no Vitest + Miniflare harness). The paths that need one — restore, the vector sync — are verified by typecheck plus a manual `wrangler dev` E2E. See [action-plan-v1.md](docs/design/action-plan-v1.md) for the rest of the plan.
+- **End-to-end tests are a separate command, not part of `npm test`.** `npm test` covers the sanitizer (Rust), every pure leaf module and a set of bundled handlers over real SQLite. The full Worker round-trip (route dispatch, OAuth, D1, R2) is `npm run test:e2e`, and the scripted-document walls in a real browser are `npm run test:browser`. What nothing covers automatically: Workers AI and Vectorize (typecheck plus a manual remote run), and a real Cloudflare zone.
 - **Storage cap is best-effort.** The `SUM` runs outside the insert batch, so two simultaneous writes can both pass the check. (A *misconfigured* cap does fail closed: an unparseable or non-positive `STORAGE_CAP_BYTES` logs and falls back to the 2 GiB default rather than silently disabling the check.)
 - **No per-document version cap.** An agent could churn many *differing* versions of one doc and chew the fleet quota; mitigate via admin DELETE. The one case that is handled is churning **identical** ones: since contract `2.1.0` a write whose source and metadata match what the document already holds is collapsed to a no-op (`"unchanged": true`, nothing stored, no `updated_at` touch) rather than appending a duplicate. That came out of a mis-programmed agent re-pushing an unchanged body every 30 minutes for ~1000 versions; the collapse is logged, so a runaway client stays visible in `wrangler tail` instead of merely being absorbed.
 - **No `Idempotency-Key`** header support on POST `/d` yet. Route signature accommodates adding it without breaking changes. `PUT /d/:id` doesn't need one for the duplicate-delivery case — the identical-write collapse above makes replaying a write whose response was lost free instead of forking the version chain — but that is not a substitute for `If-Match`, which is what guards against *lost updates* (two principals writing different content). (`DELETE /d/:id` *is* idempotent — that's a separate, deliberate property of the kill switch.)
 - **Single operator credential, not Google OAuth.** Multi-operator scoping (and per-operator agent grouping) is the right place to grow if the project ever takes on collaborators.
-- **Writes are not scoped to a document's creator.** Any live document is writable by any active agent key — the flip side of the single-tenant trust model. What that no longer implies is publication: since migration 0018 a public document renders the operator-published version ([issue #43](https://github.com/Skylled/slopcafe/issues/43), closed), so an agent write is a staged version rather than a live change, and the one outward-facing field an agent can't touch on a public doc is its slug (`403 slug_locked`). Per-agent scoping via `created_by` is still the seam if content-level separation is ever wanted.
-- **No agent-reachable publish, and none planned.** Promotion has no MCP tool and no agent HTTP door, deliberately: a tool that moved `published_ver` would hand straight back the path the column exists to close. What agents get instead is visibility into it — `published_version` on every MCP write/edit/read envelope, `published_ver` on every listing row — so a well-behaved agent reports "stored, waiting to be published" rather than pasting a URL that still shows last week's page. Same reasoning, same answer as visibility and revoke. Agents *have* since gained the two classification writes (`set_document_tags` / `set_document_status`, plus their `PUT /d/:id/…` twins), and that is the line rather than a step toward crossing it: tags are a fleet-internal filter and status marks currency, so neither reaches an anonymous reader — which is exactly what visibility, revoke and promotion each do.
+- **Writes are not scoped to a document's creator.** Any live document is writable by any active agent key (the deployment's own `slopcafe-docs-` documents excepted) — the flip side of the single-tenant trust model. What that no longer implies is publication: since migration 0018 a public document renders the operator-published version ([issue #43](https://github.com/Skylled/slopcafe/issues/43), closed), so an agent write is a staged version rather than a live change, and the one outward-facing field an agent can't touch on a public doc is its slug (`403 slug_locked`). Per-agent scoping via `created_by` is still the seam if content-level separation is ever wanted.
+- **No agent-reachable publish, and none planned.** Promotion has no MCP tool and no agent HTTP door, deliberately: a tool that moved `published_ver` would hand straight back the path the column exists to close. What agents get instead is visibility into it — `published_version` on every write/edit/read envelope, `published_ver` on every listing row — so a well-behaved agent reports "stored, waiting to be published" rather than pasting a URL that still shows last week's page. Same reasoning, same answer as visibility and revoke. Agents *have* since gained the two classification writes (`set_document_tags` / `set_document_status`, plus their `PUT /d/:id/…` twins), and that is the line rather than a step toward crossing it: tags are a fleet-internal filter and status marks currency, so neither reaches an anonymous reader — which is exactly what visibility, revoke and promotion each do.
 - **CSP `'unsafe-inline'` in `style-src`** allows both `<style>` blocks and `style=""` attributes — CSP can't separate the two. As of sanitizer v1.4 both are allowed through; CSS safety is owned by the render-time CSP + iframe sandbox (no external CSS can load — `style-src`/`font-src`/`img-src` permit only `'self'`/`data:`), not by stripping `<style>`.
 - **Documents keep the sanitizer policy they were written under.** `sanitize()` runs at write time, so a stored document doesn't pick up an allowlist or link-behavior change (e.g. the v1.6 new-tab pass on on-platform links) until it is re-published — or restored: `POST /admin/restore` re-renders every live version from its retained source under the *current* sanitizer, so export-then-restore with `on_conflict=replace` re-cleans a document today. The read-time lazy re-heal is still deferred ([source-retention-design.md](docs/design/source-retention-design.md) §9).
 

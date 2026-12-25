@@ -9,12 +9,14 @@ import 'package:dio/dio.dart';
 import 'command_base.dart';
 import 'commands/config_cmd.dart';
 import 'commands/curate.dart';
+import 'commands/diff.dart';
 import 'commands/edit.dart';
 import 'commands/find.dart';
 import 'commands/get.dart';
 import 'commands/health.dart';
 import 'commands/links.dart';
 import 'commands/list.dart';
+import 'commands/notes.dart';
 import 'commands/pack.dart';
 import 'commands/publish.dart';
 import 'commands/read.dart';
@@ -30,11 +32,11 @@ import 'output.dart';
 /// debugging "which build is installed?" must not get two different answers.
 /// The constant leads because Dart can't read the pubspec at runtime without a
 /// build step, and `test/version_test.dart` fails the suite if the two drift.
-const cliVersion = '3.0.1';
+const cliVersion = '4.0.0';
 
 /// The API contract version the bundled `lib/api/` model layer was generated
 /// from (kept in `tool/CONTRACT_VERSION`).
-const contractVersion = '3.0.1';
+const contractVersion = '4.0.0';
 
 /// The Slopcafe CLI command runner. Owns the global flags and registers the
 /// agent-key command surface. Implements [HasEnv] (so commands read an
@@ -48,6 +50,7 @@ class SlopcafeRunner extends CommandRunner<int> implements HasEnv, HasCommandIo 
     this.dio,
     this.stdoutSink,
     this.stderrSink,
+    this.stdoutIsTerminal,
   })  : env = env ?? Platform.environment,
       super(
         'slopcafe',
@@ -96,6 +99,8 @@ class SlopcafeRunner extends CommandRunner<int> implements HasEnv, HasCommandIo 
     addCommand(PackCommand());
     addCommand(FindCommand());
     addCommand(LinksCommand());
+    addCommand(DiffCommand());
+    addCommand(NotesCommand());
     addCommand(HealthCommand());
     addCommand(WhoamiCommand());
     addCommand(SpecCommand());
@@ -114,6 +119,9 @@ class SlopcafeRunner extends CommandRunner<int> implements HasEnv, HasCommandIo 
   @override
   final IOSink? stderrSink;
 
+  @override
+  final bool? stdoutIsTerminal;
+
   GlobalOptions _globals = GlobalOptions();
 
   /// The global options parsed during [run], stashed on the runner so the
@@ -130,7 +138,12 @@ class SlopcafeRunner extends CommandRunner<int> implements HasEnv, HasCommandIo 
   /// runner's own streams, so a failure is rendered to the same place a result
   /// would have been.
   Output get output =>
-      Output(_globals, stdoutSink: stdoutSink, stderrSink: stderrSink);
+      Output(
+        _globals,
+        stdoutSink: stdoutSink,
+        stderrSink: stderrSink,
+        stdoutIsTerminal: stdoutIsTerminal,
+      );
 
   @override
   Future<int> run(Iterable<String> args) async {

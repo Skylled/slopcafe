@@ -11,7 +11,7 @@
 
 set -euo pipefail
 
-B="${BASE_URL:-http://localhost:8787}"
+B="${BASE_URL:-http://localhost:${PORT:-8787}}"
 OP=$(grep -E '^OPERATOR_TOKEN=' "$(git rev-parse --show-toplevel)/.dev.vars" | cut -d= -f2- | tr -d '"'"'"'')
 [ -n "$OP" ] || { echo "FATAL: no OPERATOR_TOKEN in .dev.vars"; exit 1; }
 

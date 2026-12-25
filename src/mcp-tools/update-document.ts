@@ -15,6 +15,7 @@ import {
   metadataInputFromArgs,
   NEW_SLUG_FIELD_UPDATE,
   PUBLIC_ID_IDENTITY_FIELD,
+  SCRIPT_PROFILE_FIELD_UPDATE,
   SLUG_IDENTITY_FIELD,
   TAGS_FIELD_UPDATE,
   TITLE_FIELD_UPDATE,
@@ -44,7 +45,7 @@ export function registerUpdateDocumentTool(
         "`public_id` OR `slug` — exactly one. The separate `new_slug` field " +
         "renames or clears the document. " +
         "The body REPLACES the prior " +
-        "version — it does not merge or patch. Same static-HTML contract and `format` " +
+        "version — it does not merge or patch. Same content contract and `format` " +
         "semantics as publish_document; each version retains its OWN source. " +
         "VISIBILITY (echoed, unchanged by this call): documents are " +
         "born PRIVATE — a \"private\" doc's URL 404s for a logged-out human. Updating " +
@@ -59,6 +60,11 @@ export function registerUpdateDocumentTool(
         "Report it as pending — never say a URL is live without checking those two match. A " +
         "private doc always renders your newest version, so this only bites once it is " +
         "public. " +
+        "SCRIPT PROFILE: omitting `script_profile` INHERITS the current version's, so a " +
+        "scripted document stays scripted — pass \"static\" explicitly when the content " +
+        "comes from input you don't control. A deployment with scripts off refuses an " +
+        "inherited \"scripted\" too (`scripts_disabled`): pass \"static\". " +
+        "A scripted version on a PUBLIC document is stored, but readers keep the promoted version until the operator promotes yours. " +
         "CONCURRENCY: pass the version you last saw as " +
         "`expected_version` to get a version conflict (with the actual current " +
         "version) instead of clobbering a doc that changed under you; omit or pass " +
@@ -77,12 +83,11 @@ export function registerUpdateDocumentTool(
         "(\"<code>: <message>\") — also not_found, version_conflict, and slug_locked " +
         "(a PUBLIC document's slug is a reader-facing address, so only the operator may " +
         "change or clear it; the whole update is refused, content included — re-send " +
-        "without `new_slug`). " +
+        "without `new_slug`). reserved_document: the deployment's own `slopcafe-docs-` " +
+        "documents are read-only to agents. " +
         "LARGE EXISTING FILES: prefer the byte-exact HTTP path — " +
         "create_publish_credential, then `curl --data-binary @file` to PUT /d/:id " +
-        "with If-Match; see the publishing guide §update_document. " +
-        "On an MCP Apps host the result renders inline for the user; no " +
-        "view_document call needed.",
+        "with If-Match; see the publishing guide §update_document.",
       // Strict at runtime, not only in the advertised JSON Schema. This is a
       // safety boundary for the 3.0 field rename: Zod's default object parser
       // strips unknown keys, which could otherwise turn the stale 2.x payload
@@ -96,7 +101,7 @@ export function registerUpdateDocumentTool(
           .string()
           .describe(
             "The new content. REPLACES the prior version (no merge/patch). Interpreted " +
-            "per `format`, then sanitized to the static-HTML contract.",
+            "per `format`, then sanitized under the version's script profile.",
           ),
         format: WRITE_FORMAT_FIELD,
         expected_version: coerceInt(
@@ -107,6 +112,7 @@ export function registerUpdateDocumentTool(
         description: DESCRIPTION_FIELD_UPDATE,
         tags: TAGS_FIELD_UPDATE,
         new_slug: NEW_SLUG_FIELD_UPDATE,
+        script_profile: SCRIPT_PROFILE_FIELD_UPDATE,
       }),
       outputSchema: leanOutputSchema(McpWriteResponseSchema),
       annotations: {
@@ -121,7 +127,7 @@ export function registerUpdateDocumentTool(
         openWorldHint: false,
       },
     },
-    async ({ public_id, slug, content, format, expected_version, title, description, tags, new_slug }) => {
+    async ({ public_id, slug, content, format, expected_version, title, description, tags, new_slug, script_profile }) => {
       try {
         const target = await resolveWriteTarget(env, public_id, slug);
         if (!target.ok) return target.error;
@@ -135,6 +141,8 @@ export function registerUpdateDocumentTool(
           format,
           metadataInputFromArgs(title, description, tags, new_slug),
           waitUntil, // re-embed after the D1 batch commits
+          false, // allowReservedSlug
+          script_profile, // omitted → inherit the current version's
         );
         if (!result.ok) {
           return textError(result.code, translateUpdateError(result));

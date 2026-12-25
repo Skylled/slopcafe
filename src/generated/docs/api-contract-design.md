@@ -6,8 +6,8 @@ adds one route — `GET /openapi.json` — and is otherwise wire-invisible; see 
 **partly done**: the in-repo Dart CLI generates its whole model layer off this
 spec (`cli/lib/api/`, from a pinned `cli/tool/openapi.json`), which is the first
 real proof the artifact codegens; the Flutter app is still on hand-written
-models. The contract itself is stable and versioned — **currently `3.3.0`**, under
-strict per-change semver since the `3.0` window closed (§14). Direction chosen by the operator
+models. The contract itself is stable and versioned — **currently `4.0.0`**, in the
+`4.0` breaking-change window (opened 2026-12-24; version frozen until it lands — §14). Direction chosen by the operator
 (2026-06-04): **code-first** — Zod schemas in the Worker are the single source of
 truth, OpenAPI 3.1 is *generated* from them; the **consuming repo picks its own
 client generator** off the published spec (we ship the spec, not a Dart toolchain);
@@ -419,8 +419,9 @@ The API has **no `/v1` prefix** today and this note doesn't add one. Decisions:
   instructive: the `3.0` ledger above `OPENAPI_INFO_VERSION` has **no HTTP
   break** — the major was spent on the MCP surface (2026-07-28 protocol line, MCP
   Apps, strict write-tool input objects), which this document does not model,
-  while the HTTP wire moved `2.4.0` → `3.0.0` additively. Per-change bumping is
-  back; the next break is `4.0.0` and opens its own window.
+  while the HTTP wire moved `2.4.0` → `3.0.0` additively. Per-change bumping
+  came back until the next break opened the `4.0.0` window; its ledger is in the
+  same place.
 - **`2.0.0` — the first MAJOR since launch. SHIPPED: the window closed when `2.0`
   merged to `main` on 2026-07-25.** It was cut on a dedicated breaking-change
   branch where breaks **accumulated under a single major** instead of each taking

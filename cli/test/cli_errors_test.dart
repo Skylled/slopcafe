@@ -185,71 +185,89 @@ void main() {
   // Migration 0018: a write lands on `current_ver`, but a PUBLIC document's URL
   // serves `published_ver`, which only an operator moves. `✓ updated → v7`
   // followed by that URL therefore reads as a claim the CLI cannot make — and
-  // the preflight already holds both numbers.
+  // since contract 4.0.0 the write response states both halves, so the warning
+  // needs no preflight.
   group('the publication gate is reported, not implied', () {
-    test('a write behind an unpublished gate warns with both versions',
-        () async {
-      final file = cli.writeFile('doc.md', '# Hi\n');
-      final r = await cli.run(
-        ['update', 'ABCDEFGHIJKLMNOPQRSTUV', file],
-        reply: routes({
-          // The preflight: readers are on v4, the corpus is on v7.
-          'HEAD /d/ABCDEFGHIJKLMNOPQRSTUV/raw': jsonReply(null, headers: {
-            'etag': ['"v4"'],
-            'x-doc-current-version': ['7'],
-          }),
-          'PUT /d/ABCDEFGHIJKLMNOPQRSTUV':
-              jsonReply(writeOk(publicId: 'ABCDEFGHIJKLMNOPQRSTUV', version: 8)),
-        }),
-      );
-
-      expect(r.exitCode, 0, reason: '$r');
-      expect(r.stdout, contains('v8'));
-      expect(r.stderr, contains('readers still see v4'));
-      expect(r.stderr, contains('stored as v8'));
-      // Names where an operator does it; never implies the CLI can.
-      expect(r.stderr, contains('operator'));
-      expect(r.stderr.toLowerCase(), isNot(contains('--promote')));
-    });
-
-    test('an ordinary private update stays silent (no crying wolf)', () async {
-      // Private serves current_ver, so the two agree and there is nothing to
-      // report. This is the common case; a warning here would train people to
-      // ignore the one above.
-      final file = cli.writeFile('doc.md', '# Hi\n');
-      final r = await cli.run(
-        ['update', 'ABCDEFGHIJKLMNOPQRSTUV', file],
-        reply: routes({
-          'HEAD /d/ABCDEFGHIJKLMNOPQRSTUV/raw': jsonReply(null, headers: {
+    const id = 'ABCDEFGHIJKLMNOPQRSTUV';
+    ReplyHandler put({
+      String visibility = 'public',
+      int? published = 4,
+      int version = 8,
+    }) =>
+        routes({
+          'GET /d/$id/source': jsonReply(sourceOk(version: 7)),
+          'HEAD /d/$id/raw': jsonReply(null, headers: {
             'etag': ['"v7"'],
             'x-doc-current-version': ['7'],
           }),
-          'PUT /d/ABCDEFGHIJKLMNOPQRSTUV':
-              jsonReply(writeOk(publicId: 'ABCDEFGHIJKLMNOPQRSTUV', version: 8)),
-        }),
-      );
+          'PUT /d/$id': jsonReply(writeOk(
+            version: version,
+            visibility: visibility,
+            publishedVersion: published,
+          )),
+        });
 
+    test('a write behind an unpublished gate warns with both versions',
+        () async {
+      final file = cli.writeFile('doc.md', '# Hi\n');
+      // `--force` and `edit` run no preflight, and must warn all the same. So
+      // must the first write to a fully published document (v7 → v8), which a
+      // preflight could not tell from a private one.
+      for (final args in [
+        ['update', id, file],
+        ['update', id, file, '--force'],
+        ['edit', id, '-f', 'Widget', '-r', 'Gadget'],
+      ]) {
+        final r = await cli.run(args, reply: put(published: 7));
+        expect(r.exitCode, 0, reason: '$r');
+        expect(r.stdout, contains('v8'));
+        expect(r.stderr, contains('readers still see v7'));
+        expect(r.stderr, contains('stored as v8'));
+        // Names where an operator does it; never implies the CLI can.
+        expect(r.stderr, contains('operator'));
+        expect(r.stderr.toLowerCase(), isNot(contains('--promote')));
+      }
+    });
+
+    test('an ordinary private update stays silent (no crying wolf)', () async {
+      // Nothing anonymous reads a private document, so there is no gap even
+      // when an older version is staged. This is the common case; a warning
+      // here would train people to ignore the one above.
+      final file = cli.writeFile('doc.md', '# Hi\n');
+      for (final published in [null, 4]) {
+        final r = await cli.run(['update', id, file],
+            reply: put(visibility: 'private', published: published));
+        expect(r.exitCode, 0, reason: '$r');
+        expect(r.stderr, isEmpty);
+        expect(r.stdout, contains('· private'));
+      }
+    });
+
+    test('a public document whose stored version is live is silent', () async {
+      final file = cli.writeFile('doc.md', '# Hi\n');
+      final r = await cli.run(['update', id, file], reply: put(published: 8));
+      expect(r.stderr, isEmpty);
+    });
+
+    test('publish says a private document cannot be opened without a key',
+        () async {
+      final file = cli.writeFile('doc.md', '# Hi\n');
+      final r = await cli.run(['publish', file],
+          reply: routes({'POST /d': jsonReply(writeOk(version: 1), status: 201)}));
       expect(r.exitCode, 0, reason: '$r');
-      expect(r.stderr, isNot(contains('readers still see')));
+      expect(r.stdout, contains('(a 404 to anyone without a key)'));
+      expect(r.stderr, isEmpty);
     });
 
     test('the warning reaches stderr, leaving --json parseable on stdout',
         () async {
       final file = cli.writeFile('doc.md', '# Hi\n');
-      final r = await cli.run(
-        ['--json', 'update', 'ABCDEFGHIJKLMNOPQRSTUV', file],
-        reply: routes({
-          'HEAD /d/ABCDEFGHIJKLMNOPQRSTUV/raw': jsonReply(null, headers: {
-            'etag': ['"v4"'],
-            'x-doc-current-version': ['7'],
-          }),
-          'PUT /d/ABCDEFGHIJKLMNOPQRSTUV':
-              jsonReply(writeOk(publicId: 'ABCDEFGHIJKLMNOPQRSTUV', version: 8)),
-        }),
-      );
+      final r = await cli.run(['--json', 'update', id, file], reply: put());
 
       expect(r.exitCode, 0, reason: '$r');
       expect(r.stdoutJson['version'], 8); // stdout is still one clean object
+      expect(r.stdoutJson['visibility'], 'public');
+      expect(r.stdoutJson['published_version'], 4);
       expect(r.stderr, contains('readers still see v4'));
     });
   });

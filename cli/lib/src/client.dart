@@ -7,8 +7,12 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 
 import '../api/api.dart';
+import 'config.dart';
+import 'doc_ref.dart';
 import 'errors.dart';
 import 'format.dart';
+import 'markdown_twin.dart';
+import 'script_profile.dart';
 
 /// Optional, per-write document metadata. The three-state semantics match the
 /// backend's `X-Doc-*` inheritance contract:
@@ -18,15 +22,30 @@ import 'format.dart';
 ///   * a non-empty value    → the header is sent as-is.
 /// [tags] follows the same rule (`null` omit, `[]` clear, list set).
 class DocMetadata {
-  const DocMetadata({this.title, this.description, this.tags, this.slug});
+  const DocMetadata({
+    this.title,
+    this.description,
+    this.tags,
+    this.slug,
+    this.scriptProfile,
+  });
 
   final String? title;
   final String? description;
   final List<String>? tags;
   final String? slug;
 
+  /// `static` | `scripted`, or `null` to omit the header. There is no clear
+  /// state: every version has a profile, so omission means "the server's
+  /// default" on publish and "inherit" on update.
+  final String? scriptProfile;
+
   bool get isEmpty =>
-      title == null && description == null && tags == null && slug == null;
+      title == null &&
+      description == null &&
+      tags == null &&
+      slug == null &&
+      scriptProfile == null;
 }
 
 /// The result of a credentialed text/raw read: the body plus **every piece of
@@ -42,6 +61,8 @@ class ReadResult {
     this.contentType,
     this.sanitizerVersion,
     this.converterVersion,
+    this.scriptProfile,
+    this.currentScriptProfile,
   });
   final List<int> body;
   final int? version;
@@ -53,6 +74,15 @@ class ReadResult {
   /// `X-Converter-Version` — which HTML→Markdown emitter produced a `/text`
   /// body. Absent on the raw-HTML path (nothing is converted there).
   final String? converterVersion;
+
+  /// `X-Script-Profile` — the profile of the version these bytes came from.
+  /// Null when the response didn't say (a `/text` body, an older server).
+  final String? scriptProfile;
+
+  /// `X-Doc-Current-Script-Profile` — the profile of the document's CURRENT
+  /// version, which on a public document can be ahead of the one served.
+  /// Credentialed HTML reads only.
+  final String? currentScriptProfile;
 
   String get text => utf8.decode(body, allowMalformed: true);
 }
@@ -96,8 +126,13 @@ class ProbeResult {
 /// Every method throws a [CliException] on a non-2xx response (built from the
 /// typed [ApiError] envelope when the body is JSON, else from the status code).
 class SlopcafeClient {
-  SlopcafeClient({required this.baseUrl, this.key, Dio? dio, Duration? timeout})
-    : _dio =
+  SlopcafeClient({
+    required this.baseUrl,
+    this.key,
+    this.withheldKey,
+    Dio? dio,
+    Duration? timeout,
+  }) : _dio =
           dio ??
           Dio(
             BaseOptions(
@@ -147,8 +182,9 @@ class SlopcafeClient {
     final transfer = timeout ?? defaultTransferTimeout;
     _dio.options
       // Set on `.options` (not only in BaseOptions above) so the injected-Dio
-      // path a test uses gets the identical budget — same reasoning as the
-      // headers below.
+      // path a test uses gets the identical host and budget — same reasoning as
+      // the headers below.
+      ..baseUrl = baseUrl
       ..connectTimeout = transfer < defaultConnectTimeout
           ? transfer
           : defaultConnectTimeout
@@ -191,6 +227,9 @@ class SlopcafeClient {
   static const defaultSendTimeout = Duration(seconds: 300);
 
   final String baseUrl;
+
+  /// Why [key] is null although one is configured (see [mergeConfig]).
+  final WithheldKey? withheldKey;
   final String? key;
   final Dio _dio;
 
@@ -216,7 +255,7 @@ class SlopcafeClient {
       integrity: integrity,
       requireAuth: true,
     );
-    return WriteResponse.fromJson(_asMap(res));
+    return _decodeWrite(res);
   }
 
   /// `PUT /d/:id` — append a new version. [ifMatch] is the header value
@@ -239,7 +278,7 @@ class SlopcafeClient {
       requireAuth: true,
       extraHeaders: {'If-Match': ifMatch},
     );
-    return WriteResponse.fromJson(_asMap(res));
+    return _decodeWrite(res);
   }
 
   /// Preflight the **current** version of a document — the version a `PUT`
@@ -262,20 +301,19 @@ class SlopcafeClient {
   /// the `ETag` already *is* the current version, because a private document
   /// always serves its current version and an older backend never served
   /// anything else.
-  /// Both numbers one credentialed `HEAD /d/:id/raw` carries.
   ///
-  /// [current] is what a `PUT` appends to. [served] is what readers actually
-  /// get at the document's URL, and is null when the server did not say — an
-  /// older backend, or an anonymous request, in which cases the ETag already IS
-  /// the current version and there is nothing to diverge.
-  ///
-  /// They differ ONLY on a public document with work the operator has not
-  /// published yet. Returning both is what lets a write report "stored, but not
-  /// what readers see" without a second round trip.
-  Future<({int current, int? served})> versionPointers(String publicId) async {
+  /// [scriptProfile] is the CURRENT version's (what an update omitting
+  /// `--script-profile` starts from); null when the server didn't say. What
+  /// readers are served is not reported here: the write response states
+  /// `visibility` and `published_version` outright.
+  Future<({int current, String? scriptProfile})> currentVersion(
+    String publicId,
+  ) async {
     final res = await _dio.request<void>(
       '/d/$publicId/raw',
-      options: Options(method: 'HEAD', headers: _authHeaders(require: false)),
+      // Required although `/raw` can answer without one: this only ever precedes
+      // a write, which needs the key, so without it there is nothing to ask.
+      options: Options(method: 'HEAD', headers: _authHeaders(require: true)),
     );
     if (res.statusCode == 404) {
       throw CliException(
@@ -290,12 +328,9 @@ class SlopcafeClient {
     // falling through to a confusing "no ETag" message.
     _throwIfError(res);
     // The ETag names the SERVED version; the header names the CURRENT one.
-    // Keep both: taking `header ?? etag` and discarding the other is exactly
-    // how a caller ends up unable to say "stored v7, readers still see v3"
-    // while holding both numbers.
-    final header = parseVersionTag(res.headers.value('x-doc-current-version'));
-    final etag = parseVersionTag(res.headers.value('etag'));
-    final current = header ?? etag;
+    final current =
+        parseVersionTag(res.headers.value('x-doc-current-version')) ??
+        parseVersionTag(res.headers.value('etag'));
     if (current == null) {
       throw CliException(
         'could not read current version of $publicId '
@@ -303,9 +338,10 @@ class SlopcafeClient {
         'pass --if-match "v<n>" or --force explicitly',
       );
     }
-    // Only meaningful when the server sent both; with the header absent the
-    // ETag *is* current, so there is no divergence to report.
-    return (current: current, served: header == null ? null : etag);
+    return (
+      current: current,
+      scriptProfile: res.headers.value(ScriptProfileHeaders.current),
+    );
   }
 
   // --- reads ---------------------------------------------------------------
@@ -322,16 +358,137 @@ class SlopcafeClient {
     return _readBody(path, requireAuth: true, slug: slug, followRedirects: followRedirects);
   }
 
+  /// `GET /d/:id.md` or `GET /s/:slug.md` — the public page as Markdown.
+  ///
+  /// **Never sends the key**, even when one is configured: the point is to get
+  /// exactly what anyone holding the link gets, which is always the PUBLISHED
+  /// version of a public document. With a key the same URL would also answer
+  /// for private documents, and the caller could no longer say which version it
+  /// was looking at.
+  Future<ReadResult> readPublic({
+    String? publicId,
+    String? slug,
+    bool followRedirects = false,
+  }) async {
+    try {
+      return await _readBody(
+        publicId != null ? '/d/$publicId.md' : '/s/$slug.md',
+        requireAuth: false,
+        sendKey: false,
+        slug: slug,
+        followRedirects: followRedirects,
+        versionOf: (_, body) => twinVersion(utf8.decode(body, allowMalformed: true)),
+      );
+    } on CliException catch (e) {
+      // One opaque 404 covers missing, revoked and private alike, so say only
+      // what the CLI knows: it asked as an anonymous reader.
+      if (e.status != 404) rethrow;
+      throw CliException(
+        'no public document at $baseUrl/${publicId != null ? 'd/$publicId' : 's/$slug'}'
+        ' — it may not exist, or it may be private: this read sent no key, and '
+        'private documents always need one '
+        '(${withheldKey?.reason ?? '--key or SLOPCAFE_KEY'})',
+        exitCode: e.exitCode,
+        errorCode: ErrorCode.notFound.wire,
+        status: 404,
+        fields: {
+          'public_id': ?publicId,
+          'slug': ?slug,
+          'hint': 'read anonymously — a private document needs a key',
+        },
+      );
+    }
+  }
+
   /// `GET /d/:id/raw` (by id) or `GET /s/:slug` (by slug) — the sanitized HTML
-  /// bytes. The key is sent when present (needed for a private document). On a
-  /// slug read, [followRedirects] opts into following a retired slug's redirect.
+  /// bytes. The key is sent when present (needed for a private document, and
+  /// for every document on a server that renders from per-document origins). On
+  /// a slug read, [followRedirects] opts into following a retired slug's
+  /// redirect.
+  ///
+  /// A **scripted** version's HTML contains live `<script>`. [acceptScripted]
+  /// sends the opt-in header; without it a server that supports withholding
+  /// answers `200` with a placeholder page, which this method turns into a
+  /// [CliException] — handing it back as a body would save a "please open this
+  /// in the viewer" page under the document's name, with exit 0. A server
+  /// without that support returns the bytes regardless, so callers must still
+  /// check [ReadResult.scriptProfile].
   Future<ReadResult> readRaw({
     String? publicId,
     String? slug,
     bool followRedirects = false,
-  }) {
+    bool acceptScripted = false,
+  }) async {
     final path = publicId != null ? '/d/$publicId/raw' : '/s/$slug';
-    return _readBody(path, requireAuth: false, slug: slug, followRedirects: followRedirects);
+    try {
+      return await _readBody(
+        path,
+        requireAuth: false,
+        slug: slug,
+        followRedirects: followRedirects,
+        extraHeaders: {
+          if (acceptScripted)
+            ScriptProfileHeaders.accept: ScriptProfiles.scripted,
+        },
+        withheld: (res) => _scriptWithheld(
+          res,
+          publicId: publicId,
+          slug: slug,
+          asked: acceptScripted,
+        ),
+      );
+    } on CliException catch (e) {
+      // The 404 is opaque by design, so this can only list what the CLI itself
+      // knows: it sent no key. Both readings are worth naming because the
+      // second is new — a server in multi-origin mode requires a key on /raw
+      // even for a PUBLIC document, which used to be readable without one.
+      if (key != null || e.status != 404 || publicId == null) rethrow;
+      throw CliException(
+        'no such document: $publicId — or it needs a key and none was '
+        'sent: private documents always do, and on a server that '
+        'renders documents from their own origins so does the HTML of public '
+        'ones. ${withheldKey == null ? 'Set --key or SLOPCAFE_KEY' : 'Here, ${withheldKey!.reason}'}',
+        exitCode: e.exitCode,
+        errorCode: e.errorCode,
+        status: e.status,
+        fields: {
+          ...e.fields,
+          'public_id': publicId,
+          'hint':
+              'no key was sent — ${withheldKey?.reason ?? 'set --key or SLOPCAFE_KEY'}',
+        },
+      );
+    }
+  }
+
+  /// The error for a placeholder that stands in for scripted HTML.
+  CliException _scriptWithheld(
+    Response<dynamic> res, {
+    required String? publicId,
+    required String? slug,
+    required bool asked,
+  }) {
+    final version = parseVersionTag(res.headers.value('etag'));
+    final url = '$baseUrl${publicId != null ? '/d/$publicId' : '/s/$slug'}';
+    return CliException(
+      'this document${version != null ? ' (v$version)' : ''} is scripted: its '
+      'HTML contains live <script>, and the server withheld it'
+      '${asked ? ' even though --accept-scripted was sent' : ''}. Nothing was '
+      'written. Open $url in a browser, read it as markdown with '
+      '`slopcafe read ${publicId ?? '--slug $slug'}`'
+      '${asked ? '' : ', or re-run with --accept-scripted to receive the bytes'}',
+      errorCode: CliErrorCodes.scriptWithheld,
+      status: res.statusCode,
+      fields: {
+        if (publicId != null) 'public_id': publicId,
+        if (slug != null) 'slug': slug,
+        if (version != null) 'version': version,
+        'script_profile':
+            res.headers.value(ScriptProfileHeaders.served) ??
+            ScriptProfiles.scripted,
+        'url': url,
+      },
+    );
   }
 
   /// `GET /d/:id/source` — the retained, unsanitized authored source (JSON).
@@ -345,7 +502,7 @@ class SlopcafeClient {
       ),
     );
     _throwIfError(res);
-    return ReadSourceResponse.fromJson(_asMap(res));
+    return _decode(res, ReadSourceResponse.fromJson);
   }
 
   /// `GET /d/:id/links` — the link-graph neighborhood (backlinks + outbound).
@@ -359,7 +516,98 @@ class SlopcafeClient {
       ),
     );
     _throwIfError(res);
-    return DocumentLinksResponse.fromJson(_asMap(res));
+    return _decode(res, DocumentLinksResponse.fromJson);
+  }
+
+  /// `GET /d/:id/diff` — what changed between two versions. Credentialed.
+  ///
+  /// Null [from]/[to] take the server's defaults: `to` is the current version,
+  /// `from` the published one when it is older than `to`, else the version
+  /// before `to`.
+  Future<DocumentDiffResponse> diff(
+    String publicId, {
+    int? from,
+    int? to,
+    String? representation,
+    String? format,
+  }) async {
+    final res = await _dio.get<dynamic>(
+      '/d/$publicId/diff',
+      queryParameters: {
+        if (from != null) 'from': '$from',
+        if (to != null) 'to': '$to',
+        'representation': ?representation,
+        'format': ?format,
+      },
+      options: Options(
+        responseType: ResponseType.json,
+        headers: _authHeaders(require: true),
+      ),
+    );
+    _throwIfError(res);
+    return _decode(res, DocumentDiffResponse.fromJson);
+  }
+
+  // --- notes ---------------------------------------------------------------
+  //
+  // Reading and adding only. Closing a note without answering it and deleting
+  // one are operator doors; an agent closes a note by answering it.
+
+  /// `GET /d/:id/notes` — newest first; unresolved only unless [all].
+  Future<ListNotesResponse> listNotes(
+    String publicId, {
+    bool all = false,
+    int? limit,
+    String? cursor,
+  }) async {
+    final res = await _dio.get<dynamic>(
+      '/d/$publicId/notes',
+      queryParameters: {
+        if (all) 'state': 'all',
+        if (limit != null) 'limit': '$limit',
+        if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+      },
+      options: Options(
+        responseType: ResponseType.json,
+        headers: _authHeaders(require: true),
+      ),
+    );
+    _throwIfError(res);
+    return _decode(res, ListNotesResponse.fromJson);
+  }
+
+  /// `POST /d/:id/notes` — add a note, optionally answering (and so closing)
+  /// the open note [resolves]. [version] defaults to the current version.
+  ///
+  /// The server rejects rather than repairs, so its limits are not duplicated
+  /// here.
+  Future<AddNoteResponse> addNote(
+    String publicId, {
+    required String body,
+    Object? data,
+    String? resolves,
+    int? version,
+  }) async {
+    final res = await _dio.post<dynamic>(
+      '/d/$publicId/notes',
+      data: {
+        'body': body,
+        'data': ?data,
+        'resolves': ?resolves,
+        'version': ?version,
+      },
+      options: Options(
+        responseType: ResponseType.json,
+        headers: _authHeaders(require: true),
+      ),
+    );
+    _throwIfError(res);
+    return _decode(
+      res,
+      AddNoteResponse.fromJson,
+      detail: 'the note WAS SAVED — do not send it again — but ',
+      fields: {'stored': true},
+    );
   }
 
   // --- curation ------------------------------------------------------------
@@ -394,7 +642,7 @@ class SlopcafeClient {
       ),
     );
     _throwIfError(res);
-    return SetDocumentTagsResponse.fromJson(_asMap(res));
+    return _decode(res, SetDocumentTagsResponse.fromJson);
   }
 
   /// `PUT /d/:id/status` — set lifecycle status (`active` | `deprecated`).
@@ -419,7 +667,7 @@ class SlopcafeClient {
       ),
     );
     _throwIfError(res);
-    return SetDocumentStatusResponse.fromJson(_asMap(res));
+    return _decode(res, SetDocumentStatusResponse.fromJson);
   }
 
   // --- discovery -----------------------------------------------------------
@@ -435,6 +683,8 @@ class SlopcafeClient {
     String? cursor,
     String? order,
     String? updatedSince,
+    String? openNotes,
+    String? scriptProfile,
   }) async {
     final qp = <String, dynamic>{};
     if (slug != null && slug.isNotEmpty) qp['slug'] = slug;
@@ -456,6 +706,8 @@ class SlopcafeClient {
     if (updatedSince != null && updatedSince.isNotEmpty) {
       qp['updated_since'] = updatedSince;
     }
+    if (openNotes != null) qp['open_notes'] = openNotes;
+    if (scriptProfile != null) qp['script_profile'] = scriptProfile;
     final res = await _dio.get<dynamic>(
       '/d',
       queryParameters: qp.isEmpty ? null : qp,
@@ -465,7 +717,7 @@ class SlopcafeClient {
       ),
     );
     _throwIfError(res);
-    return ListDocumentsResponse.fromJson(_asMap(res));
+    return _decode(res, ListDocumentsResponse.fromJson);
   }
 
   /// `GET /d/search` — hybrid (keyword + semantic) search. Agent-or-operator
@@ -477,6 +729,7 @@ class SlopcafeClient {
     List<String>? tags,
     String? slug,
     String? status,
+    String? openNotes,
     int? limit,
   }) async {
     final res = await _searchRequest(
@@ -485,9 +738,10 @@ class SlopcafeClient {
       tags: tags,
       slug: slug,
       status: status,
+      openNotes: openNotes,
       limit: limit,
     );
-    return SearchDocumentsResponse.fromJson(_asMap(res));
+    return _decode(res, SearchDocumentsResponse.fromJson);
   }
 
   /// `GET /d/search?include_bodies=true` — the **query-rooted context pack**:
@@ -510,6 +764,7 @@ class SlopcafeClient {
     List<String>? tags,
     String? slug,
     String? status,
+    String? openNotes,
     int? limit,
     int? budgetBytes,
     int? maxDocuments,
@@ -521,6 +776,7 @@ class SlopcafeClient {
       tags: tags,
       slug: slug,
       status: status,
+      openNotes: openNotes,
       limit: limit,
       pack: {
         'include_bodies': 'true',
@@ -529,7 +785,7 @@ class SlopcafeClient {
         if (includeDeprecated) 'include_deprecated': 'true',
       },
     );
-    return PackResponse.fromJson(_asMap(res));
+    return _decode(res, PackResponse.fromJson);
   }
 
   /// The one `GET /d/search` request builder — shared so the plain and
@@ -540,6 +796,7 @@ class SlopcafeClient {
     List<String>? tags,
     String? slug,
     String? status,
+    String? openNotes,
     int? limit,
     Map<String, dynamic> pack = const {},
   }) async {
@@ -548,6 +805,7 @@ class SlopcafeClient {
     if (tags != null && tags.isNotEmpty) qp['tag'] = tags.join(',');
     if (slug != null && slug.isNotEmpty) qp['slug'] = slug;
     if (status != null && status.isNotEmpty) qp['status'] = status;
+    if (openNotes != null) qp['open_notes'] = openNotes;
     if (limit != null) qp['limit'] = '$limit';
     qp.addAll(pack);
     final res = await _dio.get<dynamic>(
@@ -589,7 +847,7 @@ class SlopcafeClient {
       ),
     );
     _throwIfError(res);
-    return PackResponse.fromJson(_asMap(res));
+    return _decode(res, PackResponse.fromJson);
   }
 
   /// Resolve a document identifier to a `public_id`. When [identifier] is
@@ -598,6 +856,9 @@ class SlopcafeClient {
   /// and resolved via `GET /d?slug=` (the 0-or-1 lookup). This is what lets the
   /// id-only routes (`PUT /d/:id`, `/source`, `/links`) be addressed by slug.
   /// Throws a [CliException] when a slug matches no live document.
+  ///
+  /// A document URL is accepted too, when it is on the configured base; the
+  /// routes behind this need the key, which goes nowhere else.
   ///
   /// A 22-char lowercase name is AMBIGUOUS — it parses as both a `public_id`
   /// and a slug ([isAmbiguousDocIdentifier]) — and is resolved live-slug-first:
@@ -611,6 +872,11 @@ class SlopcafeClient {
     bool isId = false,
   }) async {
     if (!isSlug && isId) return identifier;
+    final ref = isSlug ? null : parseDocUrl(identifier);
+    if (ref != null) {
+      if (!sameOrigin(ref.origin, baseUrl)) throw foreignUrl(ref, baseUrl);
+      return ref.id ?? await resolveDocId(ref.slug!, isSlug: true);
+    }
     if (!isSlug && looksLikePublicId(identifier)) {
       // Ids with a char no slug can carry (any uppercase — virtually every
       // real id) skip the probe entirely, as do keyless callers.
@@ -634,7 +900,7 @@ class SlopcafeClient {
       options: Options(responseType: ResponseType.json),
     );
     _throwIfError(res);
-    return HealthzResponse.fromJson(_asMap(res));
+    return _decode(res, HealthzResponse.fromJson);
   }
 
   /// `GET /openapi.json` — the machine-readable contract (returned raw).
@@ -719,36 +985,67 @@ class SlopcafeClient {
     return data['ok'] is bool ? service : null;
   }
 
-  CliException _noKey() => CliException(
-    'no key configured — set --key, SLOPCAFE_KEY, or run `slopcafe config set key`',
-    exitCode: ExitCodes.noPermission,
-    errorCode: CliErrorCodes.noKey,
-  );
+  /// A withheld key is an argv/configuration mismatch, not a missing
+  /// credential, so it is a usage error rather than exit 77.
+  CliException _noKey() {
+    final withheld = withheldKey;
+    if (withheld != null) {
+      return CliException.usage(
+        'this command needs a key, and ${withheld.reason}. A key is only sent '
+        'to the origin it was configured for. Use the configured base, or, if '
+        'you were issued a separate key for ${withheld.baseUrl}, give that one '
+        'with --key',
+        fields: withheld.fields,
+      );
+    }
+    return CliException(
+      'no key configured — set --key, SLOPCAFE_KEY, or run `slopcafe config set key`',
+      exitCode: ExitCodes.noPermission,
+      errorCode: CliErrorCodes.noKey,
+    );
+  }
 
   // --- internals -----------------------------------------------------------
+
+  static int? _versionFromTag(String? etag, List<int> _) =>
+      parseVersionTag(etag);
 
   Future<ReadResult> _readBody(
     String path, {
     required bool requireAuth,
     String? slug,
     bool followRedirects = false,
+    Map<String, String> extraHeaders = const {},
+    CliException Function(Response<dynamic> res)? withheld,
+    bool sendKey = true,
+    int? Function(String? etag, List<int> body) versionOf = _versionFromTag,
   }) async {
     final res = await _dio.get<List<int>>(
       path,
       queryParameters: followRedirects ? {'follow_redirects': 'true'} : null,
       options: Options(
         responseType: ResponseType.bytes,
-        headers: _authHeaders(require: requireAuth),
+        headers: {
+          if (sendKey) ..._authHeaders(require: requireAuth),
+          ...extraHeaders,
+        },
       ),
     );
     if (slug != null) _throwIfSlugIssue(res, slug);
     _throwIfError(res, bytesBody: true);
+    if (withheld != null &&
+        res.headers.value(ScriptProfileHeaders.withheld) != null) {
+      throw withheld(res);
+    }
+    final body = res.data ?? const <int>[];
     return ReadResult(
-      body: res.data ?? const [],
-      version: parseVersionTag(res.headers.value('etag')),
+      body: body,
+      version: versionOf(res.headers.value('etag'), body),
       contentType: res.headers.value(Headers.contentTypeHeader),
       sanitizerVersion: res.headers.value('x-sanitizer-version'),
       converterVersion: res.headers.value('x-converter-version'),
+      scriptProfile: res.headers.value(ScriptProfileHeaders.served),
+      currentScriptProfile: res.headers.value(ScriptProfileHeaders.current),
     );
   }
 
@@ -838,6 +1135,9 @@ class SlopcafeClient {
     }
     if (m.tags != null) h['X-Doc-Tags'] = _ascii('--tags', m.tags!.join(','));
     if (m.slug != null) h['X-Doc-Slug'] = _ascii('--slug', m.slug!);
+    if (m.scriptProfile != null) {
+      h[ScriptProfileHeaders.docProfile] = m.scriptProfile!;
+    }
     return h;
   }
 
@@ -866,6 +1166,18 @@ class SlopcafeClient {
   void _throwIfError(Response<dynamic> res, {bool bytesBody = false}) {
     final status = res.statusCode ?? 0;
     if (status >= 200 && status < 300) return;
+    final location = res.headers.value('location');
+    if (status >= 300 && status < 400 && location != null) {
+      // Never followed: the next request would carry the key to wherever this
+      // points. Usually http → https, or a document's own content host.
+      throw CliException(
+        '${res.requestOptions.uri} redirects to $location — the CLI does not '
+        'follow redirects; use that address instead',
+        errorCode: CliErrorCodes.badResponse,
+        status: status,
+        fields: {'location': location},
+      );
+    }
     dynamic data = res.data;
     if (bytesBody && data is List<int>) {
       try {
@@ -881,6 +1193,51 @@ class SlopcafeClient {
       }
     }
     throw CliException.fromApi(ApiError.fromResponse(status, data));
+  }
+
+  /// Decode a 2xx body into a generated model, turning a contract mismatch into
+  /// an explained error.
+  ///
+  /// The models mark every required field non-nullable, so a server older than
+  /// the pinned contract (one missing a field added since) makes `fromJson`
+  /// throw a bare `TypeError`. That is a version-skew problem the user can act
+  /// on, not an "unexpected error: type 'Null' is not a subtype…".
+  T _decode<T>(
+    Response<dynamic> res,
+    T Function(Map<String, dynamic>) fromJson, {
+    String detail = '',
+    Map<String, dynamic> fields = const {},
+  }) {
+    final map = _asMap(res);
+    try {
+      return fromJson(map);
+    } on TypeError {
+      throw CliException(
+        '${detail}the response from ${res.requestOptions.path} does not match '
+        'the API contract this CLI was built for — the server is probably on '
+        'an older release (compare `slopcafe spec` with `slopcafe --version`)',
+        errorCode: CliErrorCodes.badResponse,
+        status: res.statusCode,
+        fields: fields,
+      );
+    }
+  }
+
+  /// [_decode] for a write. The server has ALREADY stored the document by the
+  /// time its answer fails to decode, so the error must say so: a caller that
+  /// retried a "failed" publish would create a second document.
+  WriteResponse _decodeWrite(Response<dynamic> res) {
+    final map = _asMap(res);
+    final id = map['public_id'];
+    final version = map['version'];
+    return _decode(
+      res,
+      WriteResponse.fromJson,
+      detail:
+          'the write SUCCEEDED${id != null ? ' ($id v$version)' : ''} — do not '
+          'retry it — but ',
+      fields: {'public_id': ?id, 'version': ?version, 'stored': true},
+    );
   }
 
   Map<String, dynamic> _asMap(Response<dynamic> res) {

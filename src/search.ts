@@ -83,3 +83,33 @@ export function buildFtsMatchQuery(raw: string): string | null {
   // level of a MATCH expression — exactly the semantic we want.
   return tokens.join(" ");
 }
+
+/**
+ * The largest `documents_fts.body` we hand D1, in UTF-8 bytes.
+ *
+ * D1 refuses any single bound value (and any row) over 2,000,000 bytes with
+ * `SQLITE_TOOBIG`. The input cap is 5 MiB, so a text-heavy document's Markdown
+ * can be larger than that, and the FTS insert rides the same `META.batch()` as
+ * the version row: the whole publish used to fail as a 500. The index is a
+ * ranking aid, not the document (reads re-derive the text from R2 every time),
+ * so the answer is to index a bounded head of the text, never to refuse the
+ * write. 1.5 MB leaves room for the title and description in the same row.
+ */
+export const FTS_BODY_MAX_BYTES = 1_500_000;
+
+/**
+ * `text` as it goes into `documents_fts.body`: unchanged when it fits, else its
+ * longest prefix of whole code points within `FTS_BODY_MAX_BYTES`. Every writer
+ * of that column calls this (publish, update, restore) — the tail of a very
+ * large document is simply not keyword-searchable.
+ */
+export function ftsBodyText(text: string): string {
+  // UTF-8 is at most 3 bytes per UTF-16 unit: the common case never encodes.
+  if (text.length * 3 <= FTS_BODY_MAX_BYTES) return text;
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length <= FTS_BODY_MAX_BYTES) return text;
+  let end = FTS_BODY_MAX_BYTES;
+  // Step back off a continuation byte so the cut never splits a code point.
+  while (end > 0 && (bytes[end]! & 0xc0) === 0x80) end--;
+  return new TextDecoder().decode(bytes.subarray(0, end));
+}

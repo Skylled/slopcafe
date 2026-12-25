@@ -10,6 +10,9 @@
 #      (`set_document_tags` / `set_document_status` call the same cores as
 #       PUT /d/:id/{tags,status}, which is what this drives — /mcp itself needs
 #       a JSON-RPC session, so the cores are exercised through their HTTP twins)
+#   4. the deployment's own documents (the reserved `slopcafe-docs-` slugs) are
+#      read-only to agents, on HTTP and MCP, and stay writable by the operator
+#      and the seeder
 #
 # WHY A SCRIPT. Same reason as published-version.sh: there is no D1 harness in
 # `npm test`, so every one of these paths — the error discriminant, the route
@@ -24,7 +27,7 @@
 #
 # Reads OPERATOR_TOKEN from .dev.vars and mints a throwaway agent + key. It
 # writes to the LOCAL D1/R2 only, and never echoes a secret.
-B=http://localhost:8787
+B=http://localhost:${PORT:-8787}
 OP=$(grep -E '^OPERATOR_TOKEN=' "$(git rev-parse --show-toplevel)/.dev.vars" | cut -d= -f2- | tr -d '"'"'"'')
 [ -n "$OP" ] || { echo "FATAL: no OPERATOR_TOKEN in .dev.vars"; exit 1; }
 
@@ -35,7 +38,7 @@ ck() { # ck <label> <expected> <actual>
 }
 
 col() { # col <public_id> <column> — D1 is the authority for stored-state claims
-  npx wrangler d1 execute META --local --json \
+  npx wrangler d1 execute META --local ${E2E_PERSIST_TO:+--persist-to "$E2E_PERSIST_TO"} --json \
     --command "select $2 as v from documents where public_id = '$1'" 2>/dev/null \
     | jq -r '.[0].results[0].v'
 }
@@ -161,6 +164,58 @@ VIS=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$B/admin/documents/$ID/vi
        -H "authorization: Bearer $KEY" -H 'content-type: application/json' \
        -d '{"visibility":"public"}')
 ck "agent key still CANNOT change visibility" "401" "$VIS"
+
+# =============================================================================
+# 4. the deployment's own documents are read-only to agents
+# =============================================================================
+tool_error() { # tool_error <tool> <arguments-json> → "<isError> <structured code>"
+  local body out
+  body=$(jq -nc --arg n "$1" --argjson a "$2" '{jsonrpc:"2.0",id:1,method:"tools/call",
+    params:{name:$n,arguments:$a,"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}')
+  out=$(curl -sS -X POST "$B/mcp" -H "authorization: Bearer $KEY" -H 'content-type: application/json' \
+    -H 'accept: application/json, text/event-stream' -H 'MCP-Protocol-Version: 2026-07-28' \
+    -H 'Mcp-Method: tools/call' -H "Mcp-Name: $1" --data-binary "$body")
+  case "$out" in "{"*) echo "$out" ;; *) echo "$out" | sed -n 's/^data: //p' | tail -n1 ;; esac \
+    | jq -r '"\(.result.isError // false) \(.result.structuredContent.error // "none")"'
+}
+send() { # send <method> <path> <bearer> <content-type> <body> [curl args…] → "<status> <error|ok>"
+  local m="$1" p="$2" k="$3" t="$4" b="$5" out; shift 5
+  out=$(curl -sS -w '\n%{http_code}' -X "$m" "$B$p" -H "authorization: Bearer $k" -H "content-type: $t" "$@" --data-binary "$b")
+  echo "$(echo "$out" | tail -n1) $(echo "$out" | sed '$d' | jq -r '.error // "ok"')"
+}
+J=application/json
+SEEDSLUG=slopcafe-docs-publishing-guide
+send POST /admin/docs/seed "$OP" "$J" '' >/dev/null
+GID=$(curl -sS "$B/admin/documents?slug=$SEEDSLUG" -H "authorization: Bearer $OP" | jq -r '.documents[0].public_id')
+state() { curl -sS "$B/admin/documents/$GID" -H "authorization: Bearer $OP" | jq -c '[.current_ver,.published_ver,.current_source_sha256,.tags,.status,.superseded_by,.updated_at]'; }
+S0=$(state)
+ck "reserved: the guide is seeded and published" "true" "$(echo "$S0" | jq '.[0] != null and .[0] == .[1]')"
+
+NO="403 reserved_document"
+ck "reserved: agent PUT /d/:id refused" "$NO" "$(send PUT "/d/$GID" "$KEY" text/markdown '# changed' -H 'if-match: *')"
+ck "reserved: … a stale If-Match reports the same" "$NO" "$(send PUT "/d/$GID" "$KEY" text/markdown '# changed' -H 'if-match: "v999"')"
+ck "reserved: agent PUT tags refused" "$NO" "$(send PUT "/d/$GID/tags" "$KEY" "$J" '{"tags":["x"]}')"
+ck "reserved: agent PUT status refused" "$NO" "$(send PUT "/d/$GID/status" "$KEY" "$J" "{\"status\":\"deprecated\",\"superseded_by\":\"$ID\"}")"
+for A in slug public_id; do
+  V=$([ "$A" = slug ] && echo "$SEEDSLUG" || echo "$GID")
+  arg() { jq -nc --arg k "$A" --arg v "$V" --argjson x "$1" '{($k):$v} + $x'; }
+  ck "reserved: MCP update_document by $A refused" "true reserved_document" "$(tool_error update_document "$(arg '{"content":"# changed","format":"markdown"}')")"
+  ck "reserved: MCP edit_document by $A refused" "true reserved_document" "$(tool_error edit_document "$(arg '{"edits":[{"old_string":"zz-absent","new_string":"x"}]}')")"
+  ck "reserved: MCP set_document_tags by $A refused" "true reserved_document" "$(tool_error set_document_tags "$(arg '{"tags":["x"]}')")"
+  ck "reserved: MCP set_document_status by $A refused" "true reserved_document" "$(tool_error set_document_status "$(arg '{"status":"deprecated"}')")"
+done
+ck "reserved: nothing about the document moved" "$S0" "$(state)"
+
+ck "reserved: an agent may still leave a note on it" "201 ok" "$(send POST "/d/$GID/notes" "$KEY" "$J" '{"body":"e2e: a correction"}')"
+ck "reserved: an agent may still point another document at it" "200 ok" "$(send PUT "/d/$ID/status" "$KEY" "$J" "{\"status\":\"deprecated\",\"superseded_by\":\"$GID\"}")"
+
+G0=$(echo "$S0" | jq '.[0]')
+ck "reserved: the operator can write content" "200 ok" "$(send PUT "/admin/documents/$GID" "$OP" "$J" '{"content":"# operator edit","format":"markdown"}')"
+ck "reserved: … and tags" "200 ok" "$(send POST "/admin/documents/$GID/tags" "$OP" "$J" '{"tags":["x"]}')"
+ck "reserved: … and status, there and on the shared PUT route" "200 ok / 200 ok" \
+  "$(send POST "/admin/documents/$GID/status" "$OP" "$J" '{"status":"deprecated"}') / $(send PUT "/d/$GID/status" "$OP" "$J" '{"status":"active"}')"
+ck "reserved: the seeder restores the bundled text over it" "200 ok" "$(send POST /admin/docs/seed "$OP" "$J" '')"
+ck "reserved: … as a new published version with the bundled source and tags" "$(echo "$S0" | jq -c "[$((G0+2)),$((G0+2)),.[2],.[3],\"active\"]")" "$(state | jq -c '.[0:5]')"
 
 # --- detail view of a REVOKED doc (deliberately returned, not 404) ------------
 curl -sS -X DELETE "$B/d/$OTHER" -H "authorization: Bearer $OP" >/dev/null

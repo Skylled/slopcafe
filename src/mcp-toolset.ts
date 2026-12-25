@@ -5,7 +5,7 @@
  * Toolset gating for `/mcp` — exact `?tools=` narrowing (issue #59) and the
  * named `?toolset=` presets layered over it (issue #65).
  *
- * A host that only ever publishes documents should not have to carry eleven
+ * A host that only ever publishes documents should not have to carry twelve
  * tool descriptions and schemas in its model's context. `?tools=a,b` narrows
  * BOTH `tools/list` and `tools/call` to the named subset for that connection;
  * omitting the parameter serves DEFAULT_MCP_TOOLS (see below — every tool
@@ -39,7 +39,7 @@
  */
 
 /**
- * The eleven agent-scoped tools, in registration order.
+ * The twelve agent-scoped tools, in registration order.
  *
  * KEEP IN LOCKSTEP with the `server.registerTool(...)` calls in the MCP source set
  * (the drift guard in `test/mcp-toolset.test.mjs` enforces this, both ways).
@@ -50,6 +50,7 @@ export const MCP_TOOL_NAMES = [
   "edit_document",
   "set_document_tags",
   "set_document_status",
+  "add_document_note",
   "read_document",
   "view_document",
   "list_documents",
@@ -111,6 +112,7 @@ export const MCP_TOOLSETS = {
     "edit_document",
     "set_document_tags",
     "set_document_status",
+    "add_document_note",
     "read_document",
     "list_documents",
     "search_documents",

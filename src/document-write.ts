@@ -19,9 +19,10 @@
  *   - `screenAndPrepare` is the ONE copy of the input guards + the
  *     convert-then-sanitize step (empty_body / too_large / pre-depth /
  *     prepareForStorage / post-depth).
- *   - `updateDocumentCore` orders version_conflict → slug lock → identical-write
- *     no-op collapse (contract 2.1.0), keyed on source S + sanitizer_v +
- *     script_profile (migration 0022, QL-871).
+ *   - `updateDocumentCore` orders reserved document → version_conflict →
+ *     scripts_disabled → slug lock → identical-write no-op collapse (contract
+ *     2.1.0), keyed on source S + sanitizer_v + script_profile (migration 0022,
+ *     QL-871).
  *   - FTS, link-graph and `updated_at` maintenance ride the SAME batch as the
  *     version row; vector sync is post-commit via `waitUntil`.
  *   - edit and restore DELEGATE to updateDocumentCore with the doc's OWN
@@ -35,6 +36,7 @@
 
 import { type Author, birthVisibility, type Visibility } from "./access.js";
 import { recordAudit } from "./audit.js";
+import { allowDocumentScripts } from "./content-origin.js";
 import { isSlugUniqueConstraintError, isVersionsPkConstraintError } from "./d1-errors.js";
 import { maxNestingDepth } from "./depth.js";
 import { applyEdits, type EditSpec } from "./edit.js";
@@ -49,6 +51,7 @@ import { sha256Hex } from "./integrity.js";
 import {
   deriveTitleFromHtml,
   type DocumentMetadataInput,
+  isReadOnlyToAuthor,
   type ResolvedMetadata,
   sanitizeTagsInput,
   type SlugReject,
@@ -61,6 +64,7 @@ import {
   maxDomDepth,
   sanitizerVersionForProfile,
 } from "./sanitizer.js";
+import { ftsBodyText } from "./search.js";
 import { syncDocumentVector, type WaitUntil } from "./vector-io.js";
 import type {
   EditOk,
@@ -126,7 +130,11 @@ export type PublishErr =
   // revoked, or the slug was renamed/released). Slugs are not reusable — see
   // migration 0009 / slug_tombstones. Distinct from `slug_taken` (a *live*
   // collision) so the caller can tell "permanently spent" from "in use now."
-  | { ok: false; code: "slug_retired"; slug: string };
+  | { ok: false; code: "slug_retired"; slug: string }
+  // The version would be `scripted` on an instance with document scripts off
+  // (QL-871), whether the caller asked for that profile or, on an update,
+  // inherited it. Only a restore may still store one.
+  | { ok: false; code: "scripts_disabled" };
 
 export type UpdateErr =
   | PublishErr
@@ -141,7 +149,10 @@ export type UpdateErr =
   // document it likes (single-tenant trust), it just can't move the doorplate
   // while the door is open. Operator writes (POST/PUT /admin/documents) and
   // setDocumentSlugCore (already operator-only) are unaffected.
-  | { ok: false; code: "slug_locked" };
+  | { ok: false; code: "slug_locked" }
+  // An AGENT tried to write a document in the reserved slug namespace, which
+  // the deployment maintains (`isReadOnlyToAuthor`, src/metadata.ts).
+  | { ok: false; code: "reserved_document" };
 
 
 /**
@@ -170,6 +181,7 @@ function prepareForStorage(
   preconvertedHtml?: string,
   sourceBytes?: Uint8Array,
   profile: ScriptProfile = "static",
+  scriptsAvailable = false,
 ): {
   cleanedHtml: string;
   cleanedBytes: Uint8Array;
@@ -188,7 +200,7 @@ function prepareForStorage(
    *  `htmlToMarkdown` would later recurse over. */
   depth: number;
 } {
-  const adv = computeAdvisories(body, format, preconvertedHtml, profile);
+  const adv = computeAdvisories(body, format, preconvertedHtml, profile, scriptsAvailable);
   const cleanedBytes = new TextEncoder().encode(adv.cleanedHtml);
   return {
     cleanedHtml: adv.cleanedHtml,
@@ -247,14 +259,16 @@ export type PrepareErr =
  *
  * `profile` (QL-871 PR 3, migration 0022) selects the allowlist in step 4:
  * `static` (the default — every caller that predates script profiles) or
- * `scripted`. It is the caller's RESOLVED profile; no door can request
- * `scripted` yet, so in this release only a restore (of a version or a backup
- * record that already carries it) reaches the scripted branch.
+ * `scripted`. It is the caller's RESOLVED profile.
+ *
+ * `scriptsAvailable` only shapes an advisory's wording (AdvisoryOptions). The
+ * backup restore omits it: nobody is there to act on the hint.
  */
 export function screenAndPrepare(
   body: string,
   format: SourceFormat,
   profile: ScriptProfile = "static",
+  scriptsAvailable = false,
 ): { ok: true; prep: Prep } | PrepareErr {
   if (body.length === 0) return { ok: false, code: "empty_body" };
 
@@ -271,7 +285,7 @@ export function screenAndPrepare(
     return { ok: false, code: "too_deep", limit: MAX_DOM_DEPTH, depth: preDepth };
   }
 
-  const prep = prepareForStorage(body, format, asHtml, inputBytes, profile);
+  const prep = prepareForStorage(body, format, asHtml, inputBytes, profile, scriptsAvailable);
 
   if (prep.depth > MAX_DOM_DEPTH) {
     return { ok: false, code: "too_deep", limit: MAX_DOM_DEPTH, depth: prep.depth };
@@ -423,16 +437,19 @@ export async function publishDocumentCore(
   allowReservedSlug = false,
   /**
    * The new version's script profile (migration 0022, QL-871). Defaults to
-   * `static`: an omitted profile on CREATE is static. Only the operator door
-   * (POST /admin/documents, behind ALLOW_DOCUMENT_SCRIPTS) passes `scripted`
-   * as of QL-871 PR 4a; the agent doors open in PR 4b.
+   * `static`: an omitted profile on CREATE is static. Every write door may
+   * pass `scripted`; it is refused HERE, once for all of them, when the
+   * instance has document scripts off.
    */
   scriptProfile: ScriptProfile = "static",
 ): Promise<WriteOk | PublishErr> {
+  const scriptsAvailable = allowDocumentScripts(env);
+  if (scriptProfile === "scripted" && !scriptsAvailable) return { ok: false, code: "scripts_disabled" };
+
   // Screen + prepare: empty / oversize / depth-bomb guards, then convert-if-
   // needed → sanitize. ONE copy, in screenAndPrepare (shared with
   // updateDocumentCore and the backup restore path in src/backup.ts).
-  const screened = screenAndPrepare(body, format, scriptProfile);
+  const screened = screenAndPrepare(body, format, scriptProfile, scriptsAvailable);
   if (!screened.ok) return screened;
   const prep = screened.prep;
 
@@ -585,7 +602,7 @@ export async function publishDocumentCore(
       env.META.prepare(
         `insert into documents_fts (document_id, title, description, body)
          values (?, ?, ?, ?)`,
-      ).bind(docId, meta.title, meta.description, ftsBody),
+      ).bind(docId, meta.title, meta.description, ftsBodyText(ftsBody)),
       // Link-graph rows (migration 0016) — same batch, same rationale as FTS:
       // the graph tracks exactly the bytes this version stored.
       ...documentLinkStatements(env, docId, prep.cleanedHtml, origin, {
@@ -643,6 +660,8 @@ export async function publishDocumentCore(
     tags,
     slug: slugForInsert,
     script_profile: prep.scriptProfile,
+    visibility,
+    published_version: visibility === "public" ? versionNo : null,
   };
 }
 
@@ -659,13 +678,6 @@ export async function publishDocumentCore(
  * they retain the ORIGINAL creator, so an operator updating an agent-created
  * doc yields creator=agent, v2 author=operator (the author list we want).
  */
-/**
- * Whether an AGENT write may produce a `scripted` version (by inheritance —
- * no agent door takes a profile input yet). False in QL-871 PR 4a: scripted
- * authoring is operator-only until PR 4b opens the agent doors.
- */
-export const AGENT_SCRIPTED_WRITES = false;
-
 export async function updateDocumentCore(
   env: Env,
   publicId: string,
@@ -680,14 +692,23 @@ export async function updateDocumentCore(
   allowReservedSlug = false,
   /**
    * The new version's script profile (migration 0022, QL-871). `undefined`
-   * INHERITS the current version's profile — the update/edit rule, so an
-   * ordinary operator content edit can never silently strip a scripted
-   * document back to static (or the reverse). Agents: see
-   * AGENT_SCRIPTED_WRITES (4a writes them static, loudly). An explicit value switches it, and a switch is
-   * a content write (it joins the no-op collapse key below). restoreVersionCore
-   * passes the restored version's OWN profile.
+   * INHERITS the current version's profile — the update/edit rule for every
+   * author, so an ordinary content edit can never silently strip a scripted
+   * document back to static (or the reverse). While document scripts are off,
+   * a RESOLVED profile of `scripted` is refused either way, so nobody stores a
+   * version that would start running when scripts come back on without having
+   * been seen running. An explicit value switches the profile, and
+   * a switch is a content write (it joins the no-op collapse key below).
+   * restoreVersionCore passes the restored version's OWN profile.
    */
   scriptProfile?: ScriptProfile,
+  /**
+   * restoreVersionCore only — accept `scripted` even with document scripts off.
+   * A restore re-stores what history already holds, and must not become
+   * impossible because the kill switch was thrown; the result renders static
+   * until scripts are back on.
+   */
+  allowInactiveScripted = false,
 ): Promise<WriteOk | UpdateErr> {
   if (!PUBLIC_ID_RE.test(publicId)) return { ok: false, code: "not_found" };
   if (body.length === 0) return { ok: false, code: "empty_body" };
@@ -699,12 +720,13 @@ export async function updateDocumentCore(
   // `visibility` all live on `documents` (not `versions`) — identity-adjacent /
   // document-level classification — so we pull them from `d` rather than `v`.
   // `visibility` is read for ONE reason: the agent slug lock below (issue #43).
-  // It does NOT gate the write — any active key still writes any document.
+  // It does NOT gate the write — any active key still writes any document,
+  // except the deployment's own (the reserved-document check below).
   //
   // The three `prior_source_*` columns feed the no-op gate below. They ride this
   // existing join on `current_ver`, so the gate costs zero extra round trips.
   const row = await env.META.prepare(
-    `select d.id, d.current_ver, d.revoked_at, d.visibility, d.slug as prior_slug,
+    `select d.id, d.current_ver, d.published_ver, d.revoked_at, d.visibility, d.slug as prior_slug,
        d.tags as prior_tags,
        v.title as prior_title,
        v.description as prior_description,
@@ -721,6 +743,7 @@ export async function updateDocumentCore(
     .first<{
       id: string;
       current_ver: number | null;
+      published_ver: number | null;
       revoked_at: string | null;
       visibility: Visibility;
       prior_slug: string | null;
@@ -734,6 +757,12 @@ export async function updateDocumentCore(
     }>();
   if (!row || row.revoked_at || row.current_ver === null) {
     return { ok: false, code: "not_found" };
+  }
+
+  // Ahead of the version check: no fresh base makes this write acceptable, so
+  // an agent must not be sent off to re-read and retry.
+  if (isReadOnlyToAuthor(author.kind, row.prior_slug)) {
+    return { ok: false, code: "reserved_document" };
   }
 
   if (expectedVersion !== null && expectedVersion !== row.current_ver) {
@@ -766,22 +795,23 @@ export async function updateDocumentCore(
   // Resolve the profile BEFORE sanitizing — it picks the allowlist. Omitted =
   // inherit current_ver's (NOT NULL since 0022; the `?? "static"` only covers a
   // dangling current_ver, which the not_found guard above already refused).
-  //
-  // QL-871 PR 4a: only the OPERATOR door may author scripted versions. An agent
-  // write that would INHERIT `scripted` (an agent updating an operator's
-  // scripted document) is written `static` instead: its scripts are stripped
-  // and reported in `stripped[]`, the envelope echoes `script_profile:
-  // "static"`, and the scripted versions stay in history for the operator to
-  // restore. PR 4b (agent doors) flips AGENT_SCRIPTED_WRITES and restores plain
-  // inheritance for agents.
-  const inherited: ScriptProfile = row.prior_script_profile ?? "static";
-  const profile: ScriptProfile =
-    scriptProfile ?? (author.kind === "agent" && !AGENT_SCRIPTED_WRITES ? "static" : inherited);
+  // Inheritance is the same for agents and the operator. What an agent's
+  // scripted version can NOT do is reach an anonymous reader: on a public
+  // document this write leaves `published_ver` alone, and a private one goes
+  // public only by an explicit operator promote (`scripted_version_requires_promote`).
+  const profile: ScriptProfile = scriptProfile ?? row.prior_script_profile ?? "static";
+
+  // The kill switch covers writes, not just renders: keyed on the RESOLVED
+  // profile, so an inherited `scripted` is refused like a requested one.
+  const scriptsAvailable = allowDocumentScripts(env);
+  if (profile === "scripted" && !scriptsAvailable && !allowInactiveScripted) {
+    return { ok: false, code: "scripts_disabled" };
+  }
 
   // Same shared screen + prepare as publish (edit/restore/backup-restore all
   // reach this core or the same helper, so a deep or oversize version can't be
   // re-stored through any door).
-  const screened = screenAndPrepare(body, format, profile);
+  const screened = screenAndPrepare(body, format, profile, scriptsAvailable);
   if (!screened.ok) return screened;
   const prep = screened.prep;
 
@@ -926,7 +956,7 @@ export async function updateDocumentCore(
     row.prior_source_format === format &&
     // The profile is part of the key (QL-871): the same source re-sent under a
     // different profile is a real write — it changes the allowlist, the stored
-    // H and (from PR 4a) the render rule. `sanitizer_v` alone would usually
+    // H and the render rule. `sanitizer_v` alone would usually
     // differ too, but the profile is compared directly so the key never leans
     // on two stamps happening to differ.
     row.prior_script_profile === prep.scriptProfile;
@@ -963,6 +993,8 @@ export async function updateDocumentCore(
       tags: resolvedTags,
       slug: resolvedSlug,
       script_profile: prep.scriptProfile,
+      visibility: row.visibility,
+      published_version: row.published_ver,
     };
   }
 
@@ -1028,7 +1060,7 @@ export async function updateDocumentCore(
       env.META.prepare(
         `insert into documents_fts (document_id, title, description, body)
          values (?, ?, ?, ?)`,
-      ).bind(row.id, meta.title, meta.description, ftsBody),
+      ).bind(row.id, meta.title, meta.description, ftsBodyText(ftsBody)),
       // Link-graph rows (migration 0016) — DELETE-then-INSERT in the same batch,
       // exactly like the FTS row above. Self-exclusion uses the slug as it will
       // be AFTER this batch (resolvedSlug), since that's the name the new
@@ -1152,6 +1184,9 @@ export async function updateDocumentCore(
     tags: resolvedTags,
     slug: resolvedSlug,
     script_profile: prep.scriptProfile,
+    // As read at the top of this write, which never moves either one.
+    visibility: row.visibility,
+    published_version: row.published_ver,
   };
 }
 
@@ -1260,6 +1295,13 @@ export async function editDocumentCore(
   if (!current.ok) {
     if (current.code === "source_unavailable") return current;
     return { ok: false, code: "not_found" };
+  }
+
+  // Fast-fail the reserved-document rule too (updateDocumentCore is the
+  // authority): without it an agent whose `old_string` doesn't match is told to
+  // fix a match it could never land.
+  if (isReadOnlyToAuthor(author.kind, current.slug)) {
+    return { ok: false, code: "reserved_document" };
   }
 
   // Fast-fail optimistic concurrency. Pass-through to updateDocumentCore below
@@ -1379,6 +1421,7 @@ export async function restoreVersionCore(
     // Version N's OWN profile (mirroring its source_format), not current_ver's:
     // restoring a static v1 onto a scripted v2 restores static, and vice versa.
     src.script_profile,
+    true, // allowInactiveScripted — see updateDocumentCore
   );
   if (!result.ok) return result;
   return { ...result, restored_from: versionNo };

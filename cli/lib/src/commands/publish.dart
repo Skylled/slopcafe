@@ -59,6 +59,8 @@ class PublishCommand extends SlopcafeCommand {
         integrity: argResults!['integrity'] as bool,
       );
       out.result(res.toJson(), () => _human(res));
+      reportWriteProfile(out, argResults!, res);
+      reportPublication(out, res);
       return ExitCodes.ok;
     } finally {
       client.close();
@@ -68,8 +70,10 @@ class PublishCommand extends SlopcafeCommand {
   String _human(WriteResponse r) {
     final b = StringBuffer()
       ..writeln('✓ published ${r.title ?? '(untitled)'}  v${r.version}')
-      ..writeln('  ${r.url}')
-      ..write('  ${r.sizeBytes} bytes · sanitizer ${r.sanitizerV}');
+      ..writeln('  ${r.url}'
+          '${r.visibility == 'private' ? '  (a 404 to anyone without a key)' : ''}')
+      ..write('  ${r.sizeBytes} bytes · sanitizer ${r.sanitizerV}'
+          ' · profile ${r.scriptProfile} · ${r.visibility}');
     if (r.sourceSha256 != null) b.write(' · sha256 ${shortSha(r.sourceSha256)}');
     if (r.slug != null) b.write('\n  slug: ${r.slug}');
     if (r.modified) b.write('\n  ⚠ sanitizer modified your input');

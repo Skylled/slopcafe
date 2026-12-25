@@ -46,11 +46,11 @@
  * their ROUTES entries in src/openapi.ts are hand-maintained.
  */
 
-import type { Visibility } from "./access.js";
+import { type Author, resolvePrincipal, type Visibility } from "./access.js";
 import { documentNotFound, jsonError } from "./admin-response.js";
-import { parseIfMatch } from "./conditional.js";
+import { ifMatchRefusal, parseIfMatch } from "./conditional.js";
 import type { ScriptProfile, SourceFormat } from "./contract.js";
-import { allowDocumentScripts } from "./content-origin.js";
+import { SCRIPTS_DISABLED_MESSAGE } from "./content-origin.js";
 import {
   promoteVersionCore,
   setDocumentStatusCore,
@@ -62,12 +62,12 @@ import { listVersionsCore } from "./document-read.js";
 import { setDocumentSlugCore } from "./document-slug.js";
 import { publishDocumentCore, restoreVersionCore, updateDocumentCore } from "./document-write.js";
 import type { Env } from "./env.js";
-import { type DocumentMetadataInput, formatSlugReject } from "./metadata.js";
+import { type DocumentMetadataInput, formatSlugReject, RESERVED_DOCUMENT_MESSAGE } from "./metadata.js";
 import { clampPackKnobs } from "./pack.js";
 import { findDocumentByPublicIdCore, loadContextPackCore, packSearchHitsCore } from "./pack-core.js";
 import { parseHttpListParams } from "./pagination.js";
 import { searchDocumentsCore, type SearchMode } from "./search-core.js";
-import { requireReader } from "./serve-policy.js";
+import { requireReader, unauthorizedJson } from "./serve-policy.js";
 import { requireOperator } from "./session.js";
 import type { WaitUntil } from "./vector-io.js";
 import { toWriteResponse } from "./wire.js";
@@ -298,7 +298,8 @@ function parseSearchMode(raw: string | null): SearchMode | null {
 }
 
 /**
- * POST /admin/documents/:public_id/visibility  { "visibility": "public" | "private" }
+ * POST /admin/documents/:public_id/visibility
+ *   { "visibility": "public" | "private", "expected_version"?: <positive int> }
  *   →  200 { public_id, visibility }
  *
  * Operator-only — the ONLY principal that changes visibility (agents never do;
@@ -318,6 +319,9 @@ function parseSearchMode(raw: string | null): SearchMode | null {
  *   404  no such live document (missing, revoked, or malformed public_id)
  *   409  scripted_version_requires_promote (QL-871 PR 4a): going public with
  *        nothing published and a scripted current version — promote first
+ *   412  precondition_failed: `expected_version` was sent, nothing is published
+ *        yet, and the current version is no longer that one — the flip would
+ *        have published a version the caller hasn't reviewed
  */
 export async function setDocumentVisibility(
   publicId: string,
@@ -338,8 +342,18 @@ export async function setDocumentVisibility(
   if (visibility !== "public" && visibility !== "private") {
     return jsonError(400, "invalid_visibility", `'visibility' must be "public" or "private"`);
   }
+  // Optional guard, the JSON twin of the manage form's `reviewed_version`: when
+  // going public would publish the current version (nothing is published yet),
+  // publish THIS version or nothing. Omitted = whatever is current.
+  const expectedVersion = (body as { expected_version?: unknown }).expected_version;
+  if (
+    expectedVersion !== undefined &&
+    (typeof expectedVersion !== "number" || !Number.isInteger(expectedVersion) || expectedVersion < 1)
+  ) {
+    return jsonError(400, "bad_request", "'expected_version' must be a positive integer");
+  }
 
-  const result = await setDocumentVisibilityCore(env, publicId, visibility, waitUntil);
+  const result = await setDocumentVisibilityCore(env, publicId, visibility, waitUntil, expectedVersion);
   if (!result.ok) {
     if (result.code === "scripted_version_requires_promote") {
       return jsonError(
@@ -349,7 +363,15 @@ export async function setDocumentVisibility(
         { version: result.version },
       );
     }
-    // invalid_visibility is already ruled out above; the remaining case is not_found.
+    if (result.code === "version_conflict" && expectedVersion !== undefined) {
+      return jsonError(
+        412,
+        "precondition_failed",
+        `nothing is published and the current version is v${result.version}, not v${expectedVersion} — review v${result.version}, then retry with expected_version ${result.version} (or promote an exact version first)`,
+        { current_version: result.version, expected: expectedVersion },
+      );
+    }
+    // invalid_visibility is ruled out above; what remains is not_found.
     return documentNotFound(publicId);
   }
   return Response.json({ public_id: result.public_id, visibility: result.visibility });
@@ -517,6 +539,18 @@ export async function setDocumentSlug(
 }
 
 /**
+ * The gate on the two agent-reachable curation writes: `requireReader`'s rule
+ * (any active agent key OR the operator, never anonymous), but it returns WHO,
+ * because the cores refuse an agent on the deployment's own documents.
+ */
+async function requireCurator(req: Request, env: Env): Promise<Author | Response> {
+  const principal = await resolvePrincipal(req, env);
+  return principal.kind === "anonymous"
+    ? unauthorizedJson("valid agent key or operator token required")
+    : principal;
+}
+
+/**
  * POST /admin/documents/:public_id/status  { "status": "active" | "deprecated", "superseded_by"?: "<public_id>" }
  *   →  200 { public_id, status, superseded_by }
  *
@@ -548,14 +582,14 @@ export async function setDocumentStatus(
 ): Promise<Response> {
   const denied = await requireOperator(req, env);
   if (denied) return denied;
-  return setDocumentStatusImpl(publicId, req, env);
+  return setDocumentStatusImpl(publicId, req, env, { kind: "operator" });
 }
 
 /**
  * PUT /d/:public_id/status  { "status": "active" | "deprecated", "superseded_by"?: "<public_id>" }
  *
  * The AGENT-reachable twin of `setDocumentStatus` — same body, same core, same
- * response; only the door differs (`requireReader`: any active agent key OR the
+ * response; only the door differs (`requireCurator`: any active agent key OR the
  * operator, never anonymous).
  *
  * WHY THIS IS SAFE TO PUT ON THE AGENT DOOR: in the single-tenant whole-fleet
@@ -577,16 +611,17 @@ export async function setDocumentStatus(
  * operator-only too — this is PUT for exactly that reason.)
  *
  * Status codes are `setDocumentStatus`'s, with 401 meaning "no agent key and no
- * operator token" and no 403 (there is no cookie path here).
+ * operator token" and 403 meaning `reserved_document`: an agent may not curate a
+ * document the deployment maintains.
  */
 export async function curateDocumentStatus(
   publicId: string,
   req: Request,
   env: Env,
 ): Promise<Response> {
-  const denied = await requireReader(req, env, "valid agent key or operator token required");
-  if (denied) return denied;
-  return setDocumentStatusImpl(publicId, req, env);
+  const author = await requireCurator(req, env);
+  if (author instanceof Response) return author;
+  return setDocumentStatusImpl(publicId, req, env, author);
 }
 
 /** Shared body of the operator + agent-door status handlers (auth already
@@ -595,6 +630,7 @@ async function setDocumentStatusImpl(
   publicId: string,
   req: Request,
   env: Env,
+  author: Author,
 ): Promise<Response> {
   let body: unknown;
   try {
@@ -610,11 +646,13 @@ async function setDocumentStatusImpl(
     return jsonError(400, "bad_request", "'superseded_by' must be a public_id string when present");
   }
 
-  const result = await setDocumentStatusCore(env, publicId, b.status, b.superseded_by ?? null);
+  const result = await setDocumentStatusCore(env, publicId, b.status, b.superseded_by ?? null, author);
   if (!result.ok) {
     switch (result.code) {
       case "not_found":
         return documentNotFound(publicId);
+      case "reserved_document":
+        return jsonError(403, "reserved_document", RESERVED_DOCUMENT_MESSAGE);
       case "invalid_status":
         return jsonError(
           400,
@@ -667,14 +705,14 @@ export async function setDocumentTags(
 ): Promise<Response> {
   const denied = await requireOperator(req, env);
   if (denied) return denied;
-  return setDocumentTagsImpl(publicId, req, env);
+  return setDocumentTagsImpl(publicId, req, env, { kind: "operator" });
 }
 
 /**
  * PUT /d/:public_id/tags  { "tags": ["a", "b", ...] }
  *
  * The AGENT-reachable twin of `setDocumentTags` — same body, same core, same
- * response; only the door differs (`requireReader`: any active agent key OR the
+ * response; only the door differs (`requireCurator`: any active agent key OR the
  * operator, never anonymous). See `curateDocumentStatus` for the full rationale
  * — in short, an agent key already replaces this document's entire content
  * through `PUT /d/:public_id`, so re-classifying it grants strictly less
@@ -690,9 +728,9 @@ export async function curateDocumentTags(
   req: Request,
   env: Env,
 ): Promise<Response> {
-  const denied = await requireReader(req, env, "valid agent key or operator token required");
-  if (denied) return denied;
-  return setDocumentTagsImpl(publicId, req, env);
+  const author = await requireCurator(req, env);
+  if (author instanceof Response) return author;
+  return setDocumentTagsImpl(publicId, req, env, author);
 }
 
 /** Shared body of the operator + agent-door tags handlers (auth already
@@ -701,6 +739,7 @@ async function setDocumentTagsImpl(
   publicId: string,
   req: Request,
   env: Env,
+  author: Author,
 ): Promise<Response> {
   let body: unknown;
   try {
@@ -713,9 +752,11 @@ async function setDocumentTagsImpl(
     return jsonError(400, "bad_request", "missing or invalid 'tags' (array of strings; pass [] to clear)");
   }
 
-  const result = await setDocumentTagsCore(env, publicId, tags);
+  const result = await setDocumentTagsCore(env, publicId, tags, author);
   if (!result.ok) {
-    return documentNotFound(publicId);
+    return result.code === "reserved_document"
+      ? jsonError(403, "reserved_document", RESERVED_DOCUMENT_MESSAGE)
+      : documentNotFound(publicId);
   }
   return Response.json({ public_id: result.public_id, tags: result.tags });
 }
@@ -909,7 +950,7 @@ export async function restoreDocumentVersion(
         return jsonError(
           422,
           "too_deep",
-          `document nesting too deep (${result.depth} levels; limit ${result.limit}) — flatten the markup`,
+          `document nesting too deep (${result.depth} levels; limit ${result.limit}) — flatten the markup and close every element`,
           { limit: result.limit, depth: result.depth },
         );
       case "storage_cap_exceeded":
@@ -958,7 +999,6 @@ export async function restoreDocumentVersion(
 function parseOperatorWriteBody(
   body: unknown,
   allowVisibility: boolean,
-  env: Env,
 ):
   | {
       ok: true;
@@ -1005,23 +1045,14 @@ function parseOperatorWriteBody(
     visibility = b.visibility;
   }
 
-  // QL-871 PR 4a: the operator door is the ONLY write door that may select a
-  // profile in this release (the agent doors are PR 4b). Omitted → undefined:
-  // `"static"` on create (publishDocumentCore's default), INHERITED from the
-  // current version on update (updateDocumentCore). An explicit `"scripted"` is
-  // refused unless rung 3 is on (ALLOW_DOCUMENT_SCRIPTS=true on a valid
-  // multi-origin config) — a single-domain deploy has no isolated origin to run
-  // it on. An inherited scripted profile is not re-checked here: with rung 3
-  // off it simply renders static (the kill switch is at render time too).
+  // QL-871. Omitted → undefined: `"static"` on create (publishDocumentCore's
+  // default), INHERITED from the current version on update. Shape only: whether
+  // this instance accepts `"scripted"` is the cores' `scripts_disabled`, one
+  // check for all three write doors.
   let scriptProfile: ScriptProfile | undefined;
   if (b.script_profile !== undefined) {
     if (b.script_profile !== "static" && b.script_profile !== "scripted") {
       return bad(`'script_profile' must be "static" or "scripted"`);
-    }
-    if (b.script_profile === "scripted" && !allowDocumentScripts(env)) {
-      return bad(
-        `'script_profile' "scripted" is disabled on this deployment — it needs CONTENT_ORIGIN (per-document origins) and ALLOW_DOCUMENT_SCRIPTS=true`,
-      );
     }
     scriptProfile = b.script_profile;
   }
@@ -1041,7 +1072,8 @@ function parseOperatorWriteBody(
  *   201  created
  *   400  bad JSON / invalid body (content, format, title, description, tags, slug, visibility)
  *   401  bad/missing operator auth        403  csrf_failed (cookie + missing X-CSRF-Token)
- *   409  slug_taken / slug_retired        413  too_large / storage_cap_exceeded
+ *   409  slug_taken / slug_retired / scripts_disabled
+ *   413  too_large / storage_cap_exceeded
  *   422  invalid_slug
  */
 export async function createDocumentAsOperator(
@@ -1058,7 +1090,7 @@ export async function createDocumentAsOperator(
   } catch {
     return jsonError(400, "bad_json", "invalid JSON body");
   }
-  const parsed = parseOperatorWriteBody(raw, true, env);
+  const parsed = parseOperatorWriteBody(raw, true);
   if (!parsed.ok) return parsed.response;
 
   const origin = new URL(req.url).origin;
@@ -1101,7 +1133,8 @@ export async function createDocumentAsOperator(
  *   400  bad JSON / invalid body / malformed If-Match
  *   401  bad/missing operator auth        403  csrf_failed
  *   404  no such (missing or revoked) document
- *   409  slug_taken / slug_retired        412  If-Match version mismatch
+ *   409  slug_taken / slug_retired / scripts_disabled
+ *   412  If-Match version mismatch
  *   413  too_large / storage_cap_exceeded 422  invalid_slug
  */
 export async function updateDocumentAsOperator(
@@ -1123,8 +1156,8 @@ export async function updateDocumentAsOperator(
   const ifMatchRaw = req.headers.get("if-match");
   if (ifMatchRaw) {
     const ifMatch = parseIfMatch(ifMatchRaw);
-    if (ifMatch.kind === "invalid") {
-      return jsonError(400, "bad_request", `If-Match must be a version like "v3" (a bare v3 or 3 is also accepted) or "*"`);
+    if (ifMatch.kind === "invalid" || ifMatch.kind === "withheld") {
+      return jsonError(400, "bad_request", ifMatchRefusal(ifMatch.kind));
     }
     expectedVersion = ifMatch.kind === "version" ? ifMatch.v : null;
   }
@@ -1135,7 +1168,7 @@ export async function updateDocumentAsOperator(
   } catch {
     return jsonError(400, "bad_json", "invalid JSON body");
   }
-  const parsed = parseOperatorWriteBody(raw, false, env);
+  const parsed = parseOperatorWriteBody(raw, false);
   if (!parsed.ok) return parsed.response;
 
   const origin = new URL(req.url).origin;
@@ -1193,7 +1226,7 @@ function mapWriteError(
       return jsonError(
         422,
         "too_deep",
-        `document nesting too deep (${result.depth} levels; limit ${result.limit}) — flatten the markup`,
+        `document nesting too deep (${result.depth} levels; limit ${result.limit}) — flatten the markup and close every element`,
         { limit: result.limit, depth: result.depth },
       );
     case "storage_cap_exceeded":
@@ -1221,6 +1254,8 @@ function mapWriteError(
         `slug "${result.slug}" was previously used and is retired; slugs are not reusable`,
         { slug: result.slug },
       );
+    case "scripts_disabled":
+      return jsonError(409, "scripts_disabled", SCRIPTS_DISABLED_MESSAGE);
     // Migration 0018 / issue #43. UNREACHABLE through this mapper in practice —
     // its only callers are the operator authoring handlers, which pass
     // `{kind:"operator"}`, and the lock fires only for `author.kind === "agent"`.
@@ -1235,5 +1270,8 @@ function mapWriteError(
         "slug_locked",
         "this document is public; a public document's slug can only be changed by the operator",
       );
+    // Unreachable here for the same reason as `slug_locked`: agents only.
+    case "reserved_document":
+      return jsonError(403, "reserved_document", RESERVED_DOCUMENT_MESSAGE);
   }
 }

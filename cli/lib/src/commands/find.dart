@@ -3,6 +3,7 @@
 
 import '../command_base.dart';
 import '../errors.dart';
+import '../script_profile.dart';
 
 /// `slopcafe find <slug>` — resolve a slug to its `public_id` via `GET /d?slug=`.
 /// The plain-text output is just the `public_id` on stdout, so it composes:
@@ -36,7 +37,8 @@ class FindCommand extends SlopcafeCommand {
       // error with one exit code (66), however the caller got here.
       if (res.documents.isEmpty) throw slugNotFound(slug);
       final d = res.documents.first;
-      out.note('${d.title ?? '(untitled)'} · v${d.currentVer ?? '—'}');
+      out.note('${d.title ?? '(untitled)'} · v${d.currentVer ?? '—'}'
+          '${d.currentScriptProfile == ScriptProfiles.scripted ? ' · scripted' : ''}');
       out.result(d.toJson(), () => d.publicId);
       return ExitCodes.ok;
     } finally {

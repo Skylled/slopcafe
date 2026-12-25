@@ -94,6 +94,8 @@ type SeedRow = {
   visibility: string;
   current_ver: number | null;
   published_ver: number | null;
+  script_profile: string | null;
+  source_format: string | null;
 };
 
 /**
@@ -156,7 +158,8 @@ async function seedOne(
   const row = await env.META.prepare(
     `select d.public_id as public_id, v.source_sha256 as source_sha256, d.revoked_at as revoked_at,
             d.status as status, d.visibility as visibility,
-            d.current_ver as current_ver, d.published_ver as published_ver
+            d.current_ver as current_ver, d.published_ver as published_ver,
+            v.script_profile as script_profile, v.source_format as source_format
        from documents d
        left join versions v on v.document_id = d.id and v.version_no = d.current_ver
       where d.slug = ?`,
@@ -216,60 +219,47 @@ async function seedOne(
     return { name: doc.name, slug, action: "failed", detail: "slug is live on a revoked document" };
   }
 
-  if (row.source_sha256 === doc.sourceSha256) {
+  // Format and profile are part of "the corpus already holds this": the same
+  // source can be stored as HTML, or as `scripted`. Agents are refused on these
+  // documents (`isReadOnlyToAuthor`), but the operator isn't, and a corpus may
+  // still hold a version an agent wrote before that rule existed.
+  let repairedStatus: string | undefined;
+  if (
+    row.source_sha256 === doc.sourceSha256 &&
+    row.source_format === "markdown" &&
+    row.script_profile === "static"
+  ) {
     // Bytes match — but CLASSIFICATION can have moved underneath us, and the
-    // hash says nothing about it. `status` is agent-reachable by design (three
-    // doors: PUT /d/:id/status, the operator route, and MCP set_document_status)
-    // and carries no author guard, so any agent key can mark a seeded doc
-    // `deprecated` with a `superseded_by` of its choosing. That matters here
-    // more than for an ordinary document: a deprecated doc drops out of context
-    // packs by default and reports its replacement, so the authoring contract
-    // that MCP tool descriptions instruct every model to read would come back
-    // marked superseded by an attacker-chosen document — with this server's own
-    // tool descriptions vouching for the slug.
+    // hash says nothing about it. An agent can no longer deprecate a seeded doc
+    // (`reserved_document`, in setDocumentStatusCore), but the operator can, and
+    // so could any agent before that rule. It matters here more than for an
+    // ordinary document: a deprecated doc drops out of context packs by default
+    // and reports its replacement, so the authoring contract that MCP tool
+    // descriptions instruct every model to read would come back marked
+    // superseded by some other document, with this server's own tool
+    // descriptions vouching for the slug.
     //
     // Repairing it here is what makes "healed by the next run" true. Without
     // this branch the hash short-circuit above returns first and the state is
     // PERMANENT: retireUnseededDocs only ever sets `deprecated`, never back.
     if (row.status !== "active") {
-      const repaired = await setDocumentStatusCore(env, row.public_id, "active", null);
+      const repaired = await setDocumentStatusCore(env, row.public_id, "active", null, SEED_AUTHOR);
       if (!repaired.ok) {
         return { name: doc.name, slug, action: "failed", detail: `could not restore status (${repaired.code})` };
       }
-      if (row.current_ver !== null && row.published_ver !== row.current_ver) {
-        const promoted = await promoteVersionCore(env, row.public_id, row.current_ver);
-        if (!promoted.ok) {
-          return {
-            name: doc.name,
-            slug,
-            action: "failed",
-            detail: `restored status active, but could not promote v${row.current_ver} (${promoted.code})`,
-          };
-        }
-        return {
-          name: doc.name,
-          slug,
-          action: "updated",
-          detail: `restored status active (was ${row.status}) and promoted v${row.current_ver}`,
-        };
-      }
-      return { name: doc.name, slug, action: "updated", detail: `restored status active (was ${row.status})` };
+      repairedStatus = `restored status active (was ${row.status})`;
     }
-    // Self-heal a prior update whose promoteVersionCore call failed: the bytes
-    // already landed on current_ver, so source_sha256 matches, but published_ver
-    // still lags behind (QL-808 / Q7).
-    if (row.current_ver !== null && row.published_ver !== row.current_ver) {
-      const promoted = await promoteVersionCore(env, row.public_id, row.current_ver);
-      return promoted.ok
-        ? { name: doc.name, slug, action: "updated", detail: `promoted v${row.current_ver}` }
-        : {
-            name: doc.name,
-            slug,
-            action: "failed",
-            detail: `could not promote v${row.current_ver} (${promoted.code})`,
-          };
+    if (row.current_ver !== null && row.published_ver === row.current_ver) {
+      return repairedStatus
+        ? { name: doc.name, slug, action: "updated", detail: repairedStatus }
+        : { name: doc.name, slug, action: "unchanged" };
     }
-    return { name: doc.name, slug, action: "unchanged" };
+    // The pointer lags. Either a prior run's promote failed (QL-808 / Q7), or
+    // someone else wrote the current version: the hash can't tell them apart,
+    // because the same bytes under another title or description hash the
+    // same. So never promote what is there on the hash alone.
+    // Fall through to the write: it collapses to `unchanged` only when EVERY
+    // identity field matches the bundle, and otherwise stores a clean version.
   }
 
   const updated = await updateDocumentCore(
@@ -287,9 +277,16 @@ async function seedOne(
     meta,
     waitUntil,
     true,
+    // Always explicit: omission would INHERIT a `scripted` current version, and this
+    // path promotes what it writes.
+    "static",
   );
   if (!updated.ok) return { name: doc.name, slug, action: "failed", detail: updated.code };
-  if (updated.unchanged) return { name: doc.name, slug, action: "unchanged" };
+  // The collapse proves the current version IS the bundle's, so if readers are
+  // already on it there is nothing to do; if not, publishing it is safe.
+  if (updated.unchanged && row.published_ver === updated.version) {
+    return { name: doc.name, slug, action: "unchanged" };
+  }
 
   // MOVE THE PUBLICATION POINTER. This is not optional and must never be
   // dropped: `publishDocumentCore` binds `published_ver` at public birth, but
@@ -313,7 +310,13 @@ async function seedOne(
       detail: `stored v${updated.version} but could not promote it (${promoted.code}) — readers still see the previous version`,
     };
   }
-  return { name: doc.name, slug, action: "updated", detail: `v${updated.version}` };
+  const wrote = updated.unchanged ? `promoted v${updated.version}` : `v${updated.version}`;
+  return {
+    name: doc.name,
+    slug,
+    action: "updated",
+    detail: repairedStatus ? `${repairedStatus}; ${wrote}` : wrote,
+  };
 }
 
 /**
@@ -343,7 +346,7 @@ async function retireUnseededDocs(env: Env, results: SeedOutcome[]): Promise<voi
     // (most likely the row was revoked between the SELECT above and this call),
     // but silently dropping it would make a doc that never gets deprecated
     // indistinguishable from one that did.
-    const marked = await setDocumentStatusCore(env, row.public_id, "deprecated", null);
+    const marked = await setDocumentStatusCore(env, row.public_id, "deprecated", null, SEED_AUTHOR);
     if (!marked.ok) {
       console.warn(`platform-doc seed: could not deprecate ${row.slug} (${marked.code})`);
     }

@@ -26,6 +26,7 @@ import { docOriginLabel } from "../src/content-origin.ts";
 import { withContentOrigin } from "../src/serve-content.ts";
 import { scriptsActiveFor } from "../src/content-origin.ts";
 import {
+  appRawCsp,
   BEARER_RAW_CSP,
   contentRawCsp,
   contentScriptedRawCsp,
@@ -36,7 +37,7 @@ import {
   SHELL_CSP,
   shellCspFor,
 } from "../src/serve-policy.ts";
-import { READER_THEME_STYLE, serveHomepage, serveShell, serveShellScript, serveVersionShell, VIEWER_HELP_PATH } from "../src/serve-shell.ts";
+import { creatorName, READER_THEME_STYLE, serveHomepage, serveShell, serveShellScript, serveVersionShell, VIEWER_HELP_PATH } from "../src/serve-shell.ts";
 import { scriptedPrelude, VIEWER_BRIDGE_SCRIPT } from "../src/viewer-bridge.ts";
 import { mintSessionCookieValue } from "../src/session.ts";
 
@@ -68,7 +69,9 @@ const GHOST = "ZZZZZZZZZZZZZZZZZZZZZZ"; // nonexistent
 // QL-871 PR 4a fixtures.
 const SCR = "EEEEEEEEEEEEEEEEEEEEEE"; // public, published v1 scripted (agent-authored); current v2 static
 const SMD = "FFFFFFFFFFFFFFFFFFFFFF"; // public scripted MARKDOWN, operator-authored
-const SPRIV = "GGGGGGGGGGGGGGGGGGGGGG"; // private scripted, author agent deleted
+const SPRIV = "GGGGGGGGGGGGGGGGGGGGGG"; // private scripted, author agent deleted, never published
+const SOP = "HHHHHHHHHHHHHHHHHHHHHH"; // private scripted, operator-authored, never published
+const SREV = "IIIIIIIIIIIIIIIIIIIIII"; // private; scripted v1 (agent) promoted, scripted v2 (agent) current
 
 function makeDocs() {
   return {
@@ -103,6 +106,17 @@ function makeDocs() {
       revoked_at: null, visibility: "private", current_ver: 1, published_ver: null, created_at: "2026-12-01T00:00:00.000Z", agent_name: null,
       versions: { 1: { fmt: "html", title: "Priv scripted", profile: "scripted", author_kind: "agent", author_agent_id: "ag-gone", author_name: null } },
     },
+    [SOP]: {
+      revoked_at: null, visibility: "private", current_ver: 1, published_ver: null, created_at: "2026-12-01T00:00:00.000Z", agent_name: null,
+      versions: { 1: { fmt: "html", title: "Operator tool", profile: "scripted", author_kind: "operator", author_agent_id: null, author_name: null } },
+    },
+    [SREV]: {
+      revoked_at: null, visibility: "private", current_ver: 2, published_ver: 1, created_at: "2026-12-01T00:00:00.000Z", agent_name: "agent-a",
+      versions: {
+        1: { fmt: "html", title: "Tool v1", profile: "scripted", author_kind: "agent", author_agent_id: "ag-1", author_name: "toolbot" },
+        2: { fmt: "html", title: "Tool v2", profile: "scripted", author_kind: "agent", author_agent_id: "ag-1", author_name: "toolbot" },
+      },
+    },
   };
 }
 const r2key = (id, n) => `${id}/v${n}-nonce`;
@@ -115,7 +129,7 @@ function makeEnv(vars = {}) {
     const d = docs[id];
     const v = d?.versions[n];
     if (!v) return null;
-    return { r2_key: r2key(id, n), version_no: n, source_format: v.fmt, script_profile: v.profile ?? "static", title: v.title, description: null, created_at: d.created_at };
+    return { r2_key: r2key(id, n), version_no: n, source_format: v.fmt, script_profile: v.profile ?? "static", author_kind: v.author_kind ?? "agent", published_ver: d.published_ver, title: v.title, description: null, created_at: d.created_at };
   };
   function answer(sql, args) {
     if (sql.includes("select d.revoked_at, d.visibility, v.r2_key")) {
@@ -170,6 +184,7 @@ function makeEnv(vars = {}) {
       const v = d.versions[n];
       if (!v) return null;
       return {
+        published_ver: d.published_ver,
         script_profile: v.profile ?? "static",
         author_kind: v.author_kind ?? "agent",
         author_agent_id: v.author_agent_id ?? null,
@@ -266,6 +281,9 @@ check("shellCspFor(null) === SHELL_CSP (single mode byte-identity)", shellCspFor
   check("contentRawCsp: no frame-ancestors 'self'", csp.includes("frame-ancestors 'self'"), false);
 }
 check("BEARER_RAW_CSP = RAW_CSP + bare sandbox", BEARER_RAW_CSP, `${RAW_CSP}; sandbox`);
+check("app raw, single-domain, static: RAW_CSP byte for byte", appRawCsp(false, "static"), RAW_CSP);
+check("app raw, single-domain, scripted: plus the iframe's own sandbox flags", appRawCsp(false, "scripted"), `${RAW_CSP}; sandbox ${SANDBOX}`);
+check("app raw, multi: the bare sandbox, either profile", [appRawCsp(true, "static"), appRawCsp(true, "scripted")].join(), `${BEARER_RAW_CSP},${BEARER_RAW_CSP}`);
 check("BEARER_RAW_CSP ends in a flagless sandbox", BEARER_RAW_CSP.endsWith("; sandbox"), true);
 
 // ---- dispatch: single mode is a pass-through ------------------------------------
@@ -454,6 +472,9 @@ check("BEARER_RAW_CSP ends in a flagless sandbox", BEARER_RAW_CSP.endsWith("; sa
   check("public: no-store", pub.headers.get("cache-control"), "no-store");
   check("public: no-referrer", pub.headers.get("referrer-policy"), "no-referrer");
   check("public: nosniff", pub.headers.get("x-content-type-options"), "nosniff");
+  for (const f of ["picture-in-picture", "fullscreen", "autoplay"]) {
+    check(`public: Permissions-Policy denies ${f}`, (pub.headers.get("permissions-policy") ?? "").split(", ").includes(`${f}=()`), true);
+  }
   check("public: Permissions-Policy deny-all", pub.headers.get("permissions-policy")?.startsWith("camera=(), microphone=()"), true);
   check("public: Origin-Agent-Cluster", pub.headers.get("origin-agent-cluster"), "?1");
   check("public: CORP same-origin", pub.headers.get("cross-origin-resource-policy"), "same-origin");
@@ -772,6 +793,7 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   const body = await res.text();
   check("rung 3: scripted 200", res.status, 200);
   check("rung 3: scripted CSP (live = same-origin sandbox)", res.headers.get("content-security-policy"), contentScriptedRawCsp(APP, SCRIPTED_SANDBOX));
+  check("rung 3: connection-allowlist (WebRTC + connection hints, which no CSP directive stops)", res.headers.get("connection-allowlist"), "(response-origin)");
   check("rung 3: x-script-profile scripted", res.headers.get("x-script-profile"), "scripted");
   check("rung 3: prelude first, then the stored bytes", body, scriptedPrelude(APP) + `<p>bytes of ${r2key(SCR, 1)}</p>`);
   check("rung 3: still no x-doc-current-version", res.headers.get("x-doc-current-version"), null);
@@ -788,18 +810,37 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   const pt = await liveCap(SPRIV, 1);
   const pr = await hit(env, `https://${sprivHost}/d/${SPRIV}/raw?t=${pt}`, { headers: iframe });
   check("rung 3 private: 200 with a live token", pr.status, 200);
-  check("rung 3 private: scripted CSP", pr.headers.get("content-security-policy"), contentScriptedRawCsp(APP, SCRIPTED_SANDBOX));
+  // The review rule (src/script-review.ts), applied to the BYTES: a genuine live
+  // token names a version the shell may show, never the sandbox it earns.
+  const LIVE = contentScriptedRawCsp(APP, SCRIPTED_SANDBOX);
+  const PREVIEW = contentScriptedRawCsp(APP, SCRIPTED_PREVIEW_SANDBOX);
+  const liveCsp = async (id, v, e = env) =>
+    (await hit(e, `https://${await docHost(id)}/d/${id}/raw?t=${await liveCap(id, v)}`, { headers: iframe })).headers.get("content-security-policy");
+  check("review: an agent's unpublished scripted version → preview, live token or not", pr.headers.get("content-security-policy"), PREVIEW);
+  check("review: it still runs (prelude present)", (await pr.text()).startsWith(scriptedPrelude(APP)), true);
+  check("review: … under the same connection allowlist", pr.headers.get("connection-allowlist"), "(response-origin)");
+  check("review: an operator-written version → live", await liveCsp(SOP, 1), LIVE);
+  check("review: the agent's rewrite after a promote → preview", await liveCsp(SREV, 2), PREVIEW);
+  check("review: the version the operator promoted → live", await liveCsp(SREV, 1), LIVE);
+  {
+    const later = makeEnv(R3);
+    later.docs[SREV].published_ver = 2;
+    check("review: promoting the rewrite makes it live", await liveCsp(SREV, 2, later.env), LIVE);
+    check("review: … and the version it replaced is no longer live", await liveCsp(SREV, 1, later.env), PREVIEW);
+  }
   check("rung 3 private: no token → 404", (await hit(env, `https://${sprivHost}/d/${SPRIV}/raw`, { headers: iframe })).status, 404);
 
   // /v/:n of a scripted version: OPAQUE preview sandbox.
   const vt = await versionCap(SCR, 1);
   const vr = await hit(env, `https://${scrHost}/d/${SCR}/v/1/raw?t=${vt}`, { headers: iframe });
   check("rung 3 version: opaque preview sandbox", vr.headers.get("content-security-policy"), contentScriptedRawCsp(APP, SCRIPTED_PREVIEW_SANDBOX));
+  check("rung 3 version: connection-allowlist too", vr.headers.get("connection-allowlist"), "(response-origin)");
   check("rung 3 version: prelude present", (await vr.text()).startsWith(scriptedPrelude(APP)), true);
   // /v/2 of the same doc is static → static CSP, no prelude.
   const vt2 = await versionCap(SCR, 2);
   const vs = await hit(env, `https://${scrHost}/d/${SCR}/v/2/raw?t=${vt2}`, { headers: iframe });
   check("rung 3 static version: static CSP", vs.headers.get("content-security-policy"), contentRawCsp(APP));
+  check("rung 3 static version: no connection-allowlist", vs.headers.get("connection-allowlist"), null);
   check("rung 3 static version: x-script-profile static", vs.headers.get("x-script-profile"), "static");
   check("rung 3 static version: no prelude", (await vs.text()).includes("<script>"), false);
 
@@ -831,6 +872,8 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   const res = await hit(env, `https://${host}/d/${SCR}/reset`, { headers: iframe });
   check("reset: 200 framed", res.status, 200);
   check("reset: Clear-Site-Data storage", res.headers.get("clear-site-data"), '"storage"');
+  const withCookie = await hit(env, `https://${host}/d/${SCR}/reset`, { headers: { ...iframe, cookie: "theme=dark" } });
+  check("reset: a cookie never displaces the storage clear", withCookie.headers.get("clear-site-data"), '"storage", "cookies"');
   check("reset: no-store", res.headers.get("cache-control"), "no-store");
   const csp = res.headers.get("content-security-policy") ?? "";
   check("reset: frame-ancestors app only", csp.includes(`frame-ancestors ${APP}`), true);
@@ -865,6 +908,8 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   const res = await serveShell(SCR, browserReq(`${APP}/d/${SCR}`), env, APP);
   const html = await res.text();
   check("scripted shell: 200", res.status, 200);
+  check("scripted shell: the frame has an accessible name", / title="Document"/.test(html), true);
+  check("byline: an operator's document is not a deleted agent's", [creatorName("operator", null), creatorName("agent", null), creatorName("agent", "Bot")].join(), "Operator,,Bot");
   check("scripted shell: scripted sandbox", html.includes(`<iframe sandbox="${SCRIPTED_SANDBOX}"`), true);
   check("scripted shell: data-doc-origin", html.includes(`data-doc-origin="${scrOrigin}"`), true);
   check("scripted shell: data-content-host", html.includes(`data-content-host="slopcafe.tech"`), true);
@@ -877,7 +922,19 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   check("scripted shell: reset menu item", html.includes(`href="${scrOrigin}/d/${SCR}/reset" target="docframe" data-reset>Reset saved data</a>`), true);
   check("scripted shell: COOP", res.headers.get("cross-origin-opener-policy"), "same-origin");
   check("scripted shell: exact frame-src", res.headers.get("content-security-policy"), shellCspFor(scrOrigin));
+  check("scripted shell, visitor: no respond attributes", /data-respond|data-version/.test(html), false);
+  check("scripted shell, visitor: nothing may be fetched", (res.headers.get("content-security-policy") ?? "").includes("connect-src"), false);
   check("scripted shell: loads /shell.js", html.includes(`<script src="/shell.js" defer></script>`), true);
+
+  // The operator's live scripted shell, and ONLY that one, may POST a response.
+  const cookie = await operatorCookie();
+  const opShell = await serveShell(SCR, browserReq(`${APP}/d/${SCR}`, { cookie }), env, APP);
+  const oh = await opShell.text();
+  check("scripted shell, operator: respond attributes", /data-respond="([^"]*)" data-version="(\d+)"/.exec(oh)?.[1], `/d/${SCR}/respond`);
+  check("scripted shell, operator: connect-src is that one URL", opShell.headers.get("content-security-policy"), `${shellCspFor(scrOrigin)}; connect-src ${APP}/d/${SCR}/respond`);
+  const opStatic = await serveShell(PUB, browserReq(`${APP}/d/${PUB}`, { cookie }), env, APP);
+  check("static shell, operator: no connect-src", (opStatic.headers.get("content-security-policy") ?? "").includes("connect-src"), false);
+  check("static shell, operator: no respond attributes", (await opStatic.text()).includes("data-respond"), false);
 
   // Static doc at rung 3: unchanged frame, no badge, but COOP.
   const st = await serveShell(PUB, browserReq(`${APP}/d/${PUB}`), env, APP);
@@ -892,15 +949,39 @@ const operatorCookie = async () => `awh_session=${await mintSessionCookieValue(O
   const vsh = await vs.text();
   check("scripted version shell: opaque sandbox", vsh.includes(`<iframe sandbox="${SCRIPTED_PREVIEW_SANDBOX}"`), true);
   check("scripted version shell: no data-doc-origin", vsh.includes("data-doc-origin"), false);
+  check("scripted version shell: can't save a response", vsh.includes("data-respond") || (vs.headers.get("content-security-policy") ?? "").includes("connect-src"), false);
   check("scripted version shell: isolation note", vsh.includes("isolated from the live document"), true);
 
   // Deleted-agent author label.
   const pv = await serveShell(SPRIV, browserReq(`${APP}/d/${SPRIV}`, { cookie: await operatorCookie() }), env, APP);
   check("scripted shell: deleted author label", (await pv.text()).includes("[deleted agent]"), true);
 
+  // The review rule on the shell: an agent's unpublished version is framed as a
+  // preview, with nothing that connects the viewer to it.
+  {
+    const cookie = await operatorCookie();
+    const open = async (id, e = env) => {
+      const r = await serveShell(id, browserReq(`${APP}/d/${id}`, { cookie }), e, APP);
+      return { html: await r.text(), csp: r.headers.get("content-security-policy") ?? "" };
+    };
+    const live = (o) => o.html.includes(`<iframe sandbox="${SCRIPTED_SANDBOX}"`) && o.html.includes("data-doc-origin") && o.html.includes("data-respond") && o.csp.includes("connect-src") && o.html.includes("Reset saved data");
+    const preview = (o) => o.html.includes(`<iframe sandbox="${SCRIPTED_PREVIEW_SANDBOX}"`) && !/data-doc-origin|data-respond|data-content-host|Reset saved data/.test(o.html) && !o.csp.includes("connect-src");
+    const p = await open(SREV);
+    check("review shell: the agent's rewrite is a preview with no bridge, response bar or reset", preview(p), true);
+    const bar = /<div class="scbar"[^]*?<\/div>/.exec(p.html)?.[0] ?? "";
+    check("review shell: the strip says it is a preview", bar.includes("preview"), true);
+    check("review shell: … and links the Manage page to publish it", bar.includes(`href="/d/${SREV}/manage"`) && bar.includes("v2"), true);
+    check("review shell: a never-published agent version is a preview too", preview(await open(SPRIV)), true);
+    check("review shell: an operator-written version is live", live(await open(SOP)), true);
+    const later = makeEnv(R3);
+    later.docs[SREV].published_ver = 2;
+    check("review shell: promoted → live", live(await open(SREV, later.env)), true);
+  }
+
   // Operator-authored scripted homepage: badge + bridge script + COOP.
   const home = await serveHomepage({ ...env, HOMEPAGE_PUBLIC_ID: SMD }, APP);
   const hh = await home.text();
+  check("scripted homepage: can't save a response", hh.includes("data-respond") || (home.headers.get("content-security-policy") ?? "").includes("connect-src"), false);
   check("scripted homepage: badge", hh.includes("Scripted document"), true);
   check("scripted homepage: operator author", hh.includes("authored by <b>the operator</b>"), true);
   check("scripted homepage: bridge attrs", hh.includes(`data-doc-origin="https://${await docHost(SMD)}"`), true);

@@ -58,11 +58,15 @@ curl -X POST https://slopcafe.com/d \
 ```
 
 - `Content-Type` is `text/markdown` (CommonMark + GFM) or `text/html`. Either
-  way the stored bytes are sanitized static HTML — **no JavaScript runs and no
-  external resource loads; everything must be self-contained** (see the
+  way the stored bytes are sanitized static HTML by default — **no JavaScript
+  runs and no external resource loads; everything must be self-contained** (see the
   [publishing guide](#authoring-rules) for the allowlist).
 - Optional metadata headers: `X-Doc-Title`, `X-Doc-Description`,
   `X-Doc-Tags` (comma-separated), `X-Doc-Slug`. All UTF-8.
+- Optional `X-Doc-Script-Profile: static | scripted`. `scripted` keeps inline
+  `<script>`, on deployments that allow it (else `409 scripts_disabled`). The
+  document is always born private. See the publishing guide's
+  *Scripted documents* section before using it.
 - Optional `X-Content-SHA256: <hex>` — a byte-exact integrity check over the
   raw body; a truncated upload is rejected `422` instead of stored. Strongly
   recommended for the `--data-binary @file` path.
@@ -118,7 +122,11 @@ curl -X PUT https://slopcafe.com/d/0EtsEq6cnCeuOhBKO6ICzA \
   concurrency, or `*` to skip the check (last-write-wins).
 - The body **replaces** the prior version — it does not merge or patch.
 - Same metadata-header and `X-Content-SHA256` rules as publish. Omitted
-  `X-Doc-*` headers inherit the current values.
+  `X-Doc-*` headers inherit the current values. That includes
+  `X-Doc-Script-Profile`: a script that writes content derived from input it
+  doesn't control should send `X-Doc-Script-Profile: static` every time. On a deployment
+  that doesn't run scripts, inheriting `scripted` is `409 scripts_disabled`; send
+  `static` there too.
 
 ### 3. Read back — `GET /d/:id/text`
 
@@ -144,7 +152,10 @@ curl https://slopcafe.com/d/0EtsEq6cnCeuOhBKO6ICzA/text \
 Any other `Accept` (including `*/*` or none at all) keeps the plain
 `text/markdown` body; both branches send `Vary: Accept`.
 
-`/text` is **credentialed** — an agent key or the operator, never anonymous.
+`/text` is **credentialed** — an agent key or the operator, never anonymous —
+and reads the newest version, published or not. To read a *public* document with
+no key, add `.md` to its page URL (`/d/:id.md`, `/s/:slug.md`): the published
+version, as Markdown.
 Don't reach for `GET /d/:id/source` just to get metadata: that route returns the
 **unsanitized** authored bytes and is meant for the read-before-edit path, not
 for ingestion. For the rendered HTML bytes use `GET /d/:id/raw` (public for a
@@ -214,9 +225,11 @@ Publication is the human decision point that closes it.
 
 What that means for a script:
 
-- **Do not report "it's live" on a `200`.** Read `published_ver` from the
-  listing row (`GET /d?slug=<slug>`) and compare it to `current_ver`. Equal means
-  live; behind means staged and awaiting an operator.
+- **Do not report "it's live" on a `200`.** Compare `published_version` to
+  `version` in the write response (or `published_ver` to `current_ver` on a
+  `GET /d?slug=<slug>` row). On a public document, equal means live; behind
+  means staged and awaiting an operator. On a private one (`visibility` in the
+  same response) nobody without a key can open it at all.
 - `published_source_sha256` on the same row is the SHA-256 of the **published**
   bytes — compare it to your local file's hash to answer "is what I wrote what
   the world sees?" in one call. `current_source_sha256` answers the different
@@ -231,7 +244,10 @@ Every JSON route answers a failure with the same envelope —
 `error`, not on the prose. The ones a publishing script actually meets:
 `401 unauthorized`, `403 slug_locked` (the document is **public** — only the
 operator may change a public document's slug; re-send without the `X-Doc-Slug`
-header to update the body), `409 slug_taken` / `slug_retired`,
+header to update the body), `403 reserved_document` (one of the deployment's own
+`slopcafe-docs-` documents, such as this one; only the operator changes those),
+`409 slug_taken` / `slug_retired` /
+`scripts_disabled`,
 `412 precondition_failed` (stale `If-Match` — re-read and retry),
 `422 integrity_mismatch` / `invalid_slug` / `too_deep`,
 `428 precondition_required` (missing `If-Match`), `413 too_large` /
@@ -252,8 +268,9 @@ curl https://slopcafe.com/openapi.json
 route — point a client generator at it to bootstrap a typed client in any
 language. It is the precise shape companion to the prose in
 [`http-api.md`](http-api.md). Its `info.version` is the contract version under
-**strict semver** (currently `3.3.0`). The `3.0` breaking-change window closed
-on 2026-09-05, so `^3.0.0` is a safe pin and any future break lands as `4.0.0`.
+**strict semver** (currently `4.0.0`). The `4.0` breaking-change window is open:
+the version is frozen at `4.0.0` until it lands, and the ledger above
+`OPENAPI_INFO_VERSION` in `src/openapi.ts` lists every break since `3.3.0`.
 
 ## Authoring rules
 

@@ -158,6 +158,8 @@ class EditCommand extends SlopcafeCommand {
         integrity: argResults!['integrity'] as bool,
       );
       out.result(res.toJson(), () => _human(res, edited.replacements));
+      reportWriteProfile(out, argResults!, res, previous: src.scriptProfile);
+      reportPublication(out, res);
       return ExitCodes.ok;
     } finally {
       client.close();
@@ -200,10 +202,14 @@ class EditCommand extends SlopcafeCommand {
             : '✓ edited ${r.title ?? '(untitled)'}  → v${r.version}  ($replacements replacement(s))',
       )
       ..writeln('  ${r.url}')
-      ..write('  ${r.sizeBytes} bytes · sanitizer ${r.sanitizerV}');
+      ..write('  ${r.sizeBytes} bytes · sanitizer ${r.sanitizerV}'
+          ' · profile ${r.scriptProfile} · ${r.visibility}');
     if (r.sourceSha256 != null) b.write(' · sha256 ${shortSha(r.sourceSha256)}');
     if (r.modified) b.write('\n  ⚠ sanitizer modified your input');
     if (r.stripped.isNotEmpty) b.write('\n  stripped: ${r.stripped.join(', ')}');
+    if (r.willNotRender.isNotEmpty) {
+      b.write('\n  will not render: ${r.willNotRender.join(', ')}');
+    }
     return b.toString();
   }
 }

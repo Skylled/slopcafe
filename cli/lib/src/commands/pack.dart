@@ -66,7 +66,7 @@ class PackCommand extends SlopcafeCommand {
       // `from` is resolved server-side (live slug first, then public_id) —
       // no client-side resolveDocId round-trip.
       final r = await client.loadPack(
-        from: rest.single,
+        from: localIdentifier(rest.single, client),
         budgetBytes: budget,
         maxDocuments: maxDocs,
         includeDeprecated: argResults!['include-deprecated'] as bool,

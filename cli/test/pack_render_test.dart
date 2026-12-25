@@ -11,6 +11,8 @@ PackDocument _member(String id, {String? slug, String content = 'body\n'}) =>
       createdAt: DateTime.utc(2026),
       updatedAt: DateTime.utc(2026),
       createdByKind: 'agent',
+      openNotesForAgent: 0,
+      openNotesForOperator: 0,
       tags: const [],
       status: 'active',
       visibility: 'private',

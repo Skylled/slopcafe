@@ -129,19 +129,19 @@ if (wireOffenders.length > 0) console.log(`  offending wire fields: ${wireOffend
 // ----- 2. migration lockstep -------------------------------------------------
 
 // The LIVE definition is the newest migration that (re)creates `audit_events`:
-// 0020 created it; 0022 (QL-871 PR 3) rebuilt it to widen the kind CHECK, since
-// SQLite cannot alter a CHECK in place. Reading only 0020 would pin a stale list.
+// 0020 created it; 0022 (QL-871 PR 3) and 0023 (document notes) rebuilt it to widen
+// the kind CHECK, since SQLite cannot alter a CHECK in place. Reading only 0020 would pin a stale list.
 const migrationsDir = fileURLToPath(new URL("../migrations/", import.meta.url));
 const auditMigrationFiles = readdirSync(migrationsDir)
   .filter((f) => f.endsWith(".sql"))
   .sort()
   .filter((f) => /CREATE TABLE audit_events(_new)?\s*\(/.test(readFileSync(migrationsDir + f, "utf8")));
 const liveAuditMigration = auditMigrationFiles[auditMigrationFiles.length - 1];
-check("the newest audit_events definition is migration 0022", liveAuditMigration === "0022_script_profile.sql");
+check("the newest audit_events definition is migration 0023", liveAuditMigration === "0023_document_notes.sql");
 const migration = readFileSync(migrationsDir + liveAuditMigration, "utf8");
 // A rebuild must carry every row across verbatim and end under the real name.
 check(
-  "0022 copies every audit_events column and renames the rebuilt table",
+  "0023 copies every audit_events column and renames the rebuilt table",
   /INSERT INTO audit_events_new \(id, at, kind, principal_kind, agent_id, client_id, key_id, document_id, outcome, detail, request_id\)\s+SELECT id, at, kind, principal_kind, agent_id, client_id, key_id, document_id, outcome, detail, request_id\s+FROM audit_events;/.test(migration) &&
     /DROP TABLE audit_events;/.test(migration) &&
     /ALTER TABLE audit_events_new RENAME TO audit_events;/.test(migration),
@@ -229,6 +229,18 @@ parses("input: write_conflict from an agent", AuditEventInputSchema, {
   expected: 2,
   current: 5,
 });
+
+const deletedNote = {
+  kind: "document_note_deleted",
+  principal_kind: "operator",
+  document_id: "hdbOcFnhL1y9fe0tWpBvXA",
+  note_id: "5a0c4c1e-6f0e-4b62-9f0f-3f1a1c1f2b10",
+  via: "agent",
+  author_kind: "agent",
+  author_agent_id: "4e1f3f6a-0000-4000-8000-000000000001",
+};
+parses("input: a deleted note names its author", AuditEventInputSchema, deletedNote);
+rejects("input: ...and must say what kind of author", AuditEventInputSchema, { ...deletedNote, author_kind: undefined });
 
 rejects("input: unknown kind is rejected", AuditEventInputSchema, {
   kind: "operator_had_a_nap",

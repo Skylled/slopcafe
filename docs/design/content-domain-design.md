@@ -1,7 +1,19 @@
 # Separate content domain (+ per-document origins & scripted documents) — design note
 
-**Status:** **deferred — post-V1 (refreshed 2026-12 for pickup, Round 9: final cleanup — all decisions resolved, ready for implementation).**
-Not built yet; this is the plan of record for when it ships. The motivating
+**Status: BUILT (contract 4.0), off by default, and not yet enabled on a real zone.**
+Isolation is verified in Chromium 159 against a local Worker
+([§14.1](#141-observed-in-a-real-browser-2026-12)). Firefox, Safari, mobile
+browsers and the live Cloudflare zone are unverified, and an independent
+adversarial security review has not been done. The *As built* notes in the
+[implementation plan](#proposed-implementation-plan-pr-sized-slices) record where
+the code differs; elsewhere this note keeps the wording it was planned in. **One Round 8 decision
+has since been reversed:** a scripted version gets `allow-same-origin` only once the
+operator has published it or if they wrote it
+([§10.5](#105-reviewed-versions-only-supersedes-round-8s-option-a)), so wherever
+this note says "every live scripted version" under Option A, read §10.5 instead. To
+turn it on, follow [`cloudflare-setup.md` §15](../cloudflare-setup.md#15-per-document-content-origins-optional-ql-871).
+
+The motivating
 feature is **scripted (JS) documents**, and **per-document origins on a separate
 registrable content domain (`<docid>.slopcafe.tech`)** are the security and
 storage architecture for them (§1). Within the Interoperable Context initiative,
@@ -51,6 +63,8 @@ unguessable 128-bit `public_id` (§4).
 ---
 
 ## Status 2026-12
+
+*The state of the plan when work began. All the slices below are now built.*
 
 Audited against `main` (`99b87e2`, 21 migrations, sanitizer `ammonia-v1.8`) as
 Kyle picks this back up with the newly registered `slopcafe.tech` content domain
@@ -566,6 +580,8 @@ shared Worker request budget.)*
    compare, non-integer/`< 1` `v` rejected, non-string/mismatched `d` rejected,
    scope/doc/version mismatch, epoch/pepper rotation, empty pepper, config
    ladder).
+   *As built (PR 1):* as planned, in `src/content-origin.ts` and
+   `src/content-cap.ts`.
 2. **PR 2 — Outermost host dispatch, framed-only gate, token wiring,
    per-document static serving & zone WAF/HSTS rollout gate**
    (`src/index.ts`, `src/serve-policy.ts`, `src/serve-shell.ts`, `src/serve.ts`,
@@ -672,6 +688,10 @@ shared Worker request budget.)*
    `HOMEPAGE_PUBLIC_ID`, `/d/:id`, `/s/:slug`, `/d/:id/v/:n` all render framed
    while `/docs/:name` stays on `slopcafe.com`, and third-party framing from
    another origin is blocked by `frame-ancestors`).
+   *As built (PR 2):* the content branch is `src/serve-content.ts`, and the
+   contract bump was `3.1.0`. The apex answers `302` to the app. The help entry
+   links to `/docs/viewer-help`. **The rollout gate above has not been run:** no
+   content zone has been set up or checked.
 3. **PR 3 — Schema, scripted sanitizer profile, `markdown.rs` updates, all-consumer
    metadata & `H` guardrails, advisories, CORS headers & backup/restore**
    (`migrations/0022_script_profile.sql`, `sanitizer/src/lib.rs`,
@@ -760,6 +780,10 @@ shared Worker request budget.)*
    collapse e2e can't create a scripted version through a document door yet.
    The collapse key is pinned by source and covered by the backup-restore e2e
    (see the PR).
+   *Superseded in 4.0:* PR 3's converter dropped scripts and controls from the
+   text channel. `awh-md-v4` shows them instead, and the sparse-text advisory now
+   measures only the text outside scripts
+   ([agent-face-design](agent-face-design.md)).
 4. **PR 4a — Scripted render gate, CSP/sandbox activation, viewer link &
    fragment bridge, badge, storage reset route, promotion/console UI
    transparency & operator write door ONLY**
@@ -975,8 +999,8 @@ shared Worker request budget.)*
    sends `"visibility": "public"`. Otherwise a deploy defaulting to public
    would publish script at birth with no deliberate act. An explicit
    `"scripted"` on the operator door while rung 3 is off is a `400
-   bad_request`. An inherited one is accepted and renders static, so turning
-   the flag off never blocks editing. The `409` is enforced in the visibility
+   bad_request`. An inherited one was accepted and rendered static in 4a; 4b
+   refuses it too (see its note below). The `409` is enforced in the visibility
    `UPDATE`'s own `WHERE` (race-free) and applies whatever the flag says. The
    reset route works at rung 2 too, since clearing one origin's storage is
    always harmless, and it reads no D1. It is **iframe-only** (`Sec-Fetch-Dest:
@@ -988,7 +1012,34 @@ shared Worker request budget.)*
    filter is HTTP-only (`GET /d`, `GET /admin/documents`, console), not MCP
    `list_documents` or search. The viewer's validator, confirm bar and prelude
    are executed against a fake DOM in `test/viewer-bridge.test.mjs`. What only
-   a real browser can show is in the staging checklist above.
+   a real browser can show is in the staging checklist above, and what Chromium
+   has since shown is in [§14.1](#141-observed-in-a-real-browser-2026-12).
+   *As built (the Bearer byte fail-safe, landed between 4a and 4b):* the
+   Flutter audit (`docs/audits/ql-871-flutter-audit.md`) found the hard gate
+   below unmet in shipped apps and proposed fixing it on the server ("Path A"),
+   which protects every client, not just ours. `src/script-withhold.ts` now
+   answers a credentialed app-origin byte read (`/d/:id`, `/s/:slug`, `/raw`,
+   `/v/:n/raw`) of a `scripted` version with a static placeholder unless the
+   request sends `X-Accept-Script-Profile: scripted`. Four decisions:
+   **(1) Keyed on the `Authorization` header, not the principal.** In
+   single-domain mode the viewer's own iframe loads the same URL with a cookie
+   or nothing, and must get the document. The residual is a keyless fetch of a
+   public scripted document in single-domain mode; multi mode 404s it.
+   **(2) A separate strong `ETag`, `"v<n>-withheld"`.** A strong tag promises
+   identical bytes. With one tag for both, a client that cached the real bytes
+   and later stopped opting in would be told `304`, and would render the script
+   the placeholder withholds. `Vary` is sent too but can't carry this alone,
+   because app-level caches rarely honour it. `If-Match` refuses the tag
+   (`400 bad_request`): a caller that was shown the placeholder has not seen the
+   bytes it would replace. Writers use `X-Doc-Current-Version`, which is on both.
+   **(3) Independent of the kill switch**, which governs our own frames and
+   can't reach bytes that have already left.
+   **(4) No guard on the other places H travels as a string.** MCP
+   `read_document format:"html"` hands content to a model and carries
+   `script_profile` in the same envelope; `view_document`, the MCP read that
+   does render, already sends no body for scripted versions; `/source` is
+   labelled `unsanitized` by contract; the backup export must be byte-faithful,
+   and restore never trusts its H.
 5. **PR 4b — Agent HTTP & MCP scripted write doors (gated on Flutter mobile app
    audit)**
    (*Hard pre-PR-4b gate:* audit the **Flutter mobile app's HTML renderer** —
@@ -1038,6 +1089,28 @@ shared Worker request budget.)*
    when `current_ver !== published_ver`; and (e) anonymous public reads stay
    pinned to operator-promoted `published_ver` while unpromoted private agent
    scripts get immediate `localStorage`/`IndexedDB` and link-bridge support.
+   *As built (PR 4b), where the code differed from this plan:* it lands inside
+   the **`4.0` window** (version frozen at `4.0.0`), not as a minor bump. **One
+   code for "scripts are off", on all three doors: `409 scripts_disabled`.** The
+   refusal lives in `publishDocumentCore` / `updateDocumentCore`, so no door can
+   forget it, and it replaces the operator door's `400 bad_request`: the request
+   is well-formed and the deployment's state refuses it. An unknown profile
+   value stays `400 bad_request`, in `parseScriptProfileHeader`, because a typo
+   silently stored as static would strip the caller's scripts. An **inherited**
+   scripted profile is refused with scripts off exactly like a requested one: the
+   check reads the RESOLVED profile, so while the switch is off no write creates a
+   new scripted version that would start running when it is turned back on. An
+   edit then goes through an explicit `static` write. Only a **restore** passes
+   `allowInactiveScripted`, so history stays reachable. `AGENT_SCRIPTED_WRITES` is gone; agents inherit like the operator.
+   The HTTP write envelope gains `visibility` and `published_version`, which MCP
+   already had. Without them an agent publishing over HTTP couldn't say
+   "private" or "awaiting promote" without a second request. **The advisory
+   hint**: a static write that loses a `<script>` on a deployment that runs
+   scripts is told how to opt in; elsewhere the advisory is unchanged.
+   `src/advisories.ts` stays pure and takes a boolean. The agent door has its own
+   mode-aware suite, `test/e2e/scripted-agents.sh`, run in all three phases of
+   `scripts/run-e2e.sh`. The Flutter gate is met on the server by the Bearer
+   byte fail-safe above, which also covers app versions already installed.
 6. **PR 5 — Final docs polish, security model, roadmap & status flip**
    *(Each implementation PR 2–4b already lands its own contract docs —
    `docs/http-api.md`, `skills/publishing.md`, MCP tool descriptions,
@@ -1049,6 +1122,9 @@ shared Worker request budget.)*
    `docs/agent-setup-runbook.md` / SOLO spec §0/§5/§7, `npm run build:docs`).
    *Tests:* `npm run typecheck && npm test` (`test:docs-bundle`, `test:openapi`,
    `test:lockstep`) and `npm run test:e2e`.
+   *As built (PR 5):* done as part of the 4.0 release documentation. "Built" here
+   means the code and its tests. It does not cover the rollout gate, the
+   unverified browsers, or an independent review.
 
 ---
 
@@ -1905,7 +1981,7 @@ byte-identical to today's static strings when `CONTENT_ORIGIN` is unset):
   Alongside `COMMON_HEADERS` (`Cache-Control: no-store`, `Referrer-Policy:
   no-referrer`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex`),
   every content-origin `/raw` response emits:
-  - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), display-capture=(), publickey-credentials-get=(), browsing-topics=()`
+  - `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), display-capture=(), publickey-credentials-get=(), browsing-topics=(), picture-in-picture=(), fullscreen=(), autoplay=()`
     (deny-all — prevents a framed scripted doc from prompting for camera,
     microphone, geolocation, or hardware APIs);
   - `Origin-Agent-Cluster: ?1` (hints process/agent-cluster isolation per
@@ -2031,8 +2107,9 @@ When scripts are enabled for a served version (rung 3 on, served version's
     agent's name, `"[deleted agent]"`, or `"[unknown author]"` for pre-0013
     rows — **never** stale `documents.created_by`, which may name an agent who
     never touched the live bytes), e.g. *"Runs sandboxed interactive code
-    authored by `<served-version-author>` — no network or form access; never
-    enter passwords"*. Always apply display normalization and `escapeHtml()` to
+    authored by `<served-version-author>`, kept apart from Slopcafe and other
+    documents. Never enter passwords."* (As built: the strip no longer says
+    "no network", because Chromium does not honor `webrtc 'block'`; see §14.) Always apply display normalization and `escapeHtml()` to
     the author name before interpolation, and surface the per-origin **"Reset
     saved state"** action in the kebab menu (§10.1).
   - **Visual hierarchy (agent-controlled title subordinate):** The document
@@ -2849,6 +2926,45 @@ stricter policy to third-party iframe storage beyond standard partitioning:
   network calls, protecting against Safari's ephemeral framed storage and user
   cache clears).
 
+### 10.5 Reviewed versions only (supersedes Round 8's Option A)
+
+*As built (4.0, pre-merge hardening).* Round 8 gave `allow-same-origin` to every
+live scripted version, an agent's unpublished one included. That is reversed. A
+scripted version renders **live** only if it is the document's `published_ver` or
+its `author_kind` is `operator`. Every other one renders as a **preview**, exactly
+as `/d/:id/v/:n` does: `sandbox="allow-scripts"`, no saved data, no bridge.
+
+**Why.** A private document serves `current_ver`, so the operator's own browser is
+where an agent's newest script runs first, before anyone has looked at it. Under
+Option A that script shared an origin with everything earlier versions had saved
+there, and could raise the viewer's bars. The history page already treated the same
+version as an unreviewed draft; the document's own page now agrees.
+
+**What it costs** is what Round 8 weighed: a new private tool from an agent can't
+save data or open links until the operator publishes it once, and again after each
+agent rewrite. The strip says so and links to Manage. Saved data isn't lost in
+between.
+
+**How.**
+
+- `isReviewedVersion` (`src/script-review.ts`) is the one rule. The shell asks it to
+  choose the iframe's sandbox and whether to emit `data-doc-origin`, the respond URL
+  and "Reset saved data". The content origin asks it, from its own read of the row,
+  to choose the CSP `sandbox`. A live-scope token doesn't carry the answer.
+- If a publish or a write lands between the two reads, the effective sandbox is the
+  intersection, so the frame is a preview until the next load.
+- It needs no migration and no new route. Publishing on a private document already
+  existed, and doesn't change visibility.
+- A **restored** version is operator-written, so it is live: restoring is an explicit
+  operator act on a version they chose.
+- An anonymous reader is unaffected: a public document serves `published_ver`.
+- It also narrows §11.1: an opaque frame can't set cookies, so cookie bombing now
+  takes a version the operator published or wrote.
+
+Added with it: outside multi-origin mode, a scripted version's app-origin bytes carry
+the viewer iframe's flags as a CSP `sandbox` (`appRawCsp`), and `Permissions-Policy`
+denies `picture-in-picture`, `fullscreen` and `autoplay`.
+
 ## 11. Boundaries & surface interactions (cookies, PSL, REST/CORS, MCP, MCP Apps)
 
 ### 11.1 Cookies (`Domain=slopcafe.tech`), cookie bombing & why PSL is NOT a fix
@@ -2916,7 +3032,7 @@ non-PSL mitigations honestly instead:
 | **2. JS prelude freezing `Document.prototype.cookie` & `window.cookieStore` (defense in depth only)** | Worker prepends a tiny inline `<script>` defining non-configurable no-op accessors on `Document.prototype.cookie` and freezing/removing `window.cookieStore` before document HTML runs. Stops *accidental* cookie writes (e.g., an LLM reaching for `document.cookie` instead of `localStorage`). | **Defense in depth only — NOT adversarial containment.** Even under `frame-src 'none'`, a hostile script can call `document.createElement("iframe")` and append it: the synchronous initial `about:blank` document inherits `<docA>.slopcafe.tech`'s origin with a **brand-new, untouched** `contentWindow.Document.prototype.cookie` and `cookieStore`. Monkey-patching every DOM element-creation path is bypassable. |
 | **3. Opportunistic `Clear-Site-Data: "cookies"` + manual recovery path (decided)** | Whenever a request reaching `contentHandler` carries a non-empty `Cookie` header (under 128 KB), return `Clear-Site-Data: "cookies"`. Per W3C Clear-Site-Data, `"cookies"` clears cookies across the **entire registrable domain `slopcafe.tech`** without touching `localStorage`/`IndexedDB` — automatically self-healing stray/sub-128 KB cookies on the very next load. | **Cannot fire once a cookie bomb exceeds 128 KB** (the edge rejects the request before the Worker runs). *(Staging check: verify whether Cloudflare Custom Error Rules + Response Header Transform Rules can attach `Clear-Site-Data: "cookies"` to edge 400/413/431 responses — likely bypassed on early parser errors, so do not rely on it.)* **Guaranteed manual fallback:** user clears cookies for `slopcafe.tech` in browser site settings (`slopcafe.com` login stays intact because the domains are separate). |
 | **4. Operator-only scripted opt-in *(dropped in Round 6)*** | Previously limited scripted execution to operator-approved versions only. | **Dropped by Round 6 decision:** any authenticated agent may publish scripted versions (*"build the best sandbox we can achieve and just let agents rip"*). Note who the primary victim now is: because private documents render `current_ver`, the **operator's own browser** executes every agent's unreviewed script with `allow-same-origin`. **Nothing replaces this at Cloudflare's edge**; cookie-jar nuisance from any scripted document is explicitly accepted as a residual risk (§9.1, §14). |
-| **5. `allow-same-origin` only on promoted versions *(declined in Round 8 — Option A chosen)*** | Because promotion (`published_ver`) already works on private documents (`promoteVersionCore`), granting `allow-same-origin` only when `served_ver === published_ver` lets every agent still write and run scripts, while unpromoted versions run opaque (`sandbox="allow-scripts"`, matching `/d/:id/v/:n`) until the operator promotes them once. | **Declined in Round 8 (Kyle chose Option A):** although it would close cookie bombing from unreviewed agent scripts with zero schema change, it comes **at the cost of losing `localStorage`/`IndexedDB` persistence AND disabling the `postMessage` link bridge** (which fails closed on opaque `"null"` origins, §9.2) on newly published private agent tools until promoted. Under **Option A**, `allow-same-origin` applies to every live scripted version (including private `current_ver` and promoted public `published_ver`) so unpromoted agent scripts get storage and the link bridge immediately. |
+| **5. `allow-same-origin` only on promoted versions *(declined in Round 8; since adopted, plus operator-written versions, [§10.5](#105-reviewed-versions-only-supersedes-round-8s-option-a))*** | Because promotion (`published_ver`) already works on private documents (`promoteVersionCore`), granting `allow-same-origin` only when `served_ver === published_ver` lets every agent still write and run scripts, while unpromoted versions run opaque (`sandbox="allow-scripts"`, matching `/d/:id/v/:n`) until the operator promotes them once. | **Declined in Round 8 (Kyle chose Option A):** although it would close cookie bombing from unreviewed agent scripts with zero schema change, it comes **at the cost of losing `localStorage`/`IndexedDB` persistence AND disabling the `postMessage` link bridge** (which fails closed on opaque `"null"` origins, §9.2) on newly published private agent tools until promoted. Under **Option A**, `allow-same-origin` applies to every live scripted version (including private `current_ver` and promoted public `published_ver`) so unpromoted agent scripts get storage and the link bridge immediately. |
 
 **Additional non-DoS cookie residuals without PSL:** (a) two cooperating
 scripted docs on `<docA>.slopcafe.tech` and `<docB>.slopcafe.tech` within the
@@ -3011,6 +3127,11 @@ writes:
     does not execute inside an unisolated/credentialed WebView, and checking
     `X-Script-Profile: scripted` to either degrade safely or hand off to the
     system browser / Chrome Custom Tabs / `SFSafariViewController`).
+    *Outcome:* the audit found the gate unmet in shipped apps, so the server
+    now withholds scripted bytes from any `Authorization`-carrying read that
+    doesn't opt in with `X-Accept-Script-Profile: scripted`
+    (`src/script-withhold.ts`). The app needs no change to be safe; it needs one
+    to show the document.
 - Write/curation/admin surfaces: `POST /d`, `PUT /d/:id`, `DELETE /d/:id`,
   `PUT /d/:id/{tags,status}`, `/admin/*`, `/d/:id/manage`, `/mcp`.
 - **Text derivation, FTS5, and Vectorize (`sanitizer/src/markdown.rs`):**
@@ -3032,6 +3153,11 @@ writes:
   `skills/publishing.md` to include static semantic markup / title / description
   **and a write-time advisory** in `src/advisories.ts` whenever a scripted
   write's extracted text is empty or sparse.)*
+  *Reversed in 4.0 ([agent-face-design](agent-face-design.md)):* the text channel
+  now carries scripts, data blocks and controls in a compact notation
+  (`awh-md-v4`), because for a tool those are the content. What still holds:
+  script never runs there, so content it would build stays absent; and
+  embeddings don't ingest raw JavaScript.
 - **Backup & restore (`src/backup.ts`, `src/backup-format.ts`, issue #9):**
   `POST /admin/restore` re-renders every live version's `H` from retained source
   `S`. Once scripted versions exist, `BackupRecordSchema` (`src/contract.ts`)
@@ -3051,7 +3177,7 @@ writes:
 
 ### 11.3 MCP & MCP Apps (`docs/design/mcp-apps-design.md`)
 
-All eleven MCP tools (`src/mcp.ts`, `src/mcp-tools/*.ts`, gated via
+All twelve MCP tools (`src/mcp.ts`, `src/mcp-tools/*.ts`, gated via
 `src/mcp-toolset.ts`) stay on `slopcafe.com/mcp`, and every `url` returned by
 MCP tools (`https://slopcafe.com/d/:id`) stays on the app origin.
 
@@ -3560,6 +3686,9 @@ and Universal SSL documentation:
   recovery is closing the tab and revoking/updating the document.
 - **Fake UI (e.g., fake login box) under the `slopcafe.com` address bar —
   accepted residual, contained by no network & no forms (decided in Round 6).**
+  *As built, (1) below holds only in Chromium 152+. Elsewhere a script can send
+  out what a reader types, over WebRTC or a hostname
+  ([§14.1](#141-observed-in-a-real-browser-2026-12)).*
   Any agent-published scripted document can draw arbitrary UI inside the frame,
   such as a convincing fake Slopcafe login form or password prompt. Contained
   by: (1) **no network** (`connect-src 'none'`, `webrtc 'block'`, `data:`-only
@@ -3668,11 +3797,13 @@ and Universal SSL documentation:
      prefetching or dynamic DOM `<link rel="preconnect">` TCP/TLS connection
      hints across all engines; mitigated belt-and-suspenders by
      `X-DNS-Prefetch-Control: off` on content `/raw` (and sanitizer stripping of
-     static `<link>`), still listed as a residual channel and verified in the
-     PR 4a staging test matrix across Chrome, Firefox, and Safari.
+     static `<link>`), still listed as a residual channel. **Observed in
+     Chromium: the header stops neither.** `Connection-Allowlist` does (§14.1);
+     Firefox and Safari are untested.
   2. *WebRTC (STUN/DNS):* `connect-src 'none'` does not govern WebRTC;
-     `webrtc 'block'` closes it in supporting engines, leaving residual
-     STUN/DNS exposure on browsers that do not enforce `webrtc 'block'`.
+     no browser implements `webrtc 'block'`. **Observed in Chromium: datagrams
+     left the frame.** `Connection-Allowlist` closes it there (§14.1); elsewhere
+     it is an open two-way channel.
   3. *In-frame popups / `window.open`:* closed by omitting `allow-popups` and
      `allow-popups-to-escape-sandbox` on scripted frames (`sandbox="allow-scripts
      allow-same-origin"` only). Links open solely through the viewer
@@ -3719,11 +3850,61 @@ and Universal SSL documentation:
   Per-document origins on a separate registrable domain are defense-in-depth on
   top of the sandbox, not a replacement.
 
+### 14.1 Observed in a real browser (2026-12)
+
+`npm run test:browser` (`scripts/run-browser-checks.sh`, `test/browser/`) runs
+the viewer in Chromium 159 against a local Worker in all three modes, on
+`https://slopcafe.example` and `https://<label>.slopcafe-docs.example`, so
+cookies are `Secure` and documents are same-site with each other but not with
+the app. Every other hostname goes to a local canary. Each escape vector is also
+run uncontained, so a silent canary means the wall held, not that the vector was
+broken. It needs Playwright, and prints `SKIP` without it.
+
+**Held:** inline script runs, for the operator on a private document and an
+anonymous reader on a promoted one; each document has its own origin and its own
+`localStorage` and IndexedDB, which survive a reload and which **Reset saved
+data** clears for that document only; `eval`, `new Function`, WebAssembly,
+workers, every subresource, `fetch`, forms, popups, top navigation and
+self-navigation all fail; the frame can't read the viewer, its cookies or its
+storage, or change a pixel of the strip; the bridge refuses calls with no
+gesture and ignores malformed, oversized, flooded and wrong-source messages; the
+same stored version is inert with scripts off and in single-domain mode.
+
+**Did not hold, now fixed:**
+
+- *WebRTC, connection hints and refused navigations reached the network.* CSP
+  covers none of them, and Chromium reports `webrtc 'block'` as unrecognized.
+  `Connection-Allowlist: (response-origin)` on scripted renders closes all three
+  in Chromium 152+, including from an `about:blank` child frame.
+- *Reset saved data* left a private document on "Not Found" once its token had
+  expired, and added two entries to the Back button.
+- Open on the "Leaving Slopcafe" bar armed after a fixed 0.7 s. Now a press on the
+  bar before that restarts the delay, only a trusted single click whose press began
+  after it counts (a middle click included), and Open is off while the document has
+  the focus (`pressGuard`, shared with the save-a-response bar).
+- The document frame had no accessible name, the link bar dropped keyboard focus
+  when it closed, and the toolbar credited operator documents to a deleted agent.
+- An agent's unpublished version on a private document ran with the document's saved
+  data. It now runs as a preview (§10.5).
+- A live frame could use Picture-in-Picture, which floats above the viewer.
+  `Permissions-Policy` now denies it.
+
+**Still unverified:**
+
+- **Firefox and Safari, entirely.** Both ignore `Connection-Allowlist`, so expect
+  WebRTC and hostname leaks to be open there. `REQUIRE_USER_ACTIVATION` depends on
+  a cross-origin frame's activation reaching the parent, which only Chromium has
+  shown. Safari's ephemeral framed storage is likewise untested.
+- Profiles that block third-party cookies, and touch or mobile browsers.
+- Anything that needs the real zone: DNS, certificates, HSTS, edge rules, and
+  recovery from a cookie bomb over 128 KB.
+
 ## 15. Single-domain degradation (the default)
 
 With `CONTENT_ORIGIN` unset every branch above collapses: `withContentOrigin` is
 a pass-through, `rawSrc` returns the same-origin path, both CSP framing
-directives stay `'self'`, `SANDBOX` and `RAW_CSP` stay byte-identical to today,
+directives stay `'self'`, `SANDBOX` and a static version's CSP stay byte-identical
+to today (a scripted version's bytes add a CSP `sandbox`, §10.5),
 no token is ever minted or checked, and `ALLOW_DOCUMENT_SCRIPTS` is refused. A
 deployer who never wants JS never touches wildcard DNS or any of this — that is
 the §3 constraint #1 guarantee.
@@ -3754,11 +3935,11 @@ the §3 constraint #1 guarantee.
      cross-site boundary (§9–§10).
 - **SOLO spec §0/§5/§7 ([`agent-knowledge-host-spec-SOLO-v1.md`](agent-knowledge-host-spec-SOLO-v1.md)).**
   As this feature lands (PR 4a & PR 4b in lockstep, with final audit in PR 5),
-  SOLO spec §0, §5, and §7 will be updated from "single separate content domain
+  SOLO spec §0, §5, and §7 were updated from "single separate content domain
   … no per-document origin" to as-built per-document origins
-  (`<docid>.slopcafe.tech`) and agent-open born-private scripted publishing.
-  Until then the spec's current-build sentences stay accurate (same-origin under
-  sandbox+CSP is the load-bearing wall today).
+  (`<docid>.slopcafe.tech`) and agent-open born-private scripted publishing. In
+  the default configuration, same-origin under sandbox+CSP is still the
+  load-bearing wall.
 
 ## 17. Deferred / future follow-ups
 

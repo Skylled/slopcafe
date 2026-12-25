@@ -110,6 +110,7 @@ const EXPECTED_ROUTES = [
   "GET /",
   "GET /healthz",
   "GET /shell.js",
+  "GET /llms.txt",
   "GET /openapi.json",
   // App Links / Universal Links verification (issue #50). Both anonymous,
   // both off unless the matching APP_LINKS_* [var]s are configured.
@@ -123,21 +124,34 @@ const EXPECTED_ROUTES = [
   "GET /d/{public_id}",
   "PUT /d/{public_id}",
   "DELETE /d/{public_id}",
+  // The anonymous Markdown twins, dispatched by suffix (src/markdown-twin.ts).
+  "GET /d/{public_id}.md",
   "GET /d/{public_id}/raw",
   "GET /d/{public_id}/text",
   "GET /d/{public_id}/source",
   "GET /d/{public_id}/links",
+  "GET /d/{public_id}/diff",
+  // document notes (migration 0023): suffix/regex dispatch, so this list is the gate
+  "GET /d/{public_id}/notes",
+  "POST /d/{public_id}/notes",
+  "POST /d/{public_id}/respond",
+  "POST /d/{public_id}/manage/notes",
+  "POST /admin/documents/{public_id}/notes/{note_id}/resolve",
+  "DELETE /admin/documents/{public_id}/notes/{note_id}",
   // agent-door curation (the first agent-reachable writes outside the content path)
   "PUT /d/{public_id}/tags",
   "PUT /d/{public_id}/status",
   // slug surface
   "GET /s/{slug}",
+  "GET /s/{slug}.md",
   "GET /s/{slug}/text",
   // version history
   "GET /d/{public_id}/v/{n}",
   "GET /d/{public_id}/v/{n}/raw",
   // management UI
   "GET /d/{public_id}/manage",
+  "GET /d/{public_id}/manage/diff",
+  "GET /d/{public_id}/manage/source",
   "POST /d/{public_id}/visibility",
   "POST /d/{public_id}/slug",
   "POST /d/{public_id}/tags",

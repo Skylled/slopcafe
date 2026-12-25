@@ -13,6 +13,595 @@ part of 'models.dart';
 T _$identity<T>(T value) => value;
 
 /// @nodoc
+mixin _$AddNoteResponse {
+
+@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'open_notes_for_agent') int get openNotesForAgent;@JsonKey(name: 'open_notes_for_operator') int get openNotesForOperator;@JsonKey(name: 'note') DocumentNote get note;
+/// Create a copy of AddNoteResponse
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$AddNoteResponseCopyWith<AddNoteResponse> get copyWith => _$AddNoteResponseCopyWithImpl<AddNoteResponse>(this as AddNoteResponse, _$identity);
+
+  /// Serializes this AddNoteResponse to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AddNoteResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&(identical(other.note, note) || other.note == note));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,publicId,openNotesForAgent,openNotesForOperator,note);
+
+@override
+String toString() {
+  return 'AddNoteResponse(publicId: $publicId, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, note: $note)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $AddNoteResponseCopyWith<$Res>  {
+  factory $AddNoteResponseCopyWith(AddNoteResponse value, $Res Function(AddNoteResponse) _then) = _$AddNoteResponseCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'note') DocumentNote note
+});
+
+
+$DocumentNoteCopyWith<$Res> get note;
+
+}
+/// @nodoc
+class _$AddNoteResponseCopyWithImpl<$Res>
+    implements $AddNoteResponseCopyWith<$Res> {
+  _$AddNoteResponseCopyWithImpl(this._self, this._then);
+
+  final AddNoteResponse _self;
+  final $Res Function(AddNoteResponse) _then;
+
+/// Create a copy of AddNoteResponse
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? note = null,}) {
+  return _then(_self.copyWith(
+publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
+as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
+as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
+as int,note: null == note ? _self.note : note // ignore: cast_nullable_to_non_nullable
+as DocumentNote,
+  ));
+}
+/// Create a copy of AddNoteResponse
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$DocumentNoteCopyWith<$Res> get note {
+  
+  return $DocumentNoteCopyWith<$Res>(_self.note, (value) {
+    return _then(_self.copyWith(note: value));
+  });
+}
+}
+
+
+/// Adds pattern-matching-related methods to [AddNoteResponse].
+extension AddNoteResponsePatterns on AddNoteResponse {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _AddNoteResponse value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _AddNoteResponse() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _AddNoteResponse value)  $default,){
+final _that = this;
+switch (_that) {
+case _AddNoteResponse():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _AddNoteResponse value)?  $default,){
+final _that = this;
+switch (_that) {
+case _AddNoteResponse() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'note')  DocumentNote note)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _AddNoteResponse() when $default != null:
+return $default(_that.publicId,_that.openNotesForAgent,_that.openNotesForOperator,_that.note);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'note')  DocumentNote note)  $default,) {final _that = this;
+switch (_that) {
+case _AddNoteResponse():
+return $default(_that.publicId,_that.openNotesForAgent,_that.openNotesForOperator,_that.note);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'note')  DocumentNote note)?  $default,) {final _that = this;
+switch (_that) {
+case _AddNoteResponse() when $default != null:
+return $default(_that.publicId,_that.openNotesForAgent,_that.openNotesForOperator,_that.note);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _AddNoteResponse implements AddNoteResponse {
+  const _AddNoteResponse({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'open_notes_for_agent') required this.openNotesForAgent, @JsonKey(name: 'open_notes_for_operator') required this.openNotesForOperator, @JsonKey(name: 'note') required this.note});
+  factory _AddNoteResponse.fromJson(Map<String, dynamic> json) => _$AddNoteResponseFromJson(json);
+
+@override@JsonKey(name: 'public_id') final  String publicId;
+@override@JsonKey(name: 'open_notes_for_agent') final  int openNotesForAgent;
+@override@JsonKey(name: 'open_notes_for_operator') final  int openNotesForOperator;
+@override@JsonKey(name: 'note') final  DocumentNote note;
+
+/// Create a copy of AddNoteResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$AddNoteResponseCopyWith<_AddNoteResponse> get copyWith => __$AddNoteResponseCopyWithImpl<_AddNoteResponse>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$AddNoteResponseToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _AddNoteResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&(identical(other.note, note) || other.note == note));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,publicId,openNotesForAgent,openNotesForOperator,note);
+
+@override
+String toString() {
+  return 'AddNoteResponse(publicId: $publicId, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, note: $note)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$AddNoteResponseCopyWith<$Res> implements $AddNoteResponseCopyWith<$Res> {
+  factory _$AddNoteResponseCopyWith(_AddNoteResponse value, $Res Function(_AddNoteResponse) _then) = __$AddNoteResponseCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'note') DocumentNote note
+});
+
+
+@override $DocumentNoteCopyWith<$Res> get note;
+
+}
+/// @nodoc
+class __$AddNoteResponseCopyWithImpl<$Res>
+    implements _$AddNoteResponseCopyWith<$Res> {
+  __$AddNoteResponseCopyWithImpl(this._self, this._then);
+
+  final _AddNoteResponse _self;
+  final $Res Function(_AddNoteResponse) _then;
+
+/// Create a copy of AddNoteResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? note = null,}) {
+  return _then(_AddNoteResponse(
+publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
+as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
+as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
+as int,note: null == note ? _self.note : note // ignore: cast_nullable_to_non_nullable
+as DocumentNote,
+  ));
+}
+
+/// Create a copy of AddNoteResponse
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$DocumentNoteCopyWith<$Res> get note {
+  
+  return $DocumentNoteCopyWith<$Res>(_self.note, (value) {
+    return _then(_self.copyWith(note: value));
+  });
+}
+}
+
+
+/// @nodoc
+mixin _$DocumentNote {
+
+@JsonKey(name: 'id') String get id;@JsonKey(name: 'created_at') DateTime get createdAt;@JsonKey(name: 'via') String get via;@JsonKey(name: 'author_kind') String get authorKind;@JsonKey(name: 'version') int get version;@JsonKey(name: 'body') String get body;@JsonKey(name: 'author_id') String? get authorId;@JsonKey(name: 'author_name') String? get authorName;@JsonKey(name: 'author_client_id') String? get authorClientId;@JsonKey(name: 'data') dynamic get data;@JsonKey(name: 'resolves') String? get resolves;@JsonKey(name: 'resolved_at') DateTime? get resolvedAt;@JsonKey(name: 'resolved_by') String? get resolvedBy;
+/// Create a copy of DocumentNote
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$DocumentNoteCopyWith<DocumentNote> get copyWith => _$DocumentNoteCopyWithImpl<DocumentNote>(this as DocumentNote, _$identity);
+
+  /// Serializes this DocumentNote to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DocumentNote&&(identical(other.id, id) || other.id == id)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.via, via) || other.via == via)&&(identical(other.authorKind, authorKind) || other.authorKind == authorKind)&&(identical(other.version, version) || other.version == version)&&(identical(other.body, body) || other.body == body)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.authorName, authorName) || other.authorName == authorName)&&(identical(other.authorClientId, authorClientId) || other.authorClientId == authorClientId)&&const DeepCollectionEquality().equals(other.data, data)&&(identical(other.resolves, resolves) || other.resolves == resolves)&&(identical(other.resolvedAt, resolvedAt) || other.resolvedAt == resolvedAt)&&(identical(other.resolvedBy, resolvedBy) || other.resolvedBy == resolvedBy));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,id,createdAt,via,authorKind,version,body,authorId,authorName,authorClientId,const DeepCollectionEquality().hash(data),resolves,resolvedAt,resolvedBy);
+
+@override
+String toString() {
+  return 'DocumentNote(id: $id, createdAt: $createdAt, via: $via, authorKind: $authorKind, version: $version, body: $body, authorId: $authorId, authorName: $authorName, authorClientId: $authorClientId, data: $data, resolves: $resolves, resolvedAt: $resolvedAt, resolvedBy: $resolvedBy)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $DocumentNoteCopyWith<$Res>  {
+  factory $DocumentNoteCopyWith(DocumentNote value, $Res Function(DocumentNote) _then) = _$DocumentNoteCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'id') String id,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'via') String via,@JsonKey(name: 'author_kind') String authorKind,@JsonKey(name: 'version') int version,@JsonKey(name: 'body') String body,@JsonKey(name: 'author_id') String? authorId,@JsonKey(name: 'author_name') String? authorName,@JsonKey(name: 'author_client_id') String? authorClientId,@JsonKey(name: 'data') dynamic data,@JsonKey(name: 'resolves') String? resolves,@JsonKey(name: 'resolved_at') DateTime? resolvedAt,@JsonKey(name: 'resolved_by') String? resolvedBy
+});
+
+
+
+
+}
+/// @nodoc
+class _$DocumentNoteCopyWithImpl<$Res>
+    implements $DocumentNoteCopyWith<$Res> {
+  _$DocumentNoteCopyWithImpl(this._self, this._then);
+
+  final DocumentNote _self;
+  final $Res Function(DocumentNote) _then;
+
+/// Create a copy of DocumentNote
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? createdAt = null,Object? via = null,Object? authorKind = null,Object? version = null,Object? body = null,Object? authorId = freezed,Object? authorName = freezed,Object? authorClientId = freezed,Object? data = freezed,Object? resolves = freezed,Object? resolvedAt = freezed,Object? resolvedBy = freezed,}) {
+  return _then(_self.copyWith(
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
+as DateTime,via: null == via ? _self.via : via // ignore: cast_nullable_to_non_nullable
+as String,authorKind: null == authorKind ? _self.authorKind : authorKind // ignore: cast_nullable_to_non_nullable
+as String,version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
+as int,body: null == body ? _self.body : body // ignore: cast_nullable_to_non_nullable
+as String,authorId: freezed == authorId ? _self.authorId : authorId // ignore: cast_nullable_to_non_nullable
+as String?,authorName: freezed == authorName ? _self.authorName : authorName // ignore: cast_nullable_to_non_nullable
+as String?,authorClientId: freezed == authorClientId ? _self.authorClientId : authorClientId // ignore: cast_nullable_to_non_nullable
+as String?,data: freezed == data ? _self.data : data // ignore: cast_nullable_to_non_nullable
+as dynamic,resolves: freezed == resolves ? _self.resolves : resolves // ignore: cast_nullable_to_non_nullable
+as String?,resolvedAt: freezed == resolvedAt ? _self.resolvedAt : resolvedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,resolvedBy: freezed == resolvedBy ? _self.resolvedBy : resolvedBy // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [DocumentNote].
+extension DocumentNotePatterns on DocumentNote {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _DocumentNote value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _DocumentNote() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _DocumentNote value)  $default,){
+final _that = this;
+switch (_that) {
+case _DocumentNote():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _DocumentNote value)?  $default,){
+final _that = this;
+switch (_that) {
+case _DocumentNote() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'id')  String id, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'via')  String via, @JsonKey(name: 'author_kind')  String authorKind, @JsonKey(name: 'version')  int version, @JsonKey(name: 'body')  String body, @JsonKey(name: 'author_id')  String? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_client_id')  String? authorClientId, @JsonKey(name: 'data')  dynamic data, @JsonKey(name: 'resolves')  String? resolves, @JsonKey(name: 'resolved_at')  DateTime? resolvedAt, @JsonKey(name: 'resolved_by')  String? resolvedBy)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _DocumentNote() when $default != null:
+return $default(_that.id,_that.createdAt,_that.via,_that.authorKind,_that.version,_that.body,_that.authorId,_that.authorName,_that.authorClientId,_that.data,_that.resolves,_that.resolvedAt,_that.resolvedBy);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'id')  String id, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'via')  String via, @JsonKey(name: 'author_kind')  String authorKind, @JsonKey(name: 'version')  int version, @JsonKey(name: 'body')  String body, @JsonKey(name: 'author_id')  String? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_client_id')  String? authorClientId, @JsonKey(name: 'data')  dynamic data, @JsonKey(name: 'resolves')  String? resolves, @JsonKey(name: 'resolved_at')  DateTime? resolvedAt, @JsonKey(name: 'resolved_by')  String? resolvedBy)  $default,) {final _that = this;
+switch (_that) {
+case _DocumentNote():
+return $default(_that.id,_that.createdAt,_that.via,_that.authorKind,_that.version,_that.body,_that.authorId,_that.authorName,_that.authorClientId,_that.data,_that.resolves,_that.resolvedAt,_that.resolvedBy);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'id')  String id, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'via')  String via, @JsonKey(name: 'author_kind')  String authorKind, @JsonKey(name: 'version')  int version, @JsonKey(name: 'body')  String body, @JsonKey(name: 'author_id')  String? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_client_id')  String? authorClientId, @JsonKey(name: 'data')  dynamic data, @JsonKey(name: 'resolves')  String? resolves, @JsonKey(name: 'resolved_at')  DateTime? resolvedAt, @JsonKey(name: 'resolved_by')  String? resolvedBy)?  $default,) {final _that = this;
+switch (_that) {
+case _DocumentNote() when $default != null:
+return $default(_that.id,_that.createdAt,_that.via,_that.authorKind,_that.version,_that.body,_that.authorId,_that.authorName,_that.authorClientId,_that.data,_that.resolves,_that.resolvedAt,_that.resolvedBy);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _DocumentNote implements DocumentNote {
+  const _DocumentNote({@JsonKey(name: 'id') required this.id, @JsonKey(name: 'created_at') required this.createdAt, @JsonKey(name: 'via') required this.via, @JsonKey(name: 'author_kind') required this.authorKind, @JsonKey(name: 'version') required this.version, @JsonKey(name: 'body') required this.body, @JsonKey(name: 'author_id') this.authorId, @JsonKey(name: 'author_name') this.authorName, @JsonKey(name: 'author_client_id') this.authorClientId, @JsonKey(name: 'data') this.data, @JsonKey(name: 'resolves') this.resolves, @JsonKey(name: 'resolved_at') this.resolvedAt, @JsonKey(name: 'resolved_by') this.resolvedBy});
+  factory _DocumentNote.fromJson(Map<String, dynamic> json) => _$DocumentNoteFromJson(json);
+
+@override@JsonKey(name: 'id') final  String id;
+@override@JsonKey(name: 'created_at') final  DateTime createdAt;
+@override@JsonKey(name: 'via') final  String via;
+@override@JsonKey(name: 'author_kind') final  String authorKind;
+@override@JsonKey(name: 'version') final  int version;
+@override@JsonKey(name: 'body') final  String body;
+@override@JsonKey(name: 'author_id') final  String? authorId;
+@override@JsonKey(name: 'author_name') final  String? authorName;
+@override@JsonKey(name: 'author_client_id') final  String? authorClientId;
+@override@JsonKey(name: 'data') final  dynamic data;
+@override@JsonKey(name: 'resolves') final  String? resolves;
+@override@JsonKey(name: 'resolved_at') final  DateTime? resolvedAt;
+@override@JsonKey(name: 'resolved_by') final  String? resolvedBy;
+
+/// Create a copy of DocumentNote
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$DocumentNoteCopyWith<_DocumentNote> get copyWith => __$DocumentNoteCopyWithImpl<_DocumentNote>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$DocumentNoteToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _DocumentNote&&(identical(other.id, id) || other.id == id)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.via, via) || other.via == via)&&(identical(other.authorKind, authorKind) || other.authorKind == authorKind)&&(identical(other.version, version) || other.version == version)&&(identical(other.body, body) || other.body == body)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.authorName, authorName) || other.authorName == authorName)&&(identical(other.authorClientId, authorClientId) || other.authorClientId == authorClientId)&&const DeepCollectionEquality().equals(other.data, data)&&(identical(other.resolves, resolves) || other.resolves == resolves)&&(identical(other.resolvedAt, resolvedAt) || other.resolvedAt == resolvedAt)&&(identical(other.resolvedBy, resolvedBy) || other.resolvedBy == resolvedBy));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,id,createdAt,via,authorKind,version,body,authorId,authorName,authorClientId,const DeepCollectionEquality().hash(data),resolves,resolvedAt,resolvedBy);
+
+@override
+String toString() {
+  return 'DocumentNote(id: $id, createdAt: $createdAt, via: $via, authorKind: $authorKind, version: $version, body: $body, authorId: $authorId, authorName: $authorName, authorClientId: $authorClientId, data: $data, resolves: $resolves, resolvedAt: $resolvedAt, resolvedBy: $resolvedBy)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$DocumentNoteCopyWith<$Res> implements $DocumentNoteCopyWith<$Res> {
+  factory _$DocumentNoteCopyWith(_DocumentNote value, $Res Function(_DocumentNote) _then) = __$DocumentNoteCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'id') String id,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'via') String via,@JsonKey(name: 'author_kind') String authorKind,@JsonKey(name: 'version') int version,@JsonKey(name: 'body') String body,@JsonKey(name: 'author_id') String? authorId,@JsonKey(name: 'author_name') String? authorName,@JsonKey(name: 'author_client_id') String? authorClientId,@JsonKey(name: 'data') dynamic data,@JsonKey(name: 'resolves') String? resolves,@JsonKey(name: 'resolved_at') DateTime? resolvedAt,@JsonKey(name: 'resolved_by') String? resolvedBy
+});
+
+
+
+
+}
+/// @nodoc
+class __$DocumentNoteCopyWithImpl<$Res>
+    implements _$DocumentNoteCopyWith<$Res> {
+  __$DocumentNoteCopyWithImpl(this._self, this._then);
+
+  final _DocumentNote _self;
+  final $Res Function(_DocumentNote) _then;
+
+/// Create a copy of DocumentNote
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? createdAt = null,Object? via = null,Object? authorKind = null,Object? version = null,Object? body = null,Object? authorId = freezed,Object? authorName = freezed,Object? authorClientId = freezed,Object? data = freezed,Object? resolves = freezed,Object? resolvedAt = freezed,Object? resolvedBy = freezed,}) {
+  return _then(_DocumentNote(
+id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
+as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
+as DateTime,via: null == via ? _self.via : via // ignore: cast_nullable_to_non_nullable
+as String,authorKind: null == authorKind ? _self.authorKind : authorKind // ignore: cast_nullable_to_non_nullable
+as String,version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
+as int,body: null == body ? _self.body : body // ignore: cast_nullable_to_non_nullable
+as String,authorId: freezed == authorId ? _self.authorId : authorId // ignore: cast_nullable_to_non_nullable
+as String?,authorName: freezed == authorName ? _self.authorName : authorName // ignore: cast_nullable_to_non_nullable
+as String?,authorClientId: freezed == authorClientId ? _self.authorClientId : authorClientId // ignore: cast_nullable_to_non_nullable
+as String?,data: freezed == data ? _self.data : data // ignore: cast_nullable_to_non_nullable
+as dynamic,resolves: freezed == resolves ? _self.resolves : resolves // ignore: cast_nullable_to_non_nullable
+as String?,resolvedAt: freezed == resolvedAt ? _self.resolvedAt : resolvedAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,resolvedBy: freezed == resolvedBy ? _self.resolvedBy : resolvedBy // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$AppleAppSiteAssociationResponse {
 
 @JsonKey(name: 'applinks') AppleAppSiteAssociationResponseApplinks get applinks;
@@ -1683,7 +2272,7 @@ as dynamic,
 /// @nodoc
 mixin _$CreateOAuthClientResponse {
 
-@JsonKey(name: 'client_id') String get clientId;@JsonKey(name: 'client_secret') String get clientSecret;@JsonKey(name: 'mcp_url') String get mcpUrl;@JsonKey(name: 'agent_id') String get agentId;@JsonKey(name: 'agent_name') String get agentName;@JsonKey(name: 'note') String get note;
+@JsonKey(name: 'client_id') String get clientId;@JsonKey(name: 'client_secret') String get clientSecret;@JsonKey(name: 'mcp_url') String get mcpUrl;@JsonKey(name: 'agent_id') String get agentId;@JsonKey(name: 'agent_name') String get agentName;@JsonKey(name: 'redirect_uris') List<String> get redirectUris;@JsonKey(name: 'note') String get note;
 /// Create a copy of CreateOAuthClientResponse
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1696,16 +2285,16 @@ $CreateOAuthClientResponseCopyWith<CreateOAuthClientResponse> get copyWith => _$
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateOAuthClientResponse&&(identical(other.clientId, clientId) || other.clientId == clientId)&&(identical(other.clientSecret, clientSecret) || other.clientSecret == clientSecret)&&(identical(other.mcpUrl, mcpUrl) || other.mcpUrl == mcpUrl)&&(identical(other.agentId, agentId) || other.agentId == agentId)&&(identical(other.agentName, agentName) || other.agentName == agentName)&&(identical(other.note, note) || other.note == note));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateOAuthClientResponse&&(identical(other.clientId, clientId) || other.clientId == clientId)&&(identical(other.clientSecret, clientSecret) || other.clientSecret == clientSecret)&&(identical(other.mcpUrl, mcpUrl) || other.mcpUrl == mcpUrl)&&(identical(other.agentId, agentId) || other.agentId == agentId)&&(identical(other.agentName, agentName) || other.agentName == agentName)&&const DeepCollectionEquality().equals(other.redirectUris, redirectUris)&&(identical(other.note, note) || other.note == note));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,clientId,clientSecret,mcpUrl,agentId,agentName,note);
+int get hashCode => Object.hash(runtimeType,clientId,clientSecret,mcpUrl,agentId,agentName,const DeepCollectionEquality().hash(redirectUris),note);
 
 @override
 String toString() {
-  return 'CreateOAuthClientResponse(clientId: $clientId, clientSecret: $clientSecret, mcpUrl: $mcpUrl, agentId: $agentId, agentName: $agentName, note: $note)';
+  return 'CreateOAuthClientResponse(clientId: $clientId, clientSecret: $clientSecret, mcpUrl: $mcpUrl, agentId: $agentId, agentName: $agentName, redirectUris: $redirectUris, note: $note)';
 }
 
 
@@ -1716,7 +2305,7 @@ abstract mixin class $CreateOAuthClientResponseCopyWith<$Res>  {
   factory $CreateOAuthClientResponseCopyWith(CreateOAuthClientResponse value, $Res Function(CreateOAuthClientResponse) _then) = _$CreateOAuthClientResponseCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'client_id') String clientId,@JsonKey(name: 'client_secret') String clientSecret,@JsonKey(name: 'mcp_url') String mcpUrl,@JsonKey(name: 'agent_id') String agentId,@JsonKey(name: 'agent_name') String agentName,@JsonKey(name: 'note') String note
+@JsonKey(name: 'client_id') String clientId,@JsonKey(name: 'client_secret') String clientSecret,@JsonKey(name: 'mcp_url') String mcpUrl,@JsonKey(name: 'agent_id') String agentId,@JsonKey(name: 'agent_name') String agentName,@JsonKey(name: 'redirect_uris') List<String> redirectUris,@JsonKey(name: 'note') String note
 });
 
 
@@ -1733,14 +2322,15 @@ class _$CreateOAuthClientResponseCopyWithImpl<$Res>
 
 /// Create a copy of CreateOAuthClientResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? clientId = null,Object? clientSecret = null,Object? mcpUrl = null,Object? agentId = null,Object? agentName = null,Object? note = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? clientId = null,Object? clientSecret = null,Object? mcpUrl = null,Object? agentId = null,Object? agentName = null,Object? redirectUris = null,Object? note = null,}) {
   return _then(_self.copyWith(
 clientId: null == clientId ? _self.clientId : clientId // ignore: cast_nullable_to_non_nullable
 as String,clientSecret: null == clientSecret ? _self.clientSecret : clientSecret // ignore: cast_nullable_to_non_nullable
 as String,mcpUrl: null == mcpUrl ? _self.mcpUrl : mcpUrl // ignore: cast_nullable_to_non_nullable
 as String,agentId: null == agentId ? _self.agentId : agentId // ignore: cast_nullable_to_non_nullable
 as String,agentName: null == agentName ? _self.agentName : agentName // ignore: cast_nullable_to_non_nullable
-as String,note: null == note ? _self.note : note // ignore: cast_nullable_to_non_nullable
+as String,redirectUris: null == redirectUris ? _self.redirectUris : redirectUris // ignore: cast_nullable_to_non_nullable
+as List<String>,note: null == note ? _self.note : note // ignore: cast_nullable_to_non_nullable
 as String,
   ));
 }
@@ -1826,10 +2416,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'client_secret')  String clientSecret, @JsonKey(name: 'mcp_url')  String mcpUrl, @JsonKey(name: 'agent_id')  String agentId, @JsonKey(name: 'agent_name')  String agentName, @JsonKey(name: 'note')  String note)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'client_secret')  String clientSecret, @JsonKey(name: 'mcp_url')  String mcpUrl, @JsonKey(name: 'agent_id')  String agentId, @JsonKey(name: 'agent_name')  String agentName, @JsonKey(name: 'redirect_uris')  List<String> redirectUris, @JsonKey(name: 'note')  String note)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _CreateOAuthClientResponse() when $default != null:
-return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.agentId,_that.agentName,_that.note);case _:
+return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.agentId,_that.agentName,_that.redirectUris,_that.note);case _:
   return orElse();
 
 }
@@ -1847,10 +2437,10 @@ return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.agentId,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'client_secret')  String clientSecret, @JsonKey(name: 'mcp_url')  String mcpUrl, @JsonKey(name: 'agent_id')  String agentId, @JsonKey(name: 'agent_name')  String agentName, @JsonKey(name: 'note')  String note)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'client_secret')  String clientSecret, @JsonKey(name: 'mcp_url')  String mcpUrl, @JsonKey(name: 'agent_id')  String agentId, @JsonKey(name: 'agent_name')  String agentName, @JsonKey(name: 'redirect_uris')  List<String> redirectUris, @JsonKey(name: 'note')  String note)  $default,) {final _that = this;
 switch (_that) {
 case _CreateOAuthClientResponse():
-return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.agentId,_that.agentName,_that.note);case _:
+return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.agentId,_that.agentName,_that.redirectUris,_that.note);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1867,10 +2457,10 @@ return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.agentId,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'client_secret')  String clientSecret, @JsonKey(name: 'mcp_url')  String mcpUrl, @JsonKey(name: 'agent_id')  String agentId, @JsonKey(name: 'agent_name')  String agentName, @JsonKey(name: 'note')  String note)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'client_secret')  String clientSecret, @JsonKey(name: 'mcp_url')  String mcpUrl, @JsonKey(name: 'agent_id')  String agentId, @JsonKey(name: 'agent_name')  String agentName, @JsonKey(name: 'redirect_uris')  List<String> redirectUris, @JsonKey(name: 'note')  String note)?  $default,) {final _that = this;
 switch (_that) {
 case _CreateOAuthClientResponse() when $default != null:
-return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.agentId,_that.agentName,_that.note);case _:
+return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.agentId,_that.agentName,_that.redirectUris,_that.note);case _:
   return null;
 
 }
@@ -1882,7 +2472,7 @@ return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.agentId,_th
 @JsonSerializable()
 
 class _CreateOAuthClientResponse implements CreateOAuthClientResponse {
-  const _CreateOAuthClientResponse({@JsonKey(name: 'client_id') required this.clientId, @JsonKey(name: 'client_secret') required this.clientSecret, @JsonKey(name: 'mcp_url') required this.mcpUrl, @JsonKey(name: 'agent_id') required this.agentId, @JsonKey(name: 'agent_name') required this.agentName, @JsonKey(name: 'note') required this.note});
+  const _CreateOAuthClientResponse({@JsonKey(name: 'client_id') required this.clientId, @JsonKey(name: 'client_secret') required this.clientSecret, @JsonKey(name: 'mcp_url') required this.mcpUrl, @JsonKey(name: 'agent_id') required this.agentId, @JsonKey(name: 'agent_name') required this.agentName, @JsonKey(name: 'redirect_uris') required final  List<String> redirectUris, @JsonKey(name: 'note') required this.note}): _redirectUris = redirectUris;
   factory _CreateOAuthClientResponse.fromJson(Map<String, dynamic> json) => _$CreateOAuthClientResponseFromJson(json);
 
 @override@JsonKey(name: 'client_id') final  String clientId;
@@ -1890,6 +2480,13 @@ class _CreateOAuthClientResponse implements CreateOAuthClientResponse {
 @override@JsonKey(name: 'mcp_url') final  String mcpUrl;
 @override@JsonKey(name: 'agent_id') final  String agentId;
 @override@JsonKey(name: 'agent_name') final  String agentName;
+ final  List<String> _redirectUris;
+@override@JsonKey(name: 'redirect_uris') List<String> get redirectUris {
+  if (_redirectUris is EqualUnmodifiableListView) return _redirectUris;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_redirectUris);
+}
+
 @override@JsonKey(name: 'note') final  String note;
 
 /// Create a copy of CreateOAuthClientResponse
@@ -1905,16 +2502,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _CreateOAuthClientResponse&&(identical(other.clientId, clientId) || other.clientId == clientId)&&(identical(other.clientSecret, clientSecret) || other.clientSecret == clientSecret)&&(identical(other.mcpUrl, mcpUrl) || other.mcpUrl == mcpUrl)&&(identical(other.agentId, agentId) || other.agentId == agentId)&&(identical(other.agentName, agentName) || other.agentName == agentName)&&(identical(other.note, note) || other.note == note));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _CreateOAuthClientResponse&&(identical(other.clientId, clientId) || other.clientId == clientId)&&(identical(other.clientSecret, clientSecret) || other.clientSecret == clientSecret)&&(identical(other.mcpUrl, mcpUrl) || other.mcpUrl == mcpUrl)&&(identical(other.agentId, agentId) || other.agentId == agentId)&&(identical(other.agentName, agentName) || other.agentName == agentName)&&const DeepCollectionEquality().equals(other._redirectUris, _redirectUris)&&(identical(other.note, note) || other.note == note));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,clientId,clientSecret,mcpUrl,agentId,agentName,note);
+int get hashCode => Object.hash(runtimeType,clientId,clientSecret,mcpUrl,agentId,agentName,const DeepCollectionEquality().hash(_redirectUris),note);
 
 @override
 String toString() {
-  return 'CreateOAuthClientResponse(clientId: $clientId, clientSecret: $clientSecret, mcpUrl: $mcpUrl, agentId: $agentId, agentName: $agentName, note: $note)';
+  return 'CreateOAuthClientResponse(clientId: $clientId, clientSecret: $clientSecret, mcpUrl: $mcpUrl, agentId: $agentId, agentName: $agentName, redirectUris: $redirectUris, note: $note)';
 }
 
 
@@ -1925,7 +2522,7 @@ abstract mixin class _$CreateOAuthClientResponseCopyWith<$Res> implements $Creat
   factory _$CreateOAuthClientResponseCopyWith(_CreateOAuthClientResponse value, $Res Function(_CreateOAuthClientResponse) _then) = __$CreateOAuthClientResponseCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'client_id') String clientId,@JsonKey(name: 'client_secret') String clientSecret,@JsonKey(name: 'mcp_url') String mcpUrl,@JsonKey(name: 'agent_id') String agentId,@JsonKey(name: 'agent_name') String agentName,@JsonKey(name: 'note') String note
+@JsonKey(name: 'client_id') String clientId,@JsonKey(name: 'client_secret') String clientSecret,@JsonKey(name: 'mcp_url') String mcpUrl,@JsonKey(name: 'agent_id') String agentId,@JsonKey(name: 'agent_name') String agentName,@JsonKey(name: 'redirect_uris') List<String> redirectUris,@JsonKey(name: 'note') String note
 });
 
 
@@ -1942,14 +2539,15 @@ class __$CreateOAuthClientResponseCopyWithImpl<$Res>
 
 /// Create a copy of CreateOAuthClientResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? clientId = null,Object? clientSecret = null,Object? mcpUrl = null,Object? agentId = null,Object? agentName = null,Object? note = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? clientId = null,Object? clientSecret = null,Object? mcpUrl = null,Object? agentId = null,Object? agentName = null,Object? redirectUris = null,Object? note = null,}) {
   return _then(_CreateOAuthClientResponse(
 clientId: null == clientId ? _self.clientId : clientId // ignore: cast_nullable_to_non_nullable
 as String,clientSecret: null == clientSecret ? _self.clientSecret : clientSecret // ignore: cast_nullable_to_non_nullable
 as String,mcpUrl: null == mcpUrl ? _self.mcpUrl : mcpUrl // ignore: cast_nullable_to_non_nullable
 as String,agentId: null == agentId ? _self.agentId : agentId // ignore: cast_nullable_to_non_nullable
 as String,agentName: null == agentName ? _self.agentName : agentName // ignore: cast_nullable_to_non_nullable
-as String,note: null == note ? _self.note : note // ignore: cast_nullable_to_non_nullable
+as String,redirectUris: null == redirectUris ? _self._redirectUris : redirectUris // ignore: cast_nullable_to_non_nullable
+as List<String>,note: null == note ? _self.note : note // ignore: cast_nullable_to_non_nullable
 as String,
   ));
 }
@@ -1961,7 +2559,7 @@ as String,
 /// @nodoc
 mixin _$CreateUnboundOAuthClientResponse {
 
-@JsonKey(name: 'client_id') String get clientId;@JsonKey(name: 'client_secret') String get clientSecret;@JsonKey(name: 'mcp_url') String get mcpUrl;@JsonKey(name: 'note') String get note;
+@JsonKey(name: 'client_id') String get clientId;@JsonKey(name: 'client_secret') String get clientSecret;@JsonKey(name: 'mcp_url') String get mcpUrl;@JsonKey(name: 'redirect_uris') List<String> get redirectUris;@JsonKey(name: 'note') String get note;
 /// Create a copy of CreateUnboundOAuthClientResponse
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1974,16 +2572,16 @@ $CreateUnboundOAuthClientResponseCopyWith<CreateUnboundOAuthClientResponse> get 
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateUnboundOAuthClientResponse&&(identical(other.clientId, clientId) || other.clientId == clientId)&&(identical(other.clientSecret, clientSecret) || other.clientSecret == clientSecret)&&(identical(other.mcpUrl, mcpUrl) || other.mcpUrl == mcpUrl)&&(identical(other.note, note) || other.note == note));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is CreateUnboundOAuthClientResponse&&(identical(other.clientId, clientId) || other.clientId == clientId)&&(identical(other.clientSecret, clientSecret) || other.clientSecret == clientSecret)&&(identical(other.mcpUrl, mcpUrl) || other.mcpUrl == mcpUrl)&&const DeepCollectionEquality().equals(other.redirectUris, redirectUris)&&(identical(other.note, note) || other.note == note));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,clientId,clientSecret,mcpUrl,note);
+int get hashCode => Object.hash(runtimeType,clientId,clientSecret,mcpUrl,const DeepCollectionEquality().hash(redirectUris),note);
 
 @override
 String toString() {
-  return 'CreateUnboundOAuthClientResponse(clientId: $clientId, clientSecret: $clientSecret, mcpUrl: $mcpUrl, note: $note)';
+  return 'CreateUnboundOAuthClientResponse(clientId: $clientId, clientSecret: $clientSecret, mcpUrl: $mcpUrl, redirectUris: $redirectUris, note: $note)';
 }
 
 
@@ -1994,7 +2592,7 @@ abstract mixin class $CreateUnboundOAuthClientResponseCopyWith<$Res>  {
   factory $CreateUnboundOAuthClientResponseCopyWith(CreateUnboundOAuthClientResponse value, $Res Function(CreateUnboundOAuthClientResponse) _then) = _$CreateUnboundOAuthClientResponseCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'client_id') String clientId,@JsonKey(name: 'client_secret') String clientSecret,@JsonKey(name: 'mcp_url') String mcpUrl,@JsonKey(name: 'note') String note
+@JsonKey(name: 'client_id') String clientId,@JsonKey(name: 'client_secret') String clientSecret,@JsonKey(name: 'mcp_url') String mcpUrl,@JsonKey(name: 'redirect_uris') List<String> redirectUris,@JsonKey(name: 'note') String note
 });
 
 
@@ -2011,12 +2609,13 @@ class _$CreateUnboundOAuthClientResponseCopyWithImpl<$Res>
 
 /// Create a copy of CreateUnboundOAuthClientResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? clientId = null,Object? clientSecret = null,Object? mcpUrl = null,Object? note = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? clientId = null,Object? clientSecret = null,Object? mcpUrl = null,Object? redirectUris = null,Object? note = null,}) {
   return _then(_self.copyWith(
 clientId: null == clientId ? _self.clientId : clientId // ignore: cast_nullable_to_non_nullable
 as String,clientSecret: null == clientSecret ? _self.clientSecret : clientSecret // ignore: cast_nullable_to_non_nullable
 as String,mcpUrl: null == mcpUrl ? _self.mcpUrl : mcpUrl // ignore: cast_nullable_to_non_nullable
-as String,note: null == note ? _self.note : note // ignore: cast_nullable_to_non_nullable
+as String,redirectUris: null == redirectUris ? _self.redirectUris : redirectUris // ignore: cast_nullable_to_non_nullable
+as List<String>,note: null == note ? _self.note : note // ignore: cast_nullable_to_non_nullable
 as String,
   ));
 }
@@ -2102,10 +2701,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'client_secret')  String clientSecret, @JsonKey(name: 'mcp_url')  String mcpUrl, @JsonKey(name: 'note')  String note)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'client_secret')  String clientSecret, @JsonKey(name: 'mcp_url')  String mcpUrl, @JsonKey(name: 'redirect_uris')  List<String> redirectUris, @JsonKey(name: 'note')  String note)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _CreateUnboundOAuthClientResponse() when $default != null:
-return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.note);case _:
+return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.redirectUris,_that.note);case _:
   return orElse();
 
 }
@@ -2123,10 +2722,10 @@ return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.note);case 
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'client_secret')  String clientSecret, @JsonKey(name: 'mcp_url')  String mcpUrl, @JsonKey(name: 'note')  String note)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'client_secret')  String clientSecret, @JsonKey(name: 'mcp_url')  String mcpUrl, @JsonKey(name: 'redirect_uris')  List<String> redirectUris, @JsonKey(name: 'note')  String note)  $default,) {final _that = this;
 switch (_that) {
 case _CreateUnboundOAuthClientResponse():
-return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.note);case _:
+return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.redirectUris,_that.note);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -2143,10 +2742,10 @@ return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.note);case 
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'client_secret')  String clientSecret, @JsonKey(name: 'mcp_url')  String mcpUrl, @JsonKey(name: 'note')  String note)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'client_secret')  String clientSecret, @JsonKey(name: 'mcp_url')  String mcpUrl, @JsonKey(name: 'redirect_uris')  List<String> redirectUris, @JsonKey(name: 'note')  String note)?  $default,) {final _that = this;
 switch (_that) {
 case _CreateUnboundOAuthClientResponse() when $default != null:
-return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.note);case _:
+return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.redirectUris,_that.note);case _:
   return null;
 
 }
@@ -2158,12 +2757,19 @@ return $default(_that.clientId,_that.clientSecret,_that.mcpUrl,_that.note);case 
 @JsonSerializable()
 
 class _CreateUnboundOAuthClientResponse implements CreateUnboundOAuthClientResponse {
-  const _CreateUnboundOAuthClientResponse({@JsonKey(name: 'client_id') required this.clientId, @JsonKey(name: 'client_secret') required this.clientSecret, @JsonKey(name: 'mcp_url') required this.mcpUrl, @JsonKey(name: 'note') required this.note});
+  const _CreateUnboundOAuthClientResponse({@JsonKey(name: 'client_id') required this.clientId, @JsonKey(name: 'client_secret') required this.clientSecret, @JsonKey(name: 'mcp_url') required this.mcpUrl, @JsonKey(name: 'redirect_uris') required final  List<String> redirectUris, @JsonKey(name: 'note') required this.note}): _redirectUris = redirectUris;
   factory _CreateUnboundOAuthClientResponse.fromJson(Map<String, dynamic> json) => _$CreateUnboundOAuthClientResponseFromJson(json);
 
 @override@JsonKey(name: 'client_id') final  String clientId;
 @override@JsonKey(name: 'client_secret') final  String clientSecret;
 @override@JsonKey(name: 'mcp_url') final  String mcpUrl;
+ final  List<String> _redirectUris;
+@override@JsonKey(name: 'redirect_uris') List<String> get redirectUris {
+  if (_redirectUris is EqualUnmodifiableListView) return _redirectUris;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_redirectUris);
+}
+
 @override@JsonKey(name: 'note') final  String note;
 
 /// Create a copy of CreateUnboundOAuthClientResponse
@@ -2179,16 +2785,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _CreateUnboundOAuthClientResponse&&(identical(other.clientId, clientId) || other.clientId == clientId)&&(identical(other.clientSecret, clientSecret) || other.clientSecret == clientSecret)&&(identical(other.mcpUrl, mcpUrl) || other.mcpUrl == mcpUrl)&&(identical(other.note, note) || other.note == note));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _CreateUnboundOAuthClientResponse&&(identical(other.clientId, clientId) || other.clientId == clientId)&&(identical(other.clientSecret, clientSecret) || other.clientSecret == clientSecret)&&(identical(other.mcpUrl, mcpUrl) || other.mcpUrl == mcpUrl)&&const DeepCollectionEquality().equals(other._redirectUris, _redirectUris)&&(identical(other.note, note) || other.note == note));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,clientId,clientSecret,mcpUrl,note);
+int get hashCode => Object.hash(runtimeType,clientId,clientSecret,mcpUrl,const DeepCollectionEquality().hash(_redirectUris),note);
 
 @override
 String toString() {
-  return 'CreateUnboundOAuthClientResponse(clientId: $clientId, clientSecret: $clientSecret, mcpUrl: $mcpUrl, note: $note)';
+  return 'CreateUnboundOAuthClientResponse(clientId: $clientId, clientSecret: $clientSecret, mcpUrl: $mcpUrl, redirectUris: $redirectUris, note: $note)';
 }
 
 
@@ -2199,7 +2805,7 @@ abstract mixin class _$CreateUnboundOAuthClientResponseCopyWith<$Res> implements
   factory _$CreateUnboundOAuthClientResponseCopyWith(_CreateUnboundOAuthClientResponse value, $Res Function(_CreateUnboundOAuthClientResponse) _then) = __$CreateUnboundOAuthClientResponseCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'client_id') String clientId,@JsonKey(name: 'client_secret') String clientSecret,@JsonKey(name: 'mcp_url') String mcpUrl,@JsonKey(name: 'note') String note
+@JsonKey(name: 'client_id') String clientId,@JsonKey(name: 'client_secret') String clientSecret,@JsonKey(name: 'mcp_url') String mcpUrl,@JsonKey(name: 'redirect_uris') List<String> redirectUris,@JsonKey(name: 'note') String note
 });
 
 
@@ -2216,17 +2822,942 @@ class __$CreateUnboundOAuthClientResponseCopyWithImpl<$Res>
 
 /// Create a copy of CreateUnboundOAuthClientResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? clientId = null,Object? clientSecret = null,Object? mcpUrl = null,Object? note = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? clientId = null,Object? clientSecret = null,Object? mcpUrl = null,Object? redirectUris = null,Object? note = null,}) {
   return _then(_CreateUnboundOAuthClientResponse(
 clientId: null == clientId ? _self.clientId : clientId // ignore: cast_nullable_to_non_nullable
 as String,clientSecret: null == clientSecret ? _self.clientSecret : clientSecret // ignore: cast_nullable_to_non_nullable
 as String,mcpUrl: null == mcpUrl ? _self.mcpUrl : mcpUrl // ignore: cast_nullable_to_non_nullable
-as String,note: null == note ? _self.note : note // ignore: cast_nullable_to_non_nullable
+as String,redirectUris: null == redirectUris ? _self._redirectUris : redirectUris // ignore: cast_nullable_to_non_nullable
+as List<String>,note: null == note ? _self.note : note // ignore: cast_nullable_to_non_nullable
 as String,
   ));
 }
 
 
+}
+
+
+/// @nodoc
+mixin _$DeleteNoteResponse {
+
+@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'open_notes_for_agent') int get openNotesForAgent;@JsonKey(name: 'open_notes_for_operator') int get openNotesForOperator;@JsonKey(name: 'note_id') String get noteId;@JsonKey(name: 'deleted') bool get deleted;
+/// Create a copy of DeleteNoteResponse
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$DeleteNoteResponseCopyWith<DeleteNoteResponse> get copyWith => _$DeleteNoteResponseCopyWithImpl<DeleteNoteResponse>(this as DeleteNoteResponse, _$identity);
+
+  /// Serializes this DeleteNoteResponse to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DeleteNoteResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&(identical(other.noteId, noteId) || other.noteId == noteId)&&(identical(other.deleted, deleted) || other.deleted == deleted));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,publicId,openNotesForAgent,openNotesForOperator,noteId,deleted);
+
+@override
+String toString() {
+  return 'DeleteNoteResponse(publicId: $publicId, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, noteId: $noteId, deleted: $deleted)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $DeleteNoteResponseCopyWith<$Res>  {
+  factory $DeleteNoteResponseCopyWith(DeleteNoteResponse value, $Res Function(DeleteNoteResponse) _then) = _$DeleteNoteResponseCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'note_id') String noteId,@JsonKey(name: 'deleted') bool deleted
+});
+
+
+
+
+}
+/// @nodoc
+class _$DeleteNoteResponseCopyWithImpl<$Res>
+    implements $DeleteNoteResponseCopyWith<$Res> {
+  _$DeleteNoteResponseCopyWithImpl(this._self, this._then);
+
+  final DeleteNoteResponse _self;
+  final $Res Function(DeleteNoteResponse) _then;
+
+/// Create a copy of DeleteNoteResponse
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? noteId = null,Object? deleted = null,}) {
+  return _then(_self.copyWith(
+publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
+as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
+as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
+as int,noteId: null == noteId ? _self.noteId : noteId // ignore: cast_nullable_to_non_nullable
+as String,deleted: null == deleted ? _self.deleted : deleted // ignore: cast_nullable_to_non_nullable
+as bool,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [DeleteNoteResponse].
+extension DeleteNoteResponsePatterns on DeleteNoteResponse {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _DeleteNoteResponse value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _DeleteNoteResponse() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _DeleteNoteResponse value)  $default,){
+final _that = this;
+switch (_that) {
+case _DeleteNoteResponse():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _DeleteNoteResponse value)?  $default,){
+final _that = this;
+switch (_that) {
+case _DeleteNoteResponse() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'note_id')  String noteId, @JsonKey(name: 'deleted')  bool deleted)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _DeleteNoteResponse() when $default != null:
+return $default(_that.publicId,_that.openNotesForAgent,_that.openNotesForOperator,_that.noteId,_that.deleted);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'note_id')  String noteId, @JsonKey(name: 'deleted')  bool deleted)  $default,) {final _that = this;
+switch (_that) {
+case _DeleteNoteResponse():
+return $default(_that.publicId,_that.openNotesForAgent,_that.openNotesForOperator,_that.noteId,_that.deleted);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'note_id')  String noteId, @JsonKey(name: 'deleted')  bool deleted)?  $default,) {final _that = this;
+switch (_that) {
+case _DeleteNoteResponse() when $default != null:
+return $default(_that.publicId,_that.openNotesForAgent,_that.openNotesForOperator,_that.noteId,_that.deleted);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _DeleteNoteResponse implements DeleteNoteResponse {
+  const _DeleteNoteResponse({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'open_notes_for_agent') required this.openNotesForAgent, @JsonKey(name: 'open_notes_for_operator') required this.openNotesForOperator, @JsonKey(name: 'note_id') required this.noteId, @JsonKey(name: 'deleted') required this.deleted});
+  factory _DeleteNoteResponse.fromJson(Map<String, dynamic> json) => _$DeleteNoteResponseFromJson(json);
+
+@override@JsonKey(name: 'public_id') final  String publicId;
+@override@JsonKey(name: 'open_notes_for_agent') final  int openNotesForAgent;
+@override@JsonKey(name: 'open_notes_for_operator') final  int openNotesForOperator;
+@override@JsonKey(name: 'note_id') final  String noteId;
+@override@JsonKey(name: 'deleted') final  bool deleted;
+
+/// Create a copy of DeleteNoteResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$DeleteNoteResponseCopyWith<_DeleteNoteResponse> get copyWith => __$DeleteNoteResponseCopyWithImpl<_DeleteNoteResponse>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$DeleteNoteResponseToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _DeleteNoteResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&(identical(other.noteId, noteId) || other.noteId == noteId)&&(identical(other.deleted, deleted) || other.deleted == deleted));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,publicId,openNotesForAgent,openNotesForOperator,noteId,deleted);
+
+@override
+String toString() {
+  return 'DeleteNoteResponse(publicId: $publicId, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, noteId: $noteId, deleted: $deleted)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$DeleteNoteResponseCopyWith<$Res> implements $DeleteNoteResponseCopyWith<$Res> {
+  factory _$DeleteNoteResponseCopyWith(_DeleteNoteResponse value, $Res Function(_DeleteNoteResponse) _then) = __$DeleteNoteResponseCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'note_id') String noteId,@JsonKey(name: 'deleted') bool deleted
+});
+
+
+
+
+}
+/// @nodoc
+class __$DeleteNoteResponseCopyWithImpl<$Res>
+    implements _$DeleteNoteResponseCopyWith<$Res> {
+  __$DeleteNoteResponseCopyWithImpl(this._self, this._then);
+
+  final _DeleteNoteResponse _self;
+  final $Res Function(_DeleteNoteResponse) _then;
+
+/// Create a copy of DeleteNoteResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? noteId = null,Object? deleted = null,}) {
+  return _then(_DeleteNoteResponse(
+publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
+as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
+as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
+as int,noteId: null == noteId ? _self.noteId : noteId // ignore: cast_nullable_to_non_nullable
+as String,deleted: null == deleted ? _self.deleted : deleted // ignore: cast_nullable_to_non_nullable
+as bool,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$DiffSide {
+
+@JsonKey(name: 'version') int get version;@JsonKey(name: 'source_format') String get sourceFormat;@JsonKey(name: 'script_profile') String get scriptProfile;@JsonKey(name: 'sanitizer_v') String get sanitizerV;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;
+/// Create a copy of DiffSide
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$DiffSideCopyWith<DiffSide> get copyWith => _$DiffSideCopyWithImpl<DiffSide>(this as DiffSide, _$identity);
+
+  /// Serializes this DiffSide to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DiffSide&&(identical(other.version, version) || other.version == version)&&(identical(other.sourceFormat, sourceFormat) || other.sourceFormat == sourceFormat)&&(identical(other.scriptProfile, scriptProfile) || other.scriptProfile == scriptProfile)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,version,sourceFormat,scriptProfile,sanitizerV,title,description);
+
+@override
+String toString() {
+  return 'DiffSide(version: $version, sourceFormat: $sourceFormat, scriptProfile: $scriptProfile, sanitizerV: $sanitizerV, title: $title, description: $description)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $DiffSideCopyWith<$Res>  {
+  factory $DiffSideCopyWith(DiffSide value, $Res Function(DiffSide) _then) = _$DiffSideCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'version') int version,@JsonKey(name: 'source_format') String sourceFormat,@JsonKey(name: 'script_profile') String scriptProfile,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description
+});
+
+
+
+
+}
+/// @nodoc
+class _$DiffSideCopyWithImpl<$Res>
+    implements $DiffSideCopyWith<$Res> {
+  _$DiffSideCopyWithImpl(this._self, this._then);
+
+  final DiffSide _self;
+  final $Res Function(DiffSide) _then;
+
+/// Create a copy of DiffSide
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? version = null,Object? sourceFormat = null,Object? scriptProfile = null,Object? sanitizerV = null,Object? title = freezed,Object? description = freezed,}) {
+  return _then(_self.copyWith(
+version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
+as int,sourceFormat: null == sourceFormat ? _self.sourceFormat : sourceFormat // ignore: cast_nullable_to_non_nullable
+as String,scriptProfile: null == scriptProfile ? _self.scriptProfile : scriptProfile // ignore: cast_nullable_to_non_nullable
+as String,sanitizerV: null == sanitizerV ? _self.sanitizerV : sanitizerV // ignore: cast_nullable_to_non_nullable
+as String,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as String?,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [DiffSide].
+extension DiffSidePatterns on DiffSide {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _DiffSide value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _DiffSide() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _DiffSide value)  $default,){
+final _that = this;
+switch (_that) {
+case _DiffSide():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _DiffSide value)?  $default,){
+final _that = this;
+switch (_that) {
+case _DiffSide() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'version')  int version, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _DiffSide() when $default != null:
+return $default(_that.version,_that.sourceFormat,_that.scriptProfile,_that.sanitizerV,_that.title,_that.description);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'version')  int version, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description)  $default,) {final _that = this;
+switch (_that) {
+case _DiffSide():
+return $default(_that.version,_that.sourceFormat,_that.scriptProfile,_that.sanitizerV,_that.title,_that.description);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'version')  int version, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description)?  $default,) {final _that = this;
+switch (_that) {
+case _DiffSide() when $default != null:
+return $default(_that.version,_that.sourceFormat,_that.scriptProfile,_that.sanitizerV,_that.title,_that.description);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _DiffSide implements DiffSide {
+  const _DiffSide({@JsonKey(name: 'version') required this.version, @JsonKey(name: 'source_format') required this.sourceFormat, @JsonKey(name: 'script_profile') required this.scriptProfile, @JsonKey(name: 'sanitizer_v') required this.sanitizerV, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description});
+  factory _DiffSide.fromJson(Map<String, dynamic> json) => _$DiffSideFromJson(json);
+
+@override@JsonKey(name: 'version') final  int version;
+@override@JsonKey(name: 'source_format') final  String sourceFormat;
+@override@JsonKey(name: 'script_profile') final  String scriptProfile;
+@override@JsonKey(name: 'sanitizer_v') final  String sanitizerV;
+@override@JsonKey(name: 'title') final  String? title;
+@override@JsonKey(name: 'description') final  String? description;
+
+/// Create a copy of DiffSide
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$DiffSideCopyWith<_DiffSide> get copyWith => __$DiffSideCopyWithImpl<_DiffSide>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$DiffSideToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _DiffSide&&(identical(other.version, version) || other.version == version)&&(identical(other.sourceFormat, sourceFormat) || other.sourceFormat == sourceFormat)&&(identical(other.scriptProfile, scriptProfile) || other.scriptProfile == scriptProfile)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,version,sourceFormat,scriptProfile,sanitizerV,title,description);
+
+@override
+String toString() {
+  return 'DiffSide(version: $version, sourceFormat: $sourceFormat, scriptProfile: $scriptProfile, sanitizerV: $sanitizerV, title: $title, description: $description)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$DiffSideCopyWith<$Res> implements $DiffSideCopyWith<$Res> {
+  factory _$DiffSideCopyWith(_DiffSide value, $Res Function(_DiffSide) _then) = __$DiffSideCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'version') int version,@JsonKey(name: 'source_format') String sourceFormat,@JsonKey(name: 'script_profile') String scriptProfile,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description
+});
+
+
+
+
+}
+/// @nodoc
+class __$DiffSideCopyWithImpl<$Res>
+    implements _$DiffSideCopyWith<$Res> {
+  __$DiffSideCopyWithImpl(this._self, this._then);
+
+  final _DiffSide _self;
+  final $Res Function(_DiffSide) _then;
+
+/// Create a copy of DiffSide
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? version = null,Object? sourceFormat = null,Object? scriptProfile = null,Object? sanitizerV = null,Object? title = freezed,Object? description = freezed,}) {
+  return _then(_DiffSide(
+version: null == version ? _self.version : version // ignore: cast_nullable_to_non_nullable
+as int,sourceFormat: null == sourceFormat ? _self.sourceFormat : sourceFormat // ignore: cast_nullable_to_non_nullable
+as String,scriptProfile: null == scriptProfile ? _self.scriptProfile : scriptProfile // ignore: cast_nullable_to_non_nullable
+as String,sanitizerV: null == sanitizerV ? _self.sanitizerV : sanitizerV // ignore: cast_nullable_to_non_nullable
+as String,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as String?,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$DocumentDiffResponse {
+
+@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'representation') String get representation;@JsonKey(name: 'format') String get format;@JsonKey(name: 'from') DiffSide get from;@JsonKey(name: 'to') DiffSide get to;@JsonKey(name: 'current_version') int get currentVersion;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'status') String get status;@JsonKey(name: 'identical') bool get identicalValue;@JsonKey(name: 'markup_only') bool get markupOnly;@JsonKey(name: 'unshown_markup') bool get unshownMarkup;@JsonKey(name: 'unified') String get unified;@JsonKey(name: 'truncated') bool get truncated;@JsonKey(name: 'truncated_by') List<String> get truncatedBy;@JsonKey(name: 'published_version') int? get publishedVersion;@JsonKey(name: 'converter_v') String? get converterV;@JsonKey(name: 'slug') String? get slug;@JsonKey(name: 'superseded_by') String? get supersededBy;@JsonKey(name: 'added') int? get added;@JsonKey(name: 'removed') int? get removed;@JsonKey(name: 'unsanitized') bool? get unsanitized;
+/// Create a copy of DocumentDiffResponse
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$DocumentDiffResponseCopyWith<DocumentDiffResponse> get copyWith => _$DocumentDiffResponseCopyWithImpl<DocumentDiffResponse>(this as DocumentDiffResponse, _$identity);
+
+  /// Serializes this DocumentDiffResponse to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DocumentDiffResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.representation, representation) || other.representation == representation)&&(identical(other.format, format) || other.format == format)&&(identical(other.from, from) || other.from == from)&&(identical(other.to, to) || other.to == to)&&(identical(other.currentVersion, currentVersion) || other.currentVersion == currentVersion)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.identicalValue, identicalValue) || other.identicalValue == identicalValue)&&(identical(other.markupOnly, markupOnly) || other.markupOnly == markupOnly)&&(identical(other.unshownMarkup, unshownMarkup) || other.unshownMarkup == unshownMarkup)&&(identical(other.unified, unified) || other.unified == unified)&&(identical(other.truncated, truncated) || other.truncated == truncated)&&const DeepCollectionEquality().equals(other.truncatedBy, truncatedBy)&&(identical(other.publishedVersion, publishedVersion) || other.publishedVersion == publishedVersion)&&(identical(other.converterV, converterV) || other.converterV == converterV)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy)&&(identical(other.added, added) || other.added == added)&&(identical(other.removed, removed) || other.removed == removed)&&(identical(other.unsanitized, unsanitized) || other.unsanitized == unsanitized));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hashAll([runtimeType,publicId,representation,format,from,to,currentVersion,const DeepCollectionEquality().hash(tags),status,identicalValue,markupOnly,unshownMarkup,unified,truncated,const DeepCollectionEquality().hash(truncatedBy),publishedVersion,converterV,slug,supersededBy,added,removed,unsanitized]);
+
+@override
+String toString() {
+  return 'DocumentDiffResponse(publicId: $publicId, representation: $representation, format: $format, from: $from, to: $to, currentVersion: $currentVersion, tags: $tags, status: $status, identicalValue: $identicalValue, markupOnly: $markupOnly, unshownMarkup: $unshownMarkup, unified: $unified, truncated: $truncated, truncatedBy: $truncatedBy, publishedVersion: $publishedVersion, converterV: $converterV, slug: $slug, supersededBy: $supersededBy, added: $added, removed: $removed, unsanitized: $unsanitized)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $DocumentDiffResponseCopyWith<$Res>  {
+  factory $DocumentDiffResponseCopyWith(DocumentDiffResponse value, $Res Function(DocumentDiffResponse) _then) = _$DocumentDiffResponseCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'representation') String representation,@JsonKey(name: 'format') String format,@JsonKey(name: 'from') DiffSide from,@JsonKey(name: 'to') DiffSide to,@JsonKey(name: 'current_version') int currentVersion,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'identical') bool identicalValue,@JsonKey(name: 'markup_only') bool markupOnly,@JsonKey(name: 'unshown_markup') bool unshownMarkup,@JsonKey(name: 'unified') String unified,@JsonKey(name: 'truncated') bool truncated,@JsonKey(name: 'truncated_by') List<String> truncatedBy,@JsonKey(name: 'published_version') int? publishedVersion,@JsonKey(name: 'converter_v') String? converterV,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy,@JsonKey(name: 'added') int? added,@JsonKey(name: 'removed') int? removed,@JsonKey(name: 'unsanitized') bool? unsanitized
+});
+
+
+$DiffSideCopyWith<$Res> get from;$DiffSideCopyWith<$Res> get to;
+
+}
+/// @nodoc
+class _$DocumentDiffResponseCopyWithImpl<$Res>
+    implements $DocumentDiffResponseCopyWith<$Res> {
+  _$DocumentDiffResponseCopyWithImpl(this._self, this._then);
+
+  final DocumentDiffResponse _self;
+  final $Res Function(DocumentDiffResponse) _then;
+
+/// Create a copy of DocumentDiffResponse
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? representation = null,Object? format = null,Object? from = null,Object? to = null,Object? currentVersion = null,Object? tags = null,Object? status = null,Object? identicalValue = null,Object? markupOnly = null,Object? unshownMarkup = null,Object? unified = null,Object? truncated = null,Object? truncatedBy = null,Object? publishedVersion = freezed,Object? converterV = freezed,Object? slug = freezed,Object? supersededBy = freezed,Object? added = freezed,Object? removed = freezed,Object? unsanitized = freezed,}) {
+  return _then(_self.copyWith(
+publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
+as String,representation: null == representation ? _self.representation : representation // ignore: cast_nullable_to_non_nullable
+as String,format: null == format ? _self.format : format // ignore: cast_nullable_to_non_nullable
+as String,from: null == from ? _self.from : from // ignore: cast_nullable_to_non_nullable
+as DiffSide,to: null == to ? _self.to : to // ignore: cast_nullable_to_non_nullable
+as DiffSide,currentVersion: null == currentVersion ? _self.currentVersion : currentVersion // ignore: cast_nullable_to_non_nullable
+as int,tags: null == tags ? _self.tags : tags // ignore: cast_nullable_to_non_nullable
+as List<String>,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
+as String,identicalValue: null == identicalValue ? _self.identicalValue : identicalValue // ignore: cast_nullable_to_non_nullable
+as bool,markupOnly: null == markupOnly ? _self.markupOnly : markupOnly // ignore: cast_nullable_to_non_nullable
+as bool,unshownMarkup: null == unshownMarkup ? _self.unshownMarkup : unshownMarkup // ignore: cast_nullable_to_non_nullable
+as bool,unified: null == unified ? _self.unified : unified // ignore: cast_nullable_to_non_nullable
+as String,truncated: null == truncated ? _self.truncated : truncated // ignore: cast_nullable_to_non_nullable
+as bool,truncatedBy: null == truncatedBy ? _self.truncatedBy : truncatedBy // ignore: cast_nullable_to_non_nullable
+as List<String>,publishedVersion: freezed == publishedVersion ? _self.publishedVersion : publishedVersion // ignore: cast_nullable_to_non_nullable
+as int?,converterV: freezed == converterV ? _self.converterV : converterV // ignore: cast_nullable_to_non_nullable
+as String?,slug: freezed == slug ? _self.slug : slug // ignore: cast_nullable_to_non_nullable
+as String?,supersededBy: freezed == supersededBy ? _self.supersededBy : supersededBy // ignore: cast_nullable_to_non_nullable
+as String?,added: freezed == added ? _self.added : added // ignore: cast_nullable_to_non_nullable
+as int?,removed: freezed == removed ? _self.removed : removed // ignore: cast_nullable_to_non_nullable
+as int?,unsanitized: freezed == unsanitized ? _self.unsanitized : unsanitized // ignore: cast_nullable_to_non_nullable
+as bool?,
+  ));
+}
+/// Create a copy of DocumentDiffResponse
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$DiffSideCopyWith<$Res> get from {
+  
+  return $DiffSideCopyWith<$Res>(_self.from, (value) {
+    return _then(_self.copyWith(from: value));
+  });
+}/// Create a copy of DocumentDiffResponse
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$DiffSideCopyWith<$Res> get to {
+  
+  return $DiffSideCopyWith<$Res>(_self.to, (value) {
+    return _then(_self.copyWith(to: value));
+  });
+}
+}
+
+
+/// Adds pattern-matching-related methods to [DocumentDiffResponse].
+extension DocumentDiffResponsePatterns on DocumentDiffResponse {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _DocumentDiffResponse value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _DocumentDiffResponse() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _DocumentDiffResponse value)  $default,){
+final _that = this;
+switch (_that) {
+case _DocumentDiffResponse():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _DocumentDiffResponse value)?  $default,){
+final _that = this;
+switch (_that) {
+case _DocumentDiffResponse() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'representation')  String representation, @JsonKey(name: 'format')  String format, @JsonKey(name: 'from')  DiffSide from, @JsonKey(name: 'to')  DiffSide to, @JsonKey(name: 'current_version')  int currentVersion, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'identical')  bool identicalValue, @JsonKey(name: 'markup_only')  bool markupOnly, @JsonKey(name: 'unshown_markup')  bool unshownMarkup, @JsonKey(name: 'unified')  String unified, @JsonKey(name: 'truncated')  bool truncated, @JsonKey(name: 'truncated_by')  List<String> truncatedBy, @JsonKey(name: 'published_version')  int? publishedVersion, @JsonKey(name: 'converter_v')  String? converterV, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy, @JsonKey(name: 'added')  int? added, @JsonKey(name: 'removed')  int? removed, @JsonKey(name: 'unsanitized')  bool? unsanitized)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _DocumentDiffResponse() when $default != null:
+return $default(_that.publicId,_that.representation,_that.format,_that.from,_that.to,_that.currentVersion,_that.tags,_that.status,_that.identicalValue,_that.markupOnly,_that.unshownMarkup,_that.unified,_that.truncated,_that.truncatedBy,_that.publishedVersion,_that.converterV,_that.slug,_that.supersededBy,_that.added,_that.removed,_that.unsanitized);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'representation')  String representation, @JsonKey(name: 'format')  String format, @JsonKey(name: 'from')  DiffSide from, @JsonKey(name: 'to')  DiffSide to, @JsonKey(name: 'current_version')  int currentVersion, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'identical')  bool identicalValue, @JsonKey(name: 'markup_only')  bool markupOnly, @JsonKey(name: 'unshown_markup')  bool unshownMarkup, @JsonKey(name: 'unified')  String unified, @JsonKey(name: 'truncated')  bool truncated, @JsonKey(name: 'truncated_by')  List<String> truncatedBy, @JsonKey(name: 'published_version')  int? publishedVersion, @JsonKey(name: 'converter_v')  String? converterV, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy, @JsonKey(name: 'added')  int? added, @JsonKey(name: 'removed')  int? removed, @JsonKey(name: 'unsanitized')  bool? unsanitized)  $default,) {final _that = this;
+switch (_that) {
+case _DocumentDiffResponse():
+return $default(_that.publicId,_that.representation,_that.format,_that.from,_that.to,_that.currentVersion,_that.tags,_that.status,_that.identicalValue,_that.markupOnly,_that.unshownMarkup,_that.unified,_that.truncated,_that.truncatedBy,_that.publishedVersion,_that.converterV,_that.slug,_that.supersededBy,_that.added,_that.removed,_that.unsanitized);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'representation')  String representation, @JsonKey(name: 'format')  String format, @JsonKey(name: 'from')  DiffSide from, @JsonKey(name: 'to')  DiffSide to, @JsonKey(name: 'current_version')  int currentVersion, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'identical')  bool identicalValue, @JsonKey(name: 'markup_only')  bool markupOnly, @JsonKey(name: 'unshown_markup')  bool unshownMarkup, @JsonKey(name: 'unified')  String unified, @JsonKey(name: 'truncated')  bool truncated, @JsonKey(name: 'truncated_by')  List<String> truncatedBy, @JsonKey(name: 'published_version')  int? publishedVersion, @JsonKey(name: 'converter_v')  String? converterV, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy, @JsonKey(name: 'added')  int? added, @JsonKey(name: 'removed')  int? removed, @JsonKey(name: 'unsanitized')  bool? unsanitized)?  $default,) {final _that = this;
+switch (_that) {
+case _DocumentDiffResponse() when $default != null:
+return $default(_that.publicId,_that.representation,_that.format,_that.from,_that.to,_that.currentVersion,_that.tags,_that.status,_that.identicalValue,_that.markupOnly,_that.unshownMarkup,_that.unified,_that.truncated,_that.truncatedBy,_that.publishedVersion,_that.converterV,_that.slug,_that.supersededBy,_that.added,_that.removed,_that.unsanitized);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _DocumentDiffResponse implements DocumentDiffResponse {
+  const _DocumentDiffResponse({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'representation') required this.representation, @JsonKey(name: 'format') required this.format, @JsonKey(name: 'from') required this.from, @JsonKey(name: 'to') required this.to, @JsonKey(name: 'current_version') required this.currentVersion, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'status') required this.status, @JsonKey(name: 'identical') required this.identicalValue, @JsonKey(name: 'markup_only') required this.markupOnly, @JsonKey(name: 'unshown_markup') required this.unshownMarkup, @JsonKey(name: 'unified') required this.unified, @JsonKey(name: 'truncated') required this.truncated, @JsonKey(name: 'truncated_by') required final  List<String> truncatedBy, @JsonKey(name: 'published_version') this.publishedVersion, @JsonKey(name: 'converter_v') this.converterV, @JsonKey(name: 'slug') this.slug, @JsonKey(name: 'superseded_by') this.supersededBy, @JsonKey(name: 'added') this.added, @JsonKey(name: 'removed') this.removed, @JsonKey(name: 'unsanitized') this.unsanitized}): _tags = tags,_truncatedBy = truncatedBy;
+  factory _DocumentDiffResponse.fromJson(Map<String, dynamic> json) => _$DocumentDiffResponseFromJson(json);
+
+@override@JsonKey(name: 'public_id') final  String publicId;
+@override@JsonKey(name: 'representation') final  String representation;
+@override@JsonKey(name: 'format') final  String format;
+@override@JsonKey(name: 'from') final  DiffSide from;
+@override@JsonKey(name: 'to') final  DiffSide to;
+@override@JsonKey(name: 'current_version') final  int currentVersion;
+ final  List<String> _tags;
+@override@JsonKey(name: 'tags') List<String> get tags {
+  if (_tags is EqualUnmodifiableListView) return _tags;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_tags);
+}
+
+@override@JsonKey(name: 'status') final  String status;
+@override@JsonKey(name: 'identical') final  bool identicalValue;
+@override@JsonKey(name: 'markup_only') final  bool markupOnly;
+@override@JsonKey(name: 'unshown_markup') final  bool unshownMarkup;
+@override@JsonKey(name: 'unified') final  String unified;
+@override@JsonKey(name: 'truncated') final  bool truncated;
+ final  List<String> _truncatedBy;
+@override@JsonKey(name: 'truncated_by') List<String> get truncatedBy {
+  if (_truncatedBy is EqualUnmodifiableListView) return _truncatedBy;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_truncatedBy);
+}
+
+@override@JsonKey(name: 'published_version') final  int? publishedVersion;
+@override@JsonKey(name: 'converter_v') final  String? converterV;
+@override@JsonKey(name: 'slug') final  String? slug;
+@override@JsonKey(name: 'superseded_by') final  String? supersededBy;
+@override@JsonKey(name: 'added') final  int? added;
+@override@JsonKey(name: 'removed') final  int? removed;
+@override@JsonKey(name: 'unsanitized') final  bool? unsanitized;
+
+/// Create a copy of DocumentDiffResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$DocumentDiffResponseCopyWith<_DocumentDiffResponse> get copyWith => __$DocumentDiffResponseCopyWithImpl<_DocumentDiffResponse>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$DocumentDiffResponseToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _DocumentDiffResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.representation, representation) || other.representation == representation)&&(identical(other.format, format) || other.format == format)&&(identical(other.from, from) || other.from == from)&&(identical(other.to, to) || other.to == to)&&(identical(other.currentVersion, currentVersion) || other.currentVersion == currentVersion)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.identicalValue, identicalValue) || other.identicalValue == identicalValue)&&(identical(other.markupOnly, markupOnly) || other.markupOnly == markupOnly)&&(identical(other.unshownMarkup, unshownMarkup) || other.unshownMarkup == unshownMarkup)&&(identical(other.unified, unified) || other.unified == unified)&&(identical(other.truncated, truncated) || other.truncated == truncated)&&const DeepCollectionEquality().equals(other._truncatedBy, _truncatedBy)&&(identical(other.publishedVersion, publishedVersion) || other.publishedVersion == publishedVersion)&&(identical(other.converterV, converterV) || other.converterV == converterV)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy)&&(identical(other.added, added) || other.added == added)&&(identical(other.removed, removed) || other.removed == removed)&&(identical(other.unsanitized, unsanitized) || other.unsanitized == unsanitized));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hashAll([runtimeType,publicId,representation,format,from,to,currentVersion,const DeepCollectionEquality().hash(_tags),status,identicalValue,markupOnly,unshownMarkup,unified,truncated,const DeepCollectionEquality().hash(_truncatedBy),publishedVersion,converterV,slug,supersededBy,added,removed,unsanitized]);
+
+@override
+String toString() {
+  return 'DocumentDiffResponse(publicId: $publicId, representation: $representation, format: $format, from: $from, to: $to, currentVersion: $currentVersion, tags: $tags, status: $status, identicalValue: $identicalValue, markupOnly: $markupOnly, unshownMarkup: $unshownMarkup, unified: $unified, truncated: $truncated, truncatedBy: $truncatedBy, publishedVersion: $publishedVersion, converterV: $converterV, slug: $slug, supersededBy: $supersededBy, added: $added, removed: $removed, unsanitized: $unsanitized)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$DocumentDiffResponseCopyWith<$Res> implements $DocumentDiffResponseCopyWith<$Res> {
+  factory _$DocumentDiffResponseCopyWith(_DocumentDiffResponse value, $Res Function(_DocumentDiffResponse) _then) = __$DocumentDiffResponseCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'representation') String representation,@JsonKey(name: 'format') String format,@JsonKey(name: 'from') DiffSide from,@JsonKey(name: 'to') DiffSide to,@JsonKey(name: 'current_version') int currentVersion,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'identical') bool identicalValue,@JsonKey(name: 'markup_only') bool markupOnly,@JsonKey(name: 'unshown_markup') bool unshownMarkup,@JsonKey(name: 'unified') String unified,@JsonKey(name: 'truncated') bool truncated,@JsonKey(name: 'truncated_by') List<String> truncatedBy,@JsonKey(name: 'published_version') int? publishedVersion,@JsonKey(name: 'converter_v') String? converterV,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy,@JsonKey(name: 'added') int? added,@JsonKey(name: 'removed') int? removed,@JsonKey(name: 'unsanitized') bool? unsanitized
+});
+
+
+@override $DiffSideCopyWith<$Res> get from;@override $DiffSideCopyWith<$Res> get to;
+
+}
+/// @nodoc
+class __$DocumentDiffResponseCopyWithImpl<$Res>
+    implements _$DocumentDiffResponseCopyWith<$Res> {
+  __$DocumentDiffResponseCopyWithImpl(this._self, this._then);
+
+  final _DocumentDiffResponse _self;
+  final $Res Function(_DocumentDiffResponse) _then;
+
+/// Create a copy of DocumentDiffResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? representation = null,Object? format = null,Object? from = null,Object? to = null,Object? currentVersion = null,Object? tags = null,Object? status = null,Object? identicalValue = null,Object? markupOnly = null,Object? unshownMarkup = null,Object? unified = null,Object? truncated = null,Object? truncatedBy = null,Object? publishedVersion = freezed,Object? converterV = freezed,Object? slug = freezed,Object? supersededBy = freezed,Object? added = freezed,Object? removed = freezed,Object? unsanitized = freezed,}) {
+  return _then(_DocumentDiffResponse(
+publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
+as String,representation: null == representation ? _self.representation : representation // ignore: cast_nullable_to_non_nullable
+as String,format: null == format ? _self.format : format // ignore: cast_nullable_to_non_nullable
+as String,from: null == from ? _self.from : from // ignore: cast_nullable_to_non_nullable
+as DiffSide,to: null == to ? _self.to : to // ignore: cast_nullable_to_non_nullable
+as DiffSide,currentVersion: null == currentVersion ? _self.currentVersion : currentVersion // ignore: cast_nullable_to_non_nullable
+as int,tags: null == tags ? _self._tags : tags // ignore: cast_nullable_to_non_nullable
+as List<String>,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
+as String,identicalValue: null == identicalValue ? _self.identicalValue : identicalValue // ignore: cast_nullable_to_non_nullable
+as bool,markupOnly: null == markupOnly ? _self.markupOnly : markupOnly // ignore: cast_nullable_to_non_nullable
+as bool,unshownMarkup: null == unshownMarkup ? _self.unshownMarkup : unshownMarkup // ignore: cast_nullable_to_non_nullable
+as bool,unified: null == unified ? _self.unified : unified // ignore: cast_nullable_to_non_nullable
+as String,truncated: null == truncated ? _self.truncated : truncated // ignore: cast_nullable_to_non_nullable
+as bool,truncatedBy: null == truncatedBy ? _self._truncatedBy : truncatedBy // ignore: cast_nullable_to_non_nullable
+as List<String>,publishedVersion: freezed == publishedVersion ? _self.publishedVersion : publishedVersion // ignore: cast_nullable_to_non_nullable
+as int?,converterV: freezed == converterV ? _self.converterV : converterV // ignore: cast_nullable_to_non_nullable
+as String?,slug: freezed == slug ? _self.slug : slug // ignore: cast_nullable_to_non_nullable
+as String?,supersededBy: freezed == supersededBy ? _self.supersededBy : supersededBy // ignore: cast_nullable_to_non_nullable
+as String?,added: freezed == added ? _self.added : added // ignore: cast_nullable_to_non_nullable
+as int?,removed: freezed == removed ? _self.removed : removed // ignore: cast_nullable_to_non_nullable
+as int?,unsanitized: freezed == unsanitized ? _self.unsanitized : unsanitized // ignore: cast_nullable_to_non_nullable
+as bool?,
+  ));
+}
+
+/// Create a copy of DocumentDiffResponse
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$DiffSideCopyWith<$Res> get from {
+  
+  return $DiffSideCopyWith<$Res>(_self.from, (value) {
+    return _then(_self.copyWith(from: value));
+  });
+}/// Create a copy of DocumentDiffResponse
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$DiffSideCopyWith<$Res> get to {
+  
+  return $DiffSideCopyWith<$Res>(_self.to, (value) {
+    return _then(_self.copyWith(to: value));
+  });
+}
 }
 
 
@@ -2514,7 +4045,7 @@ as List<OutboundLink>,
 /// @nodoc
 mixin _$DocumentListing {
 
-@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'created_at') DateTime get createdAt;@JsonKey(name: 'updated_at') DateTime get updatedAt;@JsonKey(name: 'created_by_kind') String get createdByKind;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'status') String get status;@JsonKey(name: 'visibility') String get visibility;@JsonKey(name: 'current_ver') int? get currentVer;@JsonKey(name: 'current_version_at') DateTime? get currentVersionAt;@JsonKey(name: 'created_by_id') String? get createdById;@JsonKey(name: 'created_by_name') String? get createdByName;@JsonKey(name: 'current_author_kind') String? get currentAuthorKind;@JsonKey(name: 'current_author_id') String? get currentAuthorId;@JsonKey(name: 'current_author_name') String? get currentAuthorName;@JsonKey(name: 'current_author_client_id') String? get currentAuthorClientId;@JsonKey(name: 'current_size') int? get currentSize;@JsonKey(name: 'current_source_sha256') String? get currentSourceSha256;@JsonKey(name: 'published_ver') int? get publishedVer;@JsonKey(name: 'published_source_sha256') String? get publishedSourceSha256;@JsonKey(name: 'revoked_at') DateTime? get revokedAt;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'slug') String? get slug;@JsonKey(name: 'superseded_by') String? get supersededBy;
+@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'created_at') DateTime get createdAt;@JsonKey(name: 'updated_at') DateTime get updatedAt;@JsonKey(name: 'created_by_kind') String get createdByKind;@JsonKey(name: 'open_notes_for_agent') int get openNotesForAgent;@JsonKey(name: 'open_notes_for_operator') int get openNotesForOperator;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'status') String get status;@JsonKey(name: 'visibility') String get visibility;@JsonKey(name: 'current_ver') int? get currentVer;@JsonKey(name: 'current_version_at') DateTime? get currentVersionAt;@JsonKey(name: 'created_by_id') String? get createdById;@JsonKey(name: 'created_by_name') String? get createdByName;@JsonKey(name: 'current_author_kind') String? get currentAuthorKind;@JsonKey(name: 'current_author_id') String? get currentAuthorId;@JsonKey(name: 'current_author_name') String? get currentAuthorName;@JsonKey(name: 'current_author_client_id') String? get currentAuthorClientId;@JsonKey(name: 'current_size') int? get currentSize;@JsonKey(name: 'current_source_sha256') String? get currentSourceSha256;@JsonKey(name: 'published_ver') int? get publishedVer;@JsonKey(name: 'published_source_sha256') String? get publishedSourceSha256;@JsonKey(name: 'current_script_profile') String? get currentScriptProfile;@JsonKey(name: 'published_script_profile') String? get publishedScriptProfile;@JsonKey(name: 'last_note_at') DateTime? get lastNoteAt;@JsonKey(name: 'revoked_at') DateTime? get revokedAt;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'slug') String? get slug;@JsonKey(name: 'superseded_by') String? get supersededBy;
 /// Create a copy of DocumentListing
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2527,16 +4058,16 @@ $DocumentListingCopyWith<DocumentListing> get copyWith => _$DocumentListingCopyW
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is DocumentListing&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.createdByKind, createdByKind) || other.createdByKind == createdByKind)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.currentVer, currentVer) || other.currentVer == currentVer)&&(identical(other.currentVersionAt, currentVersionAt) || other.currentVersionAt == currentVersionAt)&&(identical(other.createdById, createdById) || other.createdById == createdById)&&(identical(other.createdByName, createdByName) || other.createdByName == createdByName)&&(identical(other.currentAuthorKind, currentAuthorKind) || other.currentAuthorKind == currentAuthorKind)&&(identical(other.currentAuthorId, currentAuthorId) || other.currentAuthorId == currentAuthorId)&&(identical(other.currentAuthorName, currentAuthorName) || other.currentAuthorName == currentAuthorName)&&(identical(other.currentAuthorClientId, currentAuthorClientId) || other.currentAuthorClientId == currentAuthorClientId)&&(identical(other.currentSize, currentSize) || other.currentSize == currentSize)&&(identical(other.currentSourceSha256, currentSourceSha256) || other.currentSourceSha256 == currentSourceSha256)&&(identical(other.publishedVer, publishedVer) || other.publishedVer == publishedVer)&&(identical(other.publishedSourceSha256, publishedSourceSha256) || other.publishedSourceSha256 == publishedSourceSha256)&&(identical(other.revokedAt, revokedAt) || other.revokedAt == revokedAt)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is DocumentListing&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.createdByKind, createdByKind) || other.createdByKind == createdByKind)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.currentVer, currentVer) || other.currentVer == currentVer)&&(identical(other.currentVersionAt, currentVersionAt) || other.currentVersionAt == currentVersionAt)&&(identical(other.createdById, createdById) || other.createdById == createdById)&&(identical(other.createdByName, createdByName) || other.createdByName == createdByName)&&(identical(other.currentAuthorKind, currentAuthorKind) || other.currentAuthorKind == currentAuthorKind)&&(identical(other.currentAuthorId, currentAuthorId) || other.currentAuthorId == currentAuthorId)&&(identical(other.currentAuthorName, currentAuthorName) || other.currentAuthorName == currentAuthorName)&&(identical(other.currentAuthorClientId, currentAuthorClientId) || other.currentAuthorClientId == currentAuthorClientId)&&(identical(other.currentSize, currentSize) || other.currentSize == currentSize)&&(identical(other.currentSourceSha256, currentSourceSha256) || other.currentSourceSha256 == currentSourceSha256)&&(identical(other.publishedVer, publishedVer) || other.publishedVer == publishedVer)&&(identical(other.publishedSourceSha256, publishedSourceSha256) || other.publishedSourceSha256 == publishedSourceSha256)&&(identical(other.currentScriptProfile, currentScriptProfile) || other.currentScriptProfile == currentScriptProfile)&&(identical(other.publishedScriptProfile, publishedScriptProfile) || other.publishedScriptProfile == publishedScriptProfile)&&(identical(other.lastNoteAt, lastNoteAt) || other.lastNoteAt == lastNoteAt)&&(identical(other.revokedAt, revokedAt) || other.revokedAt == revokedAt)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,publicId,createdAt,updatedAt,createdByKind,const DeepCollectionEquality().hash(tags),status,visibility,currentVer,currentVersionAt,createdById,createdByName,currentAuthorKind,currentAuthorId,currentAuthorName,currentAuthorClientId,currentSize,currentSourceSha256,publishedVer,publishedSourceSha256,revokedAt,title,description,slug,supersededBy]);
+int get hashCode => Object.hashAll([runtimeType,publicId,createdAt,updatedAt,createdByKind,openNotesForAgent,openNotesForOperator,const DeepCollectionEquality().hash(tags),status,visibility,currentVer,currentVersionAt,createdById,createdByName,currentAuthorKind,currentAuthorId,currentAuthorName,currentAuthorClientId,currentSize,currentSourceSha256,publishedVer,publishedSourceSha256,currentScriptProfile,publishedScriptProfile,lastNoteAt,revokedAt,title,description,slug,supersededBy]);
 
 @override
 String toString() {
-  return 'DocumentListing(publicId: $publicId, createdAt: $createdAt, updatedAt: $updatedAt, createdByKind: $createdByKind, tags: $tags, status: $status, visibility: $visibility, currentVer: $currentVer, currentVersionAt: $currentVersionAt, createdById: $createdById, createdByName: $createdByName, currentAuthorKind: $currentAuthorKind, currentAuthorId: $currentAuthorId, currentAuthorName: $currentAuthorName, currentAuthorClientId: $currentAuthorClientId, currentSize: $currentSize, currentSourceSha256: $currentSourceSha256, publishedVer: $publishedVer, publishedSourceSha256: $publishedSourceSha256, revokedAt: $revokedAt, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
+  return 'DocumentListing(publicId: $publicId, createdAt: $createdAt, updatedAt: $updatedAt, createdByKind: $createdByKind, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, tags: $tags, status: $status, visibility: $visibility, currentVer: $currentVer, currentVersionAt: $currentVersionAt, createdById: $createdById, createdByName: $createdByName, currentAuthorKind: $currentAuthorKind, currentAuthorId: $currentAuthorId, currentAuthorName: $currentAuthorName, currentAuthorClientId: $currentAuthorClientId, currentSize: $currentSize, currentSourceSha256: $currentSourceSha256, publishedVer: $publishedVer, publishedSourceSha256: $publishedSourceSha256, currentScriptProfile: $currentScriptProfile, publishedScriptProfile: $publishedScriptProfile, lastNoteAt: $lastNoteAt, revokedAt: $revokedAt, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
 }
 
 
@@ -2547,7 +4078,7 @@ abstract mixin class $DocumentListingCopyWith<$Res>  {
   factory $DocumentListingCopyWith(DocumentListing value, $Res Function(DocumentListing) _then) = _$DocumentListingCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'updated_at') DateTime updatedAt,@JsonKey(name: 'created_by_kind') String createdByKind,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'current_ver') int? currentVer,@JsonKey(name: 'current_version_at') DateTime? currentVersionAt,@JsonKey(name: 'created_by_id') String? createdById,@JsonKey(name: 'created_by_name') String? createdByName,@JsonKey(name: 'current_author_kind') String? currentAuthorKind,@JsonKey(name: 'current_author_id') String? currentAuthorId,@JsonKey(name: 'current_author_name') String? currentAuthorName,@JsonKey(name: 'current_author_client_id') String? currentAuthorClientId,@JsonKey(name: 'current_size') int? currentSize,@JsonKey(name: 'current_source_sha256') String? currentSourceSha256,@JsonKey(name: 'published_ver') int? publishedVer,@JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,@JsonKey(name: 'revoked_at') DateTime? revokedAt,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'updated_at') DateTime updatedAt,@JsonKey(name: 'created_by_kind') String createdByKind,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'current_ver') int? currentVer,@JsonKey(name: 'current_version_at') DateTime? currentVersionAt,@JsonKey(name: 'created_by_id') String? createdById,@JsonKey(name: 'created_by_name') String? createdByName,@JsonKey(name: 'current_author_kind') String? currentAuthorKind,@JsonKey(name: 'current_author_id') String? currentAuthorId,@JsonKey(name: 'current_author_name') String? currentAuthorName,@JsonKey(name: 'current_author_client_id') String? currentAuthorClientId,@JsonKey(name: 'current_size') int? currentSize,@JsonKey(name: 'current_source_sha256') String? currentSourceSha256,@JsonKey(name: 'published_ver') int? publishedVer,@JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,@JsonKey(name: 'current_script_profile') String? currentScriptProfile,@JsonKey(name: 'published_script_profile') String? publishedScriptProfile,@JsonKey(name: 'last_note_at') DateTime? lastNoteAt,@JsonKey(name: 'revoked_at') DateTime? revokedAt,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
 });
 
 
@@ -2564,13 +4095,15 @@ class _$DocumentListingCopyWithImpl<$Res>
 
 /// Create a copy of DocumentListing
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? createdAt = null,Object? updatedAt = null,Object? createdByKind = null,Object? tags = null,Object? status = null,Object? visibility = null,Object? currentVer = freezed,Object? currentVersionAt = freezed,Object? createdById = freezed,Object? createdByName = freezed,Object? currentAuthorKind = freezed,Object? currentAuthorId = freezed,Object? currentAuthorName = freezed,Object? currentAuthorClientId = freezed,Object? currentSize = freezed,Object? currentSourceSha256 = freezed,Object? publishedVer = freezed,Object? publishedSourceSha256 = freezed,Object? revokedAt = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? createdAt = null,Object? updatedAt = null,Object? createdByKind = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? tags = null,Object? status = null,Object? visibility = null,Object? currentVer = freezed,Object? currentVersionAt = freezed,Object? createdById = freezed,Object? createdByName = freezed,Object? currentAuthorKind = freezed,Object? currentAuthorId = freezed,Object? currentAuthorName = freezed,Object? currentAuthorClientId = freezed,Object? currentSize = freezed,Object? currentSourceSha256 = freezed,Object? publishedVer = freezed,Object? publishedSourceSha256 = freezed,Object? currentScriptProfile = freezed,Object? publishedScriptProfile = freezed,Object? lastNoteAt = freezed,Object? revokedAt = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
   return _then(_self.copyWith(
 publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,updatedAt: null == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
 as DateTime,createdByKind: null == createdByKind ? _self.createdByKind : createdByKind // ignore: cast_nullable_to_non_nullable
-as String,tags: null == tags ? _self.tags : tags // ignore: cast_nullable_to_non_nullable
+as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
+as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
+as int,tags: null == tags ? _self.tags : tags // ignore: cast_nullable_to_non_nullable
 as List<String>,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as String,visibility: null == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
 as String,currentVer: freezed == currentVer ? _self.currentVer : currentVer // ignore: cast_nullable_to_non_nullable
@@ -2585,7 +4118,10 @@ as String?,currentSize: freezed == currentSize ? _self.currentSize : currentSize
 as int?,currentSourceSha256: freezed == currentSourceSha256 ? _self.currentSourceSha256 : currentSourceSha256 // ignore: cast_nullable_to_non_nullable
 as String?,publishedVer: freezed == publishedVer ? _self.publishedVer : publishedVer // ignore: cast_nullable_to_non_nullable
 as int?,publishedSourceSha256: freezed == publishedSourceSha256 ? _self.publishedSourceSha256 : publishedSourceSha256 // ignore: cast_nullable_to_non_nullable
-as String?,revokedAt: freezed == revokedAt ? _self.revokedAt : revokedAt // ignore: cast_nullable_to_non_nullable
+as String?,currentScriptProfile: freezed == currentScriptProfile ? _self.currentScriptProfile : currentScriptProfile // ignore: cast_nullable_to_non_nullable
+as String?,publishedScriptProfile: freezed == publishedScriptProfile ? _self.publishedScriptProfile : publishedScriptProfile // ignore: cast_nullable_to_non_nullable
+as String?,lastNoteAt: freezed == lastNoteAt ? _self.lastNoteAt : lastNoteAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,revokedAt: freezed == revokedAt ? _self.revokedAt : revokedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String?,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String?,slug: freezed == slug ? _self.slug : slug // ignore: cast_nullable_to_non_nullable
@@ -2675,10 +4211,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'current_script_profile')  String? currentScriptProfile, @JsonKey(name: 'published_script_profile')  String? publishedScriptProfile, @JsonKey(name: 'last_note_at')  DateTime? lastNoteAt, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _DocumentListing() when $default != null:
-return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.tags,_that.status,_that.visibility,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
+return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.openNotesForAgent,_that.openNotesForOperator,_that.tags,_that.status,_that.visibility,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.currentScriptProfile,_that.publishedScriptProfile,_that.lastNoteAt,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
   return orElse();
 
 }
@@ -2696,10 +4232,10 @@ return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKi
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'current_script_profile')  String? currentScriptProfile, @JsonKey(name: 'published_script_profile')  String? publishedScriptProfile, @JsonKey(name: 'last_note_at')  DateTime? lastNoteAt, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)  $default,) {final _that = this;
 switch (_that) {
 case _DocumentListing():
-return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.tags,_that.status,_that.visibility,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
+return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.openNotesForAgent,_that.openNotesForOperator,_that.tags,_that.status,_that.visibility,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.currentScriptProfile,_that.publishedScriptProfile,_that.lastNoteAt,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -2716,10 +4252,10 @@ return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKi
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'current_script_profile')  String? currentScriptProfile, @JsonKey(name: 'published_script_profile')  String? publishedScriptProfile, @JsonKey(name: 'last_note_at')  DateTime? lastNoteAt, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,) {final _that = this;
 switch (_that) {
 case _DocumentListing() when $default != null:
-return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.tags,_that.status,_that.visibility,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
+return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.openNotesForAgent,_that.openNotesForOperator,_that.tags,_that.status,_that.visibility,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.currentScriptProfile,_that.publishedScriptProfile,_that.lastNoteAt,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
   return null;
 
 }
@@ -2731,13 +4267,15 @@ return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKi
 @JsonSerializable()
 
 class _DocumentListing extends DocumentListing {
-  const _DocumentListing({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'created_at') required this.createdAt, @JsonKey(name: 'updated_at') required this.updatedAt, @JsonKey(name: 'created_by_kind') required this.createdByKind, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'status') required this.status, @JsonKey(name: 'visibility') required this.visibility, @JsonKey(name: 'current_ver') this.currentVer, @JsonKey(name: 'current_version_at') this.currentVersionAt, @JsonKey(name: 'created_by_id') this.createdById, @JsonKey(name: 'created_by_name') this.createdByName, @JsonKey(name: 'current_author_kind') this.currentAuthorKind, @JsonKey(name: 'current_author_id') this.currentAuthorId, @JsonKey(name: 'current_author_name') this.currentAuthorName, @JsonKey(name: 'current_author_client_id') this.currentAuthorClientId, @JsonKey(name: 'current_size') this.currentSize, @JsonKey(name: 'current_source_sha256') this.currentSourceSha256, @JsonKey(name: 'published_ver') this.publishedVer, @JsonKey(name: 'published_source_sha256') this.publishedSourceSha256, @JsonKey(name: 'revoked_at') this.revokedAt, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description, @JsonKey(name: 'slug') this.slug, @JsonKey(name: 'superseded_by') this.supersededBy}): _tags = tags,super._();
+  const _DocumentListing({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'created_at') required this.createdAt, @JsonKey(name: 'updated_at') required this.updatedAt, @JsonKey(name: 'created_by_kind') required this.createdByKind, @JsonKey(name: 'open_notes_for_agent') required this.openNotesForAgent, @JsonKey(name: 'open_notes_for_operator') required this.openNotesForOperator, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'status') required this.status, @JsonKey(name: 'visibility') required this.visibility, @JsonKey(name: 'current_ver') this.currentVer, @JsonKey(name: 'current_version_at') this.currentVersionAt, @JsonKey(name: 'created_by_id') this.createdById, @JsonKey(name: 'created_by_name') this.createdByName, @JsonKey(name: 'current_author_kind') this.currentAuthorKind, @JsonKey(name: 'current_author_id') this.currentAuthorId, @JsonKey(name: 'current_author_name') this.currentAuthorName, @JsonKey(name: 'current_author_client_id') this.currentAuthorClientId, @JsonKey(name: 'current_size') this.currentSize, @JsonKey(name: 'current_source_sha256') this.currentSourceSha256, @JsonKey(name: 'published_ver') this.publishedVer, @JsonKey(name: 'published_source_sha256') this.publishedSourceSha256, @JsonKey(name: 'current_script_profile') this.currentScriptProfile, @JsonKey(name: 'published_script_profile') this.publishedScriptProfile, @JsonKey(name: 'last_note_at') this.lastNoteAt, @JsonKey(name: 'revoked_at') this.revokedAt, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description, @JsonKey(name: 'slug') this.slug, @JsonKey(name: 'superseded_by') this.supersededBy}): _tags = tags,super._();
   factory _DocumentListing.fromJson(Map<String, dynamic> json) => _$DocumentListingFromJson(json);
 
 @override@JsonKey(name: 'public_id') final  String publicId;
 @override@JsonKey(name: 'created_at') final  DateTime createdAt;
 @override@JsonKey(name: 'updated_at') final  DateTime updatedAt;
 @override@JsonKey(name: 'created_by_kind') final  String createdByKind;
+@override@JsonKey(name: 'open_notes_for_agent') final  int openNotesForAgent;
+@override@JsonKey(name: 'open_notes_for_operator') final  int openNotesForOperator;
  final  List<String> _tags;
 @override@JsonKey(name: 'tags') List<String> get tags {
   if (_tags is EqualUnmodifiableListView) return _tags;
@@ -2759,6 +4297,9 @@ class _DocumentListing extends DocumentListing {
 @override@JsonKey(name: 'current_source_sha256') final  String? currentSourceSha256;
 @override@JsonKey(name: 'published_ver') final  int? publishedVer;
 @override@JsonKey(name: 'published_source_sha256') final  String? publishedSourceSha256;
+@override@JsonKey(name: 'current_script_profile') final  String? currentScriptProfile;
+@override@JsonKey(name: 'published_script_profile') final  String? publishedScriptProfile;
+@override@JsonKey(name: 'last_note_at') final  DateTime? lastNoteAt;
 @override@JsonKey(name: 'revoked_at') final  DateTime? revokedAt;
 @override@JsonKey(name: 'title') final  String? title;
 @override@JsonKey(name: 'description') final  String? description;
@@ -2778,16 +4319,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _DocumentListing&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.createdByKind, createdByKind) || other.createdByKind == createdByKind)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.currentVer, currentVer) || other.currentVer == currentVer)&&(identical(other.currentVersionAt, currentVersionAt) || other.currentVersionAt == currentVersionAt)&&(identical(other.createdById, createdById) || other.createdById == createdById)&&(identical(other.createdByName, createdByName) || other.createdByName == createdByName)&&(identical(other.currentAuthorKind, currentAuthorKind) || other.currentAuthorKind == currentAuthorKind)&&(identical(other.currentAuthorId, currentAuthorId) || other.currentAuthorId == currentAuthorId)&&(identical(other.currentAuthorName, currentAuthorName) || other.currentAuthorName == currentAuthorName)&&(identical(other.currentAuthorClientId, currentAuthorClientId) || other.currentAuthorClientId == currentAuthorClientId)&&(identical(other.currentSize, currentSize) || other.currentSize == currentSize)&&(identical(other.currentSourceSha256, currentSourceSha256) || other.currentSourceSha256 == currentSourceSha256)&&(identical(other.publishedVer, publishedVer) || other.publishedVer == publishedVer)&&(identical(other.publishedSourceSha256, publishedSourceSha256) || other.publishedSourceSha256 == publishedSourceSha256)&&(identical(other.revokedAt, revokedAt) || other.revokedAt == revokedAt)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _DocumentListing&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.createdByKind, createdByKind) || other.createdByKind == createdByKind)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.currentVer, currentVer) || other.currentVer == currentVer)&&(identical(other.currentVersionAt, currentVersionAt) || other.currentVersionAt == currentVersionAt)&&(identical(other.createdById, createdById) || other.createdById == createdById)&&(identical(other.createdByName, createdByName) || other.createdByName == createdByName)&&(identical(other.currentAuthorKind, currentAuthorKind) || other.currentAuthorKind == currentAuthorKind)&&(identical(other.currentAuthorId, currentAuthorId) || other.currentAuthorId == currentAuthorId)&&(identical(other.currentAuthorName, currentAuthorName) || other.currentAuthorName == currentAuthorName)&&(identical(other.currentAuthorClientId, currentAuthorClientId) || other.currentAuthorClientId == currentAuthorClientId)&&(identical(other.currentSize, currentSize) || other.currentSize == currentSize)&&(identical(other.currentSourceSha256, currentSourceSha256) || other.currentSourceSha256 == currentSourceSha256)&&(identical(other.publishedVer, publishedVer) || other.publishedVer == publishedVer)&&(identical(other.publishedSourceSha256, publishedSourceSha256) || other.publishedSourceSha256 == publishedSourceSha256)&&(identical(other.currentScriptProfile, currentScriptProfile) || other.currentScriptProfile == currentScriptProfile)&&(identical(other.publishedScriptProfile, publishedScriptProfile) || other.publishedScriptProfile == publishedScriptProfile)&&(identical(other.lastNoteAt, lastNoteAt) || other.lastNoteAt == lastNoteAt)&&(identical(other.revokedAt, revokedAt) || other.revokedAt == revokedAt)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,publicId,createdAt,updatedAt,createdByKind,const DeepCollectionEquality().hash(_tags),status,visibility,currentVer,currentVersionAt,createdById,createdByName,currentAuthorKind,currentAuthorId,currentAuthorName,currentAuthorClientId,currentSize,currentSourceSha256,publishedVer,publishedSourceSha256,revokedAt,title,description,slug,supersededBy]);
+int get hashCode => Object.hashAll([runtimeType,publicId,createdAt,updatedAt,createdByKind,openNotesForAgent,openNotesForOperator,const DeepCollectionEquality().hash(_tags),status,visibility,currentVer,currentVersionAt,createdById,createdByName,currentAuthorKind,currentAuthorId,currentAuthorName,currentAuthorClientId,currentSize,currentSourceSha256,publishedVer,publishedSourceSha256,currentScriptProfile,publishedScriptProfile,lastNoteAt,revokedAt,title,description,slug,supersededBy]);
 
 @override
 String toString() {
-  return 'DocumentListing(publicId: $publicId, createdAt: $createdAt, updatedAt: $updatedAt, createdByKind: $createdByKind, tags: $tags, status: $status, visibility: $visibility, currentVer: $currentVer, currentVersionAt: $currentVersionAt, createdById: $createdById, createdByName: $createdByName, currentAuthorKind: $currentAuthorKind, currentAuthorId: $currentAuthorId, currentAuthorName: $currentAuthorName, currentAuthorClientId: $currentAuthorClientId, currentSize: $currentSize, currentSourceSha256: $currentSourceSha256, publishedVer: $publishedVer, publishedSourceSha256: $publishedSourceSha256, revokedAt: $revokedAt, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
+  return 'DocumentListing(publicId: $publicId, createdAt: $createdAt, updatedAt: $updatedAt, createdByKind: $createdByKind, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, tags: $tags, status: $status, visibility: $visibility, currentVer: $currentVer, currentVersionAt: $currentVersionAt, createdById: $createdById, createdByName: $createdByName, currentAuthorKind: $currentAuthorKind, currentAuthorId: $currentAuthorId, currentAuthorName: $currentAuthorName, currentAuthorClientId: $currentAuthorClientId, currentSize: $currentSize, currentSourceSha256: $currentSourceSha256, publishedVer: $publishedVer, publishedSourceSha256: $publishedSourceSha256, currentScriptProfile: $currentScriptProfile, publishedScriptProfile: $publishedScriptProfile, lastNoteAt: $lastNoteAt, revokedAt: $revokedAt, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
 }
 
 
@@ -2798,7 +4339,7 @@ abstract mixin class _$DocumentListingCopyWith<$Res> implements $DocumentListing
   factory _$DocumentListingCopyWith(_DocumentListing value, $Res Function(_DocumentListing) _then) = __$DocumentListingCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'updated_at') DateTime updatedAt,@JsonKey(name: 'created_by_kind') String createdByKind,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'current_ver') int? currentVer,@JsonKey(name: 'current_version_at') DateTime? currentVersionAt,@JsonKey(name: 'created_by_id') String? createdById,@JsonKey(name: 'created_by_name') String? createdByName,@JsonKey(name: 'current_author_kind') String? currentAuthorKind,@JsonKey(name: 'current_author_id') String? currentAuthorId,@JsonKey(name: 'current_author_name') String? currentAuthorName,@JsonKey(name: 'current_author_client_id') String? currentAuthorClientId,@JsonKey(name: 'current_size') int? currentSize,@JsonKey(name: 'current_source_sha256') String? currentSourceSha256,@JsonKey(name: 'published_ver') int? publishedVer,@JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,@JsonKey(name: 'revoked_at') DateTime? revokedAt,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'updated_at') DateTime updatedAt,@JsonKey(name: 'created_by_kind') String createdByKind,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'current_ver') int? currentVer,@JsonKey(name: 'current_version_at') DateTime? currentVersionAt,@JsonKey(name: 'created_by_id') String? createdById,@JsonKey(name: 'created_by_name') String? createdByName,@JsonKey(name: 'current_author_kind') String? currentAuthorKind,@JsonKey(name: 'current_author_id') String? currentAuthorId,@JsonKey(name: 'current_author_name') String? currentAuthorName,@JsonKey(name: 'current_author_client_id') String? currentAuthorClientId,@JsonKey(name: 'current_size') int? currentSize,@JsonKey(name: 'current_source_sha256') String? currentSourceSha256,@JsonKey(name: 'published_ver') int? publishedVer,@JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,@JsonKey(name: 'current_script_profile') String? currentScriptProfile,@JsonKey(name: 'published_script_profile') String? publishedScriptProfile,@JsonKey(name: 'last_note_at') DateTime? lastNoteAt,@JsonKey(name: 'revoked_at') DateTime? revokedAt,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
 });
 
 
@@ -2815,13 +4356,15 @@ class __$DocumentListingCopyWithImpl<$Res>
 
 /// Create a copy of DocumentListing
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? createdAt = null,Object? updatedAt = null,Object? createdByKind = null,Object? tags = null,Object? status = null,Object? visibility = null,Object? currentVer = freezed,Object? currentVersionAt = freezed,Object? createdById = freezed,Object? createdByName = freezed,Object? currentAuthorKind = freezed,Object? currentAuthorId = freezed,Object? currentAuthorName = freezed,Object? currentAuthorClientId = freezed,Object? currentSize = freezed,Object? currentSourceSha256 = freezed,Object? publishedVer = freezed,Object? publishedSourceSha256 = freezed,Object? revokedAt = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? createdAt = null,Object? updatedAt = null,Object? createdByKind = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? tags = null,Object? status = null,Object? visibility = null,Object? currentVer = freezed,Object? currentVersionAt = freezed,Object? createdById = freezed,Object? createdByName = freezed,Object? currentAuthorKind = freezed,Object? currentAuthorId = freezed,Object? currentAuthorName = freezed,Object? currentAuthorClientId = freezed,Object? currentSize = freezed,Object? currentSourceSha256 = freezed,Object? publishedVer = freezed,Object? publishedSourceSha256 = freezed,Object? currentScriptProfile = freezed,Object? publishedScriptProfile = freezed,Object? lastNoteAt = freezed,Object? revokedAt = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
   return _then(_DocumentListing(
 publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,updatedAt: null == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
 as DateTime,createdByKind: null == createdByKind ? _self.createdByKind : createdByKind // ignore: cast_nullable_to_non_nullable
-as String,tags: null == tags ? _self._tags : tags // ignore: cast_nullable_to_non_nullable
+as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
+as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
+as int,tags: null == tags ? _self._tags : tags // ignore: cast_nullable_to_non_nullable
 as List<String>,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as String,visibility: null == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
 as String,currentVer: freezed == currentVer ? _self.currentVer : currentVer // ignore: cast_nullable_to_non_nullable
@@ -2836,7 +4379,10 @@ as String?,currentSize: freezed == currentSize ? _self.currentSize : currentSize
 as int?,currentSourceSha256: freezed == currentSourceSha256 ? _self.currentSourceSha256 : currentSourceSha256 // ignore: cast_nullable_to_non_nullable
 as String?,publishedVer: freezed == publishedVer ? _self.publishedVer : publishedVer // ignore: cast_nullable_to_non_nullable
 as int?,publishedSourceSha256: freezed == publishedSourceSha256 ? _self.publishedSourceSha256 : publishedSourceSha256 // ignore: cast_nullable_to_non_nullable
-as String?,revokedAt: freezed == revokedAt ? _self.revokedAt : revokedAt // ignore: cast_nullable_to_non_nullable
+as String?,currentScriptProfile: freezed == currentScriptProfile ? _self.currentScriptProfile : currentScriptProfile // ignore: cast_nullable_to_non_nullable
+as String?,publishedScriptProfile: freezed == publishedScriptProfile ? _self.publishedScriptProfile : publishedScriptProfile // ignore: cast_nullable_to_non_nullable
+as String?,lastNoteAt: freezed == lastNoteAt ? _self.lastNoteAt : lastNoteAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,revokedAt: freezed == revokedAt ? _self.revokedAt : revokedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String?,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String?,slug: freezed == slug ? _self.slug : slug // ignore: cast_nullable_to_non_nullable
@@ -3127,7 +4673,7 @@ as String?,
 /// @nodoc
 mixin _$HealthzResponse {
 
-@JsonKey(name: 'ok') bool get ok;@JsonKey(name: 'service') String get service;@JsonKey(name: 'sanitizer_version') String get sanitizerVersion;@JsonKey(name: 'storage_cap_bytes') int get storageCapBytes;@JsonKey(name: 'openapi') String get openapi;@JsonKey(name: 'docs') String get docs;@JsonKey(name: 'mcp') String get mcp;@JsonKey(name: 'cors') HealthzResponseCors get cors;@JsonKey(name: 'd1') HealthzResponseD1 get d1;@JsonKey(name: 'r2') HealthzResponseR2 get r2;
+@JsonKey(name: 'ok') bool get ok;@JsonKey(name: 'service') String get service;@JsonKey(name: 'sanitizer_version') String get sanitizerVersion;@JsonKey(name: 'storage_cap_bytes') int get storageCapBytes;@JsonKey(name: 'openapi') String get openapi;@JsonKey(name: 'docs') String get docs;@JsonKey(name: 'mcp') String get mcp;@JsonKey(name: 'llms') String get llms;@JsonKey(name: 'cors') HealthzResponseCors get cors;@JsonKey(name: 'content_origin') HealthzResponseContentOrigin get contentOrigin;@JsonKey(name: 'd1') HealthzResponseD1 get d1;@JsonKey(name: 'r2') HealthzResponseR2 get r2;
 /// Create a copy of HealthzResponse
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -3140,16 +4686,16 @@ $HealthzResponseCopyWith<HealthzResponse> get copyWith => _$HealthzResponseCopyW
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is HealthzResponse&&(identical(other.ok, ok) || other.ok == ok)&&(identical(other.service, service) || other.service == service)&&(identical(other.sanitizerVersion, sanitizerVersion) || other.sanitizerVersion == sanitizerVersion)&&(identical(other.storageCapBytes, storageCapBytes) || other.storageCapBytes == storageCapBytes)&&(identical(other.openapi, openapi) || other.openapi == openapi)&&(identical(other.docs, docs) || other.docs == docs)&&(identical(other.mcp, mcp) || other.mcp == mcp)&&(identical(other.cors, cors) || other.cors == cors)&&(identical(other.d1, d1) || other.d1 == d1)&&(identical(other.r2, r2) || other.r2 == r2));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is HealthzResponse&&(identical(other.ok, ok) || other.ok == ok)&&(identical(other.service, service) || other.service == service)&&(identical(other.sanitizerVersion, sanitizerVersion) || other.sanitizerVersion == sanitizerVersion)&&(identical(other.storageCapBytes, storageCapBytes) || other.storageCapBytes == storageCapBytes)&&(identical(other.openapi, openapi) || other.openapi == openapi)&&(identical(other.docs, docs) || other.docs == docs)&&(identical(other.mcp, mcp) || other.mcp == mcp)&&(identical(other.llms, llms) || other.llms == llms)&&(identical(other.cors, cors) || other.cors == cors)&&(identical(other.contentOrigin, contentOrigin) || other.contentOrigin == contentOrigin)&&(identical(other.d1, d1) || other.d1 == d1)&&(identical(other.r2, r2) || other.r2 == r2));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,ok,service,sanitizerVersion,storageCapBytes,openapi,docs,mcp,cors,d1,r2);
+int get hashCode => Object.hash(runtimeType,ok,service,sanitizerVersion,storageCapBytes,openapi,docs,mcp,llms,cors,contentOrigin,d1,r2);
 
 @override
 String toString() {
-  return 'HealthzResponse(ok: $ok, service: $service, sanitizerVersion: $sanitizerVersion, storageCapBytes: $storageCapBytes, openapi: $openapi, docs: $docs, mcp: $mcp, cors: $cors, d1: $d1, r2: $r2)';
+  return 'HealthzResponse(ok: $ok, service: $service, sanitizerVersion: $sanitizerVersion, storageCapBytes: $storageCapBytes, openapi: $openapi, docs: $docs, mcp: $mcp, llms: $llms, cors: $cors, contentOrigin: $contentOrigin, d1: $d1, r2: $r2)';
 }
 
 
@@ -3160,11 +4706,11 @@ abstract mixin class $HealthzResponseCopyWith<$Res>  {
   factory $HealthzResponseCopyWith(HealthzResponse value, $Res Function(HealthzResponse) _then) = _$HealthzResponseCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'ok') bool ok,@JsonKey(name: 'service') String service,@JsonKey(name: 'sanitizer_version') String sanitizerVersion,@JsonKey(name: 'storage_cap_bytes') int storageCapBytes,@JsonKey(name: 'openapi') String openapi,@JsonKey(name: 'docs') String docs,@JsonKey(name: 'mcp') String mcp,@JsonKey(name: 'cors') HealthzResponseCors cors,@JsonKey(name: 'd1') HealthzResponseD1 d1,@JsonKey(name: 'r2') HealthzResponseR2 r2
+@JsonKey(name: 'ok') bool ok,@JsonKey(name: 'service') String service,@JsonKey(name: 'sanitizer_version') String sanitizerVersion,@JsonKey(name: 'storage_cap_bytes') int storageCapBytes,@JsonKey(name: 'openapi') String openapi,@JsonKey(name: 'docs') String docs,@JsonKey(name: 'mcp') String mcp,@JsonKey(name: 'llms') String llms,@JsonKey(name: 'cors') HealthzResponseCors cors,@JsonKey(name: 'content_origin') HealthzResponseContentOrigin contentOrigin,@JsonKey(name: 'd1') HealthzResponseD1 d1,@JsonKey(name: 'r2') HealthzResponseR2 r2
 });
 
 
-$HealthzResponseCorsCopyWith<$Res> get cors;$HealthzResponseD1CopyWith<$Res> get d1;$HealthzResponseR2CopyWith<$Res> get r2;
+$HealthzResponseCorsCopyWith<$Res> get cors;$HealthzResponseContentOriginCopyWith<$Res> get contentOrigin;$HealthzResponseD1CopyWith<$Res> get d1;$HealthzResponseR2CopyWith<$Res> get r2;
 
 }
 /// @nodoc
@@ -3177,7 +4723,7 @@ class _$HealthzResponseCopyWithImpl<$Res>
 
 /// Create a copy of HealthzResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? ok = null,Object? service = null,Object? sanitizerVersion = null,Object? storageCapBytes = null,Object? openapi = null,Object? docs = null,Object? mcp = null,Object? cors = null,Object? d1 = null,Object? r2 = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? ok = null,Object? service = null,Object? sanitizerVersion = null,Object? storageCapBytes = null,Object? openapi = null,Object? docs = null,Object? mcp = null,Object? llms = null,Object? cors = null,Object? contentOrigin = null,Object? d1 = null,Object? r2 = null,}) {
   return _then(_self.copyWith(
 ok: null == ok ? _self.ok : ok // ignore: cast_nullable_to_non_nullable
 as bool,service: null == service ? _self.service : service // ignore: cast_nullable_to_non_nullable
@@ -3186,8 +4732,10 @@ as String,storageCapBytes: null == storageCapBytes ? _self.storageCapBytes : sto
 as int,openapi: null == openapi ? _self.openapi : openapi // ignore: cast_nullable_to_non_nullable
 as String,docs: null == docs ? _self.docs : docs // ignore: cast_nullable_to_non_nullable
 as String,mcp: null == mcp ? _self.mcp : mcp // ignore: cast_nullable_to_non_nullable
+as String,llms: null == llms ? _self.llms : llms // ignore: cast_nullable_to_non_nullable
 as String,cors: null == cors ? _self.cors : cors // ignore: cast_nullable_to_non_nullable
-as HealthzResponseCors,d1: null == d1 ? _self.d1 : d1 // ignore: cast_nullable_to_non_nullable
+as HealthzResponseCors,contentOrigin: null == contentOrigin ? _self.contentOrigin : contentOrigin // ignore: cast_nullable_to_non_nullable
+as HealthzResponseContentOrigin,d1: null == d1 ? _self.d1 : d1 // ignore: cast_nullable_to_non_nullable
 as HealthzResponseD1,r2: null == r2 ? _self.r2 : r2 // ignore: cast_nullable_to_non_nullable
 as HealthzResponseR2,
   ));
@@ -3200,6 +4748,15 @@ $HealthzResponseCorsCopyWith<$Res> get cors {
   
   return $HealthzResponseCorsCopyWith<$Res>(_self.cors, (value) {
     return _then(_self.copyWith(cors: value));
+  });
+}/// Create a copy of HealthzResponse
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$HealthzResponseContentOriginCopyWith<$Res> get contentOrigin {
+  
+  return $HealthzResponseContentOriginCopyWith<$Res>(_self.contentOrigin, (value) {
+    return _then(_self.copyWith(contentOrigin: value));
   });
 }/// Create a copy of HealthzResponse
 /// with the given fields replaced by the non-null parameter values.
@@ -3301,10 +4858,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'ok')  bool ok, @JsonKey(name: 'service')  String service, @JsonKey(name: 'sanitizer_version')  String sanitizerVersion, @JsonKey(name: 'storage_cap_bytes')  int storageCapBytes, @JsonKey(name: 'openapi')  String openapi, @JsonKey(name: 'docs')  String docs, @JsonKey(name: 'mcp')  String mcp, @JsonKey(name: 'cors')  HealthzResponseCors cors, @JsonKey(name: 'd1')  HealthzResponseD1 d1, @JsonKey(name: 'r2')  HealthzResponseR2 r2)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'ok')  bool ok, @JsonKey(name: 'service')  String service, @JsonKey(name: 'sanitizer_version')  String sanitizerVersion, @JsonKey(name: 'storage_cap_bytes')  int storageCapBytes, @JsonKey(name: 'openapi')  String openapi, @JsonKey(name: 'docs')  String docs, @JsonKey(name: 'mcp')  String mcp, @JsonKey(name: 'llms')  String llms, @JsonKey(name: 'cors')  HealthzResponseCors cors, @JsonKey(name: 'content_origin')  HealthzResponseContentOrigin contentOrigin, @JsonKey(name: 'd1')  HealthzResponseD1 d1, @JsonKey(name: 'r2')  HealthzResponseR2 r2)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _HealthzResponse() when $default != null:
-return $default(_that.ok,_that.service,_that.sanitizerVersion,_that.storageCapBytes,_that.openapi,_that.docs,_that.mcp,_that.cors,_that.d1,_that.r2);case _:
+return $default(_that.ok,_that.service,_that.sanitizerVersion,_that.storageCapBytes,_that.openapi,_that.docs,_that.mcp,_that.llms,_that.cors,_that.contentOrigin,_that.d1,_that.r2);case _:
   return orElse();
 
 }
@@ -3322,10 +4879,10 @@ return $default(_that.ok,_that.service,_that.sanitizerVersion,_that.storageCapBy
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'ok')  bool ok, @JsonKey(name: 'service')  String service, @JsonKey(name: 'sanitizer_version')  String sanitizerVersion, @JsonKey(name: 'storage_cap_bytes')  int storageCapBytes, @JsonKey(name: 'openapi')  String openapi, @JsonKey(name: 'docs')  String docs, @JsonKey(name: 'mcp')  String mcp, @JsonKey(name: 'cors')  HealthzResponseCors cors, @JsonKey(name: 'd1')  HealthzResponseD1 d1, @JsonKey(name: 'r2')  HealthzResponseR2 r2)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'ok')  bool ok, @JsonKey(name: 'service')  String service, @JsonKey(name: 'sanitizer_version')  String sanitizerVersion, @JsonKey(name: 'storage_cap_bytes')  int storageCapBytes, @JsonKey(name: 'openapi')  String openapi, @JsonKey(name: 'docs')  String docs, @JsonKey(name: 'mcp')  String mcp, @JsonKey(name: 'llms')  String llms, @JsonKey(name: 'cors')  HealthzResponseCors cors, @JsonKey(name: 'content_origin')  HealthzResponseContentOrigin contentOrigin, @JsonKey(name: 'd1')  HealthzResponseD1 d1, @JsonKey(name: 'r2')  HealthzResponseR2 r2)  $default,) {final _that = this;
 switch (_that) {
 case _HealthzResponse():
-return $default(_that.ok,_that.service,_that.sanitizerVersion,_that.storageCapBytes,_that.openapi,_that.docs,_that.mcp,_that.cors,_that.d1,_that.r2);case _:
+return $default(_that.ok,_that.service,_that.sanitizerVersion,_that.storageCapBytes,_that.openapi,_that.docs,_that.mcp,_that.llms,_that.cors,_that.contentOrigin,_that.d1,_that.r2);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -3342,10 +4899,10 @@ return $default(_that.ok,_that.service,_that.sanitizerVersion,_that.storageCapBy
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'ok')  bool ok, @JsonKey(name: 'service')  String service, @JsonKey(name: 'sanitizer_version')  String sanitizerVersion, @JsonKey(name: 'storage_cap_bytes')  int storageCapBytes, @JsonKey(name: 'openapi')  String openapi, @JsonKey(name: 'docs')  String docs, @JsonKey(name: 'mcp')  String mcp, @JsonKey(name: 'cors')  HealthzResponseCors cors, @JsonKey(name: 'd1')  HealthzResponseD1 d1, @JsonKey(name: 'r2')  HealthzResponseR2 r2)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'ok')  bool ok, @JsonKey(name: 'service')  String service, @JsonKey(name: 'sanitizer_version')  String sanitizerVersion, @JsonKey(name: 'storage_cap_bytes')  int storageCapBytes, @JsonKey(name: 'openapi')  String openapi, @JsonKey(name: 'docs')  String docs, @JsonKey(name: 'mcp')  String mcp, @JsonKey(name: 'llms')  String llms, @JsonKey(name: 'cors')  HealthzResponseCors cors, @JsonKey(name: 'content_origin')  HealthzResponseContentOrigin contentOrigin, @JsonKey(name: 'd1')  HealthzResponseD1 d1, @JsonKey(name: 'r2')  HealthzResponseR2 r2)?  $default,) {final _that = this;
 switch (_that) {
 case _HealthzResponse() when $default != null:
-return $default(_that.ok,_that.service,_that.sanitizerVersion,_that.storageCapBytes,_that.openapi,_that.docs,_that.mcp,_that.cors,_that.d1,_that.r2);case _:
+return $default(_that.ok,_that.service,_that.sanitizerVersion,_that.storageCapBytes,_that.openapi,_that.docs,_that.mcp,_that.llms,_that.cors,_that.contentOrigin,_that.d1,_that.r2);case _:
   return null;
 
 }
@@ -3357,7 +4914,7 @@ return $default(_that.ok,_that.service,_that.sanitizerVersion,_that.storageCapBy
 @JsonSerializable()
 
 class _HealthzResponse implements HealthzResponse {
-  const _HealthzResponse({@JsonKey(name: 'ok') required this.ok, @JsonKey(name: 'service') required this.service, @JsonKey(name: 'sanitizer_version') required this.sanitizerVersion, @JsonKey(name: 'storage_cap_bytes') required this.storageCapBytes, @JsonKey(name: 'openapi') required this.openapi, @JsonKey(name: 'docs') required this.docs, @JsonKey(name: 'mcp') required this.mcp, @JsonKey(name: 'cors') required this.cors, @JsonKey(name: 'd1') required this.d1, @JsonKey(name: 'r2') required this.r2});
+  const _HealthzResponse({@JsonKey(name: 'ok') required this.ok, @JsonKey(name: 'service') required this.service, @JsonKey(name: 'sanitizer_version') required this.sanitizerVersion, @JsonKey(name: 'storage_cap_bytes') required this.storageCapBytes, @JsonKey(name: 'openapi') required this.openapi, @JsonKey(name: 'docs') required this.docs, @JsonKey(name: 'mcp') required this.mcp, @JsonKey(name: 'llms') required this.llms, @JsonKey(name: 'cors') required this.cors, @JsonKey(name: 'content_origin') required this.contentOrigin, @JsonKey(name: 'd1') required this.d1, @JsonKey(name: 'r2') required this.r2});
   factory _HealthzResponse.fromJson(Map<String, dynamic> json) => _$HealthzResponseFromJson(json);
 
 @override@JsonKey(name: 'ok') final  bool ok;
@@ -3367,7 +4924,9 @@ class _HealthzResponse implements HealthzResponse {
 @override@JsonKey(name: 'openapi') final  String openapi;
 @override@JsonKey(name: 'docs') final  String docs;
 @override@JsonKey(name: 'mcp') final  String mcp;
+@override@JsonKey(name: 'llms') final  String llms;
 @override@JsonKey(name: 'cors') final  HealthzResponseCors cors;
+@override@JsonKey(name: 'content_origin') final  HealthzResponseContentOrigin contentOrigin;
 @override@JsonKey(name: 'd1') final  HealthzResponseD1 d1;
 @override@JsonKey(name: 'r2') final  HealthzResponseR2 r2;
 
@@ -3384,16 +4943,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _HealthzResponse&&(identical(other.ok, ok) || other.ok == ok)&&(identical(other.service, service) || other.service == service)&&(identical(other.sanitizerVersion, sanitizerVersion) || other.sanitizerVersion == sanitizerVersion)&&(identical(other.storageCapBytes, storageCapBytes) || other.storageCapBytes == storageCapBytes)&&(identical(other.openapi, openapi) || other.openapi == openapi)&&(identical(other.docs, docs) || other.docs == docs)&&(identical(other.mcp, mcp) || other.mcp == mcp)&&(identical(other.cors, cors) || other.cors == cors)&&(identical(other.d1, d1) || other.d1 == d1)&&(identical(other.r2, r2) || other.r2 == r2));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _HealthzResponse&&(identical(other.ok, ok) || other.ok == ok)&&(identical(other.service, service) || other.service == service)&&(identical(other.sanitizerVersion, sanitizerVersion) || other.sanitizerVersion == sanitizerVersion)&&(identical(other.storageCapBytes, storageCapBytes) || other.storageCapBytes == storageCapBytes)&&(identical(other.openapi, openapi) || other.openapi == openapi)&&(identical(other.docs, docs) || other.docs == docs)&&(identical(other.mcp, mcp) || other.mcp == mcp)&&(identical(other.llms, llms) || other.llms == llms)&&(identical(other.cors, cors) || other.cors == cors)&&(identical(other.contentOrigin, contentOrigin) || other.contentOrigin == contentOrigin)&&(identical(other.d1, d1) || other.d1 == d1)&&(identical(other.r2, r2) || other.r2 == r2));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,ok,service,sanitizerVersion,storageCapBytes,openapi,docs,mcp,cors,d1,r2);
+int get hashCode => Object.hash(runtimeType,ok,service,sanitizerVersion,storageCapBytes,openapi,docs,mcp,llms,cors,contentOrigin,d1,r2);
 
 @override
 String toString() {
-  return 'HealthzResponse(ok: $ok, service: $service, sanitizerVersion: $sanitizerVersion, storageCapBytes: $storageCapBytes, openapi: $openapi, docs: $docs, mcp: $mcp, cors: $cors, d1: $d1, r2: $r2)';
+  return 'HealthzResponse(ok: $ok, service: $service, sanitizerVersion: $sanitizerVersion, storageCapBytes: $storageCapBytes, openapi: $openapi, docs: $docs, mcp: $mcp, llms: $llms, cors: $cors, contentOrigin: $contentOrigin, d1: $d1, r2: $r2)';
 }
 
 
@@ -3404,11 +4963,11 @@ abstract mixin class _$HealthzResponseCopyWith<$Res> implements $HealthzResponse
   factory _$HealthzResponseCopyWith(_HealthzResponse value, $Res Function(_HealthzResponse) _then) = __$HealthzResponseCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'ok') bool ok,@JsonKey(name: 'service') String service,@JsonKey(name: 'sanitizer_version') String sanitizerVersion,@JsonKey(name: 'storage_cap_bytes') int storageCapBytes,@JsonKey(name: 'openapi') String openapi,@JsonKey(name: 'docs') String docs,@JsonKey(name: 'mcp') String mcp,@JsonKey(name: 'cors') HealthzResponseCors cors,@JsonKey(name: 'd1') HealthzResponseD1 d1,@JsonKey(name: 'r2') HealthzResponseR2 r2
+@JsonKey(name: 'ok') bool ok,@JsonKey(name: 'service') String service,@JsonKey(name: 'sanitizer_version') String sanitizerVersion,@JsonKey(name: 'storage_cap_bytes') int storageCapBytes,@JsonKey(name: 'openapi') String openapi,@JsonKey(name: 'docs') String docs,@JsonKey(name: 'mcp') String mcp,@JsonKey(name: 'llms') String llms,@JsonKey(name: 'cors') HealthzResponseCors cors,@JsonKey(name: 'content_origin') HealthzResponseContentOrigin contentOrigin,@JsonKey(name: 'd1') HealthzResponseD1 d1,@JsonKey(name: 'r2') HealthzResponseR2 r2
 });
 
 
-@override $HealthzResponseCorsCopyWith<$Res> get cors;@override $HealthzResponseD1CopyWith<$Res> get d1;@override $HealthzResponseR2CopyWith<$Res> get r2;
+@override $HealthzResponseCorsCopyWith<$Res> get cors;@override $HealthzResponseContentOriginCopyWith<$Res> get contentOrigin;@override $HealthzResponseD1CopyWith<$Res> get d1;@override $HealthzResponseR2CopyWith<$Res> get r2;
 
 }
 /// @nodoc
@@ -3421,7 +4980,7 @@ class __$HealthzResponseCopyWithImpl<$Res>
 
 /// Create a copy of HealthzResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? ok = null,Object? service = null,Object? sanitizerVersion = null,Object? storageCapBytes = null,Object? openapi = null,Object? docs = null,Object? mcp = null,Object? cors = null,Object? d1 = null,Object? r2 = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? ok = null,Object? service = null,Object? sanitizerVersion = null,Object? storageCapBytes = null,Object? openapi = null,Object? docs = null,Object? mcp = null,Object? llms = null,Object? cors = null,Object? contentOrigin = null,Object? d1 = null,Object? r2 = null,}) {
   return _then(_HealthzResponse(
 ok: null == ok ? _self.ok : ok // ignore: cast_nullable_to_non_nullable
 as bool,service: null == service ? _self.service : service // ignore: cast_nullable_to_non_nullable
@@ -3430,8 +4989,10 @@ as String,storageCapBytes: null == storageCapBytes ? _self.storageCapBytes : sto
 as int,openapi: null == openapi ? _self.openapi : openapi // ignore: cast_nullable_to_non_nullable
 as String,docs: null == docs ? _self.docs : docs // ignore: cast_nullable_to_non_nullable
 as String,mcp: null == mcp ? _self.mcp : mcp // ignore: cast_nullable_to_non_nullable
+as String,llms: null == llms ? _self.llms : llms // ignore: cast_nullable_to_non_nullable
 as String,cors: null == cors ? _self.cors : cors // ignore: cast_nullable_to_non_nullable
-as HealthzResponseCors,d1: null == d1 ? _self.d1 : d1 // ignore: cast_nullable_to_non_nullable
+as HealthzResponseCors,contentOrigin: null == contentOrigin ? _self.contentOrigin : contentOrigin // ignore: cast_nullable_to_non_nullable
+as HealthzResponseContentOrigin,d1: null == d1 ? _self.d1 : d1 // ignore: cast_nullable_to_non_nullable
 as HealthzResponseD1,r2: null == r2 ? _self.r2 : r2 // ignore: cast_nullable_to_non_nullable
 as HealthzResponseR2,
   ));
@@ -3445,6 +5006,15 @@ $HealthzResponseCorsCopyWith<$Res> get cors {
   
   return $HealthzResponseCorsCopyWith<$Res>(_self.cors, (value) {
     return _then(_self.copyWith(cors: value));
+  });
+}/// Create a copy of HealthzResponse
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$HealthzResponseContentOriginCopyWith<$Res> get contentOrigin {
+  
+  return $HealthzResponseContentOriginCopyWith<$Res>(_self.contentOrigin, (value) {
+    return _then(_self.copyWith(contentOrigin: value));
   });
 }/// Create a copy of HealthzResponse
 /// with the given fields replaced by the non-null parameter values.
@@ -3732,6 +5302,281 @@ enabled: null == enabled ? _self.enabled : enabled // ignore: cast_nullable_to_n
 as bool,allowedOriginCount: null == allowedOriginCount ? _self.allowedOriginCount : allowedOriginCount // ignore: cast_nullable_to_non_nullable
 as int,requestOriginAllowed: null == requestOriginAllowed ? _self.requestOriginAllowed : requestOriginAllowed // ignore: cast_nullable_to_non_nullable
 as bool,requestOrigin: freezed == requestOrigin ? _self.requestOrigin : requestOrigin // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$HealthzResponseContentOrigin {
+
+@JsonKey(name: 'mode') String get mode;@JsonKey(name: 'document_scripts') bool get documentScripts;@JsonKey(name: 'reason') String? get reason;@JsonKey(name: 'app_origin') String? get appOrigin;@JsonKey(name: 'content_origin') String? get contentOrigin;
+/// Create a copy of HealthzResponseContentOrigin
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$HealthzResponseContentOriginCopyWith<HealthzResponseContentOrigin> get copyWith => _$HealthzResponseContentOriginCopyWithImpl<HealthzResponseContentOrigin>(this as HealthzResponseContentOrigin, _$identity);
+
+  /// Serializes this HealthzResponseContentOrigin to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is HealthzResponseContentOrigin&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.documentScripts, documentScripts) || other.documentScripts == documentScripts)&&(identical(other.reason, reason) || other.reason == reason)&&(identical(other.appOrigin, appOrigin) || other.appOrigin == appOrigin)&&(identical(other.contentOrigin, contentOrigin) || other.contentOrigin == contentOrigin));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,mode,documentScripts,reason,appOrigin,contentOrigin);
+
+@override
+String toString() {
+  return 'HealthzResponseContentOrigin(mode: $mode, documentScripts: $documentScripts, reason: $reason, appOrigin: $appOrigin, contentOrigin: $contentOrigin)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $HealthzResponseContentOriginCopyWith<$Res>  {
+  factory $HealthzResponseContentOriginCopyWith(HealthzResponseContentOrigin value, $Res Function(HealthzResponseContentOrigin) _then) = _$HealthzResponseContentOriginCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'mode') String mode,@JsonKey(name: 'document_scripts') bool documentScripts,@JsonKey(name: 'reason') String? reason,@JsonKey(name: 'app_origin') String? appOrigin,@JsonKey(name: 'content_origin') String? contentOrigin
+});
+
+
+
+
+}
+/// @nodoc
+class _$HealthzResponseContentOriginCopyWithImpl<$Res>
+    implements $HealthzResponseContentOriginCopyWith<$Res> {
+  _$HealthzResponseContentOriginCopyWithImpl(this._self, this._then);
+
+  final HealthzResponseContentOrigin _self;
+  final $Res Function(HealthzResponseContentOrigin) _then;
+
+/// Create a copy of HealthzResponseContentOrigin
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? mode = null,Object? documentScripts = null,Object? reason = freezed,Object? appOrigin = freezed,Object? contentOrigin = freezed,}) {
+  return _then(_self.copyWith(
+mode: null == mode ? _self.mode : mode // ignore: cast_nullable_to_non_nullable
+as String,documentScripts: null == documentScripts ? _self.documentScripts : documentScripts // ignore: cast_nullable_to_non_nullable
+as bool,reason: freezed == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
+as String?,appOrigin: freezed == appOrigin ? _self.appOrigin : appOrigin // ignore: cast_nullable_to_non_nullable
+as String?,contentOrigin: freezed == contentOrigin ? _self.contentOrigin : contentOrigin // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [HealthzResponseContentOrigin].
+extension HealthzResponseContentOriginPatterns on HealthzResponseContentOrigin {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _HealthzResponseContentOrigin value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _HealthzResponseContentOrigin() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _HealthzResponseContentOrigin value)  $default,){
+final _that = this;
+switch (_that) {
+case _HealthzResponseContentOrigin():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _HealthzResponseContentOrigin value)?  $default,){
+final _that = this;
+switch (_that) {
+case _HealthzResponseContentOrigin() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'mode')  String mode, @JsonKey(name: 'document_scripts')  bool documentScripts, @JsonKey(name: 'reason')  String? reason, @JsonKey(name: 'app_origin')  String? appOrigin, @JsonKey(name: 'content_origin')  String? contentOrigin)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _HealthzResponseContentOrigin() when $default != null:
+return $default(_that.mode,_that.documentScripts,_that.reason,_that.appOrigin,_that.contentOrigin);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'mode')  String mode, @JsonKey(name: 'document_scripts')  bool documentScripts, @JsonKey(name: 'reason')  String? reason, @JsonKey(name: 'app_origin')  String? appOrigin, @JsonKey(name: 'content_origin')  String? contentOrigin)  $default,) {final _that = this;
+switch (_that) {
+case _HealthzResponseContentOrigin():
+return $default(_that.mode,_that.documentScripts,_that.reason,_that.appOrigin,_that.contentOrigin);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'mode')  String mode, @JsonKey(name: 'document_scripts')  bool documentScripts, @JsonKey(name: 'reason')  String? reason, @JsonKey(name: 'app_origin')  String? appOrigin, @JsonKey(name: 'content_origin')  String? contentOrigin)?  $default,) {final _that = this;
+switch (_that) {
+case _HealthzResponseContentOrigin() when $default != null:
+return $default(_that.mode,_that.documentScripts,_that.reason,_that.appOrigin,_that.contentOrigin);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _HealthzResponseContentOrigin implements HealthzResponseContentOrigin {
+  const _HealthzResponseContentOrigin({@JsonKey(name: 'mode') required this.mode, @JsonKey(name: 'document_scripts') required this.documentScripts, @JsonKey(name: 'reason') this.reason, @JsonKey(name: 'app_origin') this.appOrigin, @JsonKey(name: 'content_origin') this.contentOrigin});
+  factory _HealthzResponseContentOrigin.fromJson(Map<String, dynamic> json) => _$HealthzResponseContentOriginFromJson(json);
+
+@override@JsonKey(name: 'mode') final  String mode;
+@override@JsonKey(name: 'document_scripts') final  bool documentScripts;
+@override@JsonKey(name: 'reason') final  String? reason;
+@override@JsonKey(name: 'app_origin') final  String? appOrigin;
+@override@JsonKey(name: 'content_origin') final  String? contentOrigin;
+
+/// Create a copy of HealthzResponseContentOrigin
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$HealthzResponseContentOriginCopyWith<_HealthzResponseContentOrigin> get copyWith => __$HealthzResponseContentOriginCopyWithImpl<_HealthzResponseContentOrigin>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$HealthzResponseContentOriginToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _HealthzResponseContentOrigin&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.documentScripts, documentScripts) || other.documentScripts == documentScripts)&&(identical(other.reason, reason) || other.reason == reason)&&(identical(other.appOrigin, appOrigin) || other.appOrigin == appOrigin)&&(identical(other.contentOrigin, contentOrigin) || other.contentOrigin == contentOrigin));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,mode,documentScripts,reason,appOrigin,contentOrigin);
+
+@override
+String toString() {
+  return 'HealthzResponseContentOrigin(mode: $mode, documentScripts: $documentScripts, reason: $reason, appOrigin: $appOrigin, contentOrigin: $contentOrigin)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$HealthzResponseContentOriginCopyWith<$Res> implements $HealthzResponseContentOriginCopyWith<$Res> {
+  factory _$HealthzResponseContentOriginCopyWith(_HealthzResponseContentOrigin value, $Res Function(_HealthzResponseContentOrigin) _then) = __$HealthzResponseContentOriginCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'mode') String mode,@JsonKey(name: 'document_scripts') bool documentScripts,@JsonKey(name: 'reason') String? reason,@JsonKey(name: 'app_origin') String? appOrigin,@JsonKey(name: 'content_origin') String? contentOrigin
+});
+
+
+
+
+}
+/// @nodoc
+class __$HealthzResponseContentOriginCopyWithImpl<$Res>
+    implements _$HealthzResponseContentOriginCopyWith<$Res> {
+  __$HealthzResponseContentOriginCopyWithImpl(this._self, this._then);
+
+  final _HealthzResponseContentOrigin _self;
+  final $Res Function(_HealthzResponseContentOrigin) _then;
+
+/// Create a copy of HealthzResponseContentOrigin
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? mode = null,Object? documentScripts = null,Object? reason = freezed,Object? appOrigin = freezed,Object? contentOrigin = freezed,}) {
+  return _then(_HealthzResponseContentOrigin(
+mode: null == mode ? _self.mode : mode // ignore: cast_nullable_to_non_nullable
+as String,documentScripts: null == documentScripts ? _self.documentScripts : documentScripts // ignore: cast_nullable_to_non_nullable
+as bool,reason: freezed == reason ? _self.reason : reason // ignore: cast_nullable_to_non_nullable
+as String?,appOrigin: freezed == appOrigin ? _self.appOrigin : appOrigin // ignore: cast_nullable_to_non_nullable
+as String?,contentOrigin: freezed == contentOrigin ? _self.contentOrigin : contentOrigin // ignore: cast_nullable_to_non_nullable
 as String?,
   ));
 }
@@ -6195,6 +8040,1160 @@ as String?,
 
 
 /// @nodoc
+mixin _$ListNotesResponse {
+
+@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'state') String get state;@JsonKey(name: 'open_notes_for_agent') int get openNotesForAgent;@JsonKey(name: 'open_notes_for_operator') int get openNotesForOperator;@JsonKey(name: 'notes_untrusted') bool get notesUntrusted;@JsonKey(name: 'notes') List<DocumentNote> get notes;@JsonKey(name: 'next_cursor') String? get nextCursor;
+/// Create a copy of ListNotesResponse
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ListNotesResponseCopyWith<ListNotesResponse> get copyWith => _$ListNotesResponseCopyWithImpl<ListNotesResponse>(this as ListNotesResponse, _$identity);
+
+  /// Serializes this ListNotesResponse to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ListNotesResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.state, state) || other.state == state)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&(identical(other.notesUntrusted, notesUntrusted) || other.notesUntrusted == notesUntrusted)&&const DeepCollectionEquality().equals(other.notes, notes)&&(identical(other.nextCursor, nextCursor) || other.nextCursor == nextCursor));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,publicId,state,openNotesForAgent,openNotesForOperator,notesUntrusted,const DeepCollectionEquality().hash(notes),nextCursor);
+
+@override
+String toString() {
+  return 'ListNotesResponse(publicId: $publicId, state: $state, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, notesUntrusted: $notesUntrusted, notes: $notes, nextCursor: $nextCursor)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ListNotesResponseCopyWith<$Res>  {
+  factory $ListNotesResponseCopyWith(ListNotesResponse value, $Res Function(ListNotesResponse) _then) = _$ListNotesResponseCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'state') String state,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'notes_untrusted') bool notesUntrusted,@JsonKey(name: 'notes') List<DocumentNote> notes,@JsonKey(name: 'next_cursor') String? nextCursor
+});
+
+
+
+
+}
+/// @nodoc
+class _$ListNotesResponseCopyWithImpl<$Res>
+    implements $ListNotesResponseCopyWith<$Res> {
+  _$ListNotesResponseCopyWithImpl(this._self, this._then);
+
+  final ListNotesResponse _self;
+  final $Res Function(ListNotesResponse) _then;
+
+/// Create a copy of ListNotesResponse
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? state = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? notesUntrusted = null,Object? notes = null,Object? nextCursor = freezed,}) {
+  return _then(_self.copyWith(
+publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
+as String,state: null == state ? _self.state : state // ignore: cast_nullable_to_non_nullable
+as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
+as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
+as int,notesUntrusted: null == notesUntrusted ? _self.notesUntrusted : notesUntrusted // ignore: cast_nullable_to_non_nullable
+as bool,notes: null == notes ? _self.notes : notes // ignore: cast_nullable_to_non_nullable
+as List<DocumentNote>,nextCursor: freezed == nextCursor ? _self.nextCursor : nextCursor // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [ListNotesResponse].
+extension ListNotesResponsePatterns on ListNotesResponse {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _ListNotesResponse value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _ListNotesResponse() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _ListNotesResponse value)  $default,){
+final _that = this;
+switch (_that) {
+case _ListNotesResponse():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _ListNotesResponse value)?  $default,){
+final _that = this;
+switch (_that) {
+case _ListNotesResponse() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'state')  String state, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'notes_untrusted')  bool notesUntrusted, @JsonKey(name: 'notes')  List<DocumentNote> notes, @JsonKey(name: 'next_cursor')  String? nextCursor)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _ListNotesResponse() when $default != null:
+return $default(_that.publicId,_that.state,_that.openNotesForAgent,_that.openNotesForOperator,_that.notesUntrusted,_that.notes,_that.nextCursor);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'state')  String state, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'notes_untrusted')  bool notesUntrusted, @JsonKey(name: 'notes')  List<DocumentNote> notes, @JsonKey(name: 'next_cursor')  String? nextCursor)  $default,) {final _that = this;
+switch (_that) {
+case _ListNotesResponse():
+return $default(_that.publicId,_that.state,_that.openNotesForAgent,_that.openNotesForOperator,_that.notesUntrusted,_that.notes,_that.nextCursor);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'state')  String state, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'notes_untrusted')  bool notesUntrusted, @JsonKey(name: 'notes')  List<DocumentNote> notes, @JsonKey(name: 'next_cursor')  String? nextCursor)?  $default,) {final _that = this;
+switch (_that) {
+case _ListNotesResponse() when $default != null:
+return $default(_that.publicId,_that.state,_that.openNotesForAgent,_that.openNotesForOperator,_that.notesUntrusted,_that.notes,_that.nextCursor);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _ListNotesResponse implements ListNotesResponse {
+  const _ListNotesResponse({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'state') required this.state, @JsonKey(name: 'open_notes_for_agent') required this.openNotesForAgent, @JsonKey(name: 'open_notes_for_operator') required this.openNotesForOperator, @JsonKey(name: 'notes_untrusted') required this.notesUntrusted, @JsonKey(name: 'notes') required final  List<DocumentNote> notes, @JsonKey(name: 'next_cursor') this.nextCursor}): _notes = notes;
+  factory _ListNotesResponse.fromJson(Map<String, dynamic> json) => _$ListNotesResponseFromJson(json);
+
+@override@JsonKey(name: 'public_id') final  String publicId;
+@override@JsonKey(name: 'state') final  String state;
+@override@JsonKey(name: 'open_notes_for_agent') final  int openNotesForAgent;
+@override@JsonKey(name: 'open_notes_for_operator') final  int openNotesForOperator;
+@override@JsonKey(name: 'notes_untrusted') final  bool notesUntrusted;
+ final  List<DocumentNote> _notes;
+@override@JsonKey(name: 'notes') List<DocumentNote> get notes {
+  if (_notes is EqualUnmodifiableListView) return _notes;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_notes);
+}
+
+@override@JsonKey(name: 'next_cursor') final  String? nextCursor;
+
+/// Create a copy of ListNotesResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$ListNotesResponseCopyWith<_ListNotesResponse> get copyWith => __$ListNotesResponseCopyWithImpl<_ListNotesResponse>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$ListNotesResponseToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ListNotesResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.state, state) || other.state == state)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&(identical(other.notesUntrusted, notesUntrusted) || other.notesUntrusted == notesUntrusted)&&const DeepCollectionEquality().equals(other._notes, _notes)&&(identical(other.nextCursor, nextCursor) || other.nextCursor == nextCursor));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,publicId,state,openNotesForAgent,openNotesForOperator,notesUntrusted,const DeepCollectionEquality().hash(_notes),nextCursor);
+
+@override
+String toString() {
+  return 'ListNotesResponse(publicId: $publicId, state: $state, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, notesUntrusted: $notesUntrusted, notes: $notes, nextCursor: $nextCursor)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$ListNotesResponseCopyWith<$Res> implements $ListNotesResponseCopyWith<$Res> {
+  factory _$ListNotesResponseCopyWith(_ListNotesResponse value, $Res Function(_ListNotesResponse) _then) = __$ListNotesResponseCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'state') String state,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'notes_untrusted') bool notesUntrusted,@JsonKey(name: 'notes') List<DocumentNote> notes,@JsonKey(name: 'next_cursor') String? nextCursor
+});
+
+
+
+
+}
+/// @nodoc
+class __$ListNotesResponseCopyWithImpl<$Res>
+    implements _$ListNotesResponseCopyWith<$Res> {
+  __$ListNotesResponseCopyWithImpl(this._self, this._then);
+
+  final _ListNotesResponse _self;
+  final $Res Function(_ListNotesResponse) _then;
+
+/// Create a copy of ListNotesResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? state = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? notesUntrusted = null,Object? notes = null,Object? nextCursor = freezed,}) {
+  return _then(_ListNotesResponse(
+publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
+as String,state: null == state ? _self.state : state // ignore: cast_nullable_to_non_nullable
+as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
+as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
+as int,notesUntrusted: null == notesUntrusted ? _self.notesUntrusted : notesUntrusted // ignore: cast_nullable_to_non_nullable
+as bool,notes: null == notes ? _self._notes : notes // ignore: cast_nullable_to_non_nullable
+as List<DocumentNote>,nextCursor: freezed == nextCursor ? _self.nextCursor : nextCursor // ignore: cast_nullable_to_non_nullable
+as String?,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$ListOAuthClientsResponse {
+
+@JsonKey(name: 'clients') List<OAuthClientSummary> get clients;@JsonKey(name: 'counts') ListOAuthClientsResponseCounts get counts;
+/// Create a copy of ListOAuthClientsResponse
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ListOAuthClientsResponseCopyWith<ListOAuthClientsResponse> get copyWith => _$ListOAuthClientsResponseCopyWithImpl<ListOAuthClientsResponse>(this as ListOAuthClientsResponse, _$identity);
+
+  /// Serializes this ListOAuthClientsResponse to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ListOAuthClientsResponse&&const DeepCollectionEquality().equals(other.clients, clients)&&(identical(other.counts, counts) || other.counts == counts));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(clients),counts);
+
+@override
+String toString() {
+  return 'ListOAuthClientsResponse(clients: $clients, counts: $counts)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ListOAuthClientsResponseCopyWith<$Res>  {
+  factory $ListOAuthClientsResponseCopyWith(ListOAuthClientsResponse value, $Res Function(ListOAuthClientsResponse) _then) = _$ListOAuthClientsResponseCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'clients') List<OAuthClientSummary> clients,@JsonKey(name: 'counts') ListOAuthClientsResponseCounts counts
+});
+
+
+$ListOAuthClientsResponseCountsCopyWith<$Res> get counts;
+
+}
+/// @nodoc
+class _$ListOAuthClientsResponseCopyWithImpl<$Res>
+    implements $ListOAuthClientsResponseCopyWith<$Res> {
+  _$ListOAuthClientsResponseCopyWithImpl(this._self, this._then);
+
+  final ListOAuthClientsResponse _self;
+  final $Res Function(ListOAuthClientsResponse) _then;
+
+/// Create a copy of ListOAuthClientsResponse
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? clients = null,Object? counts = null,}) {
+  return _then(_self.copyWith(
+clients: null == clients ? _self.clients : clients // ignore: cast_nullable_to_non_nullable
+as List<OAuthClientSummary>,counts: null == counts ? _self.counts : counts // ignore: cast_nullable_to_non_nullable
+as ListOAuthClientsResponseCounts,
+  ));
+}
+/// Create a copy of ListOAuthClientsResponse
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$ListOAuthClientsResponseCountsCopyWith<$Res> get counts {
+  
+  return $ListOAuthClientsResponseCountsCopyWith<$Res>(_self.counts, (value) {
+    return _then(_self.copyWith(counts: value));
+  });
+}
+}
+
+
+/// Adds pattern-matching-related methods to [ListOAuthClientsResponse].
+extension ListOAuthClientsResponsePatterns on ListOAuthClientsResponse {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _ListOAuthClientsResponse value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _ListOAuthClientsResponse() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _ListOAuthClientsResponse value)  $default,){
+final _that = this;
+switch (_that) {
+case _ListOAuthClientsResponse():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _ListOAuthClientsResponse value)?  $default,){
+final _that = this;
+switch (_that) {
+case _ListOAuthClientsResponse() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'clients')  List<OAuthClientSummary> clients, @JsonKey(name: 'counts')  ListOAuthClientsResponseCounts counts)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _ListOAuthClientsResponse() when $default != null:
+return $default(_that.clients,_that.counts);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'clients')  List<OAuthClientSummary> clients, @JsonKey(name: 'counts')  ListOAuthClientsResponseCounts counts)  $default,) {final _that = this;
+switch (_that) {
+case _ListOAuthClientsResponse():
+return $default(_that.clients,_that.counts);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'clients')  List<OAuthClientSummary> clients, @JsonKey(name: 'counts')  ListOAuthClientsResponseCounts counts)?  $default,) {final _that = this;
+switch (_that) {
+case _ListOAuthClientsResponse() when $default != null:
+return $default(_that.clients,_that.counts);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _ListOAuthClientsResponse implements ListOAuthClientsResponse {
+  const _ListOAuthClientsResponse({@JsonKey(name: 'clients') required final  List<OAuthClientSummary> clients, @JsonKey(name: 'counts') required this.counts}): _clients = clients;
+  factory _ListOAuthClientsResponse.fromJson(Map<String, dynamic> json) => _$ListOAuthClientsResponseFromJson(json);
+
+ final  List<OAuthClientSummary> _clients;
+@override@JsonKey(name: 'clients') List<OAuthClientSummary> get clients {
+  if (_clients is EqualUnmodifiableListView) return _clients;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_clients);
+}
+
+@override@JsonKey(name: 'counts') final  ListOAuthClientsResponseCounts counts;
+
+/// Create a copy of ListOAuthClientsResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$ListOAuthClientsResponseCopyWith<_ListOAuthClientsResponse> get copyWith => __$ListOAuthClientsResponseCopyWithImpl<_ListOAuthClientsResponse>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$ListOAuthClientsResponseToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ListOAuthClientsResponse&&const DeepCollectionEquality().equals(other._clients, _clients)&&(identical(other.counts, counts) || other.counts == counts));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(_clients),counts);
+
+@override
+String toString() {
+  return 'ListOAuthClientsResponse(clients: $clients, counts: $counts)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$ListOAuthClientsResponseCopyWith<$Res> implements $ListOAuthClientsResponseCopyWith<$Res> {
+  factory _$ListOAuthClientsResponseCopyWith(_ListOAuthClientsResponse value, $Res Function(_ListOAuthClientsResponse) _then) = __$ListOAuthClientsResponseCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'clients') List<OAuthClientSummary> clients,@JsonKey(name: 'counts') ListOAuthClientsResponseCounts counts
+});
+
+
+@override $ListOAuthClientsResponseCountsCopyWith<$Res> get counts;
+
+}
+/// @nodoc
+class __$ListOAuthClientsResponseCopyWithImpl<$Res>
+    implements _$ListOAuthClientsResponseCopyWith<$Res> {
+  __$ListOAuthClientsResponseCopyWithImpl(this._self, this._then);
+
+  final _ListOAuthClientsResponse _self;
+  final $Res Function(_ListOAuthClientsResponse) _then;
+
+/// Create a copy of ListOAuthClientsResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? clients = null,Object? counts = null,}) {
+  return _then(_ListOAuthClientsResponse(
+clients: null == clients ? _self._clients : clients // ignore: cast_nullable_to_non_nullable
+as List<OAuthClientSummary>,counts: null == counts ? _self.counts : counts // ignore: cast_nullable_to_non_nullable
+as ListOAuthClientsResponseCounts,
+  ));
+}
+
+/// Create a copy of ListOAuthClientsResponse
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$ListOAuthClientsResponseCountsCopyWith<$Res> get counts {
+  
+  return $ListOAuthClientsResponseCountsCopyWith<$Res>(_self.counts, (value) {
+    return _then(_self.copyWith(counts: value));
+  });
+}
+}
+
+
+/// @nodoc
+mixin _$OAuthClientSummary {
+
+@JsonKey(name: 'client_id') String get clientId;@JsonKey(name: 'bound') bool get bound;@JsonKey(name: 'kv_status') String get kvStatus;@JsonKey(name: 'redirect_uris') List<String> get redirectUris;@JsonKey(name: 'active_grants') int get activeGrants;@JsonKey(name: 'has_non_expiring_grant') bool get hasNonExpiringGrant;@JsonKey(name: 'agent_id') String? get agentId;@JsonKey(name: 'agent_name') String? get agentName;@JsonKey(name: 'bound_at') DateTime? get boundAt;@JsonKey(name: 'client_name') String? get clientName;@JsonKey(name: 'token_endpoint_auth_method') String? get tokenEndpointAuthMethod;@JsonKey(name: 'registered_at') DateTime? get registeredAt;@JsonKey(name: 'earliest_grant_expires_at') DateTime? get earliestGrantExpiresAt;
+/// Create a copy of OAuthClientSummary
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$OAuthClientSummaryCopyWith<OAuthClientSummary> get copyWith => _$OAuthClientSummaryCopyWithImpl<OAuthClientSummary>(this as OAuthClientSummary, _$identity);
+
+  /// Serializes this OAuthClientSummary to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is OAuthClientSummary&&(identical(other.clientId, clientId) || other.clientId == clientId)&&(identical(other.bound, bound) || other.bound == bound)&&(identical(other.kvStatus, kvStatus) || other.kvStatus == kvStatus)&&const DeepCollectionEquality().equals(other.redirectUris, redirectUris)&&(identical(other.activeGrants, activeGrants) || other.activeGrants == activeGrants)&&(identical(other.hasNonExpiringGrant, hasNonExpiringGrant) || other.hasNonExpiringGrant == hasNonExpiringGrant)&&(identical(other.agentId, agentId) || other.agentId == agentId)&&(identical(other.agentName, agentName) || other.agentName == agentName)&&(identical(other.boundAt, boundAt) || other.boundAt == boundAt)&&(identical(other.clientName, clientName) || other.clientName == clientName)&&(identical(other.tokenEndpointAuthMethod, tokenEndpointAuthMethod) || other.tokenEndpointAuthMethod == tokenEndpointAuthMethod)&&(identical(other.registeredAt, registeredAt) || other.registeredAt == registeredAt)&&(identical(other.earliestGrantExpiresAt, earliestGrantExpiresAt) || other.earliestGrantExpiresAt == earliestGrantExpiresAt));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,clientId,bound,kvStatus,const DeepCollectionEquality().hash(redirectUris),activeGrants,hasNonExpiringGrant,agentId,agentName,boundAt,clientName,tokenEndpointAuthMethod,registeredAt,earliestGrantExpiresAt);
+
+@override
+String toString() {
+  return 'OAuthClientSummary(clientId: $clientId, bound: $bound, kvStatus: $kvStatus, redirectUris: $redirectUris, activeGrants: $activeGrants, hasNonExpiringGrant: $hasNonExpiringGrant, agentId: $agentId, agentName: $agentName, boundAt: $boundAt, clientName: $clientName, tokenEndpointAuthMethod: $tokenEndpointAuthMethod, registeredAt: $registeredAt, earliestGrantExpiresAt: $earliestGrantExpiresAt)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $OAuthClientSummaryCopyWith<$Res>  {
+  factory $OAuthClientSummaryCopyWith(OAuthClientSummary value, $Res Function(OAuthClientSummary) _then) = _$OAuthClientSummaryCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'client_id') String clientId,@JsonKey(name: 'bound') bool bound,@JsonKey(name: 'kv_status') String kvStatus,@JsonKey(name: 'redirect_uris') List<String> redirectUris,@JsonKey(name: 'active_grants') int activeGrants,@JsonKey(name: 'has_non_expiring_grant') bool hasNonExpiringGrant,@JsonKey(name: 'agent_id') String? agentId,@JsonKey(name: 'agent_name') String? agentName,@JsonKey(name: 'bound_at') DateTime? boundAt,@JsonKey(name: 'client_name') String? clientName,@JsonKey(name: 'token_endpoint_auth_method') String? tokenEndpointAuthMethod,@JsonKey(name: 'registered_at') DateTime? registeredAt,@JsonKey(name: 'earliest_grant_expires_at') DateTime? earliestGrantExpiresAt
+});
+
+
+
+
+}
+/// @nodoc
+class _$OAuthClientSummaryCopyWithImpl<$Res>
+    implements $OAuthClientSummaryCopyWith<$Res> {
+  _$OAuthClientSummaryCopyWithImpl(this._self, this._then);
+
+  final OAuthClientSummary _self;
+  final $Res Function(OAuthClientSummary) _then;
+
+/// Create a copy of OAuthClientSummary
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? clientId = null,Object? bound = null,Object? kvStatus = null,Object? redirectUris = null,Object? activeGrants = null,Object? hasNonExpiringGrant = null,Object? agentId = freezed,Object? agentName = freezed,Object? boundAt = freezed,Object? clientName = freezed,Object? tokenEndpointAuthMethod = freezed,Object? registeredAt = freezed,Object? earliestGrantExpiresAt = freezed,}) {
+  return _then(_self.copyWith(
+clientId: null == clientId ? _self.clientId : clientId // ignore: cast_nullable_to_non_nullable
+as String,bound: null == bound ? _self.bound : bound // ignore: cast_nullable_to_non_nullable
+as bool,kvStatus: null == kvStatus ? _self.kvStatus : kvStatus // ignore: cast_nullable_to_non_nullable
+as String,redirectUris: null == redirectUris ? _self.redirectUris : redirectUris // ignore: cast_nullable_to_non_nullable
+as List<String>,activeGrants: null == activeGrants ? _self.activeGrants : activeGrants // ignore: cast_nullable_to_non_nullable
+as int,hasNonExpiringGrant: null == hasNonExpiringGrant ? _self.hasNonExpiringGrant : hasNonExpiringGrant // ignore: cast_nullable_to_non_nullable
+as bool,agentId: freezed == agentId ? _self.agentId : agentId // ignore: cast_nullable_to_non_nullable
+as String?,agentName: freezed == agentName ? _self.agentName : agentName // ignore: cast_nullable_to_non_nullable
+as String?,boundAt: freezed == boundAt ? _self.boundAt : boundAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,clientName: freezed == clientName ? _self.clientName : clientName // ignore: cast_nullable_to_non_nullable
+as String?,tokenEndpointAuthMethod: freezed == tokenEndpointAuthMethod ? _self.tokenEndpointAuthMethod : tokenEndpointAuthMethod // ignore: cast_nullable_to_non_nullable
+as String?,registeredAt: freezed == registeredAt ? _self.registeredAt : registeredAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,earliestGrantExpiresAt: freezed == earliestGrantExpiresAt ? _self.earliestGrantExpiresAt : earliestGrantExpiresAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [OAuthClientSummary].
+extension OAuthClientSummaryPatterns on OAuthClientSummary {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _OAuthClientSummary value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _OAuthClientSummary() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _OAuthClientSummary value)  $default,){
+final _that = this;
+switch (_that) {
+case _OAuthClientSummary():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _OAuthClientSummary value)?  $default,){
+final _that = this;
+switch (_that) {
+case _OAuthClientSummary() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'bound')  bool bound, @JsonKey(name: 'kv_status')  String kvStatus, @JsonKey(name: 'redirect_uris')  List<String> redirectUris, @JsonKey(name: 'active_grants')  int activeGrants, @JsonKey(name: 'has_non_expiring_grant')  bool hasNonExpiringGrant, @JsonKey(name: 'agent_id')  String? agentId, @JsonKey(name: 'agent_name')  String? agentName, @JsonKey(name: 'bound_at')  DateTime? boundAt, @JsonKey(name: 'client_name')  String? clientName, @JsonKey(name: 'token_endpoint_auth_method')  String? tokenEndpointAuthMethod, @JsonKey(name: 'registered_at')  DateTime? registeredAt, @JsonKey(name: 'earliest_grant_expires_at')  DateTime? earliestGrantExpiresAt)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _OAuthClientSummary() when $default != null:
+return $default(_that.clientId,_that.bound,_that.kvStatus,_that.redirectUris,_that.activeGrants,_that.hasNonExpiringGrant,_that.agentId,_that.agentName,_that.boundAt,_that.clientName,_that.tokenEndpointAuthMethod,_that.registeredAt,_that.earliestGrantExpiresAt);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'bound')  bool bound, @JsonKey(name: 'kv_status')  String kvStatus, @JsonKey(name: 'redirect_uris')  List<String> redirectUris, @JsonKey(name: 'active_grants')  int activeGrants, @JsonKey(name: 'has_non_expiring_grant')  bool hasNonExpiringGrant, @JsonKey(name: 'agent_id')  String? agentId, @JsonKey(name: 'agent_name')  String? agentName, @JsonKey(name: 'bound_at')  DateTime? boundAt, @JsonKey(name: 'client_name')  String? clientName, @JsonKey(name: 'token_endpoint_auth_method')  String? tokenEndpointAuthMethod, @JsonKey(name: 'registered_at')  DateTime? registeredAt, @JsonKey(name: 'earliest_grant_expires_at')  DateTime? earliestGrantExpiresAt)  $default,) {final _that = this;
+switch (_that) {
+case _OAuthClientSummary():
+return $default(_that.clientId,_that.bound,_that.kvStatus,_that.redirectUris,_that.activeGrants,_that.hasNonExpiringGrant,_that.agentId,_that.agentName,_that.boundAt,_that.clientName,_that.tokenEndpointAuthMethod,_that.registeredAt,_that.earliestGrantExpiresAt);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'client_id')  String clientId, @JsonKey(name: 'bound')  bool bound, @JsonKey(name: 'kv_status')  String kvStatus, @JsonKey(name: 'redirect_uris')  List<String> redirectUris, @JsonKey(name: 'active_grants')  int activeGrants, @JsonKey(name: 'has_non_expiring_grant')  bool hasNonExpiringGrant, @JsonKey(name: 'agent_id')  String? agentId, @JsonKey(name: 'agent_name')  String? agentName, @JsonKey(name: 'bound_at')  DateTime? boundAt, @JsonKey(name: 'client_name')  String? clientName, @JsonKey(name: 'token_endpoint_auth_method')  String? tokenEndpointAuthMethod, @JsonKey(name: 'registered_at')  DateTime? registeredAt, @JsonKey(name: 'earliest_grant_expires_at')  DateTime? earliestGrantExpiresAt)?  $default,) {final _that = this;
+switch (_that) {
+case _OAuthClientSummary() when $default != null:
+return $default(_that.clientId,_that.bound,_that.kvStatus,_that.redirectUris,_that.activeGrants,_that.hasNonExpiringGrant,_that.agentId,_that.agentName,_that.boundAt,_that.clientName,_that.tokenEndpointAuthMethod,_that.registeredAt,_that.earliestGrantExpiresAt);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _OAuthClientSummary implements OAuthClientSummary {
+  const _OAuthClientSummary({@JsonKey(name: 'client_id') required this.clientId, @JsonKey(name: 'bound') required this.bound, @JsonKey(name: 'kv_status') required this.kvStatus, @JsonKey(name: 'redirect_uris') required final  List<String> redirectUris, @JsonKey(name: 'active_grants') required this.activeGrants, @JsonKey(name: 'has_non_expiring_grant') required this.hasNonExpiringGrant, @JsonKey(name: 'agent_id') this.agentId, @JsonKey(name: 'agent_name') this.agentName, @JsonKey(name: 'bound_at') this.boundAt, @JsonKey(name: 'client_name') this.clientName, @JsonKey(name: 'token_endpoint_auth_method') this.tokenEndpointAuthMethod, @JsonKey(name: 'registered_at') this.registeredAt, @JsonKey(name: 'earliest_grant_expires_at') this.earliestGrantExpiresAt}): _redirectUris = redirectUris;
+  factory _OAuthClientSummary.fromJson(Map<String, dynamic> json) => _$OAuthClientSummaryFromJson(json);
+
+@override@JsonKey(name: 'client_id') final  String clientId;
+@override@JsonKey(name: 'bound') final  bool bound;
+@override@JsonKey(name: 'kv_status') final  String kvStatus;
+ final  List<String> _redirectUris;
+@override@JsonKey(name: 'redirect_uris') List<String> get redirectUris {
+  if (_redirectUris is EqualUnmodifiableListView) return _redirectUris;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_redirectUris);
+}
+
+@override@JsonKey(name: 'active_grants') final  int activeGrants;
+@override@JsonKey(name: 'has_non_expiring_grant') final  bool hasNonExpiringGrant;
+@override@JsonKey(name: 'agent_id') final  String? agentId;
+@override@JsonKey(name: 'agent_name') final  String? agentName;
+@override@JsonKey(name: 'bound_at') final  DateTime? boundAt;
+@override@JsonKey(name: 'client_name') final  String? clientName;
+@override@JsonKey(name: 'token_endpoint_auth_method') final  String? tokenEndpointAuthMethod;
+@override@JsonKey(name: 'registered_at') final  DateTime? registeredAt;
+@override@JsonKey(name: 'earliest_grant_expires_at') final  DateTime? earliestGrantExpiresAt;
+
+/// Create a copy of OAuthClientSummary
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$OAuthClientSummaryCopyWith<_OAuthClientSummary> get copyWith => __$OAuthClientSummaryCopyWithImpl<_OAuthClientSummary>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$OAuthClientSummaryToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _OAuthClientSummary&&(identical(other.clientId, clientId) || other.clientId == clientId)&&(identical(other.bound, bound) || other.bound == bound)&&(identical(other.kvStatus, kvStatus) || other.kvStatus == kvStatus)&&const DeepCollectionEquality().equals(other._redirectUris, _redirectUris)&&(identical(other.activeGrants, activeGrants) || other.activeGrants == activeGrants)&&(identical(other.hasNonExpiringGrant, hasNonExpiringGrant) || other.hasNonExpiringGrant == hasNonExpiringGrant)&&(identical(other.agentId, agentId) || other.agentId == agentId)&&(identical(other.agentName, agentName) || other.agentName == agentName)&&(identical(other.boundAt, boundAt) || other.boundAt == boundAt)&&(identical(other.clientName, clientName) || other.clientName == clientName)&&(identical(other.tokenEndpointAuthMethod, tokenEndpointAuthMethod) || other.tokenEndpointAuthMethod == tokenEndpointAuthMethod)&&(identical(other.registeredAt, registeredAt) || other.registeredAt == registeredAt)&&(identical(other.earliestGrantExpiresAt, earliestGrantExpiresAt) || other.earliestGrantExpiresAt == earliestGrantExpiresAt));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,clientId,bound,kvStatus,const DeepCollectionEquality().hash(_redirectUris),activeGrants,hasNonExpiringGrant,agentId,agentName,boundAt,clientName,tokenEndpointAuthMethod,registeredAt,earliestGrantExpiresAt);
+
+@override
+String toString() {
+  return 'OAuthClientSummary(clientId: $clientId, bound: $bound, kvStatus: $kvStatus, redirectUris: $redirectUris, activeGrants: $activeGrants, hasNonExpiringGrant: $hasNonExpiringGrant, agentId: $agentId, agentName: $agentName, boundAt: $boundAt, clientName: $clientName, tokenEndpointAuthMethod: $tokenEndpointAuthMethod, registeredAt: $registeredAt, earliestGrantExpiresAt: $earliestGrantExpiresAt)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$OAuthClientSummaryCopyWith<$Res> implements $OAuthClientSummaryCopyWith<$Res> {
+  factory _$OAuthClientSummaryCopyWith(_OAuthClientSummary value, $Res Function(_OAuthClientSummary) _then) = __$OAuthClientSummaryCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'client_id') String clientId,@JsonKey(name: 'bound') bool bound,@JsonKey(name: 'kv_status') String kvStatus,@JsonKey(name: 'redirect_uris') List<String> redirectUris,@JsonKey(name: 'active_grants') int activeGrants,@JsonKey(name: 'has_non_expiring_grant') bool hasNonExpiringGrant,@JsonKey(name: 'agent_id') String? agentId,@JsonKey(name: 'agent_name') String? agentName,@JsonKey(name: 'bound_at') DateTime? boundAt,@JsonKey(name: 'client_name') String? clientName,@JsonKey(name: 'token_endpoint_auth_method') String? tokenEndpointAuthMethod,@JsonKey(name: 'registered_at') DateTime? registeredAt,@JsonKey(name: 'earliest_grant_expires_at') DateTime? earliestGrantExpiresAt
+});
+
+
+
+
+}
+/// @nodoc
+class __$OAuthClientSummaryCopyWithImpl<$Res>
+    implements _$OAuthClientSummaryCopyWith<$Res> {
+  __$OAuthClientSummaryCopyWithImpl(this._self, this._then);
+
+  final _OAuthClientSummary _self;
+  final $Res Function(_OAuthClientSummary) _then;
+
+/// Create a copy of OAuthClientSummary
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? clientId = null,Object? bound = null,Object? kvStatus = null,Object? redirectUris = null,Object? activeGrants = null,Object? hasNonExpiringGrant = null,Object? agentId = freezed,Object? agentName = freezed,Object? boundAt = freezed,Object? clientName = freezed,Object? tokenEndpointAuthMethod = freezed,Object? registeredAt = freezed,Object? earliestGrantExpiresAt = freezed,}) {
+  return _then(_OAuthClientSummary(
+clientId: null == clientId ? _self.clientId : clientId // ignore: cast_nullable_to_non_nullable
+as String,bound: null == bound ? _self.bound : bound // ignore: cast_nullable_to_non_nullable
+as bool,kvStatus: null == kvStatus ? _self.kvStatus : kvStatus // ignore: cast_nullable_to_non_nullable
+as String,redirectUris: null == redirectUris ? _self._redirectUris : redirectUris // ignore: cast_nullable_to_non_nullable
+as List<String>,activeGrants: null == activeGrants ? _self.activeGrants : activeGrants // ignore: cast_nullable_to_non_nullable
+as int,hasNonExpiringGrant: null == hasNonExpiringGrant ? _self.hasNonExpiringGrant : hasNonExpiringGrant // ignore: cast_nullable_to_non_nullable
+as bool,agentId: freezed == agentId ? _self.agentId : agentId // ignore: cast_nullable_to_non_nullable
+as String?,agentName: freezed == agentName ? _self.agentName : agentName // ignore: cast_nullable_to_non_nullable
+as String?,boundAt: freezed == boundAt ? _self.boundAt : boundAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,clientName: freezed == clientName ? _self.clientName : clientName // ignore: cast_nullable_to_non_nullable
+as String?,tokenEndpointAuthMethod: freezed == tokenEndpointAuthMethod ? _self.tokenEndpointAuthMethod : tokenEndpointAuthMethod // ignore: cast_nullable_to_non_nullable
+as String?,registeredAt: freezed == registeredAt ? _self.registeredAt : registeredAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,earliestGrantExpiresAt: freezed == earliestGrantExpiresAt ? _self.earliestGrantExpiresAt : earliestGrantExpiresAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$ListOAuthClientsResponseCounts {
+
+@JsonKey(name: 'total') int get total;@JsonKey(name: 'bound') int get bound;@JsonKey(name: 'unbound') int get unbound;@JsonKey(name: 'expired_in_kv') int get expiredInKv;
+/// Create a copy of ListOAuthClientsResponseCounts
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ListOAuthClientsResponseCountsCopyWith<ListOAuthClientsResponseCounts> get copyWith => _$ListOAuthClientsResponseCountsCopyWithImpl<ListOAuthClientsResponseCounts>(this as ListOAuthClientsResponseCounts, _$identity);
+
+  /// Serializes this ListOAuthClientsResponseCounts to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ListOAuthClientsResponseCounts&&(identical(other.total, total) || other.total == total)&&(identical(other.bound, bound) || other.bound == bound)&&(identical(other.unbound, unbound) || other.unbound == unbound)&&(identical(other.expiredInKv, expiredInKv) || other.expiredInKv == expiredInKv));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,total,bound,unbound,expiredInKv);
+
+@override
+String toString() {
+  return 'ListOAuthClientsResponseCounts(total: $total, bound: $bound, unbound: $unbound, expiredInKv: $expiredInKv)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ListOAuthClientsResponseCountsCopyWith<$Res>  {
+  factory $ListOAuthClientsResponseCountsCopyWith(ListOAuthClientsResponseCounts value, $Res Function(ListOAuthClientsResponseCounts) _then) = _$ListOAuthClientsResponseCountsCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'total') int total,@JsonKey(name: 'bound') int bound,@JsonKey(name: 'unbound') int unbound,@JsonKey(name: 'expired_in_kv') int expiredInKv
+});
+
+
+
+
+}
+/// @nodoc
+class _$ListOAuthClientsResponseCountsCopyWithImpl<$Res>
+    implements $ListOAuthClientsResponseCountsCopyWith<$Res> {
+  _$ListOAuthClientsResponseCountsCopyWithImpl(this._self, this._then);
+
+  final ListOAuthClientsResponseCounts _self;
+  final $Res Function(ListOAuthClientsResponseCounts) _then;
+
+/// Create a copy of ListOAuthClientsResponseCounts
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? total = null,Object? bound = null,Object? unbound = null,Object? expiredInKv = null,}) {
+  return _then(_self.copyWith(
+total: null == total ? _self.total : total // ignore: cast_nullable_to_non_nullable
+as int,bound: null == bound ? _self.bound : bound // ignore: cast_nullable_to_non_nullable
+as int,unbound: null == unbound ? _self.unbound : unbound // ignore: cast_nullable_to_non_nullable
+as int,expiredInKv: null == expiredInKv ? _self.expiredInKv : expiredInKv // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [ListOAuthClientsResponseCounts].
+extension ListOAuthClientsResponseCountsPatterns on ListOAuthClientsResponseCounts {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _ListOAuthClientsResponseCounts value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _ListOAuthClientsResponseCounts() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _ListOAuthClientsResponseCounts value)  $default,){
+final _that = this;
+switch (_that) {
+case _ListOAuthClientsResponseCounts():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _ListOAuthClientsResponseCounts value)?  $default,){
+final _that = this;
+switch (_that) {
+case _ListOAuthClientsResponseCounts() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'total')  int total, @JsonKey(name: 'bound')  int bound, @JsonKey(name: 'unbound')  int unbound, @JsonKey(name: 'expired_in_kv')  int expiredInKv)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _ListOAuthClientsResponseCounts() when $default != null:
+return $default(_that.total,_that.bound,_that.unbound,_that.expiredInKv);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'total')  int total, @JsonKey(name: 'bound')  int bound, @JsonKey(name: 'unbound')  int unbound, @JsonKey(name: 'expired_in_kv')  int expiredInKv)  $default,) {final _that = this;
+switch (_that) {
+case _ListOAuthClientsResponseCounts():
+return $default(_that.total,_that.bound,_that.unbound,_that.expiredInKv);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'total')  int total, @JsonKey(name: 'bound')  int bound, @JsonKey(name: 'unbound')  int unbound, @JsonKey(name: 'expired_in_kv')  int expiredInKv)?  $default,) {final _that = this;
+switch (_that) {
+case _ListOAuthClientsResponseCounts() when $default != null:
+return $default(_that.total,_that.bound,_that.unbound,_that.expiredInKv);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _ListOAuthClientsResponseCounts implements ListOAuthClientsResponseCounts {
+  const _ListOAuthClientsResponseCounts({@JsonKey(name: 'total') required this.total, @JsonKey(name: 'bound') required this.bound, @JsonKey(name: 'unbound') required this.unbound, @JsonKey(name: 'expired_in_kv') required this.expiredInKv});
+  factory _ListOAuthClientsResponseCounts.fromJson(Map<String, dynamic> json) => _$ListOAuthClientsResponseCountsFromJson(json);
+
+@override@JsonKey(name: 'total') final  int total;
+@override@JsonKey(name: 'bound') final  int bound;
+@override@JsonKey(name: 'unbound') final  int unbound;
+@override@JsonKey(name: 'expired_in_kv') final  int expiredInKv;
+
+/// Create a copy of ListOAuthClientsResponseCounts
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$ListOAuthClientsResponseCountsCopyWith<_ListOAuthClientsResponseCounts> get copyWith => __$ListOAuthClientsResponseCountsCopyWithImpl<_ListOAuthClientsResponseCounts>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$ListOAuthClientsResponseCountsToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ListOAuthClientsResponseCounts&&(identical(other.total, total) || other.total == total)&&(identical(other.bound, bound) || other.bound == bound)&&(identical(other.unbound, unbound) || other.unbound == unbound)&&(identical(other.expiredInKv, expiredInKv) || other.expiredInKv == expiredInKv));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,total,bound,unbound,expiredInKv);
+
+@override
+String toString() {
+  return 'ListOAuthClientsResponseCounts(total: $total, bound: $bound, unbound: $unbound, expiredInKv: $expiredInKv)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$ListOAuthClientsResponseCountsCopyWith<$Res> implements $ListOAuthClientsResponseCountsCopyWith<$Res> {
+  factory _$ListOAuthClientsResponseCountsCopyWith(_ListOAuthClientsResponseCounts value, $Res Function(_ListOAuthClientsResponseCounts) _then) = __$ListOAuthClientsResponseCountsCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'total') int total,@JsonKey(name: 'bound') int bound,@JsonKey(name: 'unbound') int unbound,@JsonKey(name: 'expired_in_kv') int expiredInKv
+});
+
+
+
+
+}
+/// @nodoc
+class __$ListOAuthClientsResponseCountsCopyWithImpl<$Res>
+    implements _$ListOAuthClientsResponseCountsCopyWith<$Res> {
+  __$ListOAuthClientsResponseCountsCopyWithImpl(this._self, this._then);
+
+  final _ListOAuthClientsResponseCounts _self;
+  final $Res Function(_ListOAuthClientsResponseCounts) _then;
+
+/// Create a copy of ListOAuthClientsResponseCounts
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? total = null,Object? bound = null,Object? unbound = null,Object? expiredInKv = null,}) {
+  return _then(_ListOAuthClientsResponseCounts(
+total: null == total ? _self.total : total // ignore: cast_nullable_to_non_nullable
+as int,bound: null == bound ? _self.bound : bound // ignore: cast_nullable_to_non_nullable
+as int,unbound: null == unbound ? _self.unbound : unbound // ignore: cast_nullable_to_non_nullable
+as int,expiredInKv: null == expiredInKv ? _self.expiredInKv : expiredInKv // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$ListVersionsResponse {
 
 @JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'current_ver') int get currentVer;@JsonKey(name: 'versions') List<VersionListing> get versions;
@@ -6472,7 +9471,7 @@ as List<VersionListing>,
 /// @nodoc
 mixin _$VersionListing {
 
-@JsonKey(name: 'version_no') int get versionNo;@JsonKey(name: 'created_at') DateTime get createdAt;@JsonKey(name: 'size_bytes') int get sizeBytes;@JsonKey(name: 'sanitizer_v') String get sanitizerV;@JsonKey(name: 'source_format') String get sourceFormat;@JsonKey(name: 'is_current') bool get isCurrent;@JsonKey(name: 'is_published') bool get isPublished;@JsonKey(name: 'source_present') bool get sourcePresent;@JsonKey(name: 'author_kind') String get authorKind;@JsonKey(name: 'source_size_bytes') int? get sourceSizeBytes;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'source_sha256') String? get sourceSha256;@JsonKey(name: 'author_id') String? get authorId;@JsonKey(name: 'author_name') String? get authorName;@JsonKey(name: 'author_client_id') String? get authorClientId;
+@JsonKey(name: 'version_no') int get versionNo;@JsonKey(name: 'created_at') DateTime get createdAt;@JsonKey(name: 'size_bytes') int get sizeBytes;@JsonKey(name: 'sanitizer_v') String get sanitizerV;@JsonKey(name: 'source_format') String get sourceFormat;@JsonKey(name: 'script_profile') String get scriptProfile;@JsonKey(name: 'is_current') bool get isCurrent;@JsonKey(name: 'is_published') bool get isPublished;@JsonKey(name: 'source_present') bool get sourcePresent;@JsonKey(name: 'author_kind') String get authorKind;@JsonKey(name: 'source_size_bytes') int? get sourceSizeBytes;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'source_sha256') String? get sourceSha256;@JsonKey(name: 'author_id') String? get authorId;@JsonKey(name: 'author_name') String? get authorName;@JsonKey(name: 'author_client_id') String? get authorClientId;
 /// Create a copy of VersionListing
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -6485,16 +9484,16 @@ $VersionListingCopyWith<VersionListing> get copyWith => _$VersionListingCopyWith
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is VersionListing&&(identical(other.versionNo, versionNo) || other.versionNo == versionNo)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.sizeBytes, sizeBytes) || other.sizeBytes == sizeBytes)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.sourceFormat, sourceFormat) || other.sourceFormat == sourceFormat)&&(identical(other.isCurrent, isCurrent) || other.isCurrent == isCurrent)&&(identical(other.isPublished, isPublished) || other.isPublished == isPublished)&&(identical(other.sourcePresent, sourcePresent) || other.sourcePresent == sourcePresent)&&(identical(other.authorKind, authorKind) || other.authorKind == authorKind)&&(identical(other.sourceSizeBytes, sourceSizeBytes) || other.sourceSizeBytes == sourceSizeBytes)&&(identical(other.title, title) || other.title == title)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.authorName, authorName) || other.authorName == authorName)&&(identical(other.authorClientId, authorClientId) || other.authorClientId == authorClientId));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is VersionListing&&(identical(other.versionNo, versionNo) || other.versionNo == versionNo)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.sizeBytes, sizeBytes) || other.sizeBytes == sizeBytes)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.sourceFormat, sourceFormat) || other.sourceFormat == sourceFormat)&&(identical(other.scriptProfile, scriptProfile) || other.scriptProfile == scriptProfile)&&(identical(other.isCurrent, isCurrent) || other.isCurrent == isCurrent)&&(identical(other.isPublished, isPublished) || other.isPublished == isPublished)&&(identical(other.sourcePresent, sourcePresent) || other.sourcePresent == sourcePresent)&&(identical(other.authorKind, authorKind) || other.authorKind == authorKind)&&(identical(other.sourceSizeBytes, sourceSizeBytes) || other.sourceSizeBytes == sourceSizeBytes)&&(identical(other.title, title) || other.title == title)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.authorName, authorName) || other.authorName == authorName)&&(identical(other.authorClientId, authorClientId) || other.authorClientId == authorClientId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,versionNo,createdAt,sizeBytes,sanitizerV,sourceFormat,isCurrent,isPublished,sourcePresent,authorKind,sourceSizeBytes,title,sourceSha256,authorId,authorName,authorClientId);
+int get hashCode => Object.hash(runtimeType,versionNo,createdAt,sizeBytes,sanitizerV,sourceFormat,scriptProfile,isCurrent,isPublished,sourcePresent,authorKind,sourceSizeBytes,title,sourceSha256,authorId,authorName,authorClientId);
 
 @override
 String toString() {
-  return 'VersionListing(versionNo: $versionNo, createdAt: $createdAt, sizeBytes: $sizeBytes, sanitizerV: $sanitizerV, sourceFormat: $sourceFormat, isCurrent: $isCurrent, isPublished: $isPublished, sourcePresent: $sourcePresent, authorKind: $authorKind, sourceSizeBytes: $sourceSizeBytes, title: $title, sourceSha256: $sourceSha256, authorId: $authorId, authorName: $authorName, authorClientId: $authorClientId)';
+  return 'VersionListing(versionNo: $versionNo, createdAt: $createdAt, sizeBytes: $sizeBytes, sanitizerV: $sanitizerV, sourceFormat: $sourceFormat, scriptProfile: $scriptProfile, isCurrent: $isCurrent, isPublished: $isPublished, sourcePresent: $sourcePresent, authorKind: $authorKind, sourceSizeBytes: $sourceSizeBytes, title: $title, sourceSha256: $sourceSha256, authorId: $authorId, authorName: $authorName, authorClientId: $authorClientId)';
 }
 
 
@@ -6505,7 +9504,7 @@ abstract mixin class $VersionListingCopyWith<$Res>  {
   factory $VersionListingCopyWith(VersionListing value, $Res Function(VersionListing) _then) = _$VersionListingCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'version_no') int versionNo,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'size_bytes') int sizeBytes,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'source_format') String sourceFormat,@JsonKey(name: 'is_current') bool isCurrent,@JsonKey(name: 'is_published') bool isPublished,@JsonKey(name: 'source_present') bool sourcePresent,@JsonKey(name: 'author_kind') String authorKind,@JsonKey(name: 'source_size_bytes') int? sourceSizeBytes,@JsonKey(name: 'title') String? title,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'author_id') String? authorId,@JsonKey(name: 'author_name') String? authorName,@JsonKey(name: 'author_client_id') String? authorClientId
+@JsonKey(name: 'version_no') int versionNo,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'size_bytes') int sizeBytes,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'source_format') String sourceFormat,@JsonKey(name: 'script_profile') String scriptProfile,@JsonKey(name: 'is_current') bool isCurrent,@JsonKey(name: 'is_published') bool isPublished,@JsonKey(name: 'source_present') bool sourcePresent,@JsonKey(name: 'author_kind') String authorKind,@JsonKey(name: 'source_size_bytes') int? sourceSizeBytes,@JsonKey(name: 'title') String? title,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'author_id') String? authorId,@JsonKey(name: 'author_name') String? authorName,@JsonKey(name: 'author_client_id') String? authorClientId
 });
 
 
@@ -6522,13 +9521,14 @@ class _$VersionListingCopyWithImpl<$Res>
 
 /// Create a copy of VersionListing
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? versionNo = null,Object? createdAt = null,Object? sizeBytes = null,Object? sanitizerV = null,Object? sourceFormat = null,Object? isCurrent = null,Object? isPublished = null,Object? sourcePresent = null,Object? authorKind = null,Object? sourceSizeBytes = freezed,Object? title = freezed,Object? sourceSha256 = freezed,Object? authorId = freezed,Object? authorName = freezed,Object? authorClientId = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? versionNo = null,Object? createdAt = null,Object? sizeBytes = null,Object? sanitizerV = null,Object? sourceFormat = null,Object? scriptProfile = null,Object? isCurrent = null,Object? isPublished = null,Object? sourcePresent = null,Object? authorKind = null,Object? sourceSizeBytes = freezed,Object? title = freezed,Object? sourceSha256 = freezed,Object? authorId = freezed,Object? authorName = freezed,Object? authorClientId = freezed,}) {
   return _then(_self.copyWith(
 versionNo: null == versionNo ? _self.versionNo : versionNo // ignore: cast_nullable_to_non_nullable
 as int,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,sizeBytes: null == sizeBytes ? _self.sizeBytes : sizeBytes // ignore: cast_nullable_to_non_nullable
 as int,sanitizerV: null == sanitizerV ? _self.sanitizerV : sanitizerV // ignore: cast_nullable_to_non_nullable
 as String,sourceFormat: null == sourceFormat ? _self.sourceFormat : sourceFormat // ignore: cast_nullable_to_non_nullable
+as String,scriptProfile: null == scriptProfile ? _self.scriptProfile : scriptProfile // ignore: cast_nullable_to_non_nullable
 as String,isCurrent: null == isCurrent ? _self.isCurrent : isCurrent // ignore: cast_nullable_to_non_nullable
 as bool,isPublished: null == isPublished ? _self.isPublished : isPublished // ignore: cast_nullable_to_non_nullable
 as bool,sourcePresent: null == sourcePresent ? _self.sourcePresent : sourcePresent // ignore: cast_nullable_to_non_nullable
@@ -6624,10 +9624,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'is_current')  bool isCurrent, @JsonKey(name: 'is_published')  bool isPublished, @JsonKey(name: 'source_present')  bool sourcePresent, @JsonKey(name: 'author_kind')  String authorKind, @JsonKey(name: 'source_size_bytes')  int? sourceSizeBytes, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'author_id')  String? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_client_id')  String? authorClientId)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'is_current')  bool isCurrent, @JsonKey(name: 'is_published')  bool isPublished, @JsonKey(name: 'source_present')  bool sourcePresent, @JsonKey(name: 'author_kind')  String authorKind, @JsonKey(name: 'source_size_bytes')  int? sourceSizeBytes, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'author_id')  String? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_client_id')  String? authorClientId)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _VersionListing() when $default != null:
-return $default(_that.versionNo,_that.createdAt,_that.sizeBytes,_that.sanitizerV,_that.sourceFormat,_that.isCurrent,_that.isPublished,_that.sourcePresent,_that.authorKind,_that.sourceSizeBytes,_that.title,_that.sourceSha256,_that.authorId,_that.authorName,_that.authorClientId);case _:
+return $default(_that.versionNo,_that.createdAt,_that.sizeBytes,_that.sanitizerV,_that.sourceFormat,_that.scriptProfile,_that.isCurrent,_that.isPublished,_that.sourcePresent,_that.authorKind,_that.sourceSizeBytes,_that.title,_that.sourceSha256,_that.authorId,_that.authorName,_that.authorClientId);case _:
   return orElse();
 
 }
@@ -6645,10 +9645,10 @@ return $default(_that.versionNo,_that.createdAt,_that.sizeBytes,_that.sanitizerV
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'is_current')  bool isCurrent, @JsonKey(name: 'is_published')  bool isPublished, @JsonKey(name: 'source_present')  bool sourcePresent, @JsonKey(name: 'author_kind')  String authorKind, @JsonKey(name: 'source_size_bytes')  int? sourceSizeBytes, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'author_id')  String? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_client_id')  String? authorClientId)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'is_current')  bool isCurrent, @JsonKey(name: 'is_published')  bool isPublished, @JsonKey(name: 'source_present')  bool sourcePresent, @JsonKey(name: 'author_kind')  String authorKind, @JsonKey(name: 'source_size_bytes')  int? sourceSizeBytes, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'author_id')  String? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_client_id')  String? authorClientId)  $default,) {final _that = this;
 switch (_that) {
 case _VersionListing():
-return $default(_that.versionNo,_that.createdAt,_that.sizeBytes,_that.sanitizerV,_that.sourceFormat,_that.isCurrent,_that.isPublished,_that.sourcePresent,_that.authorKind,_that.sourceSizeBytes,_that.title,_that.sourceSha256,_that.authorId,_that.authorName,_that.authorClientId);case _:
+return $default(_that.versionNo,_that.createdAt,_that.sizeBytes,_that.sanitizerV,_that.sourceFormat,_that.scriptProfile,_that.isCurrent,_that.isPublished,_that.sourcePresent,_that.authorKind,_that.sourceSizeBytes,_that.title,_that.sourceSha256,_that.authorId,_that.authorName,_that.authorClientId);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -6665,10 +9665,10 @@ return $default(_that.versionNo,_that.createdAt,_that.sizeBytes,_that.sanitizerV
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'is_current')  bool isCurrent, @JsonKey(name: 'is_published')  bool isPublished, @JsonKey(name: 'source_present')  bool sourcePresent, @JsonKey(name: 'author_kind')  String authorKind, @JsonKey(name: 'source_size_bytes')  int? sourceSizeBytes, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'author_id')  String? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_client_id')  String? authorClientId)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'is_current')  bool isCurrent, @JsonKey(name: 'is_published')  bool isPublished, @JsonKey(name: 'source_present')  bool sourcePresent, @JsonKey(name: 'author_kind')  String authorKind, @JsonKey(name: 'source_size_bytes')  int? sourceSizeBytes, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'author_id')  String? authorId, @JsonKey(name: 'author_name')  String? authorName, @JsonKey(name: 'author_client_id')  String? authorClientId)?  $default,) {final _that = this;
 switch (_that) {
 case _VersionListing() when $default != null:
-return $default(_that.versionNo,_that.createdAt,_that.sizeBytes,_that.sanitizerV,_that.sourceFormat,_that.isCurrent,_that.isPublished,_that.sourcePresent,_that.authorKind,_that.sourceSizeBytes,_that.title,_that.sourceSha256,_that.authorId,_that.authorName,_that.authorClientId);case _:
+return $default(_that.versionNo,_that.createdAt,_that.sizeBytes,_that.sanitizerV,_that.sourceFormat,_that.scriptProfile,_that.isCurrent,_that.isPublished,_that.sourcePresent,_that.authorKind,_that.sourceSizeBytes,_that.title,_that.sourceSha256,_that.authorId,_that.authorName,_that.authorClientId);case _:
   return null;
 
 }
@@ -6680,7 +9680,7 @@ return $default(_that.versionNo,_that.createdAt,_that.sizeBytes,_that.sanitizerV
 @JsonSerializable()
 
 class _VersionListing implements VersionListing {
-  const _VersionListing({@JsonKey(name: 'version_no') required this.versionNo, @JsonKey(name: 'created_at') required this.createdAt, @JsonKey(name: 'size_bytes') required this.sizeBytes, @JsonKey(name: 'sanitizer_v') required this.sanitizerV, @JsonKey(name: 'source_format') required this.sourceFormat, @JsonKey(name: 'is_current') required this.isCurrent, @JsonKey(name: 'is_published') required this.isPublished, @JsonKey(name: 'source_present') required this.sourcePresent, @JsonKey(name: 'author_kind') required this.authorKind, @JsonKey(name: 'source_size_bytes') this.sourceSizeBytes, @JsonKey(name: 'title') this.title, @JsonKey(name: 'source_sha256') this.sourceSha256, @JsonKey(name: 'author_id') this.authorId, @JsonKey(name: 'author_name') this.authorName, @JsonKey(name: 'author_client_id') this.authorClientId});
+  const _VersionListing({@JsonKey(name: 'version_no') required this.versionNo, @JsonKey(name: 'created_at') required this.createdAt, @JsonKey(name: 'size_bytes') required this.sizeBytes, @JsonKey(name: 'sanitizer_v') required this.sanitizerV, @JsonKey(name: 'source_format') required this.sourceFormat, @JsonKey(name: 'script_profile') required this.scriptProfile, @JsonKey(name: 'is_current') required this.isCurrent, @JsonKey(name: 'is_published') required this.isPublished, @JsonKey(name: 'source_present') required this.sourcePresent, @JsonKey(name: 'author_kind') required this.authorKind, @JsonKey(name: 'source_size_bytes') this.sourceSizeBytes, @JsonKey(name: 'title') this.title, @JsonKey(name: 'source_sha256') this.sourceSha256, @JsonKey(name: 'author_id') this.authorId, @JsonKey(name: 'author_name') this.authorName, @JsonKey(name: 'author_client_id') this.authorClientId});
   factory _VersionListing.fromJson(Map<String, dynamic> json) => _$VersionListingFromJson(json);
 
 @override@JsonKey(name: 'version_no') final  int versionNo;
@@ -6688,6 +9688,7 @@ class _VersionListing implements VersionListing {
 @override@JsonKey(name: 'size_bytes') final  int sizeBytes;
 @override@JsonKey(name: 'sanitizer_v') final  String sanitizerV;
 @override@JsonKey(name: 'source_format') final  String sourceFormat;
+@override@JsonKey(name: 'script_profile') final  String scriptProfile;
 @override@JsonKey(name: 'is_current') final  bool isCurrent;
 @override@JsonKey(name: 'is_published') final  bool isPublished;
 @override@JsonKey(name: 'source_present') final  bool sourcePresent;
@@ -6712,16 +9713,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _VersionListing&&(identical(other.versionNo, versionNo) || other.versionNo == versionNo)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.sizeBytes, sizeBytes) || other.sizeBytes == sizeBytes)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.sourceFormat, sourceFormat) || other.sourceFormat == sourceFormat)&&(identical(other.isCurrent, isCurrent) || other.isCurrent == isCurrent)&&(identical(other.isPublished, isPublished) || other.isPublished == isPublished)&&(identical(other.sourcePresent, sourcePresent) || other.sourcePresent == sourcePresent)&&(identical(other.authorKind, authorKind) || other.authorKind == authorKind)&&(identical(other.sourceSizeBytes, sourceSizeBytes) || other.sourceSizeBytes == sourceSizeBytes)&&(identical(other.title, title) || other.title == title)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.authorName, authorName) || other.authorName == authorName)&&(identical(other.authorClientId, authorClientId) || other.authorClientId == authorClientId));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _VersionListing&&(identical(other.versionNo, versionNo) || other.versionNo == versionNo)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.sizeBytes, sizeBytes) || other.sizeBytes == sizeBytes)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.sourceFormat, sourceFormat) || other.sourceFormat == sourceFormat)&&(identical(other.scriptProfile, scriptProfile) || other.scriptProfile == scriptProfile)&&(identical(other.isCurrent, isCurrent) || other.isCurrent == isCurrent)&&(identical(other.isPublished, isPublished) || other.isPublished == isPublished)&&(identical(other.sourcePresent, sourcePresent) || other.sourcePresent == sourcePresent)&&(identical(other.authorKind, authorKind) || other.authorKind == authorKind)&&(identical(other.sourceSizeBytes, sourceSizeBytes) || other.sourceSizeBytes == sourceSizeBytes)&&(identical(other.title, title) || other.title == title)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.authorId, authorId) || other.authorId == authorId)&&(identical(other.authorName, authorName) || other.authorName == authorName)&&(identical(other.authorClientId, authorClientId) || other.authorClientId == authorClientId));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,versionNo,createdAt,sizeBytes,sanitizerV,sourceFormat,isCurrent,isPublished,sourcePresent,authorKind,sourceSizeBytes,title,sourceSha256,authorId,authorName,authorClientId);
+int get hashCode => Object.hash(runtimeType,versionNo,createdAt,sizeBytes,sanitizerV,sourceFormat,scriptProfile,isCurrent,isPublished,sourcePresent,authorKind,sourceSizeBytes,title,sourceSha256,authorId,authorName,authorClientId);
 
 @override
 String toString() {
-  return 'VersionListing(versionNo: $versionNo, createdAt: $createdAt, sizeBytes: $sizeBytes, sanitizerV: $sanitizerV, sourceFormat: $sourceFormat, isCurrent: $isCurrent, isPublished: $isPublished, sourcePresent: $sourcePresent, authorKind: $authorKind, sourceSizeBytes: $sourceSizeBytes, title: $title, sourceSha256: $sourceSha256, authorId: $authorId, authorName: $authorName, authorClientId: $authorClientId)';
+  return 'VersionListing(versionNo: $versionNo, createdAt: $createdAt, sizeBytes: $sizeBytes, sanitizerV: $sanitizerV, sourceFormat: $sourceFormat, scriptProfile: $scriptProfile, isCurrent: $isCurrent, isPublished: $isPublished, sourcePresent: $sourcePresent, authorKind: $authorKind, sourceSizeBytes: $sourceSizeBytes, title: $title, sourceSha256: $sourceSha256, authorId: $authorId, authorName: $authorName, authorClientId: $authorClientId)';
 }
 
 
@@ -6732,7 +9733,7 @@ abstract mixin class _$VersionListingCopyWith<$Res> implements $VersionListingCo
   factory _$VersionListingCopyWith(_VersionListing value, $Res Function(_VersionListing) _then) = __$VersionListingCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'version_no') int versionNo,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'size_bytes') int sizeBytes,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'source_format') String sourceFormat,@JsonKey(name: 'is_current') bool isCurrent,@JsonKey(name: 'is_published') bool isPublished,@JsonKey(name: 'source_present') bool sourcePresent,@JsonKey(name: 'author_kind') String authorKind,@JsonKey(name: 'source_size_bytes') int? sourceSizeBytes,@JsonKey(name: 'title') String? title,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'author_id') String? authorId,@JsonKey(name: 'author_name') String? authorName,@JsonKey(name: 'author_client_id') String? authorClientId
+@JsonKey(name: 'version_no') int versionNo,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'size_bytes') int sizeBytes,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'source_format') String sourceFormat,@JsonKey(name: 'script_profile') String scriptProfile,@JsonKey(name: 'is_current') bool isCurrent,@JsonKey(name: 'is_published') bool isPublished,@JsonKey(name: 'source_present') bool sourcePresent,@JsonKey(name: 'author_kind') String authorKind,@JsonKey(name: 'source_size_bytes') int? sourceSizeBytes,@JsonKey(name: 'title') String? title,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'author_id') String? authorId,@JsonKey(name: 'author_name') String? authorName,@JsonKey(name: 'author_client_id') String? authorClientId
 });
 
 
@@ -6749,13 +9750,14 @@ class __$VersionListingCopyWithImpl<$Res>
 
 /// Create a copy of VersionListing
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? versionNo = null,Object? createdAt = null,Object? sizeBytes = null,Object? sanitizerV = null,Object? sourceFormat = null,Object? isCurrent = null,Object? isPublished = null,Object? sourcePresent = null,Object? authorKind = null,Object? sourceSizeBytes = freezed,Object? title = freezed,Object? sourceSha256 = freezed,Object? authorId = freezed,Object? authorName = freezed,Object? authorClientId = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? versionNo = null,Object? createdAt = null,Object? sizeBytes = null,Object? sanitizerV = null,Object? sourceFormat = null,Object? scriptProfile = null,Object? isCurrent = null,Object? isPublished = null,Object? sourcePresent = null,Object? authorKind = null,Object? sourceSizeBytes = freezed,Object? title = freezed,Object? sourceSha256 = freezed,Object? authorId = freezed,Object? authorName = freezed,Object? authorClientId = freezed,}) {
   return _then(_VersionListing(
 versionNo: null == versionNo ? _self.versionNo : versionNo // ignore: cast_nullable_to_non_nullable
 as int,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,sizeBytes: null == sizeBytes ? _self.sizeBytes : sizeBytes // ignore: cast_nullable_to_non_nullable
 as int,sanitizerV: null == sanitizerV ? _self.sanitizerV : sanitizerV // ignore: cast_nullable_to_non_nullable
 as String,sourceFormat: null == sourceFormat ? _self.sourceFormat : sourceFormat // ignore: cast_nullable_to_non_nullable
+as String,scriptProfile: null == scriptProfile ? _self.scriptProfile : scriptProfile // ignore: cast_nullable_to_non_nullable
 as String,isCurrent: null == isCurrent ? _self.isCurrent : isCurrent // ignore: cast_nullable_to_non_nullable
 as bool,isPublished: null == isPublished ? _self.isPublished : isPublished // ignore: cast_nullable_to_non_nullable
 as bool,sourcePresent: null == sourcePresent ? _self.sourcePresent : sourcePresent // ignore: cast_nullable_to_non_nullable
@@ -7318,7 +10320,7 @@ as List<DocumentListing>,
 /// @nodoc
 mixin _$PackDocument {
 
-@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'created_at') DateTime get createdAt;@JsonKey(name: 'updated_at') DateTime get updatedAt;@JsonKey(name: 'created_by_kind') String get createdByKind;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'status') String get status;@JsonKey(name: 'visibility') String get visibility;@JsonKey(name: 'content') String get content;@JsonKey(name: 'format') String get format;@JsonKey(name: 'converter_v') String get converterV;@JsonKey(name: 'version') int get version;@JsonKey(name: 'current_ver') int? get currentVer;@JsonKey(name: 'current_version_at') DateTime? get currentVersionAt;@JsonKey(name: 'created_by_id') String? get createdById;@JsonKey(name: 'created_by_name') String? get createdByName;@JsonKey(name: 'current_author_kind') String? get currentAuthorKind;@JsonKey(name: 'current_author_id') String? get currentAuthorId;@JsonKey(name: 'current_author_name') String? get currentAuthorName;@JsonKey(name: 'current_author_client_id') String? get currentAuthorClientId;@JsonKey(name: 'current_size') int? get currentSize;@JsonKey(name: 'current_source_sha256') String? get currentSourceSha256;@JsonKey(name: 'published_ver') int? get publishedVer;@JsonKey(name: 'published_source_sha256') String? get publishedSourceSha256;@JsonKey(name: 'revoked_at') DateTime? get revokedAt;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'slug') String? get slug;@JsonKey(name: 'superseded_by') String? get supersededBy;@JsonKey(name: 'score') double? get score;@JsonKey(name: 'matched_field') String? get matchedField;@JsonKey(name: 'snippet') String? get snippet;@JsonKey(name: 'tier') String? get tier;@JsonKey(name: 'hint') String? get hint;
+@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'created_at') DateTime get createdAt;@JsonKey(name: 'updated_at') DateTime get updatedAt;@JsonKey(name: 'created_by_kind') String get createdByKind;@JsonKey(name: 'open_notes_for_agent') int get openNotesForAgent;@JsonKey(name: 'open_notes_for_operator') int get openNotesForOperator;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'status') String get status;@JsonKey(name: 'visibility') String get visibility;@JsonKey(name: 'content') String get content;@JsonKey(name: 'format') String get format;@JsonKey(name: 'converter_v') String get converterV;@JsonKey(name: 'version') int get version;@JsonKey(name: 'current_ver') int? get currentVer;@JsonKey(name: 'current_version_at') DateTime? get currentVersionAt;@JsonKey(name: 'created_by_id') String? get createdById;@JsonKey(name: 'created_by_name') String? get createdByName;@JsonKey(name: 'current_author_kind') String? get currentAuthorKind;@JsonKey(name: 'current_author_id') String? get currentAuthorId;@JsonKey(name: 'current_author_name') String? get currentAuthorName;@JsonKey(name: 'current_author_client_id') String? get currentAuthorClientId;@JsonKey(name: 'current_size') int? get currentSize;@JsonKey(name: 'current_source_sha256') String? get currentSourceSha256;@JsonKey(name: 'published_ver') int? get publishedVer;@JsonKey(name: 'published_source_sha256') String? get publishedSourceSha256;@JsonKey(name: 'current_script_profile') String? get currentScriptProfile;@JsonKey(name: 'published_script_profile') String? get publishedScriptProfile;@JsonKey(name: 'last_note_at') DateTime? get lastNoteAt;@JsonKey(name: 'revoked_at') DateTime? get revokedAt;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'slug') String? get slug;@JsonKey(name: 'superseded_by') String? get supersededBy;@JsonKey(name: 'score') double? get score;@JsonKey(name: 'matched_field') String? get matchedField;@JsonKey(name: 'snippet') String? get snippet;@JsonKey(name: 'tier') String? get tier;@JsonKey(name: 'hint') String? get hint;
 /// Create a copy of PackDocument
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -7331,16 +10333,16 @@ $PackDocumentCopyWith<PackDocument> get copyWith => _$PackDocumentCopyWithImpl<P
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is PackDocument&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.createdByKind, createdByKind) || other.createdByKind == createdByKind)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.content, content) || other.content == content)&&(identical(other.format, format) || other.format == format)&&(identical(other.converterV, converterV) || other.converterV == converterV)&&(identical(other.version, version) || other.version == version)&&(identical(other.currentVer, currentVer) || other.currentVer == currentVer)&&(identical(other.currentVersionAt, currentVersionAt) || other.currentVersionAt == currentVersionAt)&&(identical(other.createdById, createdById) || other.createdById == createdById)&&(identical(other.createdByName, createdByName) || other.createdByName == createdByName)&&(identical(other.currentAuthorKind, currentAuthorKind) || other.currentAuthorKind == currentAuthorKind)&&(identical(other.currentAuthorId, currentAuthorId) || other.currentAuthorId == currentAuthorId)&&(identical(other.currentAuthorName, currentAuthorName) || other.currentAuthorName == currentAuthorName)&&(identical(other.currentAuthorClientId, currentAuthorClientId) || other.currentAuthorClientId == currentAuthorClientId)&&(identical(other.currentSize, currentSize) || other.currentSize == currentSize)&&(identical(other.currentSourceSha256, currentSourceSha256) || other.currentSourceSha256 == currentSourceSha256)&&(identical(other.publishedVer, publishedVer) || other.publishedVer == publishedVer)&&(identical(other.publishedSourceSha256, publishedSourceSha256) || other.publishedSourceSha256 == publishedSourceSha256)&&(identical(other.revokedAt, revokedAt) || other.revokedAt == revokedAt)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy)&&(identical(other.score, score) || other.score == score)&&(identical(other.matchedField, matchedField) || other.matchedField == matchedField)&&(identical(other.snippet, snippet) || other.snippet == snippet)&&(identical(other.tier, tier) || other.tier == tier)&&(identical(other.hint, hint) || other.hint == hint));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PackDocument&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.createdByKind, createdByKind) || other.createdByKind == createdByKind)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.content, content) || other.content == content)&&(identical(other.format, format) || other.format == format)&&(identical(other.converterV, converterV) || other.converterV == converterV)&&(identical(other.version, version) || other.version == version)&&(identical(other.currentVer, currentVer) || other.currentVer == currentVer)&&(identical(other.currentVersionAt, currentVersionAt) || other.currentVersionAt == currentVersionAt)&&(identical(other.createdById, createdById) || other.createdById == createdById)&&(identical(other.createdByName, createdByName) || other.createdByName == createdByName)&&(identical(other.currentAuthorKind, currentAuthorKind) || other.currentAuthorKind == currentAuthorKind)&&(identical(other.currentAuthorId, currentAuthorId) || other.currentAuthorId == currentAuthorId)&&(identical(other.currentAuthorName, currentAuthorName) || other.currentAuthorName == currentAuthorName)&&(identical(other.currentAuthorClientId, currentAuthorClientId) || other.currentAuthorClientId == currentAuthorClientId)&&(identical(other.currentSize, currentSize) || other.currentSize == currentSize)&&(identical(other.currentSourceSha256, currentSourceSha256) || other.currentSourceSha256 == currentSourceSha256)&&(identical(other.publishedVer, publishedVer) || other.publishedVer == publishedVer)&&(identical(other.publishedSourceSha256, publishedSourceSha256) || other.publishedSourceSha256 == publishedSourceSha256)&&(identical(other.currentScriptProfile, currentScriptProfile) || other.currentScriptProfile == currentScriptProfile)&&(identical(other.publishedScriptProfile, publishedScriptProfile) || other.publishedScriptProfile == publishedScriptProfile)&&(identical(other.lastNoteAt, lastNoteAt) || other.lastNoteAt == lastNoteAt)&&(identical(other.revokedAt, revokedAt) || other.revokedAt == revokedAt)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy)&&(identical(other.score, score) || other.score == score)&&(identical(other.matchedField, matchedField) || other.matchedField == matchedField)&&(identical(other.snippet, snippet) || other.snippet == snippet)&&(identical(other.tier, tier) || other.tier == tier)&&(identical(other.hint, hint) || other.hint == hint));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,publicId,createdAt,updatedAt,createdByKind,const DeepCollectionEquality().hash(tags),status,visibility,content,format,converterV,version,currentVer,currentVersionAt,createdById,createdByName,currentAuthorKind,currentAuthorId,currentAuthorName,currentAuthorClientId,currentSize,currentSourceSha256,publishedVer,publishedSourceSha256,revokedAt,title,description,slug,supersededBy,score,matchedField,snippet,tier,hint]);
+int get hashCode => Object.hashAll([runtimeType,publicId,createdAt,updatedAt,createdByKind,openNotesForAgent,openNotesForOperator,const DeepCollectionEquality().hash(tags),status,visibility,content,format,converterV,version,currentVer,currentVersionAt,createdById,createdByName,currentAuthorKind,currentAuthorId,currentAuthorName,currentAuthorClientId,currentSize,currentSourceSha256,publishedVer,publishedSourceSha256,currentScriptProfile,publishedScriptProfile,lastNoteAt,revokedAt,title,description,slug,supersededBy,score,matchedField,snippet,tier,hint]);
 
 @override
 String toString() {
-  return 'PackDocument(publicId: $publicId, createdAt: $createdAt, updatedAt: $updatedAt, createdByKind: $createdByKind, tags: $tags, status: $status, visibility: $visibility, content: $content, format: $format, converterV: $converterV, version: $version, currentVer: $currentVer, currentVersionAt: $currentVersionAt, createdById: $createdById, createdByName: $createdByName, currentAuthorKind: $currentAuthorKind, currentAuthorId: $currentAuthorId, currentAuthorName: $currentAuthorName, currentAuthorClientId: $currentAuthorClientId, currentSize: $currentSize, currentSourceSha256: $currentSourceSha256, publishedVer: $publishedVer, publishedSourceSha256: $publishedSourceSha256, revokedAt: $revokedAt, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy, score: $score, matchedField: $matchedField, snippet: $snippet, tier: $tier, hint: $hint)';
+  return 'PackDocument(publicId: $publicId, createdAt: $createdAt, updatedAt: $updatedAt, createdByKind: $createdByKind, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, tags: $tags, status: $status, visibility: $visibility, content: $content, format: $format, converterV: $converterV, version: $version, currentVer: $currentVer, currentVersionAt: $currentVersionAt, createdById: $createdById, createdByName: $createdByName, currentAuthorKind: $currentAuthorKind, currentAuthorId: $currentAuthorId, currentAuthorName: $currentAuthorName, currentAuthorClientId: $currentAuthorClientId, currentSize: $currentSize, currentSourceSha256: $currentSourceSha256, publishedVer: $publishedVer, publishedSourceSha256: $publishedSourceSha256, currentScriptProfile: $currentScriptProfile, publishedScriptProfile: $publishedScriptProfile, lastNoteAt: $lastNoteAt, revokedAt: $revokedAt, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy, score: $score, matchedField: $matchedField, snippet: $snippet, tier: $tier, hint: $hint)';
 }
 
 
@@ -7351,7 +10353,7 @@ abstract mixin class $PackDocumentCopyWith<$Res>  {
   factory $PackDocumentCopyWith(PackDocument value, $Res Function(PackDocument) _then) = _$PackDocumentCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'updated_at') DateTime updatedAt,@JsonKey(name: 'created_by_kind') String createdByKind,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'content') String content,@JsonKey(name: 'format') String format,@JsonKey(name: 'converter_v') String converterV,@JsonKey(name: 'version') int version,@JsonKey(name: 'current_ver') int? currentVer,@JsonKey(name: 'current_version_at') DateTime? currentVersionAt,@JsonKey(name: 'created_by_id') String? createdById,@JsonKey(name: 'created_by_name') String? createdByName,@JsonKey(name: 'current_author_kind') String? currentAuthorKind,@JsonKey(name: 'current_author_id') String? currentAuthorId,@JsonKey(name: 'current_author_name') String? currentAuthorName,@JsonKey(name: 'current_author_client_id') String? currentAuthorClientId,@JsonKey(name: 'current_size') int? currentSize,@JsonKey(name: 'current_source_sha256') String? currentSourceSha256,@JsonKey(name: 'published_ver') int? publishedVer,@JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,@JsonKey(name: 'revoked_at') DateTime? revokedAt,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy,@JsonKey(name: 'score') double? score,@JsonKey(name: 'matched_field') String? matchedField,@JsonKey(name: 'snippet') String? snippet,@JsonKey(name: 'tier') String? tier,@JsonKey(name: 'hint') String? hint
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'updated_at') DateTime updatedAt,@JsonKey(name: 'created_by_kind') String createdByKind,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'content') String content,@JsonKey(name: 'format') String format,@JsonKey(name: 'converter_v') String converterV,@JsonKey(name: 'version') int version,@JsonKey(name: 'current_ver') int? currentVer,@JsonKey(name: 'current_version_at') DateTime? currentVersionAt,@JsonKey(name: 'created_by_id') String? createdById,@JsonKey(name: 'created_by_name') String? createdByName,@JsonKey(name: 'current_author_kind') String? currentAuthorKind,@JsonKey(name: 'current_author_id') String? currentAuthorId,@JsonKey(name: 'current_author_name') String? currentAuthorName,@JsonKey(name: 'current_author_client_id') String? currentAuthorClientId,@JsonKey(name: 'current_size') int? currentSize,@JsonKey(name: 'current_source_sha256') String? currentSourceSha256,@JsonKey(name: 'published_ver') int? publishedVer,@JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,@JsonKey(name: 'current_script_profile') String? currentScriptProfile,@JsonKey(name: 'published_script_profile') String? publishedScriptProfile,@JsonKey(name: 'last_note_at') DateTime? lastNoteAt,@JsonKey(name: 'revoked_at') DateTime? revokedAt,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy,@JsonKey(name: 'score') double? score,@JsonKey(name: 'matched_field') String? matchedField,@JsonKey(name: 'snippet') String? snippet,@JsonKey(name: 'tier') String? tier,@JsonKey(name: 'hint') String? hint
 });
 
 
@@ -7368,13 +10370,15 @@ class _$PackDocumentCopyWithImpl<$Res>
 
 /// Create a copy of PackDocument
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? createdAt = null,Object? updatedAt = null,Object? createdByKind = null,Object? tags = null,Object? status = null,Object? visibility = null,Object? content = null,Object? format = null,Object? converterV = null,Object? version = null,Object? currentVer = freezed,Object? currentVersionAt = freezed,Object? createdById = freezed,Object? createdByName = freezed,Object? currentAuthorKind = freezed,Object? currentAuthorId = freezed,Object? currentAuthorName = freezed,Object? currentAuthorClientId = freezed,Object? currentSize = freezed,Object? currentSourceSha256 = freezed,Object? publishedVer = freezed,Object? publishedSourceSha256 = freezed,Object? revokedAt = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,Object? score = freezed,Object? matchedField = freezed,Object? snippet = freezed,Object? tier = freezed,Object? hint = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? createdAt = null,Object? updatedAt = null,Object? createdByKind = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? tags = null,Object? status = null,Object? visibility = null,Object? content = null,Object? format = null,Object? converterV = null,Object? version = null,Object? currentVer = freezed,Object? currentVersionAt = freezed,Object? createdById = freezed,Object? createdByName = freezed,Object? currentAuthorKind = freezed,Object? currentAuthorId = freezed,Object? currentAuthorName = freezed,Object? currentAuthorClientId = freezed,Object? currentSize = freezed,Object? currentSourceSha256 = freezed,Object? publishedVer = freezed,Object? publishedSourceSha256 = freezed,Object? currentScriptProfile = freezed,Object? publishedScriptProfile = freezed,Object? lastNoteAt = freezed,Object? revokedAt = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,Object? score = freezed,Object? matchedField = freezed,Object? snippet = freezed,Object? tier = freezed,Object? hint = freezed,}) {
   return _then(_self.copyWith(
 publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,updatedAt: null == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
 as DateTime,createdByKind: null == createdByKind ? _self.createdByKind : createdByKind // ignore: cast_nullable_to_non_nullable
-as String,tags: null == tags ? _self.tags : tags // ignore: cast_nullable_to_non_nullable
+as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
+as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
+as int,tags: null == tags ? _self.tags : tags // ignore: cast_nullable_to_non_nullable
 as List<String>,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as String,visibility: null == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
 as String,content: null == content ? _self.content : content // ignore: cast_nullable_to_non_nullable
@@ -7393,7 +10397,10 @@ as String?,currentSize: freezed == currentSize ? _self.currentSize : currentSize
 as int?,currentSourceSha256: freezed == currentSourceSha256 ? _self.currentSourceSha256 : currentSourceSha256 // ignore: cast_nullable_to_non_nullable
 as String?,publishedVer: freezed == publishedVer ? _self.publishedVer : publishedVer // ignore: cast_nullable_to_non_nullable
 as int?,publishedSourceSha256: freezed == publishedSourceSha256 ? _self.publishedSourceSha256 : publishedSourceSha256 // ignore: cast_nullable_to_non_nullable
-as String?,revokedAt: freezed == revokedAt ? _self.revokedAt : revokedAt // ignore: cast_nullable_to_non_nullable
+as String?,currentScriptProfile: freezed == currentScriptProfile ? _self.currentScriptProfile : currentScriptProfile // ignore: cast_nullable_to_non_nullable
+as String?,publishedScriptProfile: freezed == publishedScriptProfile ? _self.publishedScriptProfile : publishedScriptProfile // ignore: cast_nullable_to_non_nullable
+as String?,lastNoteAt: freezed == lastNoteAt ? _self.lastNoteAt : lastNoteAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,revokedAt: freezed == revokedAt ? _self.revokedAt : revokedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String?,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String?,slug: freezed == slug ? _self.slug : slug // ignore: cast_nullable_to_non_nullable
@@ -7488,10 +10495,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'content')  String content, @JsonKey(name: 'format')  String format, @JsonKey(name: 'converter_v')  String converterV, @JsonKey(name: 'version')  int version, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy, @JsonKey(name: 'score')  double? score, @JsonKey(name: 'matched_field')  String? matchedField, @JsonKey(name: 'snippet')  String? snippet, @JsonKey(name: 'tier')  String? tier, @JsonKey(name: 'hint')  String? hint)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'content')  String content, @JsonKey(name: 'format')  String format, @JsonKey(name: 'converter_v')  String converterV, @JsonKey(name: 'version')  int version, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'current_script_profile')  String? currentScriptProfile, @JsonKey(name: 'published_script_profile')  String? publishedScriptProfile, @JsonKey(name: 'last_note_at')  DateTime? lastNoteAt, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy, @JsonKey(name: 'score')  double? score, @JsonKey(name: 'matched_field')  String? matchedField, @JsonKey(name: 'snippet')  String? snippet, @JsonKey(name: 'tier')  String? tier, @JsonKey(name: 'hint')  String? hint)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _PackDocument() when $default != null:
-return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.tags,_that.status,_that.visibility,_that.content,_that.format,_that.converterV,_that.version,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy,_that.score,_that.matchedField,_that.snippet,_that.tier,_that.hint);case _:
+return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.openNotesForAgent,_that.openNotesForOperator,_that.tags,_that.status,_that.visibility,_that.content,_that.format,_that.converterV,_that.version,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.currentScriptProfile,_that.publishedScriptProfile,_that.lastNoteAt,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy,_that.score,_that.matchedField,_that.snippet,_that.tier,_that.hint);case _:
   return orElse();
 
 }
@@ -7509,10 +10516,10 @@ return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKi
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'content')  String content, @JsonKey(name: 'format')  String format, @JsonKey(name: 'converter_v')  String converterV, @JsonKey(name: 'version')  int version, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy, @JsonKey(name: 'score')  double? score, @JsonKey(name: 'matched_field')  String? matchedField, @JsonKey(name: 'snippet')  String? snippet, @JsonKey(name: 'tier')  String? tier, @JsonKey(name: 'hint')  String? hint)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'content')  String content, @JsonKey(name: 'format')  String format, @JsonKey(name: 'converter_v')  String converterV, @JsonKey(name: 'version')  int version, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'current_script_profile')  String? currentScriptProfile, @JsonKey(name: 'published_script_profile')  String? publishedScriptProfile, @JsonKey(name: 'last_note_at')  DateTime? lastNoteAt, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy, @JsonKey(name: 'score')  double? score, @JsonKey(name: 'matched_field')  String? matchedField, @JsonKey(name: 'snippet')  String? snippet, @JsonKey(name: 'tier')  String? tier, @JsonKey(name: 'hint')  String? hint)  $default,) {final _that = this;
 switch (_that) {
 case _PackDocument():
-return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.tags,_that.status,_that.visibility,_that.content,_that.format,_that.converterV,_that.version,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy,_that.score,_that.matchedField,_that.snippet,_that.tier,_that.hint);case _:
+return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.openNotesForAgent,_that.openNotesForOperator,_that.tags,_that.status,_that.visibility,_that.content,_that.format,_that.converterV,_that.version,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.currentScriptProfile,_that.publishedScriptProfile,_that.lastNoteAt,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy,_that.score,_that.matchedField,_that.snippet,_that.tier,_that.hint);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -7529,10 +10536,10 @@ return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKi
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'content')  String content, @JsonKey(name: 'format')  String format, @JsonKey(name: 'converter_v')  String converterV, @JsonKey(name: 'version')  int version, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy, @JsonKey(name: 'score')  double? score, @JsonKey(name: 'matched_field')  String? matchedField, @JsonKey(name: 'snippet')  String? snippet, @JsonKey(name: 'tier')  String? tier, @JsonKey(name: 'hint')  String? hint)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'content')  String content, @JsonKey(name: 'format')  String format, @JsonKey(name: 'converter_v')  String converterV, @JsonKey(name: 'version')  int version, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'current_script_profile')  String? currentScriptProfile, @JsonKey(name: 'published_script_profile')  String? publishedScriptProfile, @JsonKey(name: 'last_note_at')  DateTime? lastNoteAt, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy, @JsonKey(name: 'score')  double? score, @JsonKey(name: 'matched_field')  String? matchedField, @JsonKey(name: 'snippet')  String? snippet, @JsonKey(name: 'tier')  String? tier, @JsonKey(name: 'hint')  String? hint)?  $default,) {final _that = this;
 switch (_that) {
 case _PackDocument() when $default != null:
-return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.tags,_that.status,_that.visibility,_that.content,_that.format,_that.converterV,_that.version,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy,_that.score,_that.matchedField,_that.snippet,_that.tier,_that.hint);case _:
+return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.openNotesForAgent,_that.openNotesForOperator,_that.tags,_that.status,_that.visibility,_that.content,_that.format,_that.converterV,_that.version,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.currentScriptProfile,_that.publishedScriptProfile,_that.lastNoteAt,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy,_that.score,_that.matchedField,_that.snippet,_that.tier,_that.hint);case _:
   return null;
 
 }
@@ -7544,13 +10551,15 @@ return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKi
 @JsonSerializable()
 
 class _PackDocument implements PackDocument {
-  const _PackDocument({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'created_at') required this.createdAt, @JsonKey(name: 'updated_at') required this.updatedAt, @JsonKey(name: 'created_by_kind') required this.createdByKind, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'status') required this.status, @JsonKey(name: 'visibility') required this.visibility, @JsonKey(name: 'content') required this.content, @JsonKey(name: 'format') required this.format, @JsonKey(name: 'converter_v') required this.converterV, @JsonKey(name: 'version') required this.version, @JsonKey(name: 'current_ver') this.currentVer, @JsonKey(name: 'current_version_at') this.currentVersionAt, @JsonKey(name: 'created_by_id') this.createdById, @JsonKey(name: 'created_by_name') this.createdByName, @JsonKey(name: 'current_author_kind') this.currentAuthorKind, @JsonKey(name: 'current_author_id') this.currentAuthorId, @JsonKey(name: 'current_author_name') this.currentAuthorName, @JsonKey(name: 'current_author_client_id') this.currentAuthorClientId, @JsonKey(name: 'current_size') this.currentSize, @JsonKey(name: 'current_source_sha256') this.currentSourceSha256, @JsonKey(name: 'published_ver') this.publishedVer, @JsonKey(name: 'published_source_sha256') this.publishedSourceSha256, @JsonKey(name: 'revoked_at') this.revokedAt, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description, @JsonKey(name: 'slug') this.slug, @JsonKey(name: 'superseded_by') this.supersededBy, @JsonKey(name: 'score') this.score, @JsonKey(name: 'matched_field') this.matchedField, @JsonKey(name: 'snippet') this.snippet, @JsonKey(name: 'tier') this.tier, @JsonKey(name: 'hint') this.hint}): _tags = tags;
+  const _PackDocument({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'created_at') required this.createdAt, @JsonKey(name: 'updated_at') required this.updatedAt, @JsonKey(name: 'created_by_kind') required this.createdByKind, @JsonKey(name: 'open_notes_for_agent') required this.openNotesForAgent, @JsonKey(name: 'open_notes_for_operator') required this.openNotesForOperator, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'status') required this.status, @JsonKey(name: 'visibility') required this.visibility, @JsonKey(name: 'content') required this.content, @JsonKey(name: 'format') required this.format, @JsonKey(name: 'converter_v') required this.converterV, @JsonKey(name: 'version') required this.version, @JsonKey(name: 'current_ver') this.currentVer, @JsonKey(name: 'current_version_at') this.currentVersionAt, @JsonKey(name: 'created_by_id') this.createdById, @JsonKey(name: 'created_by_name') this.createdByName, @JsonKey(name: 'current_author_kind') this.currentAuthorKind, @JsonKey(name: 'current_author_id') this.currentAuthorId, @JsonKey(name: 'current_author_name') this.currentAuthorName, @JsonKey(name: 'current_author_client_id') this.currentAuthorClientId, @JsonKey(name: 'current_size') this.currentSize, @JsonKey(name: 'current_source_sha256') this.currentSourceSha256, @JsonKey(name: 'published_ver') this.publishedVer, @JsonKey(name: 'published_source_sha256') this.publishedSourceSha256, @JsonKey(name: 'current_script_profile') this.currentScriptProfile, @JsonKey(name: 'published_script_profile') this.publishedScriptProfile, @JsonKey(name: 'last_note_at') this.lastNoteAt, @JsonKey(name: 'revoked_at') this.revokedAt, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description, @JsonKey(name: 'slug') this.slug, @JsonKey(name: 'superseded_by') this.supersededBy, @JsonKey(name: 'score') this.score, @JsonKey(name: 'matched_field') this.matchedField, @JsonKey(name: 'snippet') this.snippet, @JsonKey(name: 'tier') this.tier, @JsonKey(name: 'hint') this.hint}): _tags = tags;
   factory _PackDocument.fromJson(Map<String, dynamic> json) => _$PackDocumentFromJson(json);
 
 @override@JsonKey(name: 'public_id') final  String publicId;
 @override@JsonKey(name: 'created_at') final  DateTime createdAt;
 @override@JsonKey(name: 'updated_at') final  DateTime updatedAt;
 @override@JsonKey(name: 'created_by_kind') final  String createdByKind;
+@override@JsonKey(name: 'open_notes_for_agent') final  int openNotesForAgent;
+@override@JsonKey(name: 'open_notes_for_operator') final  int openNotesForOperator;
  final  List<String> _tags;
 @override@JsonKey(name: 'tags') List<String> get tags {
   if (_tags is EqualUnmodifiableListView) return _tags;
@@ -7576,6 +10585,9 @@ class _PackDocument implements PackDocument {
 @override@JsonKey(name: 'current_source_sha256') final  String? currentSourceSha256;
 @override@JsonKey(name: 'published_ver') final  int? publishedVer;
 @override@JsonKey(name: 'published_source_sha256') final  String? publishedSourceSha256;
+@override@JsonKey(name: 'current_script_profile') final  String? currentScriptProfile;
+@override@JsonKey(name: 'published_script_profile') final  String? publishedScriptProfile;
+@override@JsonKey(name: 'last_note_at') final  DateTime? lastNoteAt;
 @override@JsonKey(name: 'revoked_at') final  DateTime? revokedAt;
 @override@JsonKey(name: 'title') final  String? title;
 @override@JsonKey(name: 'description') final  String? description;
@@ -7600,16 +10612,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _PackDocument&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.createdByKind, createdByKind) || other.createdByKind == createdByKind)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.content, content) || other.content == content)&&(identical(other.format, format) || other.format == format)&&(identical(other.converterV, converterV) || other.converterV == converterV)&&(identical(other.version, version) || other.version == version)&&(identical(other.currentVer, currentVer) || other.currentVer == currentVer)&&(identical(other.currentVersionAt, currentVersionAt) || other.currentVersionAt == currentVersionAt)&&(identical(other.createdById, createdById) || other.createdById == createdById)&&(identical(other.createdByName, createdByName) || other.createdByName == createdByName)&&(identical(other.currentAuthorKind, currentAuthorKind) || other.currentAuthorKind == currentAuthorKind)&&(identical(other.currentAuthorId, currentAuthorId) || other.currentAuthorId == currentAuthorId)&&(identical(other.currentAuthorName, currentAuthorName) || other.currentAuthorName == currentAuthorName)&&(identical(other.currentAuthorClientId, currentAuthorClientId) || other.currentAuthorClientId == currentAuthorClientId)&&(identical(other.currentSize, currentSize) || other.currentSize == currentSize)&&(identical(other.currentSourceSha256, currentSourceSha256) || other.currentSourceSha256 == currentSourceSha256)&&(identical(other.publishedVer, publishedVer) || other.publishedVer == publishedVer)&&(identical(other.publishedSourceSha256, publishedSourceSha256) || other.publishedSourceSha256 == publishedSourceSha256)&&(identical(other.revokedAt, revokedAt) || other.revokedAt == revokedAt)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy)&&(identical(other.score, score) || other.score == score)&&(identical(other.matchedField, matchedField) || other.matchedField == matchedField)&&(identical(other.snippet, snippet) || other.snippet == snippet)&&(identical(other.tier, tier) || other.tier == tier)&&(identical(other.hint, hint) || other.hint == hint));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _PackDocument&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.createdByKind, createdByKind) || other.createdByKind == createdByKind)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.content, content) || other.content == content)&&(identical(other.format, format) || other.format == format)&&(identical(other.converterV, converterV) || other.converterV == converterV)&&(identical(other.version, version) || other.version == version)&&(identical(other.currentVer, currentVer) || other.currentVer == currentVer)&&(identical(other.currentVersionAt, currentVersionAt) || other.currentVersionAt == currentVersionAt)&&(identical(other.createdById, createdById) || other.createdById == createdById)&&(identical(other.createdByName, createdByName) || other.createdByName == createdByName)&&(identical(other.currentAuthorKind, currentAuthorKind) || other.currentAuthorKind == currentAuthorKind)&&(identical(other.currentAuthorId, currentAuthorId) || other.currentAuthorId == currentAuthorId)&&(identical(other.currentAuthorName, currentAuthorName) || other.currentAuthorName == currentAuthorName)&&(identical(other.currentAuthorClientId, currentAuthorClientId) || other.currentAuthorClientId == currentAuthorClientId)&&(identical(other.currentSize, currentSize) || other.currentSize == currentSize)&&(identical(other.currentSourceSha256, currentSourceSha256) || other.currentSourceSha256 == currentSourceSha256)&&(identical(other.publishedVer, publishedVer) || other.publishedVer == publishedVer)&&(identical(other.publishedSourceSha256, publishedSourceSha256) || other.publishedSourceSha256 == publishedSourceSha256)&&(identical(other.currentScriptProfile, currentScriptProfile) || other.currentScriptProfile == currentScriptProfile)&&(identical(other.publishedScriptProfile, publishedScriptProfile) || other.publishedScriptProfile == publishedScriptProfile)&&(identical(other.lastNoteAt, lastNoteAt) || other.lastNoteAt == lastNoteAt)&&(identical(other.revokedAt, revokedAt) || other.revokedAt == revokedAt)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy)&&(identical(other.score, score) || other.score == score)&&(identical(other.matchedField, matchedField) || other.matchedField == matchedField)&&(identical(other.snippet, snippet) || other.snippet == snippet)&&(identical(other.tier, tier) || other.tier == tier)&&(identical(other.hint, hint) || other.hint == hint));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,publicId,createdAt,updatedAt,createdByKind,const DeepCollectionEquality().hash(_tags),status,visibility,content,format,converterV,version,currentVer,currentVersionAt,createdById,createdByName,currentAuthorKind,currentAuthorId,currentAuthorName,currentAuthorClientId,currentSize,currentSourceSha256,publishedVer,publishedSourceSha256,revokedAt,title,description,slug,supersededBy,score,matchedField,snippet,tier,hint]);
+int get hashCode => Object.hashAll([runtimeType,publicId,createdAt,updatedAt,createdByKind,openNotesForAgent,openNotesForOperator,const DeepCollectionEquality().hash(_tags),status,visibility,content,format,converterV,version,currentVer,currentVersionAt,createdById,createdByName,currentAuthorKind,currentAuthorId,currentAuthorName,currentAuthorClientId,currentSize,currentSourceSha256,publishedVer,publishedSourceSha256,currentScriptProfile,publishedScriptProfile,lastNoteAt,revokedAt,title,description,slug,supersededBy,score,matchedField,snippet,tier,hint]);
 
 @override
 String toString() {
-  return 'PackDocument(publicId: $publicId, createdAt: $createdAt, updatedAt: $updatedAt, createdByKind: $createdByKind, tags: $tags, status: $status, visibility: $visibility, content: $content, format: $format, converterV: $converterV, version: $version, currentVer: $currentVer, currentVersionAt: $currentVersionAt, createdById: $createdById, createdByName: $createdByName, currentAuthorKind: $currentAuthorKind, currentAuthorId: $currentAuthorId, currentAuthorName: $currentAuthorName, currentAuthorClientId: $currentAuthorClientId, currentSize: $currentSize, currentSourceSha256: $currentSourceSha256, publishedVer: $publishedVer, publishedSourceSha256: $publishedSourceSha256, revokedAt: $revokedAt, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy, score: $score, matchedField: $matchedField, snippet: $snippet, tier: $tier, hint: $hint)';
+  return 'PackDocument(publicId: $publicId, createdAt: $createdAt, updatedAt: $updatedAt, createdByKind: $createdByKind, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, tags: $tags, status: $status, visibility: $visibility, content: $content, format: $format, converterV: $converterV, version: $version, currentVer: $currentVer, currentVersionAt: $currentVersionAt, createdById: $createdById, createdByName: $createdByName, currentAuthorKind: $currentAuthorKind, currentAuthorId: $currentAuthorId, currentAuthorName: $currentAuthorName, currentAuthorClientId: $currentAuthorClientId, currentSize: $currentSize, currentSourceSha256: $currentSourceSha256, publishedVer: $publishedVer, publishedSourceSha256: $publishedSourceSha256, currentScriptProfile: $currentScriptProfile, publishedScriptProfile: $publishedScriptProfile, lastNoteAt: $lastNoteAt, revokedAt: $revokedAt, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy, score: $score, matchedField: $matchedField, snippet: $snippet, tier: $tier, hint: $hint)';
 }
 
 
@@ -7620,7 +10632,7 @@ abstract mixin class _$PackDocumentCopyWith<$Res> implements $PackDocumentCopyWi
   factory _$PackDocumentCopyWith(_PackDocument value, $Res Function(_PackDocument) _then) = __$PackDocumentCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'updated_at') DateTime updatedAt,@JsonKey(name: 'created_by_kind') String createdByKind,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'content') String content,@JsonKey(name: 'format') String format,@JsonKey(name: 'converter_v') String converterV,@JsonKey(name: 'version') int version,@JsonKey(name: 'current_ver') int? currentVer,@JsonKey(name: 'current_version_at') DateTime? currentVersionAt,@JsonKey(name: 'created_by_id') String? createdById,@JsonKey(name: 'created_by_name') String? createdByName,@JsonKey(name: 'current_author_kind') String? currentAuthorKind,@JsonKey(name: 'current_author_id') String? currentAuthorId,@JsonKey(name: 'current_author_name') String? currentAuthorName,@JsonKey(name: 'current_author_client_id') String? currentAuthorClientId,@JsonKey(name: 'current_size') int? currentSize,@JsonKey(name: 'current_source_sha256') String? currentSourceSha256,@JsonKey(name: 'published_ver') int? publishedVer,@JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,@JsonKey(name: 'revoked_at') DateTime? revokedAt,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy,@JsonKey(name: 'score') double? score,@JsonKey(name: 'matched_field') String? matchedField,@JsonKey(name: 'snippet') String? snippet,@JsonKey(name: 'tier') String? tier,@JsonKey(name: 'hint') String? hint
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'updated_at') DateTime updatedAt,@JsonKey(name: 'created_by_kind') String createdByKind,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'content') String content,@JsonKey(name: 'format') String format,@JsonKey(name: 'converter_v') String converterV,@JsonKey(name: 'version') int version,@JsonKey(name: 'current_ver') int? currentVer,@JsonKey(name: 'current_version_at') DateTime? currentVersionAt,@JsonKey(name: 'created_by_id') String? createdById,@JsonKey(name: 'created_by_name') String? createdByName,@JsonKey(name: 'current_author_kind') String? currentAuthorKind,@JsonKey(name: 'current_author_id') String? currentAuthorId,@JsonKey(name: 'current_author_name') String? currentAuthorName,@JsonKey(name: 'current_author_client_id') String? currentAuthorClientId,@JsonKey(name: 'current_size') int? currentSize,@JsonKey(name: 'current_source_sha256') String? currentSourceSha256,@JsonKey(name: 'published_ver') int? publishedVer,@JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,@JsonKey(name: 'current_script_profile') String? currentScriptProfile,@JsonKey(name: 'published_script_profile') String? publishedScriptProfile,@JsonKey(name: 'last_note_at') DateTime? lastNoteAt,@JsonKey(name: 'revoked_at') DateTime? revokedAt,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy,@JsonKey(name: 'score') double? score,@JsonKey(name: 'matched_field') String? matchedField,@JsonKey(name: 'snippet') String? snippet,@JsonKey(name: 'tier') String? tier,@JsonKey(name: 'hint') String? hint
 });
 
 
@@ -7637,13 +10649,15 @@ class __$PackDocumentCopyWithImpl<$Res>
 
 /// Create a copy of PackDocument
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? createdAt = null,Object? updatedAt = null,Object? createdByKind = null,Object? tags = null,Object? status = null,Object? visibility = null,Object? content = null,Object? format = null,Object? converterV = null,Object? version = null,Object? currentVer = freezed,Object? currentVersionAt = freezed,Object? createdById = freezed,Object? createdByName = freezed,Object? currentAuthorKind = freezed,Object? currentAuthorId = freezed,Object? currentAuthorName = freezed,Object? currentAuthorClientId = freezed,Object? currentSize = freezed,Object? currentSourceSha256 = freezed,Object? publishedVer = freezed,Object? publishedSourceSha256 = freezed,Object? revokedAt = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,Object? score = freezed,Object? matchedField = freezed,Object? snippet = freezed,Object? tier = freezed,Object? hint = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? createdAt = null,Object? updatedAt = null,Object? createdByKind = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? tags = null,Object? status = null,Object? visibility = null,Object? content = null,Object? format = null,Object? converterV = null,Object? version = null,Object? currentVer = freezed,Object? currentVersionAt = freezed,Object? createdById = freezed,Object? createdByName = freezed,Object? currentAuthorKind = freezed,Object? currentAuthorId = freezed,Object? currentAuthorName = freezed,Object? currentAuthorClientId = freezed,Object? currentSize = freezed,Object? currentSourceSha256 = freezed,Object? publishedVer = freezed,Object? publishedSourceSha256 = freezed,Object? currentScriptProfile = freezed,Object? publishedScriptProfile = freezed,Object? lastNoteAt = freezed,Object? revokedAt = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,Object? score = freezed,Object? matchedField = freezed,Object? snippet = freezed,Object? tier = freezed,Object? hint = freezed,}) {
   return _then(_PackDocument(
 publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,updatedAt: null == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
 as DateTime,createdByKind: null == createdByKind ? _self.createdByKind : createdByKind // ignore: cast_nullable_to_non_nullable
-as String,tags: null == tags ? _self._tags : tags // ignore: cast_nullable_to_non_nullable
+as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
+as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
+as int,tags: null == tags ? _self._tags : tags // ignore: cast_nullable_to_non_nullable
 as List<String>,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as String,visibility: null == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
 as String,content: null == content ? _self.content : content // ignore: cast_nullable_to_non_nullable
@@ -7662,7 +10676,10 @@ as String?,currentSize: freezed == currentSize ? _self.currentSize : currentSize
 as int?,currentSourceSha256: freezed == currentSourceSha256 ? _self.currentSourceSha256 : currentSourceSha256 // ignore: cast_nullable_to_non_nullable
 as String?,publishedVer: freezed == publishedVer ? _self.publishedVer : publishedVer // ignore: cast_nullable_to_non_nullable
 as int?,publishedSourceSha256: freezed == publishedSourceSha256 ? _self.publishedSourceSha256 : publishedSourceSha256 // ignore: cast_nullable_to_non_nullable
-as String?,revokedAt: freezed == revokedAt ? _self.revokedAt : revokedAt // ignore: cast_nullable_to_non_nullable
+as String?,currentScriptProfile: freezed == currentScriptProfile ? _self.currentScriptProfile : currentScriptProfile // ignore: cast_nullable_to_non_nullable
+as String?,publishedScriptProfile: freezed == publishedScriptProfile ? _self.publishedScriptProfile : publishedScriptProfile // ignore: cast_nullable_to_non_nullable
+as String?,lastNoteAt: freezed == lastNoteAt ? _self.lastNoteAt : lastNoteAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,revokedAt: freezed == revokedAt ? _self.revokedAt : revokedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String?,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String?,slug: freezed == slug ? _self.slug : slug // ignore: cast_nullable_to_non_nullable
@@ -9376,9 +12393,287 @@ as int,
 
 
 /// @nodoc
+mixin _$PruneOAuthClientsResponse {
+
+@JsonKey(name: 'mode') String get mode;@JsonKey(name: 'dry_run') bool get dryRun;@JsonKey(name: 'matched') int get matched;@JsonKey(name: 'deleted') int get deleted;@JsonKey(name: 'grants_purged') int get grantsPurged;@JsonKey(name: 'tokens_purged') int get tokensPurged;
+/// Create a copy of PruneOAuthClientsResponse
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$PruneOAuthClientsResponseCopyWith<PruneOAuthClientsResponse> get copyWith => _$PruneOAuthClientsResponseCopyWithImpl<PruneOAuthClientsResponse>(this as PruneOAuthClientsResponse, _$identity);
+
+  /// Serializes this PruneOAuthClientsResponse to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is PruneOAuthClientsResponse&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.dryRun, dryRun) || other.dryRun == dryRun)&&(identical(other.matched, matched) || other.matched == matched)&&(identical(other.deleted, deleted) || other.deleted == deleted)&&(identical(other.grantsPurged, grantsPurged) || other.grantsPurged == grantsPurged)&&(identical(other.tokensPurged, tokensPurged) || other.tokensPurged == tokensPurged));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,mode,dryRun,matched,deleted,grantsPurged,tokensPurged);
+
+@override
+String toString() {
+  return 'PruneOAuthClientsResponse(mode: $mode, dryRun: $dryRun, matched: $matched, deleted: $deleted, grantsPurged: $grantsPurged, tokensPurged: $tokensPurged)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $PruneOAuthClientsResponseCopyWith<$Res>  {
+  factory $PruneOAuthClientsResponseCopyWith(PruneOAuthClientsResponse value, $Res Function(PruneOAuthClientsResponse) _then) = _$PruneOAuthClientsResponseCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'mode') String mode,@JsonKey(name: 'dry_run') bool dryRun,@JsonKey(name: 'matched') int matched,@JsonKey(name: 'deleted') int deleted,@JsonKey(name: 'grants_purged') int grantsPurged,@JsonKey(name: 'tokens_purged') int tokensPurged
+});
+
+
+
+
+}
+/// @nodoc
+class _$PruneOAuthClientsResponseCopyWithImpl<$Res>
+    implements $PruneOAuthClientsResponseCopyWith<$Res> {
+  _$PruneOAuthClientsResponseCopyWithImpl(this._self, this._then);
+
+  final PruneOAuthClientsResponse _self;
+  final $Res Function(PruneOAuthClientsResponse) _then;
+
+/// Create a copy of PruneOAuthClientsResponse
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? mode = null,Object? dryRun = null,Object? matched = null,Object? deleted = null,Object? grantsPurged = null,Object? tokensPurged = null,}) {
+  return _then(_self.copyWith(
+mode: null == mode ? _self.mode : mode // ignore: cast_nullable_to_non_nullable
+as String,dryRun: null == dryRun ? _self.dryRun : dryRun // ignore: cast_nullable_to_non_nullable
+as bool,matched: null == matched ? _self.matched : matched // ignore: cast_nullable_to_non_nullable
+as int,deleted: null == deleted ? _self.deleted : deleted // ignore: cast_nullable_to_non_nullable
+as int,grantsPurged: null == grantsPurged ? _self.grantsPurged : grantsPurged // ignore: cast_nullable_to_non_nullable
+as int,tokensPurged: null == tokensPurged ? _self.tokensPurged : tokensPurged // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [PruneOAuthClientsResponse].
+extension PruneOAuthClientsResponsePatterns on PruneOAuthClientsResponse {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _PruneOAuthClientsResponse value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _PruneOAuthClientsResponse() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _PruneOAuthClientsResponse value)  $default,){
+final _that = this;
+switch (_that) {
+case _PruneOAuthClientsResponse():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _PruneOAuthClientsResponse value)?  $default,){
+final _that = this;
+switch (_that) {
+case _PruneOAuthClientsResponse() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'mode')  String mode, @JsonKey(name: 'dry_run')  bool dryRun, @JsonKey(name: 'matched')  int matched, @JsonKey(name: 'deleted')  int deleted, @JsonKey(name: 'grants_purged')  int grantsPurged, @JsonKey(name: 'tokens_purged')  int tokensPurged)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _PruneOAuthClientsResponse() when $default != null:
+return $default(_that.mode,_that.dryRun,_that.matched,_that.deleted,_that.grantsPurged,_that.tokensPurged);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'mode')  String mode, @JsonKey(name: 'dry_run')  bool dryRun, @JsonKey(name: 'matched')  int matched, @JsonKey(name: 'deleted')  int deleted, @JsonKey(name: 'grants_purged')  int grantsPurged, @JsonKey(name: 'tokens_purged')  int tokensPurged)  $default,) {final _that = this;
+switch (_that) {
+case _PruneOAuthClientsResponse():
+return $default(_that.mode,_that.dryRun,_that.matched,_that.deleted,_that.grantsPurged,_that.tokensPurged);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'mode')  String mode, @JsonKey(name: 'dry_run')  bool dryRun, @JsonKey(name: 'matched')  int matched, @JsonKey(name: 'deleted')  int deleted, @JsonKey(name: 'grants_purged')  int grantsPurged, @JsonKey(name: 'tokens_purged')  int tokensPurged)?  $default,) {final _that = this;
+switch (_that) {
+case _PruneOAuthClientsResponse() when $default != null:
+return $default(_that.mode,_that.dryRun,_that.matched,_that.deleted,_that.grantsPurged,_that.tokensPurged);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _PruneOAuthClientsResponse implements PruneOAuthClientsResponse {
+  const _PruneOAuthClientsResponse({@JsonKey(name: 'mode') required this.mode, @JsonKey(name: 'dry_run') required this.dryRun, @JsonKey(name: 'matched') required this.matched, @JsonKey(name: 'deleted') required this.deleted, @JsonKey(name: 'grants_purged') required this.grantsPurged, @JsonKey(name: 'tokens_purged') required this.tokensPurged});
+  factory _PruneOAuthClientsResponse.fromJson(Map<String, dynamic> json) => _$PruneOAuthClientsResponseFromJson(json);
+
+@override@JsonKey(name: 'mode') final  String mode;
+@override@JsonKey(name: 'dry_run') final  bool dryRun;
+@override@JsonKey(name: 'matched') final  int matched;
+@override@JsonKey(name: 'deleted') final  int deleted;
+@override@JsonKey(name: 'grants_purged') final  int grantsPurged;
+@override@JsonKey(name: 'tokens_purged') final  int tokensPurged;
+
+/// Create a copy of PruneOAuthClientsResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$PruneOAuthClientsResponseCopyWith<_PruneOAuthClientsResponse> get copyWith => __$PruneOAuthClientsResponseCopyWithImpl<_PruneOAuthClientsResponse>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$PruneOAuthClientsResponseToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _PruneOAuthClientsResponse&&(identical(other.mode, mode) || other.mode == mode)&&(identical(other.dryRun, dryRun) || other.dryRun == dryRun)&&(identical(other.matched, matched) || other.matched == matched)&&(identical(other.deleted, deleted) || other.deleted == deleted)&&(identical(other.grantsPurged, grantsPurged) || other.grantsPurged == grantsPurged)&&(identical(other.tokensPurged, tokensPurged) || other.tokensPurged == tokensPurged));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,mode,dryRun,matched,deleted,grantsPurged,tokensPurged);
+
+@override
+String toString() {
+  return 'PruneOAuthClientsResponse(mode: $mode, dryRun: $dryRun, matched: $matched, deleted: $deleted, grantsPurged: $grantsPurged, tokensPurged: $tokensPurged)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$PruneOAuthClientsResponseCopyWith<$Res> implements $PruneOAuthClientsResponseCopyWith<$Res> {
+  factory _$PruneOAuthClientsResponseCopyWith(_PruneOAuthClientsResponse value, $Res Function(_PruneOAuthClientsResponse) _then) = __$PruneOAuthClientsResponseCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'mode') String mode,@JsonKey(name: 'dry_run') bool dryRun,@JsonKey(name: 'matched') int matched,@JsonKey(name: 'deleted') int deleted,@JsonKey(name: 'grants_purged') int grantsPurged,@JsonKey(name: 'tokens_purged') int tokensPurged
+});
+
+
+
+
+}
+/// @nodoc
+class __$PruneOAuthClientsResponseCopyWithImpl<$Res>
+    implements _$PruneOAuthClientsResponseCopyWith<$Res> {
+  __$PruneOAuthClientsResponseCopyWithImpl(this._self, this._then);
+
+  final _PruneOAuthClientsResponse _self;
+  final $Res Function(_PruneOAuthClientsResponse) _then;
+
+/// Create a copy of PruneOAuthClientsResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? mode = null,Object? dryRun = null,Object? matched = null,Object? deleted = null,Object? grantsPurged = null,Object? tokensPurged = null,}) {
+  return _then(_PruneOAuthClientsResponse(
+mode: null == mode ? _self.mode : mode // ignore: cast_nullable_to_non_nullable
+as String,dryRun: null == dryRun ? _self.dryRun : dryRun // ignore: cast_nullable_to_non_nullable
+as bool,matched: null == matched ? _self.matched : matched // ignore: cast_nullable_to_non_nullable
+as int,deleted: null == deleted ? _self.deleted : deleted // ignore: cast_nullable_to_non_nullable
+as int,grantsPurged: null == grantsPurged ? _self.grantsPurged : grantsPurged // ignore: cast_nullable_to_non_nullable
+as int,tokensPurged: null == tokensPurged ? _self.tokensPurged : tokensPurged // ignore: cast_nullable_to_non_nullable
+as int,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$ReadSourceResponse {
 
-@JsonKey(name: 'source') String get source;@JsonKey(name: 'source_format') String get sourceFormat;@JsonKey(name: 'version_no') int get versionNo;@JsonKey(name: 'sanitizer_v') String get sanitizerV;@JsonKey(name: 'stripped') List<String> get stripped;@JsonKey(name: 'will_not_render') List<String> get willNotRender;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'status') String get status;@JsonKey(name: 'unsanitized') bool get unsanitized;@JsonKey(name: 'source_sha256') String? get sourceSha256;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'slug') String? get slug;@JsonKey(name: 'superseded_by') String? get supersededBy;
+@JsonKey(name: 'source') String get source;@JsonKey(name: 'source_format') String get sourceFormat;@JsonKey(name: 'script_profile') String get scriptProfile;@JsonKey(name: 'version_no') int get versionNo;@JsonKey(name: 'sanitizer_v') String get sanitizerV;@JsonKey(name: 'stripped') List<String> get stripped;@JsonKey(name: 'will_not_render') List<String> get willNotRender;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'status') String get status;@JsonKey(name: 'unsanitized') bool get unsanitized;@JsonKey(name: 'source_sha256') String? get sourceSha256;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'slug') String? get slug;@JsonKey(name: 'superseded_by') String? get supersededBy;
 /// Create a copy of ReadSourceResponse
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -9391,16 +12686,16 @@ $ReadSourceResponseCopyWith<ReadSourceResponse> get copyWith => _$ReadSourceResp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ReadSourceResponse&&(identical(other.source, source) || other.source == source)&&(identical(other.sourceFormat, sourceFormat) || other.sourceFormat == sourceFormat)&&(identical(other.versionNo, versionNo) || other.versionNo == versionNo)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&const DeepCollectionEquality().equals(other.stripped, stripped)&&const DeepCollectionEquality().equals(other.willNotRender, willNotRender)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.unsanitized, unsanitized) || other.unsanitized == unsanitized)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ReadSourceResponse&&(identical(other.source, source) || other.source == source)&&(identical(other.sourceFormat, sourceFormat) || other.sourceFormat == sourceFormat)&&(identical(other.scriptProfile, scriptProfile) || other.scriptProfile == scriptProfile)&&(identical(other.versionNo, versionNo) || other.versionNo == versionNo)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&const DeepCollectionEquality().equals(other.stripped, stripped)&&const DeepCollectionEquality().equals(other.willNotRender, willNotRender)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.unsanitized, unsanitized) || other.unsanitized == unsanitized)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,source,sourceFormat,versionNo,sanitizerV,const DeepCollectionEquality().hash(stripped),const DeepCollectionEquality().hash(willNotRender),const DeepCollectionEquality().hash(tags),status,unsanitized,sourceSha256,title,description,slug,supersededBy);
+int get hashCode => Object.hash(runtimeType,source,sourceFormat,scriptProfile,versionNo,sanitizerV,const DeepCollectionEquality().hash(stripped),const DeepCollectionEquality().hash(willNotRender),const DeepCollectionEquality().hash(tags),status,unsanitized,sourceSha256,title,description,slug,supersededBy);
 
 @override
 String toString() {
-  return 'ReadSourceResponse(source: $source, sourceFormat: $sourceFormat, versionNo: $versionNo, sanitizerV: $sanitizerV, stripped: $stripped, willNotRender: $willNotRender, tags: $tags, status: $status, unsanitized: $unsanitized, sourceSha256: $sourceSha256, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
+  return 'ReadSourceResponse(source: $source, sourceFormat: $sourceFormat, scriptProfile: $scriptProfile, versionNo: $versionNo, sanitizerV: $sanitizerV, stripped: $stripped, willNotRender: $willNotRender, tags: $tags, status: $status, unsanitized: $unsanitized, sourceSha256: $sourceSha256, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
 }
 
 
@@ -9411,7 +12706,7 @@ abstract mixin class $ReadSourceResponseCopyWith<$Res>  {
   factory $ReadSourceResponseCopyWith(ReadSourceResponse value, $Res Function(ReadSourceResponse) _then) = _$ReadSourceResponseCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'source') String source,@JsonKey(name: 'source_format') String sourceFormat,@JsonKey(name: 'version_no') int versionNo,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'stripped') List<String> stripped,@JsonKey(name: 'will_not_render') List<String> willNotRender,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'unsanitized') bool unsanitized,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
+@JsonKey(name: 'source') String source,@JsonKey(name: 'source_format') String sourceFormat,@JsonKey(name: 'script_profile') String scriptProfile,@JsonKey(name: 'version_no') int versionNo,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'stripped') List<String> stripped,@JsonKey(name: 'will_not_render') List<String> willNotRender,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'unsanitized') bool unsanitized,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
 });
 
 
@@ -9428,10 +12723,11 @@ class _$ReadSourceResponseCopyWithImpl<$Res>
 
 /// Create a copy of ReadSourceResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? source = null,Object? sourceFormat = null,Object? versionNo = null,Object? sanitizerV = null,Object? stripped = null,Object? willNotRender = null,Object? tags = null,Object? status = null,Object? unsanitized = null,Object? sourceSha256 = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? source = null,Object? sourceFormat = null,Object? scriptProfile = null,Object? versionNo = null,Object? sanitizerV = null,Object? stripped = null,Object? willNotRender = null,Object? tags = null,Object? status = null,Object? unsanitized = null,Object? sourceSha256 = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
   return _then(_self.copyWith(
 source: null == source ? _self.source : source // ignore: cast_nullable_to_non_nullable
 as String,sourceFormat: null == sourceFormat ? _self.sourceFormat : sourceFormat // ignore: cast_nullable_to_non_nullable
+as String,scriptProfile: null == scriptProfile ? _self.scriptProfile : scriptProfile // ignore: cast_nullable_to_non_nullable
 as String,versionNo: null == versionNo ? _self.versionNo : versionNo // ignore: cast_nullable_to_non_nullable
 as int,sanitizerV: null == sanitizerV ? _self.sanitizerV : sanitizerV // ignore: cast_nullable_to_non_nullable
 as String,stripped: null == stripped ? _self.stripped : stripped // ignore: cast_nullable_to_non_nullable
@@ -9529,10 +12825,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'source')  String source, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'unsanitized')  bool unsanitized, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'source')  String source, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'unsanitized')  bool unsanitized, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ReadSourceResponse() when $default != null:
-return $default(_that.source,_that.sourceFormat,_that.versionNo,_that.sanitizerV,_that.stripped,_that.willNotRender,_that.tags,_that.status,_that.unsanitized,_that.sourceSha256,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
+return $default(_that.source,_that.sourceFormat,_that.scriptProfile,_that.versionNo,_that.sanitizerV,_that.stripped,_that.willNotRender,_that.tags,_that.status,_that.unsanitized,_that.sourceSha256,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
   return orElse();
 
 }
@@ -9550,10 +12846,10 @@ return $default(_that.source,_that.sourceFormat,_that.versionNo,_that.sanitizerV
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'source')  String source, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'unsanitized')  bool unsanitized, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'source')  String source, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'unsanitized')  bool unsanitized, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)  $default,) {final _that = this;
 switch (_that) {
 case _ReadSourceResponse():
-return $default(_that.source,_that.sourceFormat,_that.versionNo,_that.sanitizerV,_that.stripped,_that.willNotRender,_that.tags,_that.status,_that.unsanitized,_that.sourceSha256,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
+return $default(_that.source,_that.sourceFormat,_that.scriptProfile,_that.versionNo,_that.sanitizerV,_that.stripped,_that.willNotRender,_that.tags,_that.status,_that.unsanitized,_that.sourceSha256,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -9570,10 +12866,10 @@ return $default(_that.source,_that.sourceFormat,_that.versionNo,_that.sanitizerV
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'source')  String source, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'unsanitized')  bool unsanitized, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'source')  String source, @JsonKey(name: 'source_format')  String sourceFormat, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'unsanitized')  bool unsanitized, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,) {final _that = this;
 switch (_that) {
 case _ReadSourceResponse() when $default != null:
-return $default(_that.source,_that.sourceFormat,_that.versionNo,_that.sanitizerV,_that.stripped,_that.willNotRender,_that.tags,_that.status,_that.unsanitized,_that.sourceSha256,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
+return $default(_that.source,_that.sourceFormat,_that.scriptProfile,_that.versionNo,_that.sanitizerV,_that.stripped,_that.willNotRender,_that.tags,_that.status,_that.unsanitized,_that.sourceSha256,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
   return null;
 
 }
@@ -9585,11 +12881,12 @@ return $default(_that.source,_that.sourceFormat,_that.versionNo,_that.sanitizerV
 @JsonSerializable()
 
 class _ReadSourceResponse implements ReadSourceResponse {
-  const _ReadSourceResponse({@JsonKey(name: 'source') required this.source, @JsonKey(name: 'source_format') required this.sourceFormat, @JsonKey(name: 'version_no') required this.versionNo, @JsonKey(name: 'sanitizer_v') required this.sanitizerV, @JsonKey(name: 'stripped') required final  List<String> stripped, @JsonKey(name: 'will_not_render') required final  List<String> willNotRender, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'status') required this.status, @JsonKey(name: 'unsanitized') required this.unsanitized, @JsonKey(name: 'source_sha256') this.sourceSha256, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description, @JsonKey(name: 'slug') this.slug, @JsonKey(name: 'superseded_by') this.supersededBy}): _stripped = stripped,_willNotRender = willNotRender,_tags = tags;
+  const _ReadSourceResponse({@JsonKey(name: 'source') required this.source, @JsonKey(name: 'source_format') required this.sourceFormat, @JsonKey(name: 'script_profile') required this.scriptProfile, @JsonKey(name: 'version_no') required this.versionNo, @JsonKey(name: 'sanitizer_v') required this.sanitizerV, @JsonKey(name: 'stripped') required final  List<String> stripped, @JsonKey(name: 'will_not_render') required final  List<String> willNotRender, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'status') required this.status, @JsonKey(name: 'unsanitized') required this.unsanitized, @JsonKey(name: 'source_sha256') this.sourceSha256, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description, @JsonKey(name: 'slug') this.slug, @JsonKey(name: 'superseded_by') this.supersededBy}): _stripped = stripped,_willNotRender = willNotRender,_tags = tags;
   factory _ReadSourceResponse.fromJson(Map<String, dynamic> json) => _$ReadSourceResponseFromJson(json);
 
 @override@JsonKey(name: 'source') final  String source;
 @override@JsonKey(name: 'source_format') final  String sourceFormat;
+@override@JsonKey(name: 'script_profile') final  String scriptProfile;
 @override@JsonKey(name: 'version_no') final  int versionNo;
 @override@JsonKey(name: 'sanitizer_v') final  String sanitizerV;
  final  List<String> _stripped;
@@ -9634,16 +12931,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ReadSourceResponse&&(identical(other.source, source) || other.source == source)&&(identical(other.sourceFormat, sourceFormat) || other.sourceFormat == sourceFormat)&&(identical(other.versionNo, versionNo) || other.versionNo == versionNo)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&const DeepCollectionEquality().equals(other._stripped, _stripped)&&const DeepCollectionEquality().equals(other._willNotRender, _willNotRender)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.unsanitized, unsanitized) || other.unsanitized == unsanitized)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ReadSourceResponse&&(identical(other.source, source) || other.source == source)&&(identical(other.sourceFormat, sourceFormat) || other.sourceFormat == sourceFormat)&&(identical(other.scriptProfile, scriptProfile) || other.scriptProfile == scriptProfile)&&(identical(other.versionNo, versionNo) || other.versionNo == versionNo)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&const DeepCollectionEquality().equals(other._stripped, _stripped)&&const DeepCollectionEquality().equals(other._willNotRender, _willNotRender)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.unsanitized, unsanitized) || other.unsanitized == unsanitized)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,source,sourceFormat,versionNo,sanitizerV,const DeepCollectionEquality().hash(_stripped),const DeepCollectionEquality().hash(_willNotRender),const DeepCollectionEquality().hash(_tags),status,unsanitized,sourceSha256,title,description,slug,supersededBy);
+int get hashCode => Object.hash(runtimeType,source,sourceFormat,scriptProfile,versionNo,sanitizerV,const DeepCollectionEquality().hash(_stripped),const DeepCollectionEquality().hash(_willNotRender),const DeepCollectionEquality().hash(_tags),status,unsanitized,sourceSha256,title,description,slug,supersededBy);
 
 @override
 String toString() {
-  return 'ReadSourceResponse(source: $source, sourceFormat: $sourceFormat, versionNo: $versionNo, sanitizerV: $sanitizerV, stripped: $stripped, willNotRender: $willNotRender, tags: $tags, status: $status, unsanitized: $unsanitized, sourceSha256: $sourceSha256, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
+  return 'ReadSourceResponse(source: $source, sourceFormat: $sourceFormat, scriptProfile: $scriptProfile, versionNo: $versionNo, sanitizerV: $sanitizerV, stripped: $stripped, willNotRender: $willNotRender, tags: $tags, status: $status, unsanitized: $unsanitized, sourceSha256: $sourceSha256, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
 }
 
 
@@ -9654,7 +12951,7 @@ abstract mixin class _$ReadSourceResponseCopyWith<$Res> implements $ReadSourceRe
   factory _$ReadSourceResponseCopyWith(_ReadSourceResponse value, $Res Function(_ReadSourceResponse) _then) = __$ReadSourceResponseCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'source') String source,@JsonKey(name: 'source_format') String sourceFormat,@JsonKey(name: 'version_no') int versionNo,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'stripped') List<String> stripped,@JsonKey(name: 'will_not_render') List<String> willNotRender,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'unsanitized') bool unsanitized,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
+@JsonKey(name: 'source') String source,@JsonKey(name: 'source_format') String sourceFormat,@JsonKey(name: 'script_profile') String scriptProfile,@JsonKey(name: 'version_no') int versionNo,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'stripped') List<String> stripped,@JsonKey(name: 'will_not_render') List<String> willNotRender,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'unsanitized') bool unsanitized,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
 });
 
 
@@ -9671,10 +12968,11 @@ class __$ReadSourceResponseCopyWithImpl<$Res>
 
 /// Create a copy of ReadSourceResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? source = null,Object? sourceFormat = null,Object? versionNo = null,Object? sanitizerV = null,Object? stripped = null,Object? willNotRender = null,Object? tags = null,Object? status = null,Object? unsanitized = null,Object? sourceSha256 = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? source = null,Object? sourceFormat = null,Object? scriptProfile = null,Object? versionNo = null,Object? sanitizerV = null,Object? stripped = null,Object? willNotRender = null,Object? tags = null,Object? status = null,Object? unsanitized = null,Object? sourceSha256 = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
   return _then(_ReadSourceResponse(
 source: null == source ? _self.source : source // ignore: cast_nullable_to_non_nullable
 as String,sourceFormat: null == sourceFormat ? _self.sourceFormat : sourceFormat // ignore: cast_nullable_to_non_nullable
+as String,scriptProfile: null == scriptProfile ? _self.scriptProfile : scriptProfile // ignore: cast_nullable_to_non_nullable
 as String,versionNo: null == versionNo ? _self.versionNo : versionNo // ignore: cast_nullable_to_non_nullable
 as int,sanitizerV: null == sanitizerV ? _self.sanitizerV : sanitizerV // ignore: cast_nullable_to_non_nullable
 as String,stripped: null == stripped ? _self._stripped : stripped // ignore: cast_nullable_to_non_nullable
@@ -9698,7 +12996,7 @@ as String?,
 /// @nodoc
 mixin _$ReadTextResponse {
 
-@JsonKey(name: 'text') String get text;@JsonKey(name: 'version_no') int get versionNo;@JsonKey(name: 'sanitizer_v') String get sanitizerV;@JsonKey(name: 'converter_v') String get converterV;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'status') String get status;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'slug') String? get slug;@JsonKey(name: 'superseded_by') String? get supersededBy;
+@JsonKey(name: 'text') String get text;@JsonKey(name: 'version_no') int get versionNo;@JsonKey(name: 'sanitizer_v') String get sanitizerV;@JsonKey(name: 'converter_v') String get converterV;@JsonKey(name: 'script_profile') String get scriptProfile;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'status') String get status;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'slug') String? get slug;@JsonKey(name: 'superseded_by') String? get supersededBy;
 /// Create a copy of ReadTextResponse
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -9711,16 +13009,16 @@ $ReadTextResponseCopyWith<ReadTextResponse> get copyWith => _$ReadTextResponseCo
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ReadTextResponse&&(identical(other.text, text) || other.text == text)&&(identical(other.versionNo, versionNo) || other.versionNo == versionNo)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.converterV, converterV) || other.converterV == converterV)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ReadTextResponse&&(identical(other.text, text) || other.text == text)&&(identical(other.versionNo, versionNo) || other.versionNo == versionNo)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.converterV, converterV) || other.converterV == converterV)&&(identical(other.scriptProfile, scriptProfile) || other.scriptProfile == scriptProfile)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,text,versionNo,sanitizerV,converterV,const DeepCollectionEquality().hash(tags),status,title,description,slug,supersededBy);
+int get hashCode => Object.hash(runtimeType,text,versionNo,sanitizerV,converterV,scriptProfile,const DeepCollectionEquality().hash(tags),status,title,description,slug,supersededBy);
 
 @override
 String toString() {
-  return 'ReadTextResponse(text: $text, versionNo: $versionNo, sanitizerV: $sanitizerV, converterV: $converterV, tags: $tags, status: $status, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
+  return 'ReadTextResponse(text: $text, versionNo: $versionNo, sanitizerV: $sanitizerV, converterV: $converterV, scriptProfile: $scriptProfile, tags: $tags, status: $status, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
 }
 
 
@@ -9731,7 +13029,7 @@ abstract mixin class $ReadTextResponseCopyWith<$Res>  {
   factory $ReadTextResponseCopyWith(ReadTextResponse value, $Res Function(ReadTextResponse) _then) = _$ReadTextResponseCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'text') String text,@JsonKey(name: 'version_no') int versionNo,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'converter_v') String converterV,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
+@JsonKey(name: 'text') String text,@JsonKey(name: 'version_no') int versionNo,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'converter_v') String converterV,@JsonKey(name: 'script_profile') String scriptProfile,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
 });
 
 
@@ -9748,12 +13046,13 @@ class _$ReadTextResponseCopyWithImpl<$Res>
 
 /// Create a copy of ReadTextResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? text = null,Object? versionNo = null,Object? sanitizerV = null,Object? converterV = null,Object? tags = null,Object? status = null,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? text = null,Object? versionNo = null,Object? sanitizerV = null,Object? converterV = null,Object? scriptProfile = null,Object? tags = null,Object? status = null,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
   return _then(_self.copyWith(
 text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
 as String,versionNo: null == versionNo ? _self.versionNo : versionNo // ignore: cast_nullable_to_non_nullable
 as int,sanitizerV: null == sanitizerV ? _self.sanitizerV : sanitizerV // ignore: cast_nullable_to_non_nullable
 as String,converterV: null == converterV ? _self.converterV : converterV // ignore: cast_nullable_to_non_nullable
+as String,scriptProfile: null == scriptProfile ? _self.scriptProfile : scriptProfile // ignore: cast_nullable_to_non_nullable
 as String,tags: null == tags ? _self.tags : tags // ignore: cast_nullable_to_non_nullable
 as List<String>,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as String,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
@@ -9845,10 +13144,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'text')  String text, @JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'converter_v')  String converterV, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'text')  String text, @JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'converter_v')  String converterV, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ReadTextResponse() when $default != null:
-return $default(_that.text,_that.versionNo,_that.sanitizerV,_that.converterV,_that.tags,_that.status,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
+return $default(_that.text,_that.versionNo,_that.sanitizerV,_that.converterV,_that.scriptProfile,_that.tags,_that.status,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
   return orElse();
 
 }
@@ -9866,10 +13165,10 @@ return $default(_that.text,_that.versionNo,_that.sanitizerV,_that.converterV,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'text')  String text, @JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'converter_v')  String converterV, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'text')  String text, @JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'converter_v')  String converterV, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)  $default,) {final _that = this;
 switch (_that) {
 case _ReadTextResponse():
-return $default(_that.text,_that.versionNo,_that.sanitizerV,_that.converterV,_that.tags,_that.status,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
+return $default(_that.text,_that.versionNo,_that.sanitizerV,_that.converterV,_that.scriptProfile,_that.tags,_that.status,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -9886,10 +13185,10 @@ return $default(_that.text,_that.versionNo,_that.sanitizerV,_that.converterV,_th
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'text')  String text, @JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'converter_v')  String converterV, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'text')  String text, @JsonKey(name: 'version_no')  int versionNo, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'converter_v')  String converterV, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,) {final _that = this;
 switch (_that) {
 case _ReadTextResponse() when $default != null:
-return $default(_that.text,_that.versionNo,_that.sanitizerV,_that.converterV,_that.tags,_that.status,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
+return $default(_that.text,_that.versionNo,_that.sanitizerV,_that.converterV,_that.scriptProfile,_that.tags,_that.status,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
   return null;
 
 }
@@ -9901,13 +13200,14 @@ return $default(_that.text,_that.versionNo,_that.sanitizerV,_that.converterV,_th
 @JsonSerializable()
 
 class _ReadTextResponse implements ReadTextResponse {
-  const _ReadTextResponse({@JsonKey(name: 'text') required this.text, @JsonKey(name: 'version_no') required this.versionNo, @JsonKey(name: 'sanitizer_v') required this.sanitizerV, @JsonKey(name: 'converter_v') required this.converterV, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'status') required this.status, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description, @JsonKey(name: 'slug') this.slug, @JsonKey(name: 'superseded_by') this.supersededBy}): _tags = tags;
+  const _ReadTextResponse({@JsonKey(name: 'text') required this.text, @JsonKey(name: 'version_no') required this.versionNo, @JsonKey(name: 'sanitizer_v') required this.sanitizerV, @JsonKey(name: 'converter_v') required this.converterV, @JsonKey(name: 'script_profile') required this.scriptProfile, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'status') required this.status, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description, @JsonKey(name: 'slug') this.slug, @JsonKey(name: 'superseded_by') this.supersededBy}): _tags = tags;
   factory _ReadTextResponse.fromJson(Map<String, dynamic> json) => _$ReadTextResponseFromJson(json);
 
 @override@JsonKey(name: 'text') final  String text;
 @override@JsonKey(name: 'version_no') final  int versionNo;
 @override@JsonKey(name: 'sanitizer_v') final  String sanitizerV;
 @override@JsonKey(name: 'converter_v') final  String converterV;
+@override@JsonKey(name: 'script_profile') final  String scriptProfile;
  final  List<String> _tags;
 @override@JsonKey(name: 'tags') List<String> get tags {
   if (_tags is EqualUnmodifiableListView) return _tags;
@@ -9934,16 +13234,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ReadTextResponse&&(identical(other.text, text) || other.text == text)&&(identical(other.versionNo, versionNo) || other.versionNo == versionNo)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.converterV, converterV) || other.converterV == converterV)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ReadTextResponse&&(identical(other.text, text) || other.text == text)&&(identical(other.versionNo, versionNo) || other.versionNo == versionNo)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.converterV, converterV) || other.converterV == converterV)&&(identical(other.scriptProfile, scriptProfile) || other.scriptProfile == scriptProfile)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,text,versionNo,sanitizerV,converterV,const DeepCollectionEquality().hash(_tags),status,title,description,slug,supersededBy);
+int get hashCode => Object.hash(runtimeType,text,versionNo,sanitizerV,converterV,scriptProfile,const DeepCollectionEquality().hash(_tags),status,title,description,slug,supersededBy);
 
 @override
 String toString() {
-  return 'ReadTextResponse(text: $text, versionNo: $versionNo, sanitizerV: $sanitizerV, converterV: $converterV, tags: $tags, status: $status, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
+  return 'ReadTextResponse(text: $text, versionNo: $versionNo, sanitizerV: $sanitizerV, converterV: $converterV, scriptProfile: $scriptProfile, tags: $tags, status: $status, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
 }
 
 
@@ -9954,7 +13254,7 @@ abstract mixin class _$ReadTextResponseCopyWith<$Res> implements $ReadTextRespon
   factory _$ReadTextResponseCopyWith(_ReadTextResponse value, $Res Function(_ReadTextResponse) _then) = __$ReadTextResponseCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'text') String text,@JsonKey(name: 'version_no') int versionNo,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'converter_v') String converterV,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
+@JsonKey(name: 'text') String text,@JsonKey(name: 'version_no') int versionNo,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'converter_v') String converterV,@JsonKey(name: 'script_profile') String scriptProfile,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
 });
 
 
@@ -9971,12 +13271,13 @@ class __$ReadTextResponseCopyWithImpl<$Res>
 
 /// Create a copy of ReadTextResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? text = null,Object? versionNo = null,Object? sanitizerV = null,Object? converterV = null,Object? tags = null,Object? status = null,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? text = null,Object? versionNo = null,Object? sanitizerV = null,Object? converterV = null,Object? scriptProfile = null,Object? tags = null,Object? status = null,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
   return _then(_ReadTextResponse(
 text: null == text ? _self.text : text // ignore: cast_nullable_to_non_nullable
 as String,versionNo: null == versionNo ? _self.versionNo : versionNo // ignore: cast_nullable_to_non_nullable
 as int,sanitizerV: null == sanitizerV ? _self.sanitizerV : sanitizerV // ignore: cast_nullable_to_non_nullable
 as String,converterV: null == converterV ? _self.converterV : converterV // ignore: cast_nullable_to_non_nullable
+as String,scriptProfile: null == scriptProfile ? _self.scriptProfile : scriptProfile // ignore: cast_nullable_to_non_nullable
 as String,tags: null == tags ? _self._tags : tags // ignore: cast_nullable_to_non_nullable
 as List<String>,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as String,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
@@ -10519,6 +13820,281 @@ class __$ReleaseSlugTombstoneResponseCopyWithImpl<$Res>
 released: null == released ? _self.released : released // ignore: cast_nullable_to_non_nullable
 as bool,slug: null == slug ? _self.slug : slug // ignore: cast_nullable_to_non_nullable
 as String,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$ResolveNoteResponse {
+
+@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'open_notes_for_agent') int get openNotesForAgent;@JsonKey(name: 'open_notes_for_operator') int get openNotesForOperator;@JsonKey(name: 'note_id') String get noteId;@JsonKey(name: 'resolved_at') DateTime get resolvedAt;
+/// Create a copy of ResolveNoteResponse
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ResolveNoteResponseCopyWith<ResolveNoteResponse> get copyWith => _$ResolveNoteResponseCopyWithImpl<ResolveNoteResponse>(this as ResolveNoteResponse, _$identity);
+
+  /// Serializes this ResolveNoteResponse to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ResolveNoteResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&(identical(other.noteId, noteId) || other.noteId == noteId)&&(identical(other.resolvedAt, resolvedAt) || other.resolvedAt == resolvedAt));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,publicId,openNotesForAgent,openNotesForOperator,noteId,resolvedAt);
+
+@override
+String toString() {
+  return 'ResolveNoteResponse(publicId: $publicId, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, noteId: $noteId, resolvedAt: $resolvedAt)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ResolveNoteResponseCopyWith<$Res>  {
+  factory $ResolveNoteResponseCopyWith(ResolveNoteResponse value, $Res Function(ResolveNoteResponse) _then) = _$ResolveNoteResponseCopyWithImpl;
+@useResult
+$Res call({
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'note_id') String noteId,@JsonKey(name: 'resolved_at') DateTime resolvedAt
+});
+
+
+
+
+}
+/// @nodoc
+class _$ResolveNoteResponseCopyWithImpl<$Res>
+    implements $ResolveNoteResponseCopyWith<$Res> {
+  _$ResolveNoteResponseCopyWithImpl(this._self, this._then);
+
+  final ResolveNoteResponse _self;
+  final $Res Function(ResolveNoteResponse) _then;
+
+/// Create a copy of ResolveNoteResponse
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? noteId = null,Object? resolvedAt = null,}) {
+  return _then(_self.copyWith(
+publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
+as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
+as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
+as int,noteId: null == noteId ? _self.noteId : noteId // ignore: cast_nullable_to_non_nullable
+as String,resolvedAt: null == resolvedAt ? _self.resolvedAt : resolvedAt // ignore: cast_nullable_to_non_nullable
+as DateTime,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [ResolveNoteResponse].
+extension ResolveNoteResponsePatterns on ResolveNoteResponse {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _ResolveNoteResponse value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _ResolveNoteResponse() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _ResolveNoteResponse value)  $default,){
+final _that = this;
+switch (_that) {
+case _ResolveNoteResponse():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _ResolveNoteResponse value)?  $default,){
+final _that = this;
+switch (_that) {
+case _ResolveNoteResponse() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'note_id')  String noteId, @JsonKey(name: 'resolved_at')  DateTime resolvedAt)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _ResolveNoteResponse() when $default != null:
+return $default(_that.publicId,_that.openNotesForAgent,_that.openNotesForOperator,_that.noteId,_that.resolvedAt);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'note_id')  String noteId, @JsonKey(name: 'resolved_at')  DateTime resolvedAt)  $default,) {final _that = this;
+switch (_that) {
+case _ResolveNoteResponse():
+return $default(_that.publicId,_that.openNotesForAgent,_that.openNotesForOperator,_that.noteId,_that.resolvedAt);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'note_id')  String noteId, @JsonKey(name: 'resolved_at')  DateTime resolvedAt)?  $default,) {final _that = this;
+switch (_that) {
+case _ResolveNoteResponse() when $default != null:
+return $default(_that.publicId,_that.openNotesForAgent,_that.openNotesForOperator,_that.noteId,_that.resolvedAt);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _ResolveNoteResponse implements ResolveNoteResponse {
+  const _ResolveNoteResponse({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'open_notes_for_agent') required this.openNotesForAgent, @JsonKey(name: 'open_notes_for_operator') required this.openNotesForOperator, @JsonKey(name: 'note_id') required this.noteId, @JsonKey(name: 'resolved_at') required this.resolvedAt});
+  factory _ResolveNoteResponse.fromJson(Map<String, dynamic> json) => _$ResolveNoteResponseFromJson(json);
+
+@override@JsonKey(name: 'public_id') final  String publicId;
+@override@JsonKey(name: 'open_notes_for_agent') final  int openNotesForAgent;
+@override@JsonKey(name: 'open_notes_for_operator') final  int openNotesForOperator;
+@override@JsonKey(name: 'note_id') final  String noteId;
+@override@JsonKey(name: 'resolved_at') final  DateTime resolvedAt;
+
+/// Create a copy of ResolveNoteResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$ResolveNoteResponseCopyWith<_ResolveNoteResponse> get copyWith => __$ResolveNoteResponseCopyWithImpl<_ResolveNoteResponse>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$ResolveNoteResponseToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ResolveNoteResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&(identical(other.noteId, noteId) || other.noteId == noteId)&&(identical(other.resolvedAt, resolvedAt) || other.resolvedAt == resolvedAt));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode => Object.hash(runtimeType,publicId,openNotesForAgent,openNotesForOperator,noteId,resolvedAt);
+
+@override
+String toString() {
+  return 'ResolveNoteResponse(publicId: $publicId, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, noteId: $noteId, resolvedAt: $resolvedAt)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$ResolveNoteResponseCopyWith<$Res> implements $ResolveNoteResponseCopyWith<$Res> {
+  factory _$ResolveNoteResponseCopyWith(_ResolveNoteResponse value, $Res Function(_ResolveNoteResponse) _then) = __$ResolveNoteResponseCopyWithImpl;
+@override @useResult
+$Res call({
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'note_id') String noteId,@JsonKey(name: 'resolved_at') DateTime resolvedAt
+});
+
+
+
+
+}
+/// @nodoc
+class __$ResolveNoteResponseCopyWithImpl<$Res>
+    implements _$ResolveNoteResponseCopyWith<$Res> {
+  __$ResolveNoteResponseCopyWithImpl(this._self, this._then);
+
+  final _ResolveNoteResponse _self;
+  final $Res Function(_ResolveNoteResponse) _then;
+
+/// Create a copy of ResolveNoteResponse
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? noteId = null,Object? resolvedAt = null,}) {
+  return _then(_ResolveNoteResponse(
+publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
+as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
+as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
+as int,noteId: null == noteId ? _self.noteId : noteId // ignore: cast_nullable_to_non_nullable
+as String,resolvedAt: null == resolvedAt ? _self.resolvedAt : resolvedAt // ignore: cast_nullable_to_non_nullable
+as DateTime,
   ));
 }
 
@@ -11410,7 +14986,7 @@ as int,
 /// @nodoc
 mixin _$RestoreResponse {
 
-@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'url') String get url;@JsonKey(name: 'version') int get version;@JsonKey(name: 'unchanged') bool get unchanged;@JsonKey(name: 'size_bytes') int get sizeBytes;@JsonKey(name: 'sanitizer_v') String get sanitizerV;@JsonKey(name: 'modified') bool get modified;@JsonKey(name: 'stripped') List<String> get stripped;@JsonKey(name: 'will_not_render') List<String> get willNotRender;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'restored_from') int get restoredFrom;@JsonKey(name: 'source_sha256') String? get sourceSha256;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'slug') String? get slug;
+@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'url') String get url;@JsonKey(name: 'version') int get version;@JsonKey(name: 'unchanged') bool get unchanged;@JsonKey(name: 'size_bytes') int get sizeBytes;@JsonKey(name: 'sanitizer_v') String get sanitizerV;@JsonKey(name: 'modified') bool get modified;@JsonKey(name: 'stripped') List<String> get stripped;@JsonKey(name: 'will_not_render') List<String> get willNotRender;@JsonKey(name: 'script_profile') String get scriptProfile;@JsonKey(name: 'visibility') String get visibility;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'restored_from') int get restoredFrom;@JsonKey(name: 'source_sha256') String? get sourceSha256;@JsonKey(name: 'published_version') int? get publishedVersion;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'slug') String? get slug;
 /// Create a copy of RestoreResponse
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -11423,16 +14999,16 @@ $RestoreResponseCopyWith<RestoreResponse> get copyWith => _$RestoreResponseCopyW
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is RestoreResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.url, url) || other.url == url)&&(identical(other.version, version) || other.version == version)&&(identical(other.unchanged, unchanged) || other.unchanged == unchanged)&&(identical(other.sizeBytes, sizeBytes) || other.sizeBytes == sizeBytes)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.modified, modified) || other.modified == modified)&&const DeepCollectionEquality().equals(other.stripped, stripped)&&const DeepCollectionEquality().equals(other.willNotRender, willNotRender)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.restoredFrom, restoredFrom) || other.restoredFrom == restoredFrom)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is RestoreResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.url, url) || other.url == url)&&(identical(other.version, version) || other.version == version)&&(identical(other.unchanged, unchanged) || other.unchanged == unchanged)&&(identical(other.sizeBytes, sizeBytes) || other.sizeBytes == sizeBytes)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.modified, modified) || other.modified == modified)&&const DeepCollectionEquality().equals(other.stripped, stripped)&&const DeepCollectionEquality().equals(other.willNotRender, willNotRender)&&(identical(other.scriptProfile, scriptProfile) || other.scriptProfile == scriptProfile)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.restoredFrom, restoredFrom) || other.restoredFrom == restoredFrom)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.publishedVersion, publishedVersion) || other.publishedVersion == publishedVersion)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,publicId,url,version,unchanged,sizeBytes,sanitizerV,modified,const DeepCollectionEquality().hash(stripped),const DeepCollectionEquality().hash(willNotRender),const DeepCollectionEquality().hash(tags),restoredFrom,sourceSha256,title,description,slug);
+int get hashCode => Object.hash(runtimeType,publicId,url,version,unchanged,sizeBytes,sanitizerV,modified,const DeepCollectionEquality().hash(stripped),const DeepCollectionEquality().hash(willNotRender),scriptProfile,visibility,const DeepCollectionEquality().hash(tags),restoredFrom,sourceSha256,publishedVersion,title,description,slug);
 
 @override
 String toString() {
-  return 'RestoreResponse(publicId: $publicId, url: $url, version: $version, unchanged: $unchanged, sizeBytes: $sizeBytes, sanitizerV: $sanitizerV, modified: $modified, stripped: $stripped, willNotRender: $willNotRender, tags: $tags, restoredFrom: $restoredFrom, sourceSha256: $sourceSha256, title: $title, description: $description, slug: $slug)';
+  return 'RestoreResponse(publicId: $publicId, url: $url, version: $version, unchanged: $unchanged, sizeBytes: $sizeBytes, sanitizerV: $sanitizerV, modified: $modified, stripped: $stripped, willNotRender: $willNotRender, scriptProfile: $scriptProfile, visibility: $visibility, tags: $tags, restoredFrom: $restoredFrom, sourceSha256: $sourceSha256, publishedVersion: $publishedVersion, title: $title, description: $description, slug: $slug)';
 }
 
 
@@ -11443,7 +15019,7 @@ abstract mixin class $RestoreResponseCopyWith<$Res>  {
   factory $RestoreResponseCopyWith(RestoreResponse value, $Res Function(RestoreResponse) _then) = _$RestoreResponseCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'url') String url,@JsonKey(name: 'version') int version,@JsonKey(name: 'unchanged') bool unchanged,@JsonKey(name: 'size_bytes') int sizeBytes,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'modified') bool modified,@JsonKey(name: 'stripped') List<String> stripped,@JsonKey(name: 'will_not_render') List<String> willNotRender,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'restored_from') int restoredFrom,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'url') String url,@JsonKey(name: 'version') int version,@JsonKey(name: 'unchanged') bool unchanged,@JsonKey(name: 'size_bytes') int sizeBytes,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'modified') bool modified,@JsonKey(name: 'stripped') List<String> stripped,@JsonKey(name: 'will_not_render') List<String> willNotRender,@JsonKey(name: 'script_profile') String scriptProfile,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'restored_from') int restoredFrom,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'published_version') int? publishedVersion,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug
 });
 
 
@@ -11460,7 +15036,7 @@ class _$RestoreResponseCopyWithImpl<$Res>
 
 /// Create a copy of RestoreResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? url = null,Object? version = null,Object? unchanged = null,Object? sizeBytes = null,Object? sanitizerV = null,Object? modified = null,Object? stripped = null,Object? willNotRender = null,Object? tags = null,Object? restoredFrom = null,Object? sourceSha256 = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? url = null,Object? version = null,Object? unchanged = null,Object? sizeBytes = null,Object? sanitizerV = null,Object? modified = null,Object? stripped = null,Object? willNotRender = null,Object? scriptProfile = null,Object? visibility = null,Object? tags = null,Object? restoredFrom = null,Object? sourceSha256 = freezed,Object? publishedVersion = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,}) {
   return _then(_self.copyWith(
 publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
 as String,url: null == url ? _self.url : url // ignore: cast_nullable_to_non_nullable
@@ -11471,10 +15047,13 @@ as int,sanitizerV: null == sanitizerV ? _self.sanitizerV : sanitizerV // ignore:
 as String,modified: null == modified ? _self.modified : modified // ignore: cast_nullable_to_non_nullable
 as bool,stripped: null == stripped ? _self.stripped : stripped // ignore: cast_nullable_to_non_nullable
 as List<String>,willNotRender: null == willNotRender ? _self.willNotRender : willNotRender // ignore: cast_nullable_to_non_nullable
-as List<String>,tags: null == tags ? _self.tags : tags // ignore: cast_nullable_to_non_nullable
+as List<String>,scriptProfile: null == scriptProfile ? _self.scriptProfile : scriptProfile // ignore: cast_nullable_to_non_nullable
+as String,visibility: null == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
+as String,tags: null == tags ? _self.tags : tags // ignore: cast_nullable_to_non_nullable
 as List<String>,restoredFrom: null == restoredFrom ? _self.restoredFrom : restoredFrom // ignore: cast_nullable_to_non_nullable
 as int,sourceSha256: freezed == sourceSha256 ? _self.sourceSha256 : sourceSha256 // ignore: cast_nullable_to_non_nullable
-as String?,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as String?,publishedVersion: freezed == publishedVersion ? _self.publishedVersion : publishedVersion // ignore: cast_nullable_to_non_nullable
+as int?,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String?,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String?,slug: freezed == slug ? _self.slug : slug // ignore: cast_nullable_to_non_nullable
 as String?,
@@ -11562,10 +15141,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'url')  String url, @JsonKey(name: 'version')  int version, @JsonKey(name: 'unchanged')  bool unchanged, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'modified')  bool modified, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'restored_from')  int restoredFrom, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'url')  String url, @JsonKey(name: 'version')  int version, @JsonKey(name: 'unchanged')  bool unchanged, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'modified')  bool modified, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'restored_from')  int restoredFrom, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'published_version')  int? publishedVersion, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _RestoreResponse() when $default != null:
-return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.sizeBytes,_that.sanitizerV,_that.modified,_that.stripped,_that.willNotRender,_that.tags,_that.restoredFrom,_that.sourceSha256,_that.title,_that.description,_that.slug);case _:
+return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.sizeBytes,_that.sanitizerV,_that.modified,_that.stripped,_that.willNotRender,_that.scriptProfile,_that.visibility,_that.tags,_that.restoredFrom,_that.sourceSha256,_that.publishedVersion,_that.title,_that.description,_that.slug);case _:
   return orElse();
 
 }
@@ -11583,10 +15162,10 @@ return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.siz
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'url')  String url, @JsonKey(name: 'version')  int version, @JsonKey(name: 'unchanged')  bool unchanged, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'modified')  bool modified, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'restored_from')  int restoredFrom, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'url')  String url, @JsonKey(name: 'version')  int version, @JsonKey(name: 'unchanged')  bool unchanged, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'modified')  bool modified, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'restored_from')  int restoredFrom, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'published_version')  int? publishedVersion, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug)  $default,) {final _that = this;
 switch (_that) {
 case _RestoreResponse():
-return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.sizeBytes,_that.sanitizerV,_that.modified,_that.stripped,_that.willNotRender,_that.tags,_that.restoredFrom,_that.sourceSha256,_that.title,_that.description,_that.slug);case _:
+return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.sizeBytes,_that.sanitizerV,_that.modified,_that.stripped,_that.willNotRender,_that.scriptProfile,_that.visibility,_that.tags,_that.restoredFrom,_that.sourceSha256,_that.publishedVersion,_that.title,_that.description,_that.slug);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -11603,10 +15182,10 @@ return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.siz
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'url')  String url, @JsonKey(name: 'version')  int version, @JsonKey(name: 'unchanged')  bool unchanged, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'modified')  bool modified, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'restored_from')  int restoredFrom, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'url')  String url, @JsonKey(name: 'version')  int version, @JsonKey(name: 'unchanged')  bool unchanged, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'modified')  bool modified, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'restored_from')  int restoredFrom, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'published_version')  int? publishedVersion, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug)?  $default,) {final _that = this;
 switch (_that) {
 case _RestoreResponse() when $default != null:
-return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.sizeBytes,_that.sanitizerV,_that.modified,_that.stripped,_that.willNotRender,_that.tags,_that.restoredFrom,_that.sourceSha256,_that.title,_that.description,_that.slug);case _:
+return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.sizeBytes,_that.sanitizerV,_that.modified,_that.stripped,_that.willNotRender,_that.scriptProfile,_that.visibility,_that.tags,_that.restoredFrom,_that.sourceSha256,_that.publishedVersion,_that.title,_that.description,_that.slug);case _:
   return null;
 
 }
@@ -11618,7 +15197,7 @@ return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.siz
 @JsonSerializable()
 
 class _RestoreResponse implements RestoreResponse {
-  const _RestoreResponse({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'url') required this.url, @JsonKey(name: 'version') required this.version, @JsonKey(name: 'unchanged') required this.unchanged, @JsonKey(name: 'size_bytes') required this.sizeBytes, @JsonKey(name: 'sanitizer_v') required this.sanitizerV, @JsonKey(name: 'modified') required this.modified, @JsonKey(name: 'stripped') required final  List<String> stripped, @JsonKey(name: 'will_not_render') required final  List<String> willNotRender, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'restored_from') required this.restoredFrom, @JsonKey(name: 'source_sha256') this.sourceSha256, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description, @JsonKey(name: 'slug') this.slug}): _stripped = stripped,_willNotRender = willNotRender,_tags = tags;
+  const _RestoreResponse({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'url') required this.url, @JsonKey(name: 'version') required this.version, @JsonKey(name: 'unchanged') required this.unchanged, @JsonKey(name: 'size_bytes') required this.sizeBytes, @JsonKey(name: 'sanitizer_v') required this.sanitizerV, @JsonKey(name: 'modified') required this.modified, @JsonKey(name: 'stripped') required final  List<String> stripped, @JsonKey(name: 'will_not_render') required final  List<String> willNotRender, @JsonKey(name: 'script_profile') required this.scriptProfile, @JsonKey(name: 'visibility') required this.visibility, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'restored_from') required this.restoredFrom, @JsonKey(name: 'source_sha256') this.sourceSha256, @JsonKey(name: 'published_version') this.publishedVersion, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description, @JsonKey(name: 'slug') this.slug}): _stripped = stripped,_willNotRender = willNotRender,_tags = tags;
   factory _RestoreResponse.fromJson(Map<String, dynamic> json) => _$RestoreResponseFromJson(json);
 
 @override@JsonKey(name: 'public_id') final  String publicId;
@@ -11642,6 +15221,8 @@ class _RestoreResponse implements RestoreResponse {
   return EqualUnmodifiableListView(_willNotRender);
 }
 
+@override@JsonKey(name: 'script_profile') final  String scriptProfile;
+@override@JsonKey(name: 'visibility') final  String visibility;
  final  List<String> _tags;
 @override@JsonKey(name: 'tags') List<String> get tags {
   if (_tags is EqualUnmodifiableListView) return _tags;
@@ -11651,6 +15232,7 @@ class _RestoreResponse implements RestoreResponse {
 
 @override@JsonKey(name: 'restored_from') final  int restoredFrom;
 @override@JsonKey(name: 'source_sha256') final  String? sourceSha256;
+@override@JsonKey(name: 'published_version') final  int? publishedVersion;
 @override@JsonKey(name: 'title') final  String? title;
 @override@JsonKey(name: 'description') final  String? description;
 @override@JsonKey(name: 'slug') final  String? slug;
@@ -11668,16 +15250,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _RestoreResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.url, url) || other.url == url)&&(identical(other.version, version) || other.version == version)&&(identical(other.unchanged, unchanged) || other.unchanged == unchanged)&&(identical(other.sizeBytes, sizeBytes) || other.sizeBytes == sizeBytes)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.modified, modified) || other.modified == modified)&&const DeepCollectionEquality().equals(other._stripped, _stripped)&&const DeepCollectionEquality().equals(other._willNotRender, _willNotRender)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.restoredFrom, restoredFrom) || other.restoredFrom == restoredFrom)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _RestoreResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.url, url) || other.url == url)&&(identical(other.version, version) || other.version == version)&&(identical(other.unchanged, unchanged) || other.unchanged == unchanged)&&(identical(other.sizeBytes, sizeBytes) || other.sizeBytes == sizeBytes)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.modified, modified) || other.modified == modified)&&const DeepCollectionEquality().equals(other._stripped, _stripped)&&const DeepCollectionEquality().equals(other._willNotRender, _willNotRender)&&(identical(other.scriptProfile, scriptProfile) || other.scriptProfile == scriptProfile)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.restoredFrom, restoredFrom) || other.restoredFrom == restoredFrom)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.publishedVersion, publishedVersion) || other.publishedVersion == publishedVersion)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,publicId,url,version,unchanged,sizeBytes,sanitizerV,modified,const DeepCollectionEquality().hash(_stripped),const DeepCollectionEquality().hash(_willNotRender),const DeepCollectionEquality().hash(_tags),restoredFrom,sourceSha256,title,description,slug);
+int get hashCode => Object.hash(runtimeType,publicId,url,version,unchanged,sizeBytes,sanitizerV,modified,const DeepCollectionEquality().hash(_stripped),const DeepCollectionEquality().hash(_willNotRender),scriptProfile,visibility,const DeepCollectionEquality().hash(_tags),restoredFrom,sourceSha256,publishedVersion,title,description,slug);
 
 @override
 String toString() {
-  return 'RestoreResponse(publicId: $publicId, url: $url, version: $version, unchanged: $unchanged, sizeBytes: $sizeBytes, sanitizerV: $sanitizerV, modified: $modified, stripped: $stripped, willNotRender: $willNotRender, tags: $tags, restoredFrom: $restoredFrom, sourceSha256: $sourceSha256, title: $title, description: $description, slug: $slug)';
+  return 'RestoreResponse(publicId: $publicId, url: $url, version: $version, unchanged: $unchanged, sizeBytes: $sizeBytes, sanitizerV: $sanitizerV, modified: $modified, stripped: $stripped, willNotRender: $willNotRender, scriptProfile: $scriptProfile, visibility: $visibility, tags: $tags, restoredFrom: $restoredFrom, sourceSha256: $sourceSha256, publishedVersion: $publishedVersion, title: $title, description: $description, slug: $slug)';
 }
 
 
@@ -11688,7 +15270,7 @@ abstract mixin class _$RestoreResponseCopyWith<$Res> implements $RestoreResponse
   factory _$RestoreResponseCopyWith(_RestoreResponse value, $Res Function(_RestoreResponse) _then) = __$RestoreResponseCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'url') String url,@JsonKey(name: 'version') int version,@JsonKey(name: 'unchanged') bool unchanged,@JsonKey(name: 'size_bytes') int sizeBytes,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'modified') bool modified,@JsonKey(name: 'stripped') List<String> stripped,@JsonKey(name: 'will_not_render') List<String> willNotRender,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'restored_from') int restoredFrom,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'url') String url,@JsonKey(name: 'version') int version,@JsonKey(name: 'unchanged') bool unchanged,@JsonKey(name: 'size_bytes') int sizeBytes,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'modified') bool modified,@JsonKey(name: 'stripped') List<String> stripped,@JsonKey(name: 'will_not_render') List<String> willNotRender,@JsonKey(name: 'script_profile') String scriptProfile,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'restored_from') int restoredFrom,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'published_version') int? publishedVersion,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug
 });
 
 
@@ -11705,7 +15287,7 @@ class __$RestoreResponseCopyWithImpl<$Res>
 
 /// Create a copy of RestoreResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? url = null,Object? version = null,Object? unchanged = null,Object? sizeBytes = null,Object? sanitizerV = null,Object? modified = null,Object? stripped = null,Object? willNotRender = null,Object? tags = null,Object? restoredFrom = null,Object? sourceSha256 = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? url = null,Object? version = null,Object? unchanged = null,Object? sizeBytes = null,Object? sanitizerV = null,Object? modified = null,Object? stripped = null,Object? willNotRender = null,Object? scriptProfile = null,Object? visibility = null,Object? tags = null,Object? restoredFrom = null,Object? sourceSha256 = freezed,Object? publishedVersion = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,}) {
   return _then(_RestoreResponse(
 publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
 as String,url: null == url ? _self.url : url // ignore: cast_nullable_to_non_nullable
@@ -11716,10 +15298,13 @@ as int,sanitizerV: null == sanitizerV ? _self.sanitizerV : sanitizerV // ignore:
 as String,modified: null == modified ? _self.modified : modified // ignore: cast_nullable_to_non_nullable
 as bool,stripped: null == stripped ? _self._stripped : stripped // ignore: cast_nullable_to_non_nullable
 as List<String>,willNotRender: null == willNotRender ? _self._willNotRender : willNotRender // ignore: cast_nullable_to_non_nullable
-as List<String>,tags: null == tags ? _self._tags : tags // ignore: cast_nullable_to_non_nullable
+as List<String>,scriptProfile: null == scriptProfile ? _self.scriptProfile : scriptProfile // ignore: cast_nullable_to_non_nullable
+as String,visibility: null == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
+as String,tags: null == tags ? _self._tags : tags // ignore: cast_nullable_to_non_nullable
 as List<String>,restoredFrom: null == restoredFrom ? _self.restoredFrom : restoredFrom // ignore: cast_nullable_to_non_nullable
 as int,sourceSha256: freezed == sourceSha256 ? _self.sourceSha256 : sourceSha256 // ignore: cast_nullable_to_non_nullable
-as String?,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as String?,publishedVersion: freezed == publishedVersion ? _self.publishedVersion : publishedVersion // ignore: cast_nullable_to_non_nullable
+as int?,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String?,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String?,slug: freezed == slug ? _self.slug : slug // ignore: cast_nullable_to_non_nullable
 as String?,
@@ -12815,7 +16400,7 @@ as List<SearchHit>,
 /// @nodoc
 mixin _$SearchHit {
 
-@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'created_at') DateTime get createdAt;@JsonKey(name: 'updated_at') DateTime get updatedAt;@JsonKey(name: 'created_by_kind') String get createdByKind;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'status') String get status;@JsonKey(name: 'visibility') String get visibility;@JsonKey(name: 'score') double get score;@JsonKey(name: 'matched_field') String get matchedField;@JsonKey(name: 'snippet') String get snippet;@JsonKey(name: 'current_ver') int? get currentVer;@JsonKey(name: 'current_version_at') DateTime? get currentVersionAt;@JsonKey(name: 'created_by_id') String? get createdById;@JsonKey(name: 'created_by_name') String? get createdByName;@JsonKey(name: 'current_author_kind') String? get currentAuthorKind;@JsonKey(name: 'current_author_id') String? get currentAuthorId;@JsonKey(name: 'current_author_name') String? get currentAuthorName;@JsonKey(name: 'current_author_client_id') String? get currentAuthorClientId;@JsonKey(name: 'current_size') int? get currentSize;@JsonKey(name: 'current_source_sha256') String? get currentSourceSha256;@JsonKey(name: 'published_ver') int? get publishedVer;@JsonKey(name: 'published_source_sha256') String? get publishedSourceSha256;@JsonKey(name: 'revoked_at') DateTime? get revokedAt;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'slug') String? get slug;@JsonKey(name: 'superseded_by') String? get supersededBy;
+@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'created_at') DateTime get createdAt;@JsonKey(name: 'updated_at') DateTime get updatedAt;@JsonKey(name: 'created_by_kind') String get createdByKind;@JsonKey(name: 'open_notes_for_agent') int get openNotesForAgent;@JsonKey(name: 'open_notes_for_operator') int get openNotesForOperator;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'status') String get status;@JsonKey(name: 'visibility') String get visibility;@JsonKey(name: 'score') double get score;@JsonKey(name: 'matched_field') String get matchedField;@JsonKey(name: 'snippet') String get snippet;@JsonKey(name: 'current_ver') int? get currentVer;@JsonKey(name: 'current_version_at') DateTime? get currentVersionAt;@JsonKey(name: 'created_by_id') String? get createdById;@JsonKey(name: 'created_by_name') String? get createdByName;@JsonKey(name: 'current_author_kind') String? get currentAuthorKind;@JsonKey(name: 'current_author_id') String? get currentAuthorId;@JsonKey(name: 'current_author_name') String? get currentAuthorName;@JsonKey(name: 'current_author_client_id') String? get currentAuthorClientId;@JsonKey(name: 'current_size') int? get currentSize;@JsonKey(name: 'current_source_sha256') String? get currentSourceSha256;@JsonKey(name: 'published_ver') int? get publishedVer;@JsonKey(name: 'published_source_sha256') String? get publishedSourceSha256;@JsonKey(name: 'current_script_profile') String? get currentScriptProfile;@JsonKey(name: 'published_script_profile') String? get publishedScriptProfile;@JsonKey(name: 'last_note_at') DateTime? get lastNoteAt;@JsonKey(name: 'revoked_at') DateTime? get revokedAt;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'slug') String? get slug;@JsonKey(name: 'superseded_by') String? get supersededBy;
 /// Create a copy of SearchHit
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -12828,16 +16413,16 @@ $SearchHitCopyWith<SearchHit> get copyWith => _$SearchHitCopyWithImpl<SearchHit>
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is SearchHit&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.createdByKind, createdByKind) || other.createdByKind == createdByKind)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.score, score) || other.score == score)&&(identical(other.matchedField, matchedField) || other.matchedField == matchedField)&&(identical(other.snippet, snippet) || other.snippet == snippet)&&(identical(other.currentVer, currentVer) || other.currentVer == currentVer)&&(identical(other.currentVersionAt, currentVersionAt) || other.currentVersionAt == currentVersionAt)&&(identical(other.createdById, createdById) || other.createdById == createdById)&&(identical(other.createdByName, createdByName) || other.createdByName == createdByName)&&(identical(other.currentAuthorKind, currentAuthorKind) || other.currentAuthorKind == currentAuthorKind)&&(identical(other.currentAuthorId, currentAuthorId) || other.currentAuthorId == currentAuthorId)&&(identical(other.currentAuthorName, currentAuthorName) || other.currentAuthorName == currentAuthorName)&&(identical(other.currentAuthorClientId, currentAuthorClientId) || other.currentAuthorClientId == currentAuthorClientId)&&(identical(other.currentSize, currentSize) || other.currentSize == currentSize)&&(identical(other.currentSourceSha256, currentSourceSha256) || other.currentSourceSha256 == currentSourceSha256)&&(identical(other.publishedVer, publishedVer) || other.publishedVer == publishedVer)&&(identical(other.publishedSourceSha256, publishedSourceSha256) || other.publishedSourceSha256 == publishedSourceSha256)&&(identical(other.revokedAt, revokedAt) || other.revokedAt == revokedAt)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SearchHit&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.createdByKind, createdByKind) || other.createdByKind == createdByKind)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.score, score) || other.score == score)&&(identical(other.matchedField, matchedField) || other.matchedField == matchedField)&&(identical(other.snippet, snippet) || other.snippet == snippet)&&(identical(other.currentVer, currentVer) || other.currentVer == currentVer)&&(identical(other.currentVersionAt, currentVersionAt) || other.currentVersionAt == currentVersionAt)&&(identical(other.createdById, createdById) || other.createdById == createdById)&&(identical(other.createdByName, createdByName) || other.createdByName == createdByName)&&(identical(other.currentAuthorKind, currentAuthorKind) || other.currentAuthorKind == currentAuthorKind)&&(identical(other.currentAuthorId, currentAuthorId) || other.currentAuthorId == currentAuthorId)&&(identical(other.currentAuthorName, currentAuthorName) || other.currentAuthorName == currentAuthorName)&&(identical(other.currentAuthorClientId, currentAuthorClientId) || other.currentAuthorClientId == currentAuthorClientId)&&(identical(other.currentSize, currentSize) || other.currentSize == currentSize)&&(identical(other.currentSourceSha256, currentSourceSha256) || other.currentSourceSha256 == currentSourceSha256)&&(identical(other.publishedVer, publishedVer) || other.publishedVer == publishedVer)&&(identical(other.publishedSourceSha256, publishedSourceSha256) || other.publishedSourceSha256 == publishedSourceSha256)&&(identical(other.currentScriptProfile, currentScriptProfile) || other.currentScriptProfile == currentScriptProfile)&&(identical(other.publishedScriptProfile, publishedScriptProfile) || other.publishedScriptProfile == publishedScriptProfile)&&(identical(other.lastNoteAt, lastNoteAt) || other.lastNoteAt == lastNoteAt)&&(identical(other.revokedAt, revokedAt) || other.revokedAt == revokedAt)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,publicId,createdAt,updatedAt,createdByKind,const DeepCollectionEquality().hash(tags),status,visibility,score,matchedField,snippet,currentVer,currentVersionAt,createdById,createdByName,currentAuthorKind,currentAuthorId,currentAuthorName,currentAuthorClientId,currentSize,currentSourceSha256,publishedVer,publishedSourceSha256,revokedAt,title,description,slug,supersededBy]);
+int get hashCode => Object.hashAll([runtimeType,publicId,createdAt,updatedAt,createdByKind,openNotesForAgent,openNotesForOperator,const DeepCollectionEquality().hash(tags),status,visibility,score,matchedField,snippet,currentVer,currentVersionAt,createdById,createdByName,currentAuthorKind,currentAuthorId,currentAuthorName,currentAuthorClientId,currentSize,currentSourceSha256,publishedVer,publishedSourceSha256,currentScriptProfile,publishedScriptProfile,lastNoteAt,revokedAt,title,description,slug,supersededBy]);
 
 @override
 String toString() {
-  return 'SearchHit(publicId: $publicId, createdAt: $createdAt, updatedAt: $updatedAt, createdByKind: $createdByKind, tags: $tags, status: $status, visibility: $visibility, score: $score, matchedField: $matchedField, snippet: $snippet, currentVer: $currentVer, currentVersionAt: $currentVersionAt, createdById: $createdById, createdByName: $createdByName, currentAuthorKind: $currentAuthorKind, currentAuthorId: $currentAuthorId, currentAuthorName: $currentAuthorName, currentAuthorClientId: $currentAuthorClientId, currentSize: $currentSize, currentSourceSha256: $currentSourceSha256, publishedVer: $publishedVer, publishedSourceSha256: $publishedSourceSha256, revokedAt: $revokedAt, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
+  return 'SearchHit(publicId: $publicId, createdAt: $createdAt, updatedAt: $updatedAt, createdByKind: $createdByKind, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, tags: $tags, status: $status, visibility: $visibility, score: $score, matchedField: $matchedField, snippet: $snippet, currentVer: $currentVer, currentVersionAt: $currentVersionAt, createdById: $createdById, createdByName: $createdByName, currentAuthorKind: $currentAuthorKind, currentAuthorId: $currentAuthorId, currentAuthorName: $currentAuthorName, currentAuthorClientId: $currentAuthorClientId, currentSize: $currentSize, currentSourceSha256: $currentSourceSha256, publishedVer: $publishedVer, publishedSourceSha256: $publishedSourceSha256, currentScriptProfile: $currentScriptProfile, publishedScriptProfile: $publishedScriptProfile, lastNoteAt: $lastNoteAt, revokedAt: $revokedAt, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
 }
 
 
@@ -12848,7 +16433,7 @@ abstract mixin class $SearchHitCopyWith<$Res>  {
   factory $SearchHitCopyWith(SearchHit value, $Res Function(SearchHit) _then) = _$SearchHitCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'updated_at') DateTime updatedAt,@JsonKey(name: 'created_by_kind') String createdByKind,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'score') double score,@JsonKey(name: 'matched_field') String matchedField,@JsonKey(name: 'snippet') String snippet,@JsonKey(name: 'current_ver') int? currentVer,@JsonKey(name: 'current_version_at') DateTime? currentVersionAt,@JsonKey(name: 'created_by_id') String? createdById,@JsonKey(name: 'created_by_name') String? createdByName,@JsonKey(name: 'current_author_kind') String? currentAuthorKind,@JsonKey(name: 'current_author_id') String? currentAuthorId,@JsonKey(name: 'current_author_name') String? currentAuthorName,@JsonKey(name: 'current_author_client_id') String? currentAuthorClientId,@JsonKey(name: 'current_size') int? currentSize,@JsonKey(name: 'current_source_sha256') String? currentSourceSha256,@JsonKey(name: 'published_ver') int? publishedVer,@JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,@JsonKey(name: 'revoked_at') DateTime? revokedAt,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'updated_at') DateTime updatedAt,@JsonKey(name: 'created_by_kind') String createdByKind,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'score') double score,@JsonKey(name: 'matched_field') String matchedField,@JsonKey(name: 'snippet') String snippet,@JsonKey(name: 'current_ver') int? currentVer,@JsonKey(name: 'current_version_at') DateTime? currentVersionAt,@JsonKey(name: 'created_by_id') String? createdById,@JsonKey(name: 'created_by_name') String? createdByName,@JsonKey(name: 'current_author_kind') String? currentAuthorKind,@JsonKey(name: 'current_author_id') String? currentAuthorId,@JsonKey(name: 'current_author_name') String? currentAuthorName,@JsonKey(name: 'current_author_client_id') String? currentAuthorClientId,@JsonKey(name: 'current_size') int? currentSize,@JsonKey(name: 'current_source_sha256') String? currentSourceSha256,@JsonKey(name: 'published_ver') int? publishedVer,@JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,@JsonKey(name: 'current_script_profile') String? currentScriptProfile,@JsonKey(name: 'published_script_profile') String? publishedScriptProfile,@JsonKey(name: 'last_note_at') DateTime? lastNoteAt,@JsonKey(name: 'revoked_at') DateTime? revokedAt,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
 });
 
 
@@ -12865,13 +16450,15 @@ class _$SearchHitCopyWithImpl<$Res>
 
 /// Create a copy of SearchHit
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? createdAt = null,Object? updatedAt = null,Object? createdByKind = null,Object? tags = null,Object? status = null,Object? visibility = null,Object? score = null,Object? matchedField = null,Object? snippet = null,Object? currentVer = freezed,Object? currentVersionAt = freezed,Object? createdById = freezed,Object? createdByName = freezed,Object? currentAuthorKind = freezed,Object? currentAuthorId = freezed,Object? currentAuthorName = freezed,Object? currentAuthorClientId = freezed,Object? currentSize = freezed,Object? currentSourceSha256 = freezed,Object? publishedVer = freezed,Object? publishedSourceSha256 = freezed,Object? revokedAt = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? createdAt = null,Object? updatedAt = null,Object? createdByKind = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? tags = null,Object? status = null,Object? visibility = null,Object? score = null,Object? matchedField = null,Object? snippet = null,Object? currentVer = freezed,Object? currentVersionAt = freezed,Object? createdById = freezed,Object? createdByName = freezed,Object? currentAuthorKind = freezed,Object? currentAuthorId = freezed,Object? currentAuthorName = freezed,Object? currentAuthorClientId = freezed,Object? currentSize = freezed,Object? currentSourceSha256 = freezed,Object? publishedVer = freezed,Object? publishedSourceSha256 = freezed,Object? currentScriptProfile = freezed,Object? publishedScriptProfile = freezed,Object? lastNoteAt = freezed,Object? revokedAt = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
   return _then(_self.copyWith(
 publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,updatedAt: null == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
 as DateTime,createdByKind: null == createdByKind ? _self.createdByKind : createdByKind // ignore: cast_nullable_to_non_nullable
-as String,tags: null == tags ? _self.tags : tags // ignore: cast_nullable_to_non_nullable
+as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
+as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
+as int,tags: null == tags ? _self.tags : tags // ignore: cast_nullable_to_non_nullable
 as List<String>,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as String,visibility: null == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
 as String,score: null == score ? _self.score : score // ignore: cast_nullable_to_non_nullable
@@ -12889,7 +16476,10 @@ as String?,currentSize: freezed == currentSize ? _self.currentSize : currentSize
 as int?,currentSourceSha256: freezed == currentSourceSha256 ? _self.currentSourceSha256 : currentSourceSha256 // ignore: cast_nullable_to_non_nullable
 as String?,publishedVer: freezed == publishedVer ? _self.publishedVer : publishedVer // ignore: cast_nullable_to_non_nullable
 as int?,publishedSourceSha256: freezed == publishedSourceSha256 ? _self.publishedSourceSha256 : publishedSourceSha256 // ignore: cast_nullable_to_non_nullable
-as String?,revokedAt: freezed == revokedAt ? _self.revokedAt : revokedAt // ignore: cast_nullable_to_non_nullable
+as String?,currentScriptProfile: freezed == currentScriptProfile ? _self.currentScriptProfile : currentScriptProfile // ignore: cast_nullable_to_non_nullable
+as String?,publishedScriptProfile: freezed == publishedScriptProfile ? _self.publishedScriptProfile : publishedScriptProfile // ignore: cast_nullable_to_non_nullable
+as String?,lastNoteAt: freezed == lastNoteAt ? _self.lastNoteAt : lastNoteAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,revokedAt: freezed == revokedAt ? _self.revokedAt : revokedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String?,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String?,slug: freezed == slug ? _self.slug : slug // ignore: cast_nullable_to_non_nullable
@@ -12979,10 +16569,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'score')  double score, @JsonKey(name: 'matched_field')  String matchedField, @JsonKey(name: 'snippet')  String snippet, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'score')  double score, @JsonKey(name: 'matched_field')  String matchedField, @JsonKey(name: 'snippet')  String snippet, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'current_script_profile')  String? currentScriptProfile, @JsonKey(name: 'published_script_profile')  String? publishedScriptProfile, @JsonKey(name: 'last_note_at')  DateTime? lastNoteAt, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _SearchHit() when $default != null:
-return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.tags,_that.status,_that.visibility,_that.score,_that.matchedField,_that.snippet,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
+return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.openNotesForAgent,_that.openNotesForOperator,_that.tags,_that.status,_that.visibility,_that.score,_that.matchedField,_that.snippet,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.currentScriptProfile,_that.publishedScriptProfile,_that.lastNoteAt,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
   return orElse();
 
 }
@@ -13000,10 +16590,10 @@ return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKi
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'score')  double score, @JsonKey(name: 'matched_field')  String matchedField, @JsonKey(name: 'snippet')  String snippet, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'score')  double score, @JsonKey(name: 'matched_field')  String matchedField, @JsonKey(name: 'snippet')  String snippet, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'current_script_profile')  String? currentScriptProfile, @JsonKey(name: 'published_script_profile')  String? publishedScriptProfile, @JsonKey(name: 'last_note_at')  DateTime? lastNoteAt, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)  $default,) {final _that = this;
 switch (_that) {
 case _SearchHit():
-return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.tags,_that.status,_that.visibility,_that.score,_that.matchedField,_that.snippet,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
+return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.openNotesForAgent,_that.openNotesForOperator,_that.tags,_that.status,_that.visibility,_that.score,_that.matchedField,_that.snippet,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.currentScriptProfile,_that.publishedScriptProfile,_that.lastNoteAt,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -13020,10 +16610,10 @@ return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKi
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'score')  double score, @JsonKey(name: 'matched_field')  String matchedField, @JsonKey(name: 'snippet')  String snippet, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'created_at')  DateTime createdAt, @JsonKey(name: 'updated_at')  DateTime updatedAt, @JsonKey(name: 'created_by_kind')  String createdByKind, @JsonKey(name: 'open_notes_for_agent')  int openNotesForAgent, @JsonKey(name: 'open_notes_for_operator')  int openNotesForOperator, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'status')  String status, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'score')  double score, @JsonKey(name: 'matched_field')  String matchedField, @JsonKey(name: 'snippet')  String snippet, @JsonKey(name: 'current_ver')  int? currentVer, @JsonKey(name: 'current_version_at')  DateTime? currentVersionAt, @JsonKey(name: 'created_by_id')  String? createdById, @JsonKey(name: 'created_by_name')  String? createdByName, @JsonKey(name: 'current_author_kind')  String? currentAuthorKind, @JsonKey(name: 'current_author_id')  String? currentAuthorId, @JsonKey(name: 'current_author_name')  String? currentAuthorName, @JsonKey(name: 'current_author_client_id')  String? currentAuthorClientId, @JsonKey(name: 'current_size')  int? currentSize, @JsonKey(name: 'current_source_sha256')  String? currentSourceSha256, @JsonKey(name: 'published_ver')  int? publishedVer, @JsonKey(name: 'published_source_sha256')  String? publishedSourceSha256, @JsonKey(name: 'current_script_profile')  String? currentScriptProfile, @JsonKey(name: 'published_script_profile')  String? publishedScriptProfile, @JsonKey(name: 'last_note_at')  DateTime? lastNoteAt, @JsonKey(name: 'revoked_at')  DateTime? revokedAt, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug, @JsonKey(name: 'superseded_by')  String? supersededBy)?  $default,) {final _that = this;
 switch (_that) {
 case _SearchHit() when $default != null:
-return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.tags,_that.status,_that.visibility,_that.score,_that.matchedField,_that.snippet,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
+return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKind,_that.openNotesForAgent,_that.openNotesForOperator,_that.tags,_that.status,_that.visibility,_that.score,_that.matchedField,_that.snippet,_that.currentVer,_that.currentVersionAt,_that.createdById,_that.createdByName,_that.currentAuthorKind,_that.currentAuthorId,_that.currentAuthorName,_that.currentAuthorClientId,_that.currentSize,_that.currentSourceSha256,_that.publishedVer,_that.publishedSourceSha256,_that.currentScriptProfile,_that.publishedScriptProfile,_that.lastNoteAt,_that.revokedAt,_that.title,_that.description,_that.slug,_that.supersededBy);case _:
   return null;
 
 }
@@ -13035,13 +16625,15 @@ return $default(_that.publicId,_that.createdAt,_that.updatedAt,_that.createdByKi
 @JsonSerializable()
 
 class _SearchHit extends SearchHit {
-  const _SearchHit({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'created_at') required this.createdAt, @JsonKey(name: 'updated_at') required this.updatedAt, @JsonKey(name: 'created_by_kind') required this.createdByKind, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'status') required this.status, @JsonKey(name: 'visibility') required this.visibility, @JsonKey(name: 'score') required this.score, @JsonKey(name: 'matched_field') required this.matchedField, @JsonKey(name: 'snippet') required this.snippet, @JsonKey(name: 'current_ver') this.currentVer, @JsonKey(name: 'current_version_at') this.currentVersionAt, @JsonKey(name: 'created_by_id') this.createdById, @JsonKey(name: 'created_by_name') this.createdByName, @JsonKey(name: 'current_author_kind') this.currentAuthorKind, @JsonKey(name: 'current_author_id') this.currentAuthorId, @JsonKey(name: 'current_author_name') this.currentAuthorName, @JsonKey(name: 'current_author_client_id') this.currentAuthorClientId, @JsonKey(name: 'current_size') this.currentSize, @JsonKey(name: 'current_source_sha256') this.currentSourceSha256, @JsonKey(name: 'published_ver') this.publishedVer, @JsonKey(name: 'published_source_sha256') this.publishedSourceSha256, @JsonKey(name: 'revoked_at') this.revokedAt, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description, @JsonKey(name: 'slug') this.slug, @JsonKey(name: 'superseded_by') this.supersededBy}): _tags = tags,super._();
+  const _SearchHit({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'created_at') required this.createdAt, @JsonKey(name: 'updated_at') required this.updatedAt, @JsonKey(name: 'created_by_kind') required this.createdByKind, @JsonKey(name: 'open_notes_for_agent') required this.openNotesForAgent, @JsonKey(name: 'open_notes_for_operator') required this.openNotesForOperator, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'status') required this.status, @JsonKey(name: 'visibility') required this.visibility, @JsonKey(name: 'score') required this.score, @JsonKey(name: 'matched_field') required this.matchedField, @JsonKey(name: 'snippet') required this.snippet, @JsonKey(name: 'current_ver') this.currentVer, @JsonKey(name: 'current_version_at') this.currentVersionAt, @JsonKey(name: 'created_by_id') this.createdById, @JsonKey(name: 'created_by_name') this.createdByName, @JsonKey(name: 'current_author_kind') this.currentAuthorKind, @JsonKey(name: 'current_author_id') this.currentAuthorId, @JsonKey(name: 'current_author_name') this.currentAuthorName, @JsonKey(name: 'current_author_client_id') this.currentAuthorClientId, @JsonKey(name: 'current_size') this.currentSize, @JsonKey(name: 'current_source_sha256') this.currentSourceSha256, @JsonKey(name: 'published_ver') this.publishedVer, @JsonKey(name: 'published_source_sha256') this.publishedSourceSha256, @JsonKey(name: 'current_script_profile') this.currentScriptProfile, @JsonKey(name: 'published_script_profile') this.publishedScriptProfile, @JsonKey(name: 'last_note_at') this.lastNoteAt, @JsonKey(name: 'revoked_at') this.revokedAt, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description, @JsonKey(name: 'slug') this.slug, @JsonKey(name: 'superseded_by') this.supersededBy}): _tags = tags,super._();
   factory _SearchHit.fromJson(Map<String, dynamic> json) => _$SearchHitFromJson(json);
 
 @override@JsonKey(name: 'public_id') final  String publicId;
 @override@JsonKey(name: 'created_at') final  DateTime createdAt;
 @override@JsonKey(name: 'updated_at') final  DateTime updatedAt;
 @override@JsonKey(name: 'created_by_kind') final  String createdByKind;
+@override@JsonKey(name: 'open_notes_for_agent') final  int openNotesForAgent;
+@override@JsonKey(name: 'open_notes_for_operator') final  int openNotesForOperator;
  final  List<String> _tags;
 @override@JsonKey(name: 'tags') List<String> get tags {
   if (_tags is EqualUnmodifiableListView) return _tags;
@@ -13066,6 +16658,9 @@ class _SearchHit extends SearchHit {
 @override@JsonKey(name: 'current_source_sha256') final  String? currentSourceSha256;
 @override@JsonKey(name: 'published_ver') final  int? publishedVer;
 @override@JsonKey(name: 'published_source_sha256') final  String? publishedSourceSha256;
+@override@JsonKey(name: 'current_script_profile') final  String? currentScriptProfile;
+@override@JsonKey(name: 'published_script_profile') final  String? publishedScriptProfile;
+@override@JsonKey(name: 'last_note_at') final  DateTime? lastNoteAt;
 @override@JsonKey(name: 'revoked_at') final  DateTime? revokedAt;
 @override@JsonKey(name: 'title') final  String? title;
 @override@JsonKey(name: 'description') final  String? description;
@@ -13085,16 +16680,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _SearchHit&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.createdByKind, createdByKind) || other.createdByKind == createdByKind)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.score, score) || other.score == score)&&(identical(other.matchedField, matchedField) || other.matchedField == matchedField)&&(identical(other.snippet, snippet) || other.snippet == snippet)&&(identical(other.currentVer, currentVer) || other.currentVer == currentVer)&&(identical(other.currentVersionAt, currentVersionAt) || other.currentVersionAt == currentVersionAt)&&(identical(other.createdById, createdById) || other.createdById == createdById)&&(identical(other.createdByName, createdByName) || other.createdByName == createdByName)&&(identical(other.currentAuthorKind, currentAuthorKind) || other.currentAuthorKind == currentAuthorKind)&&(identical(other.currentAuthorId, currentAuthorId) || other.currentAuthorId == currentAuthorId)&&(identical(other.currentAuthorName, currentAuthorName) || other.currentAuthorName == currentAuthorName)&&(identical(other.currentAuthorClientId, currentAuthorClientId) || other.currentAuthorClientId == currentAuthorClientId)&&(identical(other.currentSize, currentSize) || other.currentSize == currentSize)&&(identical(other.currentSourceSha256, currentSourceSha256) || other.currentSourceSha256 == currentSourceSha256)&&(identical(other.publishedVer, publishedVer) || other.publishedVer == publishedVer)&&(identical(other.publishedSourceSha256, publishedSourceSha256) || other.publishedSourceSha256 == publishedSourceSha256)&&(identical(other.revokedAt, revokedAt) || other.revokedAt == revokedAt)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _SearchHit&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.updatedAt, updatedAt) || other.updatedAt == updatedAt)&&(identical(other.createdByKind, createdByKind) || other.createdByKind == createdByKind)&&(identical(other.openNotesForAgent, openNotesForAgent) || other.openNotesForAgent == openNotesForAgent)&&(identical(other.openNotesForOperator, openNotesForOperator) || other.openNotesForOperator == openNotesForOperator)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.status, status) || other.status == status)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&(identical(other.score, score) || other.score == score)&&(identical(other.matchedField, matchedField) || other.matchedField == matchedField)&&(identical(other.snippet, snippet) || other.snippet == snippet)&&(identical(other.currentVer, currentVer) || other.currentVer == currentVer)&&(identical(other.currentVersionAt, currentVersionAt) || other.currentVersionAt == currentVersionAt)&&(identical(other.createdById, createdById) || other.createdById == createdById)&&(identical(other.createdByName, createdByName) || other.createdByName == createdByName)&&(identical(other.currentAuthorKind, currentAuthorKind) || other.currentAuthorKind == currentAuthorKind)&&(identical(other.currentAuthorId, currentAuthorId) || other.currentAuthorId == currentAuthorId)&&(identical(other.currentAuthorName, currentAuthorName) || other.currentAuthorName == currentAuthorName)&&(identical(other.currentAuthorClientId, currentAuthorClientId) || other.currentAuthorClientId == currentAuthorClientId)&&(identical(other.currentSize, currentSize) || other.currentSize == currentSize)&&(identical(other.currentSourceSha256, currentSourceSha256) || other.currentSourceSha256 == currentSourceSha256)&&(identical(other.publishedVer, publishedVer) || other.publishedVer == publishedVer)&&(identical(other.publishedSourceSha256, publishedSourceSha256) || other.publishedSourceSha256 == publishedSourceSha256)&&(identical(other.currentScriptProfile, currentScriptProfile) || other.currentScriptProfile == currentScriptProfile)&&(identical(other.publishedScriptProfile, publishedScriptProfile) || other.publishedScriptProfile == publishedScriptProfile)&&(identical(other.lastNoteAt, lastNoteAt) || other.lastNoteAt == lastNoteAt)&&(identical(other.revokedAt, revokedAt) || other.revokedAt == revokedAt)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug)&&(identical(other.supersededBy, supersededBy) || other.supersededBy == supersededBy));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hashAll([runtimeType,publicId,createdAt,updatedAt,createdByKind,const DeepCollectionEquality().hash(_tags),status,visibility,score,matchedField,snippet,currentVer,currentVersionAt,createdById,createdByName,currentAuthorKind,currentAuthorId,currentAuthorName,currentAuthorClientId,currentSize,currentSourceSha256,publishedVer,publishedSourceSha256,revokedAt,title,description,slug,supersededBy]);
+int get hashCode => Object.hashAll([runtimeType,publicId,createdAt,updatedAt,createdByKind,openNotesForAgent,openNotesForOperator,const DeepCollectionEquality().hash(_tags),status,visibility,score,matchedField,snippet,currentVer,currentVersionAt,createdById,createdByName,currentAuthorKind,currentAuthorId,currentAuthorName,currentAuthorClientId,currentSize,currentSourceSha256,publishedVer,publishedSourceSha256,currentScriptProfile,publishedScriptProfile,lastNoteAt,revokedAt,title,description,slug,supersededBy]);
 
 @override
 String toString() {
-  return 'SearchHit(publicId: $publicId, createdAt: $createdAt, updatedAt: $updatedAt, createdByKind: $createdByKind, tags: $tags, status: $status, visibility: $visibility, score: $score, matchedField: $matchedField, snippet: $snippet, currentVer: $currentVer, currentVersionAt: $currentVersionAt, createdById: $createdById, createdByName: $createdByName, currentAuthorKind: $currentAuthorKind, currentAuthorId: $currentAuthorId, currentAuthorName: $currentAuthorName, currentAuthorClientId: $currentAuthorClientId, currentSize: $currentSize, currentSourceSha256: $currentSourceSha256, publishedVer: $publishedVer, publishedSourceSha256: $publishedSourceSha256, revokedAt: $revokedAt, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
+  return 'SearchHit(publicId: $publicId, createdAt: $createdAt, updatedAt: $updatedAt, createdByKind: $createdByKind, openNotesForAgent: $openNotesForAgent, openNotesForOperator: $openNotesForOperator, tags: $tags, status: $status, visibility: $visibility, score: $score, matchedField: $matchedField, snippet: $snippet, currentVer: $currentVer, currentVersionAt: $currentVersionAt, createdById: $createdById, createdByName: $createdByName, currentAuthorKind: $currentAuthorKind, currentAuthorId: $currentAuthorId, currentAuthorName: $currentAuthorName, currentAuthorClientId: $currentAuthorClientId, currentSize: $currentSize, currentSourceSha256: $currentSourceSha256, publishedVer: $publishedVer, publishedSourceSha256: $publishedSourceSha256, currentScriptProfile: $currentScriptProfile, publishedScriptProfile: $publishedScriptProfile, lastNoteAt: $lastNoteAt, revokedAt: $revokedAt, title: $title, description: $description, slug: $slug, supersededBy: $supersededBy)';
 }
 
 
@@ -13105,7 +16700,7 @@ abstract mixin class _$SearchHitCopyWith<$Res> implements $SearchHitCopyWith<$Re
   factory _$SearchHitCopyWith(_SearchHit value, $Res Function(_SearchHit) _then) = __$SearchHitCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'updated_at') DateTime updatedAt,@JsonKey(name: 'created_by_kind') String createdByKind,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'score') double score,@JsonKey(name: 'matched_field') String matchedField,@JsonKey(name: 'snippet') String snippet,@JsonKey(name: 'current_ver') int? currentVer,@JsonKey(name: 'current_version_at') DateTime? currentVersionAt,@JsonKey(name: 'created_by_id') String? createdById,@JsonKey(name: 'created_by_name') String? createdByName,@JsonKey(name: 'current_author_kind') String? currentAuthorKind,@JsonKey(name: 'current_author_id') String? currentAuthorId,@JsonKey(name: 'current_author_name') String? currentAuthorName,@JsonKey(name: 'current_author_client_id') String? currentAuthorClientId,@JsonKey(name: 'current_size') int? currentSize,@JsonKey(name: 'current_source_sha256') String? currentSourceSha256,@JsonKey(name: 'published_ver') int? publishedVer,@JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,@JsonKey(name: 'revoked_at') DateTime? revokedAt,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'created_at') DateTime createdAt,@JsonKey(name: 'updated_at') DateTime updatedAt,@JsonKey(name: 'created_by_kind') String createdByKind,@JsonKey(name: 'open_notes_for_agent') int openNotesForAgent,@JsonKey(name: 'open_notes_for_operator') int openNotesForOperator,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'status') String status,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'score') double score,@JsonKey(name: 'matched_field') String matchedField,@JsonKey(name: 'snippet') String snippet,@JsonKey(name: 'current_ver') int? currentVer,@JsonKey(name: 'current_version_at') DateTime? currentVersionAt,@JsonKey(name: 'created_by_id') String? createdById,@JsonKey(name: 'created_by_name') String? createdByName,@JsonKey(name: 'current_author_kind') String? currentAuthorKind,@JsonKey(name: 'current_author_id') String? currentAuthorId,@JsonKey(name: 'current_author_name') String? currentAuthorName,@JsonKey(name: 'current_author_client_id') String? currentAuthorClientId,@JsonKey(name: 'current_size') int? currentSize,@JsonKey(name: 'current_source_sha256') String? currentSourceSha256,@JsonKey(name: 'published_ver') int? publishedVer,@JsonKey(name: 'published_source_sha256') String? publishedSourceSha256,@JsonKey(name: 'current_script_profile') String? currentScriptProfile,@JsonKey(name: 'published_script_profile') String? publishedScriptProfile,@JsonKey(name: 'last_note_at') DateTime? lastNoteAt,@JsonKey(name: 'revoked_at') DateTime? revokedAt,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug,@JsonKey(name: 'superseded_by') String? supersededBy
 });
 
 
@@ -13122,13 +16717,15 @@ class __$SearchHitCopyWithImpl<$Res>
 
 /// Create a copy of SearchHit
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? createdAt = null,Object? updatedAt = null,Object? createdByKind = null,Object? tags = null,Object? status = null,Object? visibility = null,Object? score = null,Object? matchedField = null,Object? snippet = null,Object? currentVer = freezed,Object? currentVersionAt = freezed,Object? createdById = freezed,Object? createdByName = freezed,Object? currentAuthorKind = freezed,Object? currentAuthorId = freezed,Object? currentAuthorName = freezed,Object? currentAuthorClientId = freezed,Object? currentSize = freezed,Object? currentSourceSha256 = freezed,Object? publishedVer = freezed,Object? publishedSourceSha256 = freezed,Object? revokedAt = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? createdAt = null,Object? updatedAt = null,Object? createdByKind = null,Object? openNotesForAgent = null,Object? openNotesForOperator = null,Object? tags = null,Object? status = null,Object? visibility = null,Object? score = null,Object? matchedField = null,Object? snippet = null,Object? currentVer = freezed,Object? currentVersionAt = freezed,Object? createdById = freezed,Object? createdByName = freezed,Object? currentAuthorKind = freezed,Object? currentAuthorId = freezed,Object? currentAuthorName = freezed,Object? currentAuthorClientId = freezed,Object? currentSize = freezed,Object? currentSourceSha256 = freezed,Object? publishedVer = freezed,Object? publishedSourceSha256 = freezed,Object? currentScriptProfile = freezed,Object? publishedScriptProfile = freezed,Object? lastNoteAt = freezed,Object? revokedAt = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,Object? supersededBy = freezed,}) {
   return _then(_SearchHit(
 publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as DateTime,updatedAt: null == updatedAt ? _self.updatedAt : updatedAt // ignore: cast_nullable_to_non_nullable
 as DateTime,createdByKind: null == createdByKind ? _self.createdByKind : createdByKind // ignore: cast_nullable_to_non_nullable
-as String,tags: null == tags ? _self._tags : tags // ignore: cast_nullable_to_non_nullable
+as String,openNotesForAgent: null == openNotesForAgent ? _self.openNotesForAgent : openNotesForAgent // ignore: cast_nullable_to_non_nullable
+as int,openNotesForOperator: null == openNotesForOperator ? _self.openNotesForOperator : openNotesForOperator // ignore: cast_nullable_to_non_nullable
+as int,tags: null == tags ? _self._tags : tags // ignore: cast_nullable_to_non_nullable
 as List<String>,status: null == status ? _self.status : status // ignore: cast_nullable_to_non_nullable
 as String,visibility: null == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
 as String,score: null == score ? _self.score : score // ignore: cast_nullable_to_non_nullable
@@ -13146,7 +16743,10 @@ as String?,currentSize: freezed == currentSize ? _self.currentSize : currentSize
 as int?,currentSourceSha256: freezed == currentSourceSha256 ? _self.currentSourceSha256 : currentSourceSha256 // ignore: cast_nullable_to_non_nullable
 as String?,publishedVer: freezed == publishedVer ? _self.publishedVer : publishedVer // ignore: cast_nullable_to_non_nullable
 as int?,publishedSourceSha256: freezed == publishedSourceSha256 ? _self.publishedSourceSha256 : publishedSourceSha256 // ignore: cast_nullable_to_non_nullable
-as String?,revokedAt: freezed == revokedAt ? _self.revokedAt : revokedAt // ignore: cast_nullable_to_non_nullable
+as String?,currentScriptProfile: freezed == currentScriptProfile ? _self.currentScriptProfile : currentScriptProfile // ignore: cast_nullable_to_non_nullable
+as String?,publishedScriptProfile: freezed == publishedScriptProfile ? _self.publishedScriptProfile : publishedScriptProfile // ignore: cast_nullable_to_non_nullable
+as String?,lastNoteAt: freezed == lastNoteAt ? _self.lastNoteAt : lastNoteAt // ignore: cast_nullable_to_non_nullable
+as DateTime?,revokedAt: freezed == revokedAt ? _self.revokedAt : revokedAt // ignore: cast_nullable_to_non_nullable
 as DateTime?,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String?,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String?,slug: freezed == slug ? _self.slug : slug // ignore: cast_nullable_to_non_nullable
@@ -15057,7 +18657,7 @@ as String?,
 /// @nodoc
 mixin _$WriteResponse {
 
-@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'url') String get url;@JsonKey(name: 'version') int get version;@JsonKey(name: 'unchanged') bool get unchanged;@JsonKey(name: 'size_bytes') int get sizeBytes;@JsonKey(name: 'sanitizer_v') String get sanitizerV;@JsonKey(name: 'modified') bool get modified;@JsonKey(name: 'stripped') List<String> get stripped;@JsonKey(name: 'will_not_render') List<String> get willNotRender;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'source_sha256') String? get sourceSha256;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'slug') String? get slug;
+@JsonKey(name: 'public_id') String get publicId;@JsonKey(name: 'url') String get url;@JsonKey(name: 'version') int get version;@JsonKey(name: 'unchanged') bool get unchanged;@JsonKey(name: 'size_bytes') int get sizeBytes;@JsonKey(name: 'sanitizer_v') String get sanitizerV;@JsonKey(name: 'modified') bool get modified;@JsonKey(name: 'stripped') List<String> get stripped;@JsonKey(name: 'will_not_render') List<String> get willNotRender;@JsonKey(name: 'script_profile') String get scriptProfile;@JsonKey(name: 'visibility') String get visibility;@JsonKey(name: 'tags') List<String> get tags;@JsonKey(name: 'source_sha256') String? get sourceSha256;@JsonKey(name: 'published_version') int? get publishedVersion;@JsonKey(name: 'title') String? get title;@JsonKey(name: 'description') String? get description;@JsonKey(name: 'slug') String? get slug;
 /// Create a copy of WriteResponse
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -15070,16 +18670,16 @@ $WriteResponseCopyWith<WriteResponse> get copyWith => _$WriteResponseCopyWithImp
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is WriteResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.url, url) || other.url == url)&&(identical(other.version, version) || other.version == version)&&(identical(other.unchanged, unchanged) || other.unchanged == unchanged)&&(identical(other.sizeBytes, sizeBytes) || other.sizeBytes == sizeBytes)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.modified, modified) || other.modified == modified)&&const DeepCollectionEquality().equals(other.stripped, stripped)&&const DeepCollectionEquality().equals(other.willNotRender, willNotRender)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is WriteResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.url, url) || other.url == url)&&(identical(other.version, version) || other.version == version)&&(identical(other.unchanged, unchanged) || other.unchanged == unchanged)&&(identical(other.sizeBytes, sizeBytes) || other.sizeBytes == sizeBytes)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.modified, modified) || other.modified == modified)&&const DeepCollectionEquality().equals(other.stripped, stripped)&&const DeepCollectionEquality().equals(other.willNotRender, willNotRender)&&(identical(other.scriptProfile, scriptProfile) || other.scriptProfile == scriptProfile)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&const DeepCollectionEquality().equals(other.tags, tags)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.publishedVersion, publishedVersion) || other.publishedVersion == publishedVersion)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,publicId,url,version,unchanged,sizeBytes,sanitizerV,modified,const DeepCollectionEquality().hash(stripped),const DeepCollectionEquality().hash(willNotRender),const DeepCollectionEquality().hash(tags),sourceSha256,title,description,slug);
+int get hashCode => Object.hash(runtimeType,publicId,url,version,unchanged,sizeBytes,sanitizerV,modified,const DeepCollectionEquality().hash(stripped),const DeepCollectionEquality().hash(willNotRender),scriptProfile,visibility,const DeepCollectionEquality().hash(tags),sourceSha256,publishedVersion,title,description,slug);
 
 @override
 String toString() {
-  return 'WriteResponse(publicId: $publicId, url: $url, version: $version, unchanged: $unchanged, sizeBytes: $sizeBytes, sanitizerV: $sanitizerV, modified: $modified, stripped: $stripped, willNotRender: $willNotRender, tags: $tags, sourceSha256: $sourceSha256, title: $title, description: $description, slug: $slug)';
+  return 'WriteResponse(publicId: $publicId, url: $url, version: $version, unchanged: $unchanged, sizeBytes: $sizeBytes, sanitizerV: $sanitizerV, modified: $modified, stripped: $stripped, willNotRender: $willNotRender, scriptProfile: $scriptProfile, visibility: $visibility, tags: $tags, sourceSha256: $sourceSha256, publishedVersion: $publishedVersion, title: $title, description: $description, slug: $slug)';
 }
 
 
@@ -15090,7 +18690,7 @@ abstract mixin class $WriteResponseCopyWith<$Res>  {
   factory $WriteResponseCopyWith(WriteResponse value, $Res Function(WriteResponse) _then) = _$WriteResponseCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'url') String url,@JsonKey(name: 'version') int version,@JsonKey(name: 'unchanged') bool unchanged,@JsonKey(name: 'size_bytes') int sizeBytes,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'modified') bool modified,@JsonKey(name: 'stripped') List<String> stripped,@JsonKey(name: 'will_not_render') List<String> willNotRender,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'url') String url,@JsonKey(name: 'version') int version,@JsonKey(name: 'unchanged') bool unchanged,@JsonKey(name: 'size_bytes') int sizeBytes,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'modified') bool modified,@JsonKey(name: 'stripped') List<String> stripped,@JsonKey(name: 'will_not_render') List<String> willNotRender,@JsonKey(name: 'script_profile') String scriptProfile,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'published_version') int? publishedVersion,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug
 });
 
 
@@ -15107,7 +18707,7 @@ class _$WriteResponseCopyWithImpl<$Res>
 
 /// Create a copy of WriteResponse
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? url = null,Object? version = null,Object? unchanged = null,Object? sizeBytes = null,Object? sanitizerV = null,Object? modified = null,Object? stripped = null,Object? willNotRender = null,Object? tags = null,Object? sourceSha256 = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? publicId = null,Object? url = null,Object? version = null,Object? unchanged = null,Object? sizeBytes = null,Object? sanitizerV = null,Object? modified = null,Object? stripped = null,Object? willNotRender = null,Object? scriptProfile = null,Object? visibility = null,Object? tags = null,Object? sourceSha256 = freezed,Object? publishedVersion = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,}) {
   return _then(_self.copyWith(
 publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
 as String,url: null == url ? _self.url : url // ignore: cast_nullable_to_non_nullable
@@ -15118,9 +18718,12 @@ as int,sanitizerV: null == sanitizerV ? _self.sanitizerV : sanitizerV // ignore:
 as String,modified: null == modified ? _self.modified : modified // ignore: cast_nullable_to_non_nullable
 as bool,stripped: null == stripped ? _self.stripped : stripped // ignore: cast_nullable_to_non_nullable
 as List<String>,willNotRender: null == willNotRender ? _self.willNotRender : willNotRender // ignore: cast_nullable_to_non_nullable
-as List<String>,tags: null == tags ? _self.tags : tags // ignore: cast_nullable_to_non_nullable
+as List<String>,scriptProfile: null == scriptProfile ? _self.scriptProfile : scriptProfile // ignore: cast_nullable_to_non_nullable
+as String,visibility: null == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
+as String,tags: null == tags ? _self.tags : tags // ignore: cast_nullable_to_non_nullable
 as List<String>,sourceSha256: freezed == sourceSha256 ? _self.sourceSha256 : sourceSha256 // ignore: cast_nullable_to_non_nullable
-as String?,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as String?,publishedVersion: freezed == publishedVersion ? _self.publishedVersion : publishedVersion // ignore: cast_nullable_to_non_nullable
+as int?,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String?,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String?,slug: freezed == slug ? _self.slug : slug // ignore: cast_nullable_to_non_nullable
 as String?,
@@ -15208,10 +18811,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'url')  String url, @JsonKey(name: 'version')  int version, @JsonKey(name: 'unchanged')  bool unchanged, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'modified')  bool modified, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'url')  String url, @JsonKey(name: 'version')  int version, @JsonKey(name: 'unchanged')  bool unchanged, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'modified')  bool modified, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'published_version')  int? publishedVersion, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _WriteResponse() when $default != null:
-return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.sizeBytes,_that.sanitizerV,_that.modified,_that.stripped,_that.willNotRender,_that.tags,_that.sourceSha256,_that.title,_that.description,_that.slug);case _:
+return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.sizeBytes,_that.sanitizerV,_that.modified,_that.stripped,_that.willNotRender,_that.scriptProfile,_that.visibility,_that.tags,_that.sourceSha256,_that.publishedVersion,_that.title,_that.description,_that.slug);case _:
   return orElse();
 
 }
@@ -15229,10 +18832,10 @@ return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.siz
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'url')  String url, @JsonKey(name: 'version')  int version, @JsonKey(name: 'unchanged')  bool unchanged, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'modified')  bool modified, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'url')  String url, @JsonKey(name: 'version')  int version, @JsonKey(name: 'unchanged')  bool unchanged, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'modified')  bool modified, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'published_version')  int? publishedVersion, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug)  $default,) {final _that = this;
 switch (_that) {
 case _WriteResponse():
-return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.sizeBytes,_that.sanitizerV,_that.modified,_that.stripped,_that.willNotRender,_that.tags,_that.sourceSha256,_that.title,_that.description,_that.slug);case _:
+return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.sizeBytes,_that.sanitizerV,_that.modified,_that.stripped,_that.willNotRender,_that.scriptProfile,_that.visibility,_that.tags,_that.sourceSha256,_that.publishedVersion,_that.title,_that.description,_that.slug);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -15249,10 +18852,10 @@ return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.siz
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'url')  String url, @JsonKey(name: 'version')  int version, @JsonKey(name: 'unchanged')  bool unchanged, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'modified')  bool modified, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(name: 'public_id')  String publicId, @JsonKey(name: 'url')  String url, @JsonKey(name: 'version')  int version, @JsonKey(name: 'unchanged')  bool unchanged, @JsonKey(name: 'size_bytes')  int sizeBytes, @JsonKey(name: 'sanitizer_v')  String sanitizerV, @JsonKey(name: 'modified')  bool modified, @JsonKey(name: 'stripped')  List<String> stripped, @JsonKey(name: 'will_not_render')  List<String> willNotRender, @JsonKey(name: 'script_profile')  String scriptProfile, @JsonKey(name: 'visibility')  String visibility, @JsonKey(name: 'tags')  List<String> tags, @JsonKey(name: 'source_sha256')  String? sourceSha256, @JsonKey(name: 'published_version')  int? publishedVersion, @JsonKey(name: 'title')  String? title, @JsonKey(name: 'description')  String? description, @JsonKey(name: 'slug')  String? slug)?  $default,) {final _that = this;
 switch (_that) {
 case _WriteResponse() when $default != null:
-return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.sizeBytes,_that.sanitizerV,_that.modified,_that.stripped,_that.willNotRender,_that.tags,_that.sourceSha256,_that.title,_that.description,_that.slug);case _:
+return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.sizeBytes,_that.sanitizerV,_that.modified,_that.stripped,_that.willNotRender,_that.scriptProfile,_that.visibility,_that.tags,_that.sourceSha256,_that.publishedVersion,_that.title,_that.description,_that.slug);case _:
   return null;
 
 }
@@ -15264,7 +18867,7 @@ return $default(_that.publicId,_that.url,_that.version,_that.unchanged,_that.siz
 @JsonSerializable()
 
 class _WriteResponse implements WriteResponse {
-  const _WriteResponse({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'url') required this.url, @JsonKey(name: 'version') required this.version, @JsonKey(name: 'unchanged') required this.unchanged, @JsonKey(name: 'size_bytes') required this.sizeBytes, @JsonKey(name: 'sanitizer_v') required this.sanitizerV, @JsonKey(name: 'modified') required this.modified, @JsonKey(name: 'stripped') required final  List<String> stripped, @JsonKey(name: 'will_not_render') required final  List<String> willNotRender, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'source_sha256') this.sourceSha256, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description, @JsonKey(name: 'slug') this.slug}): _stripped = stripped,_willNotRender = willNotRender,_tags = tags;
+  const _WriteResponse({@JsonKey(name: 'public_id') required this.publicId, @JsonKey(name: 'url') required this.url, @JsonKey(name: 'version') required this.version, @JsonKey(name: 'unchanged') required this.unchanged, @JsonKey(name: 'size_bytes') required this.sizeBytes, @JsonKey(name: 'sanitizer_v') required this.sanitizerV, @JsonKey(name: 'modified') required this.modified, @JsonKey(name: 'stripped') required final  List<String> stripped, @JsonKey(name: 'will_not_render') required final  List<String> willNotRender, @JsonKey(name: 'script_profile') required this.scriptProfile, @JsonKey(name: 'visibility') required this.visibility, @JsonKey(name: 'tags') required final  List<String> tags, @JsonKey(name: 'source_sha256') this.sourceSha256, @JsonKey(name: 'published_version') this.publishedVersion, @JsonKey(name: 'title') this.title, @JsonKey(name: 'description') this.description, @JsonKey(name: 'slug') this.slug}): _stripped = stripped,_willNotRender = willNotRender,_tags = tags;
   factory _WriteResponse.fromJson(Map<String, dynamic> json) => _$WriteResponseFromJson(json);
 
 @override@JsonKey(name: 'public_id') final  String publicId;
@@ -15288,6 +18891,8 @@ class _WriteResponse implements WriteResponse {
   return EqualUnmodifiableListView(_willNotRender);
 }
 
+@override@JsonKey(name: 'script_profile') final  String scriptProfile;
+@override@JsonKey(name: 'visibility') final  String visibility;
  final  List<String> _tags;
 @override@JsonKey(name: 'tags') List<String> get tags {
   if (_tags is EqualUnmodifiableListView) return _tags;
@@ -15296,6 +18901,7 @@ class _WriteResponse implements WriteResponse {
 }
 
 @override@JsonKey(name: 'source_sha256') final  String? sourceSha256;
+@override@JsonKey(name: 'published_version') final  int? publishedVersion;
 @override@JsonKey(name: 'title') final  String? title;
 @override@JsonKey(name: 'description') final  String? description;
 @override@JsonKey(name: 'slug') final  String? slug;
@@ -15313,16 +18919,16 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _WriteResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.url, url) || other.url == url)&&(identical(other.version, version) || other.version == version)&&(identical(other.unchanged, unchanged) || other.unchanged == unchanged)&&(identical(other.sizeBytes, sizeBytes) || other.sizeBytes == sizeBytes)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.modified, modified) || other.modified == modified)&&const DeepCollectionEquality().equals(other._stripped, _stripped)&&const DeepCollectionEquality().equals(other._willNotRender, _willNotRender)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _WriteResponse&&(identical(other.publicId, publicId) || other.publicId == publicId)&&(identical(other.url, url) || other.url == url)&&(identical(other.version, version) || other.version == version)&&(identical(other.unchanged, unchanged) || other.unchanged == unchanged)&&(identical(other.sizeBytes, sizeBytes) || other.sizeBytes == sizeBytes)&&(identical(other.sanitizerV, sanitizerV) || other.sanitizerV == sanitizerV)&&(identical(other.modified, modified) || other.modified == modified)&&const DeepCollectionEquality().equals(other._stripped, _stripped)&&const DeepCollectionEquality().equals(other._willNotRender, _willNotRender)&&(identical(other.scriptProfile, scriptProfile) || other.scriptProfile == scriptProfile)&&(identical(other.visibility, visibility) || other.visibility == visibility)&&const DeepCollectionEquality().equals(other._tags, _tags)&&(identical(other.sourceSha256, sourceSha256) || other.sourceSha256 == sourceSha256)&&(identical(other.publishedVersion, publishedVersion) || other.publishedVersion == publishedVersion)&&(identical(other.title, title) || other.title == title)&&(identical(other.description, description) || other.description == description)&&(identical(other.slug, slug) || other.slug == slug));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
-int get hashCode => Object.hash(runtimeType,publicId,url,version,unchanged,sizeBytes,sanitizerV,modified,const DeepCollectionEquality().hash(_stripped),const DeepCollectionEquality().hash(_willNotRender),const DeepCollectionEquality().hash(_tags),sourceSha256,title,description,slug);
+int get hashCode => Object.hash(runtimeType,publicId,url,version,unchanged,sizeBytes,sanitizerV,modified,const DeepCollectionEquality().hash(_stripped),const DeepCollectionEquality().hash(_willNotRender),scriptProfile,visibility,const DeepCollectionEquality().hash(_tags),sourceSha256,publishedVersion,title,description,slug);
 
 @override
 String toString() {
-  return 'WriteResponse(publicId: $publicId, url: $url, version: $version, unchanged: $unchanged, sizeBytes: $sizeBytes, sanitizerV: $sanitizerV, modified: $modified, stripped: $stripped, willNotRender: $willNotRender, tags: $tags, sourceSha256: $sourceSha256, title: $title, description: $description, slug: $slug)';
+  return 'WriteResponse(publicId: $publicId, url: $url, version: $version, unchanged: $unchanged, sizeBytes: $sizeBytes, sanitizerV: $sanitizerV, modified: $modified, stripped: $stripped, willNotRender: $willNotRender, scriptProfile: $scriptProfile, visibility: $visibility, tags: $tags, sourceSha256: $sourceSha256, publishedVersion: $publishedVersion, title: $title, description: $description, slug: $slug)';
 }
 
 
@@ -15333,7 +18939,7 @@ abstract mixin class _$WriteResponseCopyWith<$Res> implements $WriteResponseCopy
   factory _$WriteResponseCopyWith(_WriteResponse value, $Res Function(_WriteResponse) _then) = __$WriteResponseCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'url') String url,@JsonKey(name: 'version') int version,@JsonKey(name: 'unchanged') bool unchanged,@JsonKey(name: 'size_bytes') int sizeBytes,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'modified') bool modified,@JsonKey(name: 'stripped') List<String> stripped,@JsonKey(name: 'will_not_render') List<String> willNotRender,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug
+@JsonKey(name: 'public_id') String publicId,@JsonKey(name: 'url') String url,@JsonKey(name: 'version') int version,@JsonKey(name: 'unchanged') bool unchanged,@JsonKey(name: 'size_bytes') int sizeBytes,@JsonKey(name: 'sanitizer_v') String sanitizerV,@JsonKey(name: 'modified') bool modified,@JsonKey(name: 'stripped') List<String> stripped,@JsonKey(name: 'will_not_render') List<String> willNotRender,@JsonKey(name: 'script_profile') String scriptProfile,@JsonKey(name: 'visibility') String visibility,@JsonKey(name: 'tags') List<String> tags,@JsonKey(name: 'source_sha256') String? sourceSha256,@JsonKey(name: 'published_version') int? publishedVersion,@JsonKey(name: 'title') String? title,@JsonKey(name: 'description') String? description,@JsonKey(name: 'slug') String? slug
 });
 
 
@@ -15350,7 +18956,7 @@ class __$WriteResponseCopyWithImpl<$Res>
 
 /// Create a copy of WriteResponse
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? url = null,Object? version = null,Object? unchanged = null,Object? sizeBytes = null,Object? sanitizerV = null,Object? modified = null,Object? stripped = null,Object? willNotRender = null,Object? tags = null,Object? sourceSha256 = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? publicId = null,Object? url = null,Object? version = null,Object? unchanged = null,Object? sizeBytes = null,Object? sanitizerV = null,Object? modified = null,Object? stripped = null,Object? willNotRender = null,Object? scriptProfile = null,Object? visibility = null,Object? tags = null,Object? sourceSha256 = freezed,Object? publishedVersion = freezed,Object? title = freezed,Object? description = freezed,Object? slug = freezed,}) {
   return _then(_WriteResponse(
 publicId: null == publicId ? _self.publicId : publicId // ignore: cast_nullable_to_non_nullable
 as String,url: null == url ? _self.url : url // ignore: cast_nullable_to_non_nullable
@@ -15361,9 +18967,12 @@ as int,sanitizerV: null == sanitizerV ? _self.sanitizerV : sanitizerV // ignore:
 as String,modified: null == modified ? _self.modified : modified // ignore: cast_nullable_to_non_nullable
 as bool,stripped: null == stripped ? _self._stripped : stripped // ignore: cast_nullable_to_non_nullable
 as List<String>,willNotRender: null == willNotRender ? _self._willNotRender : willNotRender // ignore: cast_nullable_to_non_nullable
-as List<String>,tags: null == tags ? _self._tags : tags // ignore: cast_nullable_to_non_nullable
+as List<String>,scriptProfile: null == scriptProfile ? _self.scriptProfile : scriptProfile // ignore: cast_nullable_to_non_nullable
+as String,visibility: null == visibility ? _self.visibility : visibility // ignore: cast_nullable_to_non_nullable
+as String,tags: null == tags ? _self._tags : tags // ignore: cast_nullable_to_non_nullable
 as List<String>,sourceSha256: freezed == sourceSha256 ? _self.sourceSha256 : sourceSha256 // ignore: cast_nullable_to_non_nullable
-as String?,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
+as String?,publishedVersion: freezed == publishedVersion ? _self.publishedVersion : publishedVersion // ignore: cast_nullable_to_non_nullable
+as int?,title: freezed == title ? _self.title : title // ignore: cast_nullable_to_non_nullable
 as String?,description: freezed == description ? _self.description : description // ignore: cast_nullable_to_non_nullable
 as String?,slug: freezed == slug ? _self.slug : slug // ignore: cast_nullable_to_non_nullable
 as String?,

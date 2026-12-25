@@ -20,6 +20,7 @@ import {
   CreatePublishCredentialResponseSchema,
   DeleteOAuthClientResponseSchema,
   DocumentLinksOkSchema,
+  DocumentDiffResponseSchema,
   DocumentLinksResponseSchema,
   DocumentListingSchema,
   ErrorBodySchema,
@@ -94,6 +95,10 @@ const listing = {
   current_author_client_id: null,
   current_size: 2048,
   current_source_sha256: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  // Migration 0023: two notes waiting for an agent, none for the operator.
+  open_notes_for_agent: 2,
+  open_notes_for_operator: 0,
+  last_note_at: "2026-06-03T09:00:00.000Z",
   revoked_at: null,
   title: "My document",
   description: null,
@@ -147,6 +152,10 @@ const revokedListing = {
   // pins that both profile fields are nullable, the codegen footgun.)
   current_script_profile: null,
   published_script_profile: null,
+  // Revoke purges notes and zeroes the counters in the same batch.
+  open_notes_for_agent: 0,
+  open_notes_for_operator: 0,
+  last_note_at: null,
 };
 
 const hit = { ...listing, score: 1.5, matched_field: "title", snippet: "[My] document" };
@@ -174,7 +183,14 @@ const writeOk = {
   slug: null,
   // QL-871 PR 4a: every write echoes the stored version's profile.
   script_profile: "static",
+  // 4.0.0: every write also says who can see it and what readers are served.
+  visibility: "public",
+  published_version: 2,
 };
+for (const field of ["visibility", "published_version"]) {
+  rejects(`WriteOk: ${field} is required`, WriteOkSchema, (({ [field]: _drop, ...rest }) => rest)(writeOk));
+}
+parses("WriteOk (private, never published)", WriteOkSchema, { ...writeOk, visibility: "private", published_version: null });
 rejects("WriteOk: script_profile is required", WriteOkSchema, (({ script_profile: _drop, ...rest }) => rest)(writeOk));
 
 const versionRow = {
@@ -268,6 +284,58 @@ parses("DocumentLinksResponse (wire — no ok tag)", DocumentLinksResponseSchema
   backlinks: [],
   outbound: [],
 });
+// --- version diff -----------------------------------------------------------
+const diffSide = {
+  version: 1,
+  title: "Doc",
+  description: null,
+  source_format: "markdown",
+  script_profile: "static",
+  sanitizer_v: "ammonia-v1.8",
+};
+const diffStats = {
+  identical: false,
+  markup_only: false,
+  unshown_markup: false,
+  unified: "--- v1\n+++ v2\n@@ -1 +1 @@\n-a\n+b\n",
+  added: 1,
+  removed: 1,
+  truncated: false,
+  truncated_by: [],
+};
+const documentDiff = {
+  public_id: "hdbOcFnhL1y9fe0tWpBvXA",
+  representation: "source",
+  unsanitized: true,
+  format: "markdown",
+  from: diffSide,
+  to: { ...diffSide, version: 2, script_profile: "scripted" },
+  current_version: 2,
+  published_version: null,
+  converter_v: null,
+  tags: [],
+  slug: null,
+  status: "active",
+  superseded_by: null,
+  ...diffStats,
+};
+parses("DocumentDiffResponse (source)", DocumentDiffResponseSchema, documentDiff);
+parses("DocumentDiffResponse (nothing computed)", DocumentDiffResponseSchema, {
+  ...documentDiff, unified: "", added: null, removed: null, truncated: true, truncated_by: ["input_too_large"],
+});
+rejects("DocumentDiffResponse: truncated_by is a closed enum", DocumentDiffResponseSchema, {
+  ...documentDiff,
+  truncated_by: ["other"],
+});
+// read_document with diff_from: `diff` instead of `content`.
+parses("McpReadDocumentResponse (diff read)", McpReadDocumentResponseSchema, {
+  public_id: "hdbOcFnhL1y9fe0tWpBvXA",
+  representation: "rendered",
+  format: "markdown",
+  version: 2,
+  diff: { from: diffSide, ...diffStats },
+});
+
 rejects("OutboundLink: state is a closed enum", OutboundLinkSchema, {
   ...outboundLink,
   state: "broken",
@@ -504,6 +572,7 @@ parses("HealthzResponse", HealthzResponseSchema, {
   openapi: "https://slopcafe.com/openapi.json",
   docs: "https://slopcafe.com/docs/http-api-quickstart",
   mcp: "https://slopcafe.com/mcp",
+  llms: "https://slopcafe.com/llms.txt",
   cors: {
     enabled: true,
     allowed_origin_count: 2,
@@ -530,6 +599,7 @@ parses("HealthzResponse (null d1 counts on a fresh deploy, CORS off)", HealthzRe
   openapi: "https://slopcafe.com/openapi.json",
   docs: "https://slopcafe.com/docs/http-api-quickstart",
   mcp: "https://slopcafe.com/mcp",
+  llms: "https://slopcafe.com/llms.txt",
   cors: {
     enabled: false,
     allowed_origin_count: 0,
@@ -550,6 +620,7 @@ rejects("HealthzResponse WITHOUT the cors block is rejected", HealthzResponseSch
   openapi: "https://slopcafe.com/openapi.json",
   docs: "https://slopcafe.com/docs/http-api-quickstart",
   mcp: "https://slopcafe.com/mcp",
+  llms: "https://slopcafe.com/llms.txt",
   d1: { documents: 12, agents: 3 },
   r2: { bucket_reachable: true, sample_object_count: 1 },
 });
@@ -564,6 +635,7 @@ parses("HealthzResponse (content origin misconfigured)", HealthzResponseSchema, 
   openapi: "https://slopcafe.com/openapi.json",
   docs: "https://slopcafe.com/docs/http-api-quickstart",
   mcp: "https://slopcafe.com/mcp",
+  llms: "https://slopcafe.com/llms.txt",
   cors: { enabled: false, allowed_origin_count: 0, request_origin: null, request_origin_allowed: false },
   content_origin: { mode: "invalid", reason: "missing_label_key", app_origin: null, content_origin: null, document_scripts: false },
   d1: { documents: 1, agents: 1 },
@@ -577,6 +649,7 @@ rejects("HealthzResponse with an unknown content_origin mode is rejected", Healt
   openapi: "https://slopcafe.com/openapi.json",
   docs: "https://slopcafe.com/docs/http-api-quickstart",
   mcp: "https://slopcafe.com/mcp",
+  llms: "https://slopcafe.com/llms.txt",
   cors: { enabled: false, allowed_origin_count: 0, request_origin: null, request_origin_allowed: false },
   content_origin: { mode: "dual", reason: null, app_origin: null, content_origin: null, document_scripts: false },
   d1: { documents: 1, agents: 1 },
@@ -701,7 +774,7 @@ parses("McpViewDocumentResponse (scripted — body withheld)", McpViewDocumentRe
   ...viewEnvelope,
   script_profile: "scripted",
   content: "",
-  sanitizer_v: "ammonia-scripted-v1.0",
+  sanitizer_v: "ammonia-scripted-v1.1",
 });
 rejects("McpViewDocumentResponse: script_profile must be the enum", McpViewDocumentResponseSchema, {
   ...viewEnvelope,
@@ -870,14 +943,20 @@ const EXPECTED_CODES = [
   "gone",
   "integrity_mismatch",
   "internal",
+  "invalid_note",
   "invalid_slug",
   "invalid_status",
   "invalid_visibility",
   "misconfigured",
   "not_found",
+  "note_already_resolved",
+  "note_not_found",
+  "notes_full",
   "precondition_failed",
   "precondition_required",
+  "reserved_document",
   "scripted_version_requires_promote",
+  "scripts_disabled",
   "slug_locked",
   "slug_redirected",
   "slug_retired",

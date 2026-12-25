@@ -12,6 +12,8 @@
  *   - Visibility and promotion are OPERATOR-ONLY at the call sites (the
  *     boundary between fleet-private and anonymous-readable); tags and status
  *     are agent-reachable too. That line is enforced by the doors, not here.
+ *   - What IS enforced here, for tags and status: an AGENT may not curate a
+ *     document in the reserved slug namespace (`reserved_document`).
  *   - `setDocumentVisibilityCore` runs `published_ver = coalesce(published_ver,
  *     current_ver)` in the SAME statement as the flip — the 0018 invariant
  *     `public ⇒ published_ver IS NOT NULL`.
@@ -19,13 +21,13 @@
  *     private doc (staging before the door opens).
  */
 
-import type { Visibility } from "./access.js";
+import type { Author, Visibility } from "./access.js";
 import { recordAudit } from "./audit.js";
 import { serializeTags, TOUCH_UPDATED_AT } from "./document-listing.js";
 import { resolveRedirectTarget } from "./document-slug.js";
 import type { Env } from "./env.js";
 import { PUBLIC_ID_RE } from "./ids.js";
-import { sanitizeTagsInput } from "./metadata.js";
+import { isReadOnlyToAuthor, sanitizeTagsInput } from "./metadata.js";
 import type { WaitUntil } from "./vector-io.js";
 import type { DocumentStatus } from "./contract.js";
 
@@ -35,7 +37,10 @@ export type SetVisibilityErr =
   | { ok: false; code: "invalid_visibility" }
   // QL-871 PR 4a: private → public with nothing published and a scripted
   // current version. `version` is that scripted current version.
-  | { ok: false; code: "scripted_version_requires_promote"; version: number };
+  | { ok: false; code: "scripted_version_requires_promote"; version: number }
+  // The flip would have published `version`, not the `reviewedVersion` the
+  // operator's page showed.
+  | { ok: false; code: "version_conflict"; version: number };
 
 /**
  * Operator-only: set a live document's visibility (migration 0011). Reversible,
@@ -63,6 +68,11 @@ export async function setDocumentVisibilityCore(
   publicId: string,
   visibility: string,
   waitUntil?: WaitUntil,
+  /** The current version the operator was looking at. When nothing is published
+   *  yet, going public publishes that version or fails with `version_conflict`;
+   *  otherwise an agent write landing between review and click would be what
+   *  goes public. Omitted = whatever is current. */
+  reviewedVersion?: number,
 ): Promise<SetVisibilityOk | SetVisibilityErr> {
   if (!PUBLIC_ID_RE.test(publicId)) return { ok: false, code: "not_found" };
   if (visibility !== "public" && visibility !== "private") {
@@ -92,29 +102,33 @@ export async function setDocumentVisibilityCore(
   // later re-enable would run.
   const result = await env.META.prepare(
     visibility === "public"
-      ? `update documents set visibility = ?, published_ver = coalesce(published_ver, current_ver), ${TOUCH_UPDATED_AT}
-          where public_id = ? and revoked_at is null
+      ? `update documents set visibility = ?1, published_ver = coalesce(published_ver, current_ver), ${TOUCH_UPDATED_AT}
+          where public_id = ?2 and revoked_at is null
             and not (published_ver is null and exists (
               select 1 from versions sv
                where sv.document_id = documents.id and sv.version_no = documents.current_ver
-                 and sv.script_profile = 'scripted'))`
+                 and sv.script_profile = 'scripted'))
+            and (?3 is null or published_ver is not null or current_ver = ?3)`
       : `update documents set visibility = ?, ${TOUCH_UPDATED_AT} where public_id = ? and revoked_at is null`,
   )
-    .bind(visibility, publicId)
+    .bind(...(visibility === "public" ? [visibility, publicId, reviewedVersion ?? null] : [visibility, publicId]))
     .run();
   if ((result.meta?.changes ?? 0) === 0) {
     if (visibility === "public") {
       // Tell the refusal apart from a plain miss. Operator-gated callers only,
       // so naming the version discloses nothing the operator can't list.
       const blocked = await env.META.prepare(
-        `select d.current_ver from documents d
+        `select d.current_ver, v.script_profile from documents d
            join versions v on v.document_id = d.id and v.version_no = d.current_ver
-          where d.public_id = ? and d.revoked_at is null and d.published_ver is null
-            and v.script_profile = 'scripted'`,
+          where d.public_id = ? and d.revoked_at is null and d.published_ver is null`,
       )
         .bind(publicId)
-        .first<{ current_ver: number }>();
-      if (blocked) return { ok: false, code: "scripted_version_requires_promote", version: blocked.current_ver };
+        .first<{ current_ver: number; script_profile: string }>();
+      if (blocked) {
+        const code =
+          blocked.script_profile === "scripted" ? "scripted_version_requires_promote" : "version_conflict";
+        return { ok: false, code, version: blocked.current_ver };
+      }
     }
     return { ok: false, code: "not_found" };
   }
@@ -227,6 +241,27 @@ export async function promoteVersionCore(
   return { ok: true, public_id: publicId, published_ver: versionNo };
 }
 
+/**
+ * An agent curating a document it may not change (`isReadOnlyToAuthor`), or
+ * null when the write may go ahead. Runs before the UPDATE. Read-then-write is
+ * enough here: a document gets a reserved slug at birth or not at all, so the
+ * answer cannot change in between. The operator costs no extra query.
+ */
+async function agentCurationRefusal(
+  env: Env,
+  publicId: string,
+  author: Author,
+): Promise<{ ok: false; code: "not_found" | "reserved_document" } | null> {
+  if (author.kind !== "agent") return null;
+  const row = await env.META.prepare(
+    "select slug from documents where public_id = ? and revoked_at is null",
+  )
+    .bind(publicId)
+    .first<{ slug: string | null }>();
+  if (!row) return { ok: false, code: "not_found" };
+  return isReadOnlyToAuthor(author.kind, row.slug) ? { ok: false, code: "reserved_document" } : null;
+}
+
 export type SetStatusOk = {
   ok: true;
   public_id: string;
@@ -236,6 +271,8 @@ export type SetStatusOk = {
 };
 export type SetStatusErr =
   | { ok: false; code: "not_found" }
+  // An agent tried to change a document the deployment maintains.
+  | { ok: false; code: "reserved_document" }
   // The status value isn't settable: not in the enum, or the reserved
   // "archived" (pinned in the CHECK for a future migration-free wiring, but
   // no surface honors it in v1 — letting it be SET with undefined behavior
@@ -284,13 +321,17 @@ export async function setDocumentStatusCore(
   env: Env,
   publicId: string,
   statusInput: string,
-  supersededByInput?: string | null,
+  supersededByInput: string | null | undefined,
+  /** Who is asking. Required, so a new door can't forget the agent rule. */
+  author: Author,
 ): Promise<SetStatusOk | SetStatusErr> {
   if (!PUBLIC_ID_RE.test(publicId)) return { ok: false, code: "not_found" };
   if (statusInput !== "active" && statusInput !== "deprecated") {
     return { ok: false, code: "invalid_status" };
   }
   const status: DocumentStatus = statusInput;
+  const refused = await agentCurationRefusal(env, publicId, author);
+  if (refused) return refused;
 
   // Resolve the pointer BEFORE the write. Active forces null; an absent/empty
   // input on deprecate is an explicit "no successor" (full-replace, like tags).
@@ -314,7 +355,7 @@ export async function setDocumentStatusCore(
 }
 
 export type SetTagsOk = { ok: true; public_id: string; tags: string[] };
-export type SetTagsErr = { ok: false; code: "not_found" };
+export type SetTagsErr = { ok: false; code: "not_found" | "reserved_document" };
 
 /**
  * Replace a LIVE document's tags WITHOUT bumping a version (migration 0012).
@@ -355,8 +396,12 @@ export async function setDocumentTagsCore(
   env: Env,
   publicId: string,
   tagsInput: unknown,
+  /** Who is asking. Required, so a new door can't forget the agent rule. */
+  author: Author,
 ): Promise<SetTagsOk | SetTagsErr> {
   if (!PUBLIC_ID_RE.test(publicId)) return { ok: false, code: "not_found" };
+  const refused = await agentCurationRefusal(env, publicId, author);
+  if (refused) return refused;
   const tags = sanitizeTagsInput(tagsInput);
   const result = await env.META.prepare(
     `update documents set tags = ?, ${TOUCH_UPDATED_AT} where public_id = ? and revoked_at is null`,

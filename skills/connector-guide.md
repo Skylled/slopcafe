@@ -7,7 +7,7 @@ There are two transports the worker accepts on `/mcp`:
 1. **OAuth 2.1 + PKCE** — the transport every MCP client uses: hosted Claude/Cowork, ChatGPT, **and native clients** like the Claude Code CLI or an IDE. A client can **self-register via DCR** (paste only the MCP URL — no operator-minted `client_id`) or you can **pre-mint** a client for finer control. This is the path you'll wire up 99% of the time.
 2. **Static `awh_` bearer** — also wired into `/mcp` (via `resolveExternalToken` in `src/oauth.ts`), but in practice we use this only for shell scripts and CI jobs that hit `POST /d`, `PUT /d/:id`, etc. directly. Not for MCP clients.
 
-> **One OAuth client = one agent.** A connector binds to exactly one agent (`oauth_clients.agent_id` is `UNIQUE`). Mint or pick a **fresh agent per connector** — binding a *second* connector to an agent that already has one returns `409 "that agent is already bound to another OAuth client."` This is deliberate (clean provenance + independent revoke); see [Troubleshooting the OAuth connect](#troubleshooting-the-oauth-connect).
+> **One client, one agent; one agent, many clients.** Each connector binds to exactly one agent, but several connectors can share an agent, and every version records which client wrote it. A separate agent per connector is still easier to tell apart in the console and to revoke.
 
 Two connector families get walkthroughs below: **hosted** (Cowork/web/ChatGPT — [Path 1](#path-1-cowork-current-reality)) and **native CLI / IDE** ([Native CLI & IDE clients](#native-cli--ide-clients)). Antigravity specifics are at the [bottom](#antigravity).
 
@@ -19,9 +19,9 @@ End state: an agent shows up in Cowork's connector list with the Slopcafe tools 
 
 ### Step 1 — mint an OAuth client for the agent
 
-> **Note — DCR is on now.** You don't *have* to pre-mint. `ENABLE_DCR` is `true` in `src/oauth.ts`, so a client handed only the MCP URL self-registers (RFC 7591). Hosted connectors and native clients both take that path — see [Native CLI & IDE clients](#native-cli--ide-clients). Pre-minting (this section) is still useful for a **permanent** client (DCR clients carry a 90-day TTL and re-auth after) or when you want to control the `client_secret` yourself.
+> **Note — DCR is on now.** You don't *have* to pre-mint. `ENABLE_DCR` is `true` in `src/oauth.ts`, so a client handed only the MCP URL self-registers (RFC 7591). Hosted connectors and native clients both take that path — see [Native CLI & IDE clients](#native-cli--ide-clients). Pre-minting (this section) is useful when you want to choose the agent up front or control the `client_secret` yourself. Neither kind of client expires on its own.
 
-To pre-mint, hit the operator-only endpoint to create exactly one client per agent:
+To pre-mint, hit the operator-only endpoint to create a client bound to an agent:
 
 ```sh
 curl -X POST "https://slopcafe.com/admin/agents/<agent-uuid>/oauth-clients" \
@@ -56,7 +56,7 @@ That covers hosted Claude (web, mobile, Cowork). For any **other** client (ChatG
 
 If you hit `/authorize` before logging in, the page offers a *Log in as operator* link that returns you to the same in-flight request after sign-in.
 
-One OAuth client per agent. Calling the bound mint endpoint twice for the same agent returns 409 `client_exists` with the existing `client_id`. Rotate with `DELETE /admin/oauth-clients/<client_id>` then re-mint.
+Calling the bound mint endpoint again for the same agent adds another client. To rotate one, mint its replacement, switch the connector over, then `DELETE /admin/oauth-clients/<client_id>`.
 
 ### Step 2 — paste the three values into Cowork
 
@@ -74,7 +74,7 @@ Cowork starts the OAuth handshake. The user is sent to `/authorize` on the worke
 
 `/authorize` is a single-operator consent page (see `src/authorize.ts`). It shows the agent's name and asks for `OPERATOR_TOKEN`. Submit with **Allow** and the worker calls `OAUTH_PROVIDER.completeAuthorization`, pinning `props.agentId` for every token issued under this client.
 
-Access tokens are 15 minutes (`accessTokenTTL: 900` in `src/oauth.ts`) with refresh tokens; Cowork rotates them transparently.
+Access tokens last 24 hours (`ACCESS_TOKEN_TTL_SECONDS` in `src/oauth-config.ts`) with refresh tokens that don't expire; Cowork rotates them transparently.
 
 That's the whole flow. The model now sees Slopcafe's tools in Cowork's tool list with no awareness of a key.
 
@@ -84,9 +84,9 @@ The OAuth provider wraps the worker (`wrapWithOAuth` in `src/oauth.ts`). On ever
 
 ### Rotation and revocation
 
-- **Rotate the OAuth client** (compromise, refresh) — `DELETE /admin/oauth-clients/<client_id>` invalidates every live token via `OAUTH_KV` cascade (see `OAUTH_PROVIDER.deleteClient` in `@cloudflare/workers-oauth-provider`). Then re-mint and re-paste into Cowork. There's no overlap window — Cowork will hit 401 until the new client is wired up.
-- **Kill the whole agent** — `DELETE /admin/agents/<agent-uuid>` cascades to both the OAuth client and any `awh_` keys (`revokeAgent` in `src/admin-agents.ts`). Use this when the agent identity itself shouldn't exist anymore.
-- 15-minute TTL is the fallback if any of the above partial-fails. The provider checks token validity against KV on every request; nothing is cached at the worker layer.
+- **Rotate the OAuth client** (compromise, refresh) — `DELETE /admin/oauth-clients/<client_id>` invalidates every live token via `OAUTH_KV` cascade (see `OAUTH_PROVIDER.deleteClient` in `@cloudflare/workers-oauth-provider`). Mint and paste the new client first if you want no gap; otherwise Cowork gets 401 until the new one is wired up.
+- **Kill the whole agent** — `DELETE /admin/agents/<agent-uuid>` cascades to its OAuth clients and any `awh_` keys (`revokeAgent` in `src/admin-agents.ts`). Use this when the agent identity itself shouldn't exist anymore.
+- The 24-hour access-token TTL is the fallback if any of the above partial-fails. The provider checks token validity against KV on every request; nothing is cached at the worker layer.
 
 ---
 
@@ -101,31 +101,31 @@ A **native** client runs on your own machine (the Claude Code CLI, an IDE like V
 claude mcp add -s user --transport http slopcafe https://slopcafe.com/mcp
 ```
 
-Then in a Claude Code session: `/mcp` → `slopcafe` → **Authenticate** → browser opens → **Allow** at the consent screen. No `client_id` to paste — the CLI **self-registers via DCR** and rides the bind-or-mint-at-consent path. At consent, **mint a fresh agent** (e.g. "Claude Code") — don't pick an agent that already has a connector, or you'll hit the [409](#troubleshooting-the-oauth-connect).
+Then in a Claude Code session: `/mcp` → `slopcafe` → **Authenticate** → browser opens → **Allow** at the consent screen. No `client_id` to paste — the CLI **self-registers via DCR** and rides the bind-or-mint-at-consent path. At consent, mint a fresh agent (e.g. "Claude Code") or pick an existing one.
 
 A CLI/project-added server pointing at the same URL **takes precedence over and hides** the `claude.ai` account connector, so you won't get duplicate tools — `/mcp` marks the account one hidden. (Reverse with `claude mcp remove -s user slopcafe`.)
 
 ### Narrowing the toolset (`?toolset=` or `?tools=`)
 
-Eleven tools is the right default, but a connector with a single job doesn't need all of them in its model's context. Prefer a named preset on whichever URL you paste — the account connector, the CLI `add`, or an IDE entry:
+The default toolset is right for most connectors, but a connector with a single job doesn't need all of them in its model's context. Prefer a named preset on whichever URL you paste — the account connector, the CLI `add`, or an IDE entry:
 
 ```sh
-# five read/view/list/search/context-pack tools
+# four read/list/search/context-pack tools
 claude mcp add -s user --transport http slopcafe-read \
   'https://slopcafe.com/mcp?toolset=reader'
 
-# reader plus document publishing, editing, and curation
+# reader plus document publishing, editing, curation, and notes
 claude mcp add -s user --transport http slopcafe-author \
   'https://slopcafe.com/mcp?toolset=author'
 ```
 
-`?toolset=full` explicitly selects all eleven. For a bespoke connector, use the exact-list escape hatch, for example `?tools=read_document,search_documents`. Quote the URL — the shell would otherwise eat the `?`. Do not combine `tools` and `toolset`; omit both and you get the default toolset: every tool except `view_document`, whose embedded viewer is opt-in (see below).
+`?toolset=full` explicitly selects all twelve. For a bespoke connector, use the exact-list escape hatch, for example `?tools=read_document,search_documents`. Quote the URL — the shell would otherwise eat the `?`. Do not combine `tools` and `toolset`; omit both and you get the default toolset: every tool except `view_document`, whose embedded viewer is opt-in (see below).
 
 **This is a context-budget knob, not a permission.** The credential behind the connection carries the same authority whichever subset you name; anyone holding it can still reach the full HTTP surface. Narrow the toolset to keep a model focused, not to restrict what a key can do — the real boundaries (visibility, revoke, promotion) are operator-only for reasons a URL can't enforce.
 
 **A typo fails loudly, at connect time.** An unknown or empty tool/preset, or both selector forms together, gets a `400`, so the connector fails to authenticate rather than silently coming up short a tool or applying surprising precedence. Both doors accept the query — OAuth included, since the provider matches and audiences `/mcp` on its path alone, so a token minted at the bare URL stays valid at the narrowed one.
 
-Valid presets: `reader`, `author`, `full`. Valid exact names: `publish_document`, `update_document`, `edit_document`, `set_document_tags`, `set_document_status`, `read_document`, `view_document`, `list_documents`, `search_documents`, `load_context_pack`, `create_publish_credential`.
+Valid presets: `reader`, `author`, `full`. Valid exact names: `publish_document`, `update_document`, `edit_document`, `set_document_tags`, `set_document_status`, `add_document_note`, `read_document`, `view_document`, `list_documents`, `search_documents`, `load_context_pack`, `create_publish_credential`.
 
 ### What makes native clients work (forkers: don't break these)
 
@@ -206,7 +206,7 @@ curl -s "$SLOPCAFE_BASE/d/<public_id>" \
 Google's Antigravity IDE / CLI speaks MCP natively (stdio + Streamable HTTP). It's just another **native client** — the [Native CLI & IDE clients](#native-cli--ide-clients) path above already covers it, with **no per-vendor worker change** for the callback anymore.
 
 - **Callback.** Antigravity's redirect is a loopback or `https://` callback (some builds use a custom scheme). Loopback and `https:` are already in `CONSENT_FORM_ACTION_SOURCES`; if a build uses a custom scheme not listed there, add that one scheme in `src/authorize.ts`. You do **not** touch `APPROVABLE_CALLBACK_HOSTS` for this — that list is only the https TOFU vendor allowlist, not the callback gate.
-- **OAuth vs `awh_`.** Antigravity supports OAuth 2.0 for remote MCP servers (`oauth` sub-object) — point it at `https://slopcafe.com/mcp`, let it self-register via DCR, and bind a **fresh agent** at consent (one client per agent). As an interim it also accepts a static bearer via a `headers` field — `headers.Authorization: Bearer awh_...` works with no worker change, at the cost of the key living in `mcp_config.json` (fine single-operator, doesn't generalize).
+- **OAuth vs `awh_`.** Antigravity supports OAuth 2.0 for remote MCP servers (`oauth` sub-object) — point it at `https://slopcafe.com/mcp`, let it self-register via DCR, and pick or mint an agent at consent. As an interim it also accepts a static bearer via a `headers` field — `headers.Authorization: Bearer awh_...` works with no worker change, at the cost of the key living in `mcp_config.json` (fine single-operator, doesn't generalize).
 
 Two Antigravity-specific gotchas worth knowing in advance, sourced from the live install guides for other MCP servers:
 
@@ -224,7 +224,6 @@ These are the failure modes a native/CLI/IDE connect hits — each one cost real
 | Symptom / error | Cause | Fix |
 |---|---|---|
 | **`Public client registration is not allowed`** (during *Authenticate* / DCR) | The server rejects secretless **public** clients, but a native CLI can only *be* public — it has nowhere to keep a secret. | `DISALLOW_PUBLIC_CLIENT_REGISTRATION = false` in `src/oauth.ts` (already the default) + deploy. |
-| **`409 that agent is already bound to another OAuth client`** (at *Allow*) | One OAuth client per agent (`oauth_clients.agent_id` UNIQUE); you picked an agent that already has a connector. | At consent, **mint a new agent** — one per connector. To *move* a connector onto an existing agent instead, first `DELETE /admin/oauth-clients/<client_id>` for the old one (this breaks that old connector). |
 | **"302, then nothing"** — DevTools shows the consent POST returning `302` but the terminal/IDE never completes | The consent-page CSP `form-action` doesn't list the client's callback **shape** (loopback / custom scheme), so the browser **blocks the post-grant redirect** even though the code was issued. Confirm: DevTools **Console** shows `Refused to send form data … violates … "form-action"`. | Add the shape to `CONSENT_FORM_ACTION_SOURCES` in `src/authorize.ts` + deploy. `https:`, all-loopback, and `vscode:`/`cursor:`/`windsurf:` ship by default. |
 | **The mint-or-bind card reappears on *every* Authenticate** | Almost always downstream of one of the above: because the callback never completed, the client never received tokens, so it re-registers from scratch each retry. | Fix the underlying connect (rows above). Once one flow completes end-to-end, the client + tokens persist and the prompts stop. |
 | **Connected, but tools show a UUID prefix** (`mcp__<uuid>__…`) | You're on the `claude.ai` **account connector**, not a CLI/project-added one. | `claude mcp add -s user --transport http <name> <url>` then authenticate — the local entry takes precedence and hides the account connector, giving you `mcp__<name>__…`. |

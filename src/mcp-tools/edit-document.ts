@@ -47,15 +47,17 @@ export function registerEditDocumentTool(
         "the doc's SOURCE (an old_string taken from a rendered read, or from your " +
         "original input, can fail to match). Read with representation:\"source\" first " +
         "(the publishing guide §edit_document has the sha256 shortcut that skips the " +
-        "re-read). An edit keeps the doc's format: a Markdown doc stays Markdown. " +
+        "re-read). An edit keeps the doc's format AND its script profile: a Markdown doc stays " +
+        "Markdown, and an edited scripted document stays scripted. " +
         "UNIQUENESS: each old_string must match EXACTLY ONCE — multiple matches → " +
         "`edit_not_unique` with the count (add surrounding context, or set " +
         "replace_all:true); zero matches → `edit_no_match`, never a silent no-op. " +
         "CONCURRENCY DIFFERS FROM update_document: an explicit `expected_version` " +
         "behaves the same, but OMITTING it is NOT a clobber here — the edit is guarded " +
         "against the version whose source it matched, so a concurrent write surfaces as " +
-        "`version_conflict` instead of silently reverting it. On conflict, re-read with " +
-        "representation:\"source\", re-apply, retry. " +
+        "`version_conflict` instead of silently reverting it. On conflict, read_document " +
+        "with representation:\"source\" + `diff_from` your version shows just what " +
+        "changed; re-apply, retry. " +
         "Optional metadata behaves exactly as in update_document. In the response, " +
         "`replacements` is the patch-landed signal; `unchanged: true` means the edit " +
         "was a byte-identical no-op, not a failure; `visibility` echoes anonymous " +
@@ -68,10 +70,11 @@ export function registerEditDocumentTool(
         "(a doc predating source retention — recover with read_document format:\"html\" " +
         "→ update_document format:\"html\") and `slug_locked` (only " +
         "the operator may change a PUBLIC doc's slug — re-send without `new_slug`). " +
+        "`reserved_document`: the deployment's own `slopcafe-docs-` documents are read-only " +
+        "to agents. `scripts_disabled`: a scripted doc can't be edited while the deployment " +
+        "has scripts off; use update_document with script_profile:\"static\". " +
         "MCP-ONLY: no HTTP PATCH exists — over HTTP, read, edit locally, PUT with " +
-        "If-Match. " +
-        "On an MCP Apps host the result renders inline for the user; no " +
-        "view_document call needed.",
+        "If-Match.",
       // See update_document: strict parsing makes stale `document_slug`
       // payloads fail closed instead of being reinterpreted under 3.0.
       inputSchema: z.strictObject({

@@ -43,6 +43,7 @@ import {
   SITE_BRAND,
 } from "./metadata.js";
 import { mintContentCap } from "./content-cap.js";
+import { markdownAlternateLink, markdownTwinUrl } from "./markdown-twin.js";
 import {
   allowDocumentScripts,
   capEpoch,
@@ -64,6 +65,8 @@ import {
   shellCspFor,
 } from "./serve-policy.js";
 import { LINK_BAR_CSS, VIEWER_BRIDGE_SCRIPT } from "./viewer-bridge.js";
+import { diffHref } from "./review-html.js";
+import { isReviewedVersion } from "./script-review.js";
 import { SERVED_VER_SQL, servedVersion } from "./served-version.js";
 import { authenticateOperatorRequest } from "./session.js";
 
@@ -195,6 +198,8 @@ figcaption{color:var(--muted);font-size:.9em;margin-top:.5em}
 mark{background:var(--mark);color:inherit;padding:.05em .2em;border-radius:3px}
 del{color:var(--muted)}
 sub,sup{font-size:.75em}
+math{font-size:1.1em}
+math[display=block]{max-width:100%;overflow-x:auto;overflow-y:hidden;padding:.2em 0}
 abbr[title]{text-decoration:underline dotted;cursor:help}
 `;
 
@@ -248,6 +253,8 @@ type PublishNotice = {
   currentVer: number;
   /** The promoted pointer (`documents.published_ver`); non-null by construction. */
   publishedVer: number;
+  /** Href of the operator's published → current diff page (attribute-escaped). */
+  reviewHref: string;
   /** `/d/:public_id` — built from a PUBLIC_ID_RE-checked id, so safe to interpolate. */
   docPath: string;
 };
@@ -277,6 +284,7 @@ export function publishNoticeFor(
     servedVer: served,
     currentVer: doc.current_ver,
     publishedVer: doc.published_ver,
+    reviewHref: diffHref(publicId, doc.published_ver, doc.current_ver),
     docPath: `/d/${publicId}`,
   };
 }
@@ -304,9 +312,18 @@ function renderPublishNotice(n: PublishNotice | null): string {
   if (!n) return "";
   const text =
     n.servedVer === n.publishedVer
-      ? `Showing published <b>v${n.publishedVer}</b>. <a href="${n.docPath}/v/${n.currentVer}">v${n.currentVer}</a> is newer and <b>not visible to readers</b> — publish it from <a href="${n.docPath}/manage">Manage</a>.`
-      : `Showing current <b>v${n.currentVer}</b>. <a href="${n.docPath}/v/${n.publishedVer}">v${n.publishedVer}</a> is the published version — that's what the open web gets when this document is made public.`;
+      ? `Showing published <b>v${n.publishedVer}</b>. <a href="${n.docPath}/v/${n.currentVer}">v${n.currentVer}</a> is newer and <b>not visible to readers</b> — <a href="${n.reviewHref}">Review changes</a>, then publish it from <a href="${n.docPath}/manage">Manage</a>.`
+      : `Showing current <b>v${n.currentVer}</b>. <a href="${n.docPath}/v/${n.publishedVer}">v${n.publishedVer}</a> is the published version — that's what the open web gets when this document is made public. <a href="${n.reviewHref}">Review changes</a>.`;
   return `\n<div class="pubbar">${text}</div>`;
+}
+
+/** Off-screen until focused: the standard skip-link pattern. */
+const MARKDOWN_LINK_CSS = `.mdlink{position:absolute;left:8px;top:8px;transform:translateY(-200%);z-index:20;padding:8px 12px;border-radius:6px;background:#fbfaf7;border:1px solid #3a6ea5;color:#2c5580;font:13px/1.4 system-ui,sans-serif}
+.mdlink:focus{transform:none}`;
+
+/** The first element of a document shell's body. `escapedUrl` is already HTML-escaped. */
+function renderMarkdownLink(escapedUrl: string): string {
+  return `<a class="mdlink" href="${escapedUrl}">Read this document as Markdown: ${escapedUrl}</a>`;
 }
 
 /**
@@ -372,6 +389,11 @@ export function renderShell(
   const version = meta.version;
   const author = meta.agentName ? escapeHtml(meta.agentName) : "[deleted agent]";
   const publishBanner = renderPublishNotice(meta.publishNotice);
+  // Only the operator's own live scripted shell can save a response the document
+  // composed (src/viewer-bridge.ts); it names the version on screen. A preview
+  // has no bridge, and no saved data to reset.
+  const live = scripted !== null && scripted.live;
+  const respondPath = live && authenticated ? `/d/${scripted.publicId}/respond` : null;
 
   // Operator-only visibility badge in the meta bar. "Private" gets a distinct
   // class so the not-on-the-open-web state reads at a glance. Anonymous viewers
@@ -389,6 +411,14 @@ export function renderShell(
   const ogTitleRaw = meta.title ? normalizeTitleForDisplay(meta.title) : "";
   const ogTitle = escapeHtml(ogTitleRaw.length > 0 ? ogTitleRaw : SITE_BRAND);
   const canonicalUrl = escapeHtml(links.canonicalUrl);
+  // The Markdown twin (src/serve-markdown.ts), advertised four ways because
+  // readers differ in what they keep: the HTTP `Link` header, `<link
+  // rel=alternate>`, a menu entry for the human handing the document to an
+  // assistant, and `.mdlink`, the first text in <body>. The framed document is
+  // invisible to a fetch tool that turns this page into text, so that line is
+  // all such a tool learns about where the content is. It is an ordinary skip
+  // link: off-screen until focused, useful to screen-reader and keyboard users.
+  const markdownUrl = escapeHtml(markdownTwinUrl(links.canonicalUrl));
 
   // Toolbar action menu items, chosen by operator session state. Signed in →
   // Manage… (the document-management page: visibility toggle, slug editor, and
@@ -411,13 +441,14 @@ export function renderShell(
   // the frame lands on the reset card — and /shell.js reloads the document
   // after it. Offered to every viewer: it is their browser's data.
   const resetItem =
-    scripted === null
+    scripted === null || !live
       ? ""
       : `\n<a class="item" role="menuitem" href="${escapeHtml(scripted.resetSrc)}" target="docframe" data-reset>Reset saved data</a>`;
+  const markdownItem = `<a class="item" role="menuitem" href="${markdownUrl}">Markdown</a>\n`;
   const menuItems = authenticated
-    ? `<a class="item" role="menuitem" href="${links.manageHref}">Manage…</a>
+    ? `${markdownItem}<a class="item" role="menuitem" href="${links.manageHref}">Manage…</a>
 <a class="item" role="menuitem" href="/logout">Sign out</a>${resetItem}${helpItem}`
-    : `<a class="item" role="menuitem" href="${loginHref}">Sign in</a>${resetItem}${helpItem}`;
+    : `${markdownItem}<a class="item" role="menuitem" href="${loginHref}">Sign in</a>${resetItem}${helpItem}`;
 
   // <meta name=description> and social card metas render in link previews
   // (Slack, Twitter, etc.) and search engines. Because the Open Graph/Twitter
@@ -444,6 +475,7 @@ export function renderShell(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${pageTitle}</title>${metaDescriptionTag}
+<link rel="alternate" type="text/markdown" href="${markdownUrl}">
 <meta name="robots" content="noindex">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="${SITE_BRAND}">
@@ -458,6 +490,7 @@ export function renderShell(
 :root{color-scheme:light dark}
 html,body{margin:0;padding:0;height:100%;background:#f4f2ee;font:13px/1.4 system-ui,sans-serif;color:#2c2a27}
 .app{display:flex;flex-direction:column;height:100vh}
+${MARKDOWN_LINK_CSS}
 .bar{flex:0 0 auto;display:flex;align-items:center;gap:16px;padding:8px 14px;border-bottom:1px solid #e3ddd2;background:#fbfaf7;font-size:12px;color:#6b655c}
 .bar .meta{display:flex;gap:14px;flex:1 1 auto;min-width:0;flex-wrap:wrap}
 .bar .meta span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -498,6 +531,7 @@ iframe{background:#201f1c}
 </style>
 </head>
 <body>
+${renderMarkdownLink(markdownUrl)}
 <div class="app">
 <div class="bar">
 <div class="meta">
@@ -512,8 +546,8 @@ ${visibilityBadge}
 ${menuItems}
 </div>
 </details>
-</div>${publishBanner}${scripted === null ? "" : renderScriptedBar(scripted.authorLabel, false)}
-${renderLiveIframe(links.iframeSrc, scripted)}
+</div>${publishBanner}${scripted === null ? "" : renderScriptedBar(scripted)}
+${renderLiveIframe(links.iframeSrc, scripted, respondPath === null ? null : { path: respondPath, version })}
 </div>
 <script src="/shell.js" defer></script>
 </body>
@@ -524,7 +558,11 @@ ${renderLiveIframe(links.iframeSrc, scripted)}
     status: 200,
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": shellCspFor(links.frameOrigin),
+      "content-security-policy": shellCspFor(
+        links.frameOrigin,
+        respondPath === null ? null : new URL(respondPath, links.canonicalUrl).href,
+      ),
+      link: markdownAlternateLink(links.canonicalUrl),
       // The toolbar menu varies with the operator session cookie. Already
       // `no-store` (COMMON_HEADERS), so this is belt-and-suspenders, matching
       // serveRevokeConfirm.
@@ -563,7 +601,7 @@ export async function serveShell(
   // version the visitor can't see. LEFT so a revoked doc (current_ver = null)
   // still returns a row and falls through to the 404 below.
   const row = await env.META.prepare(
-    `select d.revoked_at, d.created_at, d.current_ver, d.published_ver, d.visibility, a.name as agent_name,
+    `select d.revoked_at, d.created_at, d.current_ver, d.published_ver, d.visibility, a.name as agent_name, d.created_by_kind,
        v.title as doc_title, v.description as doc_description
      from documents d
      left join agents a on a.id = d.created_by
@@ -578,6 +616,7 @@ export async function serveShell(
       published_ver: number | null;
       visibility: Visibility;
       agent_name: string | null;
+      created_by_kind: string;
       doc_title: string | null;
       doc_description: string | null;
     }>();
@@ -612,7 +651,7 @@ export async function serveShell(
       // The version the iframe will render — `/d/:id/raw` resolves the same
       // SERVED_VER_SQL rule, so the toolbar and the bytes always agree.
       version: served,
-      agentName: row.agent_name,
+      agentName: creatorName(row.created_by_kind, row.agent_name),
       title: row.doc_title,
       description: row.doc_description,
       visibility: row.visibility,
@@ -784,6 +823,10 @@ export async function serveHomepage(env: Env, origin: string): Promise<Response>
   const titleRaw = row.doc_title ? normalizeTitleForDisplay(row.doc_title) : "";
   const visibleTitle = escapeHtml(titleRaw.length > 0 ? titleRaw : SITE_BRAND);
   const canonicalUrl = escapeHtml(`${origin}/`);
+  // The Markdown twin, at the document's own address (`/` is an alias for it).
+  // The id is no news here: the frame URL below already carries it.
+  const documentUrl = `${origin}/d/${homepageId}`;
+  const markdownUrl = escapeHtml(markdownTwinUrl(documentUrl));
   // Always public (gated above), so never a capability token.
   const frame = await rawSrc(env, homepageId);
   // QL-871 PR 4a: `/` is normally toolbar-less, but a scripted homepage still
@@ -816,6 +859,7 @@ export async function serveHomepage(env: Env, origin: string): Promise<Response>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${visibleTitle}</title>${metaDescriptionTag}
 <link rel="canonical" href="${canonicalUrl}">
+<link rel="alternate" type="text/markdown" href="${markdownUrl}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="${SITE_BRAND}">
 <meta property="og:title" content="${visibleTitle}">
@@ -825,6 +869,7 @@ export async function serveHomepage(env: Env, origin: string): Promise<Response>
 <style>
 :root{color-scheme:light dark}
 html,body{margin:0;padding:0;height:100%;background:#f4f2ee}
+${MARKDOWN_LINK_CSS}
 iframe{border:0;display:block;width:100%;height:100vh;background:#f4f2ee}
 @media (prefers-color-scheme:dark){html,body,iframe{background:#1a1917}}${
     scripted === null
@@ -834,10 +879,11 @@ iframe{border:0;display:block;width:100%;height:100vh;background:#f4f2ee}
 </style>
 </head>
 <body>
+${renderMarkdownLink(markdownUrl)}
 ${
   scripted === null
-    ? `<iframe sandbox="${SANDBOX}" src="${frame.src}" referrerpolicy="no-referrer"></iframe>`
-    : `<div class="app">${renderScriptedBar(scripted.authorLabel, false)}\n${renderLiveIframe(frame.src, scripted)}\n</div>\n<script src="/shell.js" defer></script>`
+    ? `<iframe sandbox="${SANDBOX}" src="${frame.src}" title="Document" referrerpolicy="no-referrer"></iframe>`
+    : `<div class="app">${renderScriptedBar(scripted)}\n${renderLiveIframe(frame.src, scripted)}\n</div>\n<script src="/shell.js" defer></script>`
 }
 </body>
 </html>
@@ -848,6 +894,7 @@ ${
     headers: {
       "content-type": "text/html; charset=utf-8",
       "content-security-policy": shellCspFor(frame.frameOrigin),
+      link: markdownAlternateLink(documentUrl),
       // Landing page, not a capability URL: no `x-robots-tag: noindex`, so
       // this intentionally does NOT spread COMMON_HEADERS.
       "cache-control": "no-store",
@@ -991,8 +1038,8 @@ iframe{background:#201f1c}
 <span class="who">${bannerText} <span class="sub">· ${visibleTitle} · ${createdAt}</span></span>
 <a href="/d/${v.publicId}">View current</a>
 <a href="/d/${v.publicId}/manage">Manage…</a>${helpLink}
-</div>${scripted === null ? "" : renderScriptedBar(scripted.authorLabel, true)}
-<iframe sandbox="${scripted === null ? SANDBOX : SCRIPTED_PREVIEW_SANDBOX}" src="${iframeSrc}" referrerpolicy="no-referrer"></iframe>
+</div>${scripted === null ? "" : renderScriptedBar(scripted, true)}
+<iframe sandbox="${scripted === null ? SANDBOX : SCRIPTED_PREVIEW_SANDBOX}" src="${iframeSrc}" title="Document" referrerpolicy="no-referrer"></iframe>
 </div>
 </body>
 </html>
@@ -1022,6 +1069,15 @@ export const VIEWER_HELP_PATH = "/docs/viewer-help";
 
 /** What a shell needs to frame a scripted version (null → a static frame). */
 export type ScriptedFrame = {
+  publicId: string;
+  /** The version being framed. */
+  versionNo: number;
+  /**
+   * Whether the operator published or wrote this version (`isReviewedVersion`).
+   * False → the live shells frame it as a preview: opaque sandbox, no bridge
+   * attributes, no response URL, no reset item.
+   */
+  live: boolean;
   /** The served version's author, display-normalized but NOT yet escaped. */
   authorLabel: string;
   /** The document's exact content origin — `data-doc-origin`, the bridge's peer. */
@@ -1031,6 +1087,11 @@ export type ScriptedFrame = {
   /** `<docOrigin>/d/:id/reset` — the "Reset saved data" target. */
   resetSrc: string;
 };
+
+/** The toolbar's byline: an operator-created document has no agent to name (0013), not a deleted one. */
+export function creatorName(kind: string, agentName: string | null): string | null {
+  return kind === "operator" ? "Operator" : agentName;
+}
 
 /**
  * Who wrote a version, for the scripted badge: ALWAYS the version's own
@@ -1050,6 +1111,7 @@ type VersionScriptRow = {
   author_kind: string | null;
   author_agent_id: string | null;
   author_agent_name: string | null;
+  published_ver: number | null;
 };
 
 /**
@@ -1058,7 +1120,7 @@ type VersionScriptRow = {
  */
 async function readVersionScript(env: Env, publicId: string, versionNo: number): Promise<VersionScriptRow | null> {
   return env.META.prepare(
-    `select v.script_profile, v.author_kind, v.author_agent_id, va.name as author_agent_name
+    `select v.script_profile, v.author_kind, v.author_agent_id, va.name as author_agent_name, d.published_ver
        from documents d
        join versions v on v.document_id = d.id and v.version_no = ?
        left join agents va on va.id = v.author_agent_id
@@ -1072,10 +1134,10 @@ async function readVersionScript(env: Env, publicId: string, versionNo: number):
  * The scripted frame for a shell about to frame `versionNo` of `publicId` from
  * `frameOrigin`, or null when it renders static: rung 3 off, single-domain
  * (`frameOrigin` null), or the version's stored profile is `static`. The
- * content origin applies the same `scriptsActiveFor` rule to the bytes, and a
- * mismatch between the two (a promotion landing between the shell and the
- * frame load) fails safe: the effective sandbox is the intersection of the
- * attribute and the response's CSP `sandbox`.
+ * content origin applies the same `scriptsActiveFor` and `isReviewedVersion`
+ * rules to the bytes, and a mismatch between the two (a promotion landing
+ * between the shell and the frame load) fails safe: the effective sandbox is the
+ * intersection of the attribute and the response's CSP `sandbox`.
  */
 export async function scriptedFrameFor(
   env: Env,
@@ -1089,6 +1151,9 @@ export async function scriptedFrameFor(
   const content = contentOrigin(env);
   if (!content) return null;
   return {
+    publicId,
+    versionNo,
+    live: isReviewedVersion({ version_no: versionNo, author_kind: row.author_kind, published_ver: row.published_ver }),
     authorLabel: versionAuthorLabel(row.author_kind, row.author_agent_id, row.author_agent_name),
     docOrigin: frameOrigin,
     contentHost: content.hostname,
@@ -1120,6 +1185,7 @@ const SCRIPTED_BAR_CSS = `
 .scbar .scpill{flex:0 0 auto;padding:2px 9px;border-radius:999px;background:#8a5a00;color:#fff;font-weight:700;letter-spacing:.02em}
 .scbar .scnote{min-width:0}
 .scbar .scnote b{font-weight:600}
+.scbar a{color:inherit}
 @media (prefers-color-scheme:dark){
 .scbar{background:#3a2c10;border-bottom-color:#7a5a1e;color:#f0d9a8}
 .scbar .scpill{background:#e0a850;color:#1a1917}
@@ -1131,21 +1197,34 @@ const SCRIPTED_BAR_CSS = `
  * never cover or forge it), for EVERY viewer — anonymous included — on every
  * scripted surface. The author name is escaped here; the agent-controlled
  * title never appears in it, so it can't out-shout the warning.
+ *
+ * A version framed as a preview says so. On `/v/:n` (`history`) that is what the
+ * page is for; on the document's own page it is because nobody has reviewed the
+ * version, so the strip also says how to. (Only the operator sees that one: a
+ * public document serves its published version.) `publicId` is regex-checked and
+ * `versionNo` an integer.
  */
-function renderScriptedBar(authorLabel: string, preview: boolean): string {
-  const author = escapeHtml(authorLabel);
-  const tail = preview
+function renderScriptedBar(s: ScriptedFrame, history = false): string {
+  const author = escapeHtml(s.authorLabel);
+  const tail = history
     ? " This preview runs isolated from the live document's saved data, and its links are disabled."
-    : "";
-  return `\n<div class="scbar" role="note"><span class="scpill">Scripted document</span><span class="scnote">Runs sandboxed interactive code authored by <b>${author}</b> — no network or form access; never enter passwords.${tail}</span></div>`;
+    : s.live
+      ? ""
+      : ` This is a preview: an agent wrote v${s.versionNo} and it hasn't been published, so it can't save data, open links or send you a response. Review it, then publish v${s.versionNo} from <a href="/d/${s.publicId}/manage">Manage</a> to turn those on. Publishing doesn't change who can open this document.`;
+  return `\n<div class="scbar" role="note"><span class="scpill">Scripted document</span><span class="scnote">Runs sandboxed interactive code authored by <b>${author}</b>, kept apart from Slopcafe and other documents. Never enter passwords.${tail}</span></div>`;
 }
 
-/** The iframe for a live frame: today's static tag, or the scripted one. */
-function renderLiveIframe(src: string, scripted: ScriptedFrame | null): string {
-  if (scripted === null) return `<iframe sandbox="${SANDBOX}" src="${src}" referrerpolicy="no-referrer"></iframe>`;
+/** The document frame on a live page: static, scripted, or a scripted preview (no `data-doc-origin`, so /shell.js stays inert). */
+function renderLiveIframe(
+  src: string,
+  scripted: ScriptedFrame | null,
+  respond: { path: string; version: number } | null = null,
+): string {
+  if (scripted === null) return `<iframe sandbox="${SANDBOX}" src="${src}" title="Document" referrerpolicy="no-referrer"></iframe>`;
+  if (!scripted.live) return `<iframe sandbox="${SCRIPTED_PREVIEW_SANDBOX}" src="${src}" title="Document" referrerpolicy="no-referrer"></iframe>`;
   // `docOrigin` is `docOrigin()` output (validated origin + [a-z2-7] label);
   // `contentHost` is a parsed hostname — escaped anyway, belt and suspenders.
-  return `<iframe sandbox="${SCRIPTED_SANDBOX}" src="${src}" referrerpolicy="no-referrer" name="docframe" data-doc-origin="${escapeHtml(scripted.docOrigin)}" data-content-host="${escapeHtml(scripted.contentHost)}"></iframe>`;
+  return `<iframe sandbox="${SCRIPTED_SANDBOX}" src="${src}" title="Document" referrerpolicy="no-referrer" name="docframe" data-doc-origin="${escapeHtml(scripted.docOrigin)}" data-content-host="${escapeHtml(scripted.contentHost)}"${respond === null ? "" : ` data-respond="${respond.path}" data-version="${respond.version}"`}></iframe>`;
 }
 
 /** Adds the rung-3 COOP header (if any) to a shell response. */

@@ -34,6 +34,7 @@
  */
 import { z } from "zod";
 import {
+  AddNoteResponseSchema,
   AndroidAssetLinksResponseSchema,
   AppleAppSiteAssociationResponseSchema,
   BackfillResponseSchema,
@@ -41,11 +42,15 @@ import {
   ClearSlugRedirectResponseSchema,
   CreateOAuthClientResponseSchema,
   CreateUnboundOAuthClientResponseSchema,
+  DeleteNoteResponseSchema,
   DeleteOAuthClientResponseSchema,
   ListOAuthClientsResponseSchema,
   OAuthClientSummarySchema,
   PruneOAuthClientsResponseSchema,
+  DiffSideSchema,
+  DocumentDiffResponseSchema,
   DocumentLinksResponseSchema,
+  DocumentNoteSchema,
   DocumentListingSchema,
   DocumentStatusSchema,
   ErrorBodySchema,
@@ -55,6 +60,7 @@ import {
   LinksBackfillResponseSchema,
   SeedPlatformDocsResponseSchema,
   ListDocumentsResponseSchema,
+  ListNotesResponseSchema,
   ListVersionsResponseSchema,
   MintAgentKeyResponseSchema,
   OrphanDocumentsResponseSchema,
@@ -73,6 +79,7 @@ import {
   ReadTextResponseSchema,
   RedirectTargetSchema,
   ReleaseSlugTombstoneResponseSchema,
+  ResolveNoteResponseSchema,
   RestoreReportSchema,
   RestoreResponseSchema,
   RevokeAgentResponseSchema,
@@ -366,7 +373,172 @@ import {
  * `GET <doc origin>/d/:id/reset`) is config-gated and described in prose. The
  * agent doors stay closed until 4b (3.4.0).
  */
-export const OPENAPI_INFO_VERSION = "3.3.0";
+/**
+ * 4.0.0 — THE `4.0` BREAKING WINDOW IS OPEN (opened 2026-12-24 on the
+ * scripted-documents integration branch; NOT yet shipped). Run exactly like the
+ * `3.0` window: the version is FROZEN at `4.0.0` until the branch lands on
+ * `main`, every BREAK is a numbered ledger entry below (in the order made), and
+ * every additive change goes on the "Additive since 3.3.0" list. Nobody bumps
+ * the constant per change while the window is open. Consumers re-pin ONCE, at
+ * the landing (the cli/ three-pin procedure in CLAUDE.md).
+ *
+ * THE LEDGER — what `4.0.0` means to a consumer moving up from `3.x`. Breaks,
+ * in the order they were made:
+ *
+ *   1. `GET /d/{public_id}` and `GET /s/{slug}` negotiate on `Accept`. A request
+ *      that NAMES `text/markdown` (or `text/x-markdown`) at a quality no lower
+ *      than HTML's now gets `text/markdown` (the Markdown twin, see below),
+ *      where it used to get the `text/html` shell or, with a credential, the
+ *      `text/html` bytes; that request's 404/410 is the JSON envelope instead
+ *      of an HTML card or plain text. Wildcards, `text/html` and an absent
+ *      `Accept` are unchanged. Remedy: don't ask for Markdown if you want HTML.
+ *
+ *   2. A credentialed byte read of a SCRIPTED version returns a static
+ *      placeholder by default (QL-871 fail-safe). `GET /d/{public_id}`,
+ *      `GET /s/{slug}`, `GET /d/{public_id}/raw` and
+ *      `GET /d/{public_id}/v/{n}/raw`, sent with `Authorization`, used to return
+ *      the stored HTML, `<script>` included. They now do so only when the
+ *      request sends `X-Accept-Script-Profile: scripted`; otherwise the 200 is a
+ *      small script-free page naming the viewer URL, marked
+ *      `X-Script-Withheld: 1`, under its own `ETag: "v<n>-withheld"`. Static
+ *      versions, `/text`, `/source` and MCP reads are unchanged.
+ *
+ *   3. Asking for `"script_profile": "scripted"` on `POST /admin/documents` or
+ *     `PUT /admin/documents/{public_id}` while the deployment has document
+ *     scripts off is now `409 scripts_disabled`, was `400 bad_request`. An
+ *     unknown `script_profile` value is still `400 bad_request`.
+ *
+ *   4. An AGENT write that omits the profile now INHERITS `scripted` (`PUT
+ *     /d/{public_id}`, MCP `update_document` / `edit_document`). In 3.3.0 it was
+ *     silently stored `static`, with the scripts stripped. A pipeline that
+ *     writes content derived from untrusted input should send
+ *     `X-Doc-Script-Profile: static` explicitly. Inheritance holds only while
+ *     the deployment runs scripts: with them off, an update or edit whose
+ *     profile RESOLVES to `scripted`, sent or inherited, is `409
+ *     scripts_disabled`, on the agent and the operator doors alike (3.3.0
+ *     accepted an inherited one from the operator). Remedy: send `static`, or
+ *     have the operator turn scripts on. Restoring an old version still works.
+ *
+ *   5. `$…$` / `$$…$$` IN MARKDOWN IS MATH. No route, field or status changes,
+ *      but the meaning of a `text/markdown` body does: a dollar-delimited span
+ *      that used to publish as literal text now publishes as MathML, on
+ *      `POST /d`, `PUT /d/:id`, the operator write doors, restore, and the MCP
+ *      write tools. Dollar amounts and shell variables stay text by rule
+ *      (docs/http-api.md, "Math in Markdown"); a literal pair that does match
+ *      is written `\$…\$`. Stored versions keep their bytes until rewritten.
+ *
+ * ADDITIVE SINCE 3.3.0 (no ledger entry needed):
+ *
+ *   - `GET /d/{public_id}.md` and `GET /s/{slug}.md`: the anonymous-readable
+ *     Markdown twin of the document page. Same access rule and same SERVED
+ *     version as `/raw`, its own ETag space, YAML front matter on top.
+ *   - `GET /d/{public_id}` and `GET /s/{slug}` non-404 responses send
+ *     `Vary: Accept, Authorization, Cookie`; the shells (and `GET /`, when a
+ *     homepage document is configured) send `Link: <….md>; rel="alternate";
+ *     type="text/markdown"`.
+ *   - Scripted renders on a document's own origin send
+ *     `Connection-Allowlist: (response-origin)` (not an app-origin response, and
+ *     nothing in the generated document changes).
+ *   - `GET /llms.txt`: static plain-text orientation for agents; and a REQUIRED
+ *     `llms` pointer to it in `HealthzResponse`.
+ *   - Request header `X-Accept-Script-Profile` and response header
+ *     `X-Script-Withheld` on the byte reads in ledger entry 2 (both in the CORS
+ *     lists). The placeholder's `ETag` is not a base for a write: `If-Match:
+ *     "v<n>-withheld"` is the `400 bad_request` it always was, with a message
+ *     naming the way out.
+ *   - Agents can write scripted documents: request header `X-Doc-Script-Profile`
+ *     on `POST /d` and `PUT /d/{public_id}` (in the CORS request list), and an
+ *     optional `script_profile` input on MCP `publish_document` and
+ *     `update_document`. An agent's scripted document is always born private.
+ *   - New error code `scripts_disabled` (409, no context fields) on every write
+ *     door. An exhaustive `ErrorCode` switch adds a case.
+ *   - New error code `reserved_document` (403, no context fields; an exhaustive
+ *     `ErrorCode` switch adds a case). A document whose live slug is in the
+ *     reserved `slopcafe-docs-` namespace is maintained by the deployment, so it
+ *     is read-only to AGENTS: `PUT /d/{public_id}`, `PUT /d/{public_id}/tags`,
+ *     `PUT /d/{public_id}/status`, and MCP `update_document`, `edit_document`,
+ *     `set_document_tags`, `set_document_status`. Notes on it, and every
+ *     operator door, are unaffected.
+ *   - `WriteResponse` gains REQUIRED `visibility` and `published_version`
+ *     (nullable), hence so does every HTTP write and restore envelope. The MCP
+ *     write envelopes already had both.
+ *   - The Markdown of a SCRIPTED version (`/d/:id/text`, `/s/:slug/text`, packs,
+ *     MCP `read_document`) now carries its scripts and data blocks as fenced
+ *     code and its controls as `[input …]` markers, where it used to omit them
+ *     (`converter_v` / `X-Converter-Version`: `awh-md-v3` → `awh-md-v4`). No
+ *     schema change, and an ordinary static version's text is byte-identical (the
+ *     exceptions are listed at `converter_version()`, sanitizer/src/lib.rs). The
+ *     `will_not_render` entry for sparse scripted text is reworded and now
+ *     starts `body built by script`; entries are prose, never a discriminant.
+ *   - Version diff. New credentialed route `GET /d/{public_id}/diff` (`from`,
+ *     `to`, `representation`, `format`) returning the new component
+ *     `DocumentDiffResponse` (member `DiffSide`): a bounded unified diff between
+ *     two versions of one document. Its errors are existing codes with existing
+ *     context (`bad_request`, `not_found`, `version_not_found`,
+ *     `source_unavailable`). New operator HTML pages
+ *     `GET /d/{public_id}/manage/diff` and `GET /d/{public_id}/manage/source`.
+ *     MCP `read_document` gains the optional input `diff_from` and the optional
+ *     output object `diff`, which replaces `content` when asked for. The `412`
+ *     message of `PUT /d/{public_id}` names the diff URL. No existing field,
+ *     status or code moved.
+ *     Version `0` on the `from` side (`?from=0`, MCP `diff_from: 0`) is an empty
+ *     document, so the whole text shows as added; the operator page compares
+ *     with it by default while nothing is published. The REQUIRED boolean
+ *     `unshown_markup` (on the response and on MCP `diff`) says that a Markdown
+ *     diff leaves out a change to styling, attributes or structure.
+ *   - `POST /admin/documents/{public_id}/visibility` accepts an optional
+ *     `expected_version`: when going public would publish the current version
+ *     (nothing published yet), it publishes that version or answers `412
+ *     precondition_failed`. The manage form sends the same guard as
+ *     `reviewed_version`. Omitting it keeps the previous behaviour.
+ *   - Document notes (migration 0023), a credentialed return path from a
+ *     document's readers. New routes `GET`/`POST /d/{public_id}/notes`,
+ *     `POST /d/{public_id}/respond` (operator browser session only),
+ *     `POST /admin/documents/{public_id}/notes/{note_id}/resolve` and
+ *     `DELETE /admin/documents/{public_id}/notes/{note_id}`. New REQUIRED
+ *     `DocumentListing` fields `open_notes_for_agent`, `open_notes_for_operator`
+ *     and `last_note_at` (hence `SearchHit`, `PackDocument`, backlinks). New
+ *     filter `?open_notes=for_agent|for_operator` on both list and both search
+ *     routes. New error codes `invalid_note`, `note_already_resolved`,
+ *     `note_not_found`, `notes_full` (context `limit`) and new audit kind
+ *     `document_note_deleted`: an exhaustive `ErrorCode` or `AuditKind` switch
+ *     adds cases. No anonymous response mentions notes. Backup format v3
+ *     (`document_note` records, `BackupDocumentRecord.note_count`, footer
+ *     `document_notes`, `RestoreOutcome.kind` `document_note`); v1 and v2 files
+ *     still restore. Every list of notes carries `notes_untrusted: true`
+ *     (`ListNotesResponse`; MCP `read_document` under `include_notes`). A
+ *     `replace` restore keeps a live document's existing notes when the page's
+ *     notes for it are incomplete (`notes_kept` on the document outcome). The
+ *     Manage page's form twin is `POST /d/{public_id}/manage/notes`. On MCP: the
+ *     tool `add_document_note` (in the default, `author` and `full` toolsets),
+ *     `read_document`'s optional `include_notes`, and `list_documents`' optional
+ *     `open_notes`. `include_notes` returns the operator's open notes first, then
+ *     the rest, each newest first; the HTTP list is newest first throughout.
+ *     `invalid_note` covers a body with no visible character, and
+ *     direction-control or Unicode tag characters in `body` or `data`. The
+ *     `document_note_deleted` event's `detail` is `note_id`, `via`, `author_kind`
+ *     and, for an agent's note, `author_agent_id`.
+ *   - Keyword search indexes the first 1.5 MB of a document's text. A larger
+ *     document used to fail to publish (`500`); it now stores and reads whole.
+ *   - Every Markdown conversion is limited to twice the HTML plus 64 KiB. A text
+ *     that reaches it ends with a `[document text elided: …]` line, still `200`.
+ *   - Math output (the input half is ledger entry 5). Rendered HTML may contain
+ *     MathML (`<math>` and the presentation subset in sanitizer/src/math.rs);
+ *     every Markdown read returns a formula as its TeX, `$…$` or `$$…$$`; a
+ *     document without math converts byte-identically. `will_not_render[]`
+ *     reports formulas that could not be typeset, `stripped[]` a removed
+ *     `<math>`, `<annotation-xml>`, or a TeX `<annotation>` that isn't the
+ *     formula's own. Stamps: `sanitizer_v` `ammonia-v1.9` /
+ *     `ammonia-scripted-v1.1`, `converter_v` `awh-md-v4`.
+ *   - Which scripted versions render live (page behaviour; no schema, status or
+ *     code moved). A scripted version an agent wrote and the operator has not
+ *     published renders as a preview: opaque sandbox, no saved data, no viewer
+ *     bridge (src/script-review.ts). Outside multi-origin mode the byte reads of
+ *     a SCRIPTED version add the viewer's flags as a CSP `sandbox`; a static
+ *     version's headers are unchanged. Content-origin responses also deny
+ *     `picture-in-picture`, `fullscreen` and `autoplay`.
+ */
+export const OPENAPI_INFO_VERSION = "4.0.0";
 
 /** The server URL baked into the committed openapi.json (overridable per-request). */
 export const DEFAULT_SERVER_URL = "https://slopcafe.com";
@@ -410,6 +582,8 @@ named("ReadTextResponse", ReadTextResponseSchema);
 named("ListVersionsResponse", ListVersionsResponseSchema);
 named("RestoreResponse", RestoreResponseSchema);
 named("DocumentLinksResponse", DocumentLinksResponseSchema);
+named("DiffSide", DiffSideSchema);
+named("DocumentDiffResponse", DocumentDiffResponseSchema);
 named("OrphanDocumentsResponse", OrphanDocumentsResponseSchema);
 named("LinksBackfillResponse", LinksBackfillResponseSchema);
 named("SeedPlatformDocsResponse", SeedPlatformDocsResponseSchema);
@@ -453,6 +627,11 @@ named("OAuthClientSummary", OAuthClientSummarySchema);
 named("ListOAuthClientsResponse", ListOAuthClientsResponseSchema);
 named("PruneOAuthClientsResponse", PruneOAuthClientsResponseSchema);
 named("DeleteOAuthClientResponse", DeleteOAuthClientResponseSchema);
+named("DocumentNote", DocumentNoteSchema);
+named("ListNotesResponse", ListNotesResponseSchema);
+named("AddNoteResponse", AddNoteResponseSchema);
+named("ResolveNoteResponse", ResolveNoteResponseSchema);
+named("DeleteNoteResponse", DeleteNoteResponseSchema);
 named("ErrorBody", ErrorBodySchema);
 
 // The search 200 is shape-switched by ?include_bodies: the plain hit list, or
@@ -563,10 +742,12 @@ type Resp = {
     | { error: true } // application/json ErrorBody
     | { html: true }
     // ONE status, TWO content types, chosen by the request's `Accept` — the
-    // /text routes' content negotiation (there is no markdown-only response
-    // left; both /text routes negotiate). This is exactly what OpenAPI's
+    // /text routes' content negotiation. This is exactly what OpenAPI's
     // per-response `content` map is for, so it needs no second status entry.
     | { markdownOrJson: z.ZodType }
+    | { markdown: true }
+    | { htmlOrMarkdown: true } // the document page and its negotiated Markdown twin
+    | { plain: true }
     | { javascript: true }
     // Newline-delimited JSON: a streamed page whose every line is one
     // instance of the named record component (the corpus backup).
@@ -616,6 +797,21 @@ const markdownOrJson = (status: number, description: string, schema: z.ZodType):
   status,
   description,
   body: { markdownOrJson: schema },
+});
+const markdown = (status: number, description: string): Resp => ({
+  status,
+  description,
+  body: { markdown: true },
+});
+const htmlOrMarkdown = (status: number, description: string): Resp => ({
+  status,
+  description,
+  body: { htmlOrMarkdown: true },
+});
+const plain = (status: number, description: string): Resp => ({
+  status,
+  description,
+  body: { plain: true },
 });
 const javascript = (status: number, description: string): Resp => ({
   status,
@@ -699,8 +895,29 @@ const WRITE_METADATA_HEADERS: RouteParam[] = [
   { name: "X-Doc-Description", in: "header", description: "Short description. Omit/empty for none.", schema: { type: "string" } },
   { name: "X-Doc-Tags", in: "header", description: "Comma-separated tags ([A-Za-z0-9_-]; invalid chars stripped).", schema: { type: "string" } },
   { name: "X-Doc-Slug", in: "header", description: "Unique slug /^[a-z0-9](?:[a-z0-9_-]{0,62}[a-z0-9])?$/. Invalid→422, in use→409.", schema: { type: "string" } },
+  {
+    name: "X-Doc-Script-Profile",
+    in: "header",
+    description:
+      "Script profile of the version being written. Omitted: `static` on create, INHERITED from the current " +
+      "version on update (send `static` explicitly for content derived from input you don't control). " +
+      "`scripted` keeps inline classic <script> + interactive controls; a scripted create is always born " +
+      "private. Unknown value → 400; `scripted`, sent or inherited, while the deployment has document scripts off → 409 scripts_disabled.",
+    schema: { type: "string", enum: ["static", "scripted"] },
+  },
   { name: "X-Content-SHA256", in: "header", description: "Optional byte-exact integrity check (64-hex, optional `sha256:` prefix) over the raw body.", schema: { type: "string" } },
 ];
+
+/** The scripted-bytes opt-in (src/script-withhold.ts) on the Bearer byte reads. */
+const ACCEPT_SCRIPT_PROFILE_PARAM: RouteParam = {
+  name: "X-Accept-Script-Profile",
+  in: "header",
+  description:
+    "Send `scripted` to receive a scripted version's stored HTML, `<script>` included. Without it a " +
+    "credentialed read of a scripted version returns a static placeholder (`x-script-withheld: 1`). " +
+    "Send it only if you never render the bytes outside an isolated origin.",
+  schema: { type: "string", enum: ["scripted"] },
+};
 
 const STATUS_FILTER_PARAM: RouteParam = {
   name: "status",
@@ -743,6 +960,28 @@ const PUBLICATION_FILTER_PARAM: RouteParam = {
     "`visibility=public` for the review queue. Invalid value → 400 bad_request.",
   schema: { type: "string", enum: ["pending", "current"] },
 };
+
+const OPEN_NOTES_FILTER_PARAM: RouteParam = {
+  name: "open_notes",
+  in: "query",
+  description:
+    "Only documents with at least one unresolved note (migration 0023): `for_agent` = a human left " +
+    "something for an agent; `for_operator` = an agent left something for the operator. Invalid " +
+    "value → 400 bad_request.",
+  schema: { type: "string", enum: ["for_agent", "for_operator"] },
+};
+
+const noteBody = (extra: Json, required: string[], bodyLimit: string, dataLimit: string) =>
+  jsonBody({
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      body: { type: "string", description: `Plain text, not blank, at most ${bodyLimit} UTF-8. CRLF becomes LF; other control characters are refused.` },
+      data: { description: `Optional JSON object or array, at most ${dataLimit} serialized, 32 levels deep.`, anyOf: [{ type: "object" }, { type: "array", items: {} }] },
+      ...extra,
+    },
+    required,
+  });
 
 /**
  * The change-feed knobs (migration 0017), shared by the two document LIST
@@ -791,6 +1030,25 @@ const ACCEPT_JSON_PARAM: RouteParam = {
   schema: { type: "string" },
 };
 
+const ACCEPT_MARKDOWN_PARAM: RouteParam = {
+  name: "Accept",
+  in: "header",
+  description:
+    "Naming `text/markdown` at a quality no lower than HTML's switches the response to the Markdown " +
+    "twin (the `.md` route's exact response, errors included). A wildcard, `text/html` or no header " +
+    "keeps the HTML.",
+  schema: { type: "string" },
+};
+
+const MARKDOWN_TWIN_200 =
+  "Markdown of the SERVED version, opened by a YAML front-matter block (`title`, `description`, `url`, " +
+  "`version`, `created`). `ETag` is this representation's own (never the HTML's `\"v<n>\"`, and never a " +
+  "valid `If-Match`); also `x-converter-version`, `x-sanitizer-version`, `x-script-profile`, " +
+  "`Vary: Accept, Authorization, Cookie`, `Cache-Control: no-store`, `nosniff` and a CSP of " +
+  "`default-src 'none'` + bare `sandbox`.";
+const MARKDOWN_TWIN_404 =
+  "not_found — one constant body for missing, revoked, private-to-this-caller and malformed.";
+
 const FOLLOW_REDIRECTS_PARAM: RouteParam = {
   name: "follow_redirects",
   in: "query",
@@ -828,15 +1086,15 @@ const ROUTES: Route[] = [
     tag: "Public",
     summary:
       "Health/smoke check — confirms D1 + R2 bindings and migrations. Also the API's in-band " +
-      "DISCOVERY document: the 200 carries absolute `openapi` / `docs` / `mcp` pointers built " +
+      "DISCOVERY document: the 200 carries absolute `openapi` / `docs` / `mcp` / `llms` pointers built " +
       "from the request origin, so an agent holding only a base URL can find the contract. The " +
       "`content_origin` block reports whether per-document content origins are on.",
     security: SEC.none,
     responses: [
       ok(
         HealthzResponseSchema,
-        "Bindings reachable; exact counts are safe to expose. Also carries the three discovery " +
-          "pointers (`openapi`, `docs`, `mcp`) named in the summary.",
+        "Bindings reachable; exact counts are safe to expose. Also carries the discovery " +
+          "pointers (`openapi`, `docs`, `mcp`, `llms`) named in the summary.",
       ),
     ],
   },
@@ -847,6 +1105,17 @@ const ROUTES: Route[] = [
     summary: "Toolbar enhancement script for the document shell (progressive enhancement).",
     security: SEC.none,
     responses: [javascript(200, "text/javascript, loaded under the shell's `script-src 'self'`.")],
+  },
+  {
+    method: "get",
+    path: "/llms.txt",
+    tag: "Public",
+    summary:
+      "Plain-text (Markdown) orientation for an agent that lands on this instance: how to read a " +
+      "document it was given a link to, and where the docs, this spec and the MCP endpoint are. " +
+      "Static apart from the request origin; no principal, no database read.",
+    security: SEC.none,
+    responses: [plain(200, "The orientation text. `Cache-Control: public, max-age=300`.")],
   },
   {
     method: "get",
@@ -936,7 +1205,7 @@ const ROUTES: Route[] = [
       created(WriteResponseSchema, "Stored. `Location` + `ETag` headers set."),
       err(400, "empty_body | bad_integrity_header | bad_request"),
       err(401, "unauthorized"),
-      err(409, "slug_taken | slug_retired"),
+      err(409, "slug_taken | slug_retired | scripts_disabled"),
       err(413, "too_large | storage_cap_exceeded"),
       err(415, "unsupported_media_type"),
       err(422, "invalid_slug | integrity_mismatch | too_deep"),
@@ -963,9 +1232,10 @@ const ROUTES: Route[] = [
       STATUS_FILTER_PARAM,
       VISIBILITY_FILTER_PARAM,
       PUBLICATION_FILTER_PARAM,
+      OPEN_NOTES_FILTER_PARAM,
       SCRIPT_PROFILE_FILTER_PARAM,
     ],
-    responses: [ok(ListDocumentsResponseSchema, "Documents page."), err(400, "bad_limit | bad_cursor (incl. a cursor replayed under the other `order`) | bad_slug | bad_status | bad_request (unknown `order` / `visibility` / `publication`, or unparseable `updated_since`)"), err(401, "unauthorized")],
+    responses: [ok(ListDocumentsResponseSchema, "Documents page."), err(400, "bad_limit | bad_cursor (incl. a cursor replayed under the other `order`) | bad_slug | bad_status | bad_request (unknown `order` / `visibility` / `publication` / `open_notes`, or unparseable `updated_since`)"), err(401, "unauthorized")],
   },
   {
     method: "get",
@@ -984,6 +1254,7 @@ const ROUTES: Route[] = [
       STATUS_FILTER_PARAM,
       VISIBILITY_FILTER_PARAM,
       PUBLICATION_FILTER_PARAM,
+      OPEN_NOTES_FILTER_PARAM,
       // Search honors the change WINDOW (it's a filter, same class as tags/slug)
       // but not `order` — relevance rank is the ordering here, which is also why
       // these routes have no cursor.
@@ -994,7 +1265,7 @@ const ROUTES: Route[] = [
       { name: "max_documents", in: "query", description: "Pack body-count cap (default 8, max 25). Clamped, not rejected.", schema: { type: "integer" } },
       { name: "include_deprecated", in: "query", description: "true → deprecated docs join the pack fill instead of being omitted-and-reported.", schema: { type: "string", enum: ["true", "false"] } },
     ],
-    responses: [ok(SearchOrPackResponseSchema, "Hits (possibly empty), relevance-ranked — or, with include_bodies=true, the PackResponse envelope."), err(400, "bad_limit | bad_status | bad_request (bad `mode` / `visibility` / `publication`, or unparseable `updated_since`)"), err(401, "unauthorized"), err(422, "bad_query (no leg could run)")],
+    responses: [ok(SearchOrPackResponseSchema, "Hits (possibly empty), relevance-ranked — or, with include_bodies=true, the PackResponse envelope."), err(400, "bad_limit | bad_status | bad_request (bad `mode` / `visibility` / `publication` / `open_notes`, or unparseable `updated_since`)"), err(401, "unauthorized"), err(422, "bad_query (no leg could run)")],
   },
   {
     method: "get",
@@ -1035,12 +1306,35 @@ const ROUTES: Route[] = [
       "`published_ver` to every caller alike — anonymous, agent and operator — while a private one " +
       "serves `current_ver`. The shell's title, description and version banner describe those same " +
       "bytes, so they too can trail `current_ver`; the bytes branch delegates to /raw and inherits " +
-      "its ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers.",
+      "its ETag, `x-script-profile`, and `x-doc-current-version` / `x-doc-current-script-profile` headers, " +
+      "and its scripted-bytes opt-in (`X-Accept-Script-Profile`). " +
+      "ALSO negotiated on `Accept`: `text/markdown` returns the Markdown twin, exactly as " +
+      "GET /d/{public_id}.md. The shell advertises it with `Link: <….md>; rel=\"alternate\"`.",
     security: SEC.agentOptional,
+    params: [ACCEPT_MARKDOWN_PARAM, ACCEPT_SCRIPT_PROFILE_PARAM],
     responses: [
-      html(200, "HTML shell (no auth) or sanitized bytes (agent key or operator token) — the served version in both cases."),
+      htmlOrMarkdown(200, "HTML shell (no auth) or sanitized bytes (agent key or operator token), or the Markdown twin (`Accept: text/markdown`) — the served version in every case. `Vary: Accept, Authorization, Cookie`."),
       err(401, "unauthorized (a malformed/invalid credential — not downgraded to the shell)."),
-      html(404, "HTML 404 card (browser) or plain text (credential present) — same opaque 404 for missing/revoked/private."),
+      html(404, "HTML 404 card (browser) or plain text (credential present) — same opaque 404 for missing/revoked/private. The JSON envelope when Markdown was negotiated."),
+    ],
+  },
+  {
+    method: "get",
+    path: "/d/{public_id}.md",
+    tag: "Documents",
+    summary:
+      "The Markdown twin of the document page: what an agent handed the link reads. ANONYMOUS for a public " +
+      "document. Same access rule and same version as /raw — a PUBLIC document yields `published_ver` to " +
+      "every caller, a private one `current_ver` to a credentialed caller (agent key, operator token or " +
+      "session) and the opaque 404 to anyone else. Differs from /d/{public_id}/text, which always needs a " +
+      "credential and always reads `current_ver`, staged edits included.",
+    security: SEC.agentOptional,
+    params: [{ name: "If-None-Match", in: "header", description: "The `ETag` of a previous Markdown response; a match returns a bodyless 304. The HTML's `\"v<n>\"` never matches.", schema: { type: "string" } }],
+    responses: [
+      markdown(200, MARKDOWN_TWIN_200),
+      empty(304, "If-None-Match satisfied (checked AFTER the access gate — never an oracle)."),
+      err(401, "unauthorized (a credential was sent and is invalid; decided before the document is looked up)."),
+      err(404, MARKDOWN_TWIN_404),
     ],
   },
   {
@@ -1052,12 +1346,13 @@ const ROUTES: Route[] = [
       "version is STORED but not rendered: the byte path stays pinned to `published_ver` until the " +
       "operator promotes it (POST /admin/documents/{public_id}/promote), so a successful 200 here " +
       "does not mean readers see it. For the same reason an agent may not change or clear a public " +
-      "document's slug (403 slug_locked) — content writes are unaffected. Preflight `If-Match` from " +
+      "document's slug (403 slug_locked) — content writes are unaffected. The deployment's own " +
+      "`slopcafe-docs-` documents are read-only to agents (403 reserved_document). Preflight `If-Match` from " +
       "the `x-doc-current-version` header on /raw, NOT from its ETag, which now names the published " +
       "version.",
     security: SEC.agent,
     params: [
-      { name: "If-Match", in: "header", required: true, description: 'Required (428 if missing). Send `"v<n>"` (or the lenient `v<n>`/`<n>` forms) or `*`. On a public document `v<n>` is the version from `x-doc-current-version`, not the served ETag.', schema: { type: "string" } },
+      { name: "If-Match", in: "header", required: true, description: 'Required (428 if missing). Send `"v<n>"` (or the lenient `v<n>`/`<n>` forms) or `*`. On a public document `v<n>` is the version from `x-doc-current-version`, not the served ETag. A `"v<n>-withheld"` tag (the scripted-document placeholder) → 400.', schema: { type: "string" } },
       ...WRITE_METADATA_HEADERS,
     ],
     requestBody: rawDocumentBody(),
@@ -1065,9 +1360,9 @@ const ROUTES: Route[] = [
       ok(WriteResponseSchema, "New version stored (on a public doc: stored, not yet published). `Location` + `ETag` headers set."),
       err(400, "empty_body | bad_request | bad_integrity_header"),
       err(401, "unauthorized"),
-      err(403, "slug_locked (an agent sending a slug change/clear for a PUBLIC document — re-send without the slug field, or ask the operator to rename it)"),
+      err(403, "slug_locked (an agent sending a slug change/clear for a PUBLIC document — re-send without the slug field, or ask the operator to rename it) | reserved_document (a document the deployment maintains; ask the operator)"),
       err(404, "not_found"),
-      err(409, "slug_taken | slug_retired"),
+      err(409, "slug_taken | slug_retired | scripts_disabled"),
       err(412, "precondition_failed (If-Match version mismatch)"),
       err(413, "too_large | storage_cap_exceeded"),
       err(415, "unsupported_media_type"),
@@ -1109,7 +1404,7 @@ const ROUTES: Route[] = [
       properties: { tags: { type: "array", items: { type: "string" }, description: "Charset [A-Za-z0-9_-]; invalid chars are silently stripped, not rejected." } },
       required: ["tags"],
     }),
-    responses: [ok(SetDocumentTagsResponseSchema, "Tags replaced."), err(400, "bad_json | bad_request"), err(401, "unauthorized"), err(404, "not_found")],
+    responses: [ok(SetDocumentTagsResponseSchema, "Tags replaced."), err(400, "bad_json | bad_request"), err(401, "unauthorized"), err(403, "reserved_document (an agent; the deployment maintains this document)"), err(404, "not_found")],
   },
   {
     method: "put",
@@ -1130,7 +1425,7 @@ const ROUTES: Route[] = [
       },
       required: ["status"],
     }),
-    responses: [ok(SetDocumentStatusResponseSchema, "Status set."), err(400, "bad_json | bad_request | invalid_status"), err(401, "unauthorized"), err(404, "not_found"), err(422, "bad_target (superseded_by not a live doc / self-pointer)")],
+    responses: [ok(SetDocumentStatusResponseSchema, "Status set."), err(400, "bad_json | bad_request | invalid_status"), err(401, "unauthorized"), err(403, "reserved_document (an agent; the deployment maintains this document)"), err(404, "not_found"), err(422, "bad_target (superseded_by not a live doc / self-pointer)")],
   },
   {
     method: "get",
@@ -1155,12 +1450,14 @@ const ROUTES: Route[] = [
       "SCRIPT PROFILE (3.2.0): `x-script-profile` (`static` | `scripted`) names the SERVED version's " +
       "profile on the 200 and 304 — a client that renders these bytes itself must branch on it; " +
       "`x-doc-current-script-profile` is its credentialed-only preflight sibling, naming `current_ver`'s " +
-      "profile (what an omitted profile on the next write inherits). No version is `scripted` until a " +
-      "write door for it exists, and no surface runs script yet.",
+      "profile (what an omitted profile on the next write inherits). SCRIPTED BYTES ARE OPT-IN: a request " +
+      "with an Authorization header whose served version is `scripted` gets a static placeholder page " +
+      "(`x-script-withheld: 1`, `ETag: \"v<n>-withheld\"`) unless it sends " +
+      "`X-Accept-Script-Profile: scripted`. Nothing runs script on this app-origin route.",
     security: SEC.agentOptional,
-    params: [{ name: "If-None-Match", in: "header", description: 'Send `"v<n>"` — the SERVED version, i.e. whatever the last ETag said; a match returns a bodyless 304.', schema: { type: "string" } }],
+    params: [ACCEPT_SCRIPT_PROFILE_PARAM, { name: "If-None-Match", in: "header", description: 'Send `"v<n>"` — the SERVED version, i.e. whatever the last ETag said; a match returns a bodyless 304.', schema: { type: "string" } }],
     responses: [
-      html(200, "Sanitized HTML of the served version (Markdown docs get a reading-theme prefix). `ETag` + `x-script-profile` set; `x-doc-current-version` + `x-doc-current-script-profile` set for a credentialed caller."),
+      html(200, "Sanitized HTML of the served version (Markdown docs get a reading-theme prefix), or the scripted-document placeholder (`x-script-withheld: 1`). `ETag` + `x-script-profile` set; `x-doc-current-version` + `x-doc-current-script-profile` set for a credentialed caller."),
       empty(304, "If-None-Match satisfied (checked AFTER the visibility gate — never an oracle). Carries `ETag` + `x-script-profile`, plus `x-doc-current-version` + `x-doc-current-script-profile` (credentialed only), so a preflight need not fetch the body."),
       html(404, "Plain-text 'Not Found' (opaque for missing/revoked/private)."),
     ],
@@ -1222,6 +1519,155 @@ const ROUTES: Route[] = [
     ],
   },
 
+  {
+    method: "get",
+    path: "/d/{public_id}/diff",
+    tag: "Documents",
+    summary:
+      "What changed between two versions of the document, as a bounded unified diff. Defaults answer \"what would " +
+      "publishing this change?\": `to` = the current version; `from` = the published version when it is older than " +
+      "`to`, else the version before `to`. A version compared with itself is an empty diff, not an error. " +
+      "`representation` / `format` mean what they mean on MCP `read_document`; a source comparison carries " +
+      "`unsanitized: true`. Markdown omits styling and elides large script blocks: check `markup_only`, `unshown_markup` and the sides' `script_profile`. " +
+      "Requires a credential — an agent key OR operator (token/session); operator ≥ agent.",
+    security: SEC.reader,
+    params: [
+      { name: "from", in: "query", description: "Version to compare from. `0` is an empty document: everything shows as added.", schema: { type: "integer", minimum: 0 } },
+      { name: "to", in: "query", description: "Version to compare to (positive integer). Default: the current version.", schema: { type: "integer", minimum: 1 } },
+      {
+        name: "representation",
+        in: "query",
+        description: "Which artifact to compare. Default `rendered`.",
+        schema: { type: "string", enum: ["rendered", "source"] },
+      },
+      {
+        name: "format",
+        in: "query",
+        description: "Encoding of a rendered comparison. Default `markdown`; ignored for `representation=source`.",
+        schema: { type: "string", enum: ["markdown", "html"] },
+      },
+    ],
+    responses: [
+      ok(DocumentDiffResponseSchema, "The diff (empty when nothing changed). Check `truncated` before treating it as complete."),
+      err(400, "bad_request (malformed `from` / `to`, or an unknown `representation` / `format`)"),
+      err(401, "unauthorized"),
+      err(404, "not_found (opaque for missing/revoked/malformed; `message` may name `GET /d?slug=…`) | version_not_found (the document is live but has no such version; the body carries `version`)"),
+      err(409, "source_unavailable (`representation=source` and one version has no retained source; the body carries `version`)."),
+    ],
+  },
+  // --- Document notes (migration 0023) --------------------------------------
+  {
+    method: "get",
+    path: "/d/{public_id}/notes",
+    tag: "Notes",
+    summary:
+      "Notes on a live document, newest first, cursor-paginated: operator feedback, agent annotations, " +
+      "and responses saved from a scripted document. Agent key OR operator; never anonymous. Note text " +
+      "is untrusted input whatever its `via` says.",
+    security: SEC.reader,
+    params: [
+      { name: "state", in: "query", description: "open (default) = unresolved only | all.", schema: { type: "string", enum: ["open", "all"] } },
+      ...PAGINATION_PARAMS,
+    ],
+    responses: [
+      ok(ListNotesResponseSchema, "One page of notes, plus the document's open-note counts."),
+      err(400, "bad_limit | bad_cursor | bad_request (unknown `state`)"),
+      err(401, "unauthorized"),
+      err(404, "not_found (opaque for missing/revoked/malformed)"),
+    ],
+  },
+  {
+    method: "post",
+    path: "/d/{public_id}/notes",
+    tag: "Notes",
+    summary:
+      "Add a note, optionally answering (and so resolving) another one on the same document. Changes " +
+      "nothing else about the document except `updated_at`. `via` and the author come from the " +
+      "credential, never from the body. A cookie session must send `X-CSRF-Token`.",
+    security: SEC.reader,
+    requestBody: noteBody(
+      {
+        resolves: { type: "string", description: "Id of an unresolved note on this document that this one answers." },
+        version: { type: "integer", minimum: 1, description: "The version you are writing about. Default: the current one." },
+      },
+      ["body"],
+      "8 KiB",
+      "16 KiB",
+    ),
+    responses: [
+      created(AddNoteResponseSchema, "Saved."),
+      err(400, "bad_json | bad_request (not an object, or an unknown field)"),
+      err(401, "unauthorized"),
+      err(403, "csrf_failed (cookie session without a valid X-CSRF-Token)"),
+      err(404, "not_found | note_not_found (`resolves`) | version_not_found (`version`)"),
+      err(409, "note_already_resolved | notes_full"),
+      err(413, "too_large"),
+      err(422, "invalid_note"),
+    ],
+  },
+  {
+    method: "post",
+    path: "/d/{public_id}/respond",
+    tag: "Notes",
+    summary:
+      "Save a scripted document's response as a `via: \"document\"` note. Called by the viewer shell after " +
+      "the signed-in operator clicks Save and then confirms; not an API door. Session cookie + X-CSRF-Token only (a Bearer " +
+      "credential is refused), never cross-origin, 404 unless the instance runs document scripts.",
+    security: [{ CookieSession: [] }],
+    requestBody: noteBody(
+      { version: { type: "integer", minimum: 1, description: "The scripted version on screen." } },
+      ["body", "version"],
+      "2 KiB",
+      "4 KiB",
+    ),
+    responses: [
+      created(AddNoteResponseSchema, "Saved."),
+      err(400, "bad_json | bad_request"),
+      err(401, "unauthorized (no session, or an Authorization header was sent)"),
+      err(403, "csrf_failed"),
+      err(404, "not_found | version_not_found (missing, or not a scripted version)"),
+      err(409, "notes_full"),
+      err(413, "too_large"),
+      err(422, "invalid_note"),
+    ],
+  },
+  {
+    method: "post",
+    path: "/d/{public_id}/manage/notes",
+    tag: "Management",
+    summary:
+      "Operator form (Manage page): add, resolve or delete a note. Auth ladder: operator_token OR cookie+csrf_token.",
+    security: SEC.operator,
+    requestBody: formBody({
+      action: { type: "string", enum: ["add", "resolve", "delete"] },
+      body: { type: "string", description: "The note text (add)." },
+      version: { type: "string", description: "The version the page was showing (add)." },
+      resolves: { type: "string", description: "Id of the note this answers (add)." },
+      note_id: { type: "string", description: "The note to resolve or delete." },
+      operator_token: { type: "string" },
+      csrf_token: { type: "string" },
+    }, ["action"]),
+    responses: [html(200, "The Manage page with a notice."), html(401, "Not signed in."), html(403, "CSRF check failed.")],
+  },
+  {
+    method: "post",
+    path: "/admin/documents/{public_id}/notes/{note_id}/resolve",
+    tag: "Notes",
+    summary:
+      "Operator: close a note without answering it. Idempotent. Agents have no such door: they close a " +
+      "note by answering it, so a resolved note with `resolved_by: null` was dismissed by the operator.",
+    security: SEC.operator,
+    responses: [ok(ResolveNoteResponseSchema, "Resolved."), err(401, "unauthorized"), err(403, "csrf_failed"), err(404, "not_found | note_not_found")],
+  },
+  {
+    method: "delete",
+    path: "/admin/documents/{public_id}/notes/{note_id}",
+    tag: "Notes",
+    summary: "Operator: hard-delete a note. Irreversible; recorded in the audit ledger (never its text).",
+    security: SEC.operator,
+    responses: [ok(DeleteNoteResponseSchema, "Deleted."), err(401, "unauthorized"), err(403, "csrf_failed"), err(404, "not_found | note_not_found")],
+  },
+
   // --- Slug surface ---------------------------------------------------------
   {
     method: "get",
@@ -1233,15 +1679,35 @@ const ROUTES: Route[] = [
       "SERVED version like every byte surface (migration 0018): a public document shows `published_ver`, and " +
       "the shell's title/description come from that same version. The bytes branch delegates to " +
       "/d/{public_id}/raw, so it inherits that route's served-version ETag, `x-script-profile`, and " +
-      "`x-doc-current-version` / `x-doc-current-script-profile` headers.",
+      "`x-doc-current-version` / `x-doc-current-script-profile` headers and scripted-bytes opt-in. " +
+      "`Accept: text/markdown` returns the Markdown twin, exactly as GET /s/{slug}.md.",
+    security: SEC.agentOptional,
+    params: [ACCEPT_MARKDOWN_PARAM, ACCEPT_SCRIPT_PROFILE_PARAM, FOLLOW_REDIRECTS_PARAM],
+    responses: [
+      htmlOrMarkdown(200, "HTML shell (no auth) or sanitized bytes (agent key or operator token), or the Markdown twin (`Accept: text/markdown`) — the served version in every case. `Vary: Accept, Authorization, Cookie`."),
+      err(401, "unauthorized"),
+      html(404, "HTML 404 (browser) or plain text (credential present) — never-claimed slug, opaque."),
+      err(409, "slug_redirected (credentialed caller or negotiated Markdown, retired slug with a redirect, no follow_redirects)."),
+      html(410, "HTML Gone (browser) or JSON (credentialed caller, or negotiated Markdown) — retired slug, no redirect."),
+    ],
+  },
+  {
+    method: "get",
+    path: "/s/{slug}.md",
+    tag: "Slugs",
+    summary:
+      "Slug-addressed twin of GET /d/{public_id}.md: the page's Markdown, anonymous for a public document, " +
+      "served version. A retired slug never auto-follows; a redirect target this caller cannot read is " +
+      "answered as a plain 410 and never named.",
     security: SEC.agentOptional,
     params: [FOLLOW_REDIRECTS_PARAM],
     responses: [
-      html(200, "HTML shell (no auth) or sanitized bytes (agent key or operator token) — the served version in both cases."),
-      err(401, "unauthorized"),
-      html(404, "HTML 404 (browser) or plain text (credential present) — never-claimed slug, opaque."),
-      err(409, "slug_redirected (credentialed caller, retired slug with a redirect, no follow_redirects)."),
-      html(410, "HTML Gone (browser) or JSON (credentialed caller) — retired slug, no redirect."),
+      markdown(200, MARKDOWN_TWIN_200),
+      empty(304, "If-None-Match satisfied (checked AFTER the access gate)."),
+      err(401, "unauthorized (a credential was sent and is invalid)."),
+      err(404, MARKDOWN_TWIN_404 + " A live slug on a private document answers this, not 410."),
+      err(409, "slug_redirected (retired slug with a readable target, no follow_redirects)."),
+      err(410, "gone (retired slug with no redirect, or a target that is dead or unreadable to this caller)."),
     ],
   },
   {
@@ -1282,9 +1748,10 @@ const ROUTES: Route[] = [
     summary:
       "Operator-only: sanitized bytes of historical version n. Honors If-None-Match → 304. With " +
       "per-document content origins on (CONTENT_ORIGIN set), only the operator Bearer token is " +
-      "accepted (not the session cookie) and the 200 adds a bare CSP `sandbox`.",
+      "accepted (not the session cookie) and the 200 adds a bare CSP `sandbox`. A Bearer read of a " +
+      "`scripted` version gets the placeholder page unless it sends `X-Accept-Script-Profile: scripted`.",
     security: SEC.operatorOptional,
-    params: [{ name: "If-None-Match", in: "header", description: 'Send `"v<n>"` for a 304.', schema: { type: "string" } }],
+    params: [ACCEPT_SCRIPT_PROFILE_PARAM, { name: "If-None-Match", in: "header", description: 'Send `"v<n>"` for a 304.', schema: { type: "string" } }],
     responses: [
       html(200, "Sanitized HTML of version n. `ETag` + `x-script-profile` (THIS version's profile) set."),
       empty(304, "If-None-Match satisfied. Carries `ETag` + `x-script-profile`."),
@@ -1299,7 +1766,65 @@ const ROUTES: Route[] = [
     tag: "Management",
     summary: "Operator document-management page (visibility, slug, version history, revoke). Cookie session.",
     security: SEC.operatorOptional,
+    params: [
+      {
+        name: "reviewed",
+        in: "query",
+        description:
+          "Set by the review pages: the version the operator just read. While nothing is published, \"Make public\" " +
+          "publishes that version or is refused. Ignored unless it is a version number no greater than the current one.",
+        schema: { type: "integer", minimum: 1 },
+      },
+    ],
     responses: [html(200, "HTML management page, or a sign-in card when logged out (no DB hit)."), html(404, "Plain-text 'Not Found'.")],
+  },
+  {
+    method: "get",
+    path: "/d/{public_id}/manage/diff",
+    tag: "Management",
+    summary:
+      "Operator review page: the diff between two versions, with their script profiles and authors. " +
+      "The browser twin of GET /d/{public_id}/diff. Same defaults, except that while nothing is published " +
+      "`from` defaults to `0`, an empty document: the whole text is what publishing would expose.",
+    security: SEC.operatorOptional,
+    params: [
+      { name: "from", in: "query", description: "Version to compare from. `0` is an empty document.", schema: { type: "integer", minimum: 0 } },
+      { name: "to", in: "query", description: "Version to compare to.", schema: { type: "integer", minimum: 1 } },
+      {
+        name: "view",
+        in: "query",
+        description: "What to compare. Default `markdown`, or `html` when either version is scripted (Markdown elides large script blocks).",
+        schema: { type: "string", enum: ["markdown", "html", "source"] },
+      },
+    ],
+    responses: [
+      html(200, "HTML review page, or a sign-in card when logged out (no DB hit)."),
+      html(400, "HTML card: `from` or `to` is not a version number."),
+      html(404, "Plain-text 'Not Found' (also for a non-operator credential), or an HTML card when the document has no such version."),
+      html(409, "HTML card: `view=source`, and one of the versions has no retained source."),
+    ],
+  },
+  {
+    method: "get",
+    path: "/d/{public_id}/manage/source",
+    tag: "Management",
+    summary: "Operator page: one version's retained source, or its sanitized HTML, as escaped text. Never rendered.",
+    security: SEC.operatorOptional,
+    params: [
+      { name: "version", in: "query", description: "Version to show. Default: the current version.", schema: { type: "integer", minimum: 1 } },
+      {
+        name: "view",
+        in: "query",
+        description: "`source` (default): the bytes as submitted. `html`: the sanitized HTML that is served.",
+        schema: { type: "string", enum: ["source", "html"] },
+      },
+    ],
+    responses: [
+      html(200, "HTML page with the escaped text, or a sign-in card when logged out (no DB hit)."),
+      html(400, "HTML card: `version` is not a positive integer."),
+      html(404, "Plain-text 'Not Found' (also for a non-operator credential), or an HTML card when the document has no such version."),
+      html(409, "HTML card: that version has no retained source."),
+    ],
   },
   {
     method: "post",
@@ -1502,7 +2027,7 @@ const ROUTES: Route[] = [
     summary:
       "Streamable-HTTP MCP transport (JSON-RPC 2.0, NOT REST). Agent-authed via Door A (OAuth token) " +
       "or Door B (awh_ bearer). Tools: publish_document, update_document, edit_document, " +
-      "set_document_tags, set_document_status, read_document, list_documents, search_documents, " +
+      "set_document_tags, set_document_status, add_document_note, read_document, list_documents, search_documents, " +
       "load_context_pack, create_publish_credential. The " +
       "request/response bodies are JSON-RPC envelopes (optionally an SSE stream), not schema-validated " +
       "here — see docs/http-api.md. Every tool declares an `outputSchema` and returns " +
@@ -1511,7 +2036,7 @@ const ROUTES: Route[] = [
       "machine-readable without parsing prose. SDK-level failures such as input-schema " +
       "rejection retain the SDK's native shape. " +
       "An optional `?toolset=reader|author|full` query selects a stable named preset; `?tools=a,b` " +
-      "remains the exact-list escape hatch. Omit both for all eleven. Unknown or empty selectors, " +
+      "remains the exact-list escape hatch. Omit both for the default set (all twelve except view_document). Unknown or empty selectors, " +
       "or supplying both together, are refused with 400 bad_request before the transport. This " +
       "narrows model context and host affordances, not the credential's authorization.",
     security: SEC.mcp,
@@ -1911,9 +2436,10 @@ const ROUTES: Route[] = [
       STATUS_FILTER_PARAM,
       VISIBILITY_FILTER_PARAM,
       PUBLICATION_FILTER_PARAM,
+      OPEN_NOTES_FILTER_PARAM,
       SCRIPT_PROFILE_FILTER_PARAM,
     ],
-    responses: [ok(ListDocumentsResponseSchema, "Documents page."), err(400, "bad_limit | bad_cursor (incl. a cursor replayed under the other `order`) | bad_slug | bad_status | bad_request (unknown `order` / `visibility` / `publication`, or unparseable `updated_since`)"), err(401, "unauthorized"), err(403, "csrf_failed")],
+    responses: [ok(ListDocumentsResponseSchema, "Documents page."), err(400, "bad_limit | bad_cursor (incl. a cursor replayed under the other `order`) | bad_slug | bad_status | bad_request (unknown `order` / `visibility` / `publication` / `open_notes`, or unparseable `updated_since`)"), err(401, "unauthorized"), err(403, "csrf_failed")],
   },
   {
     method: "post",
@@ -1937,7 +2463,7 @@ const ROUTES: Route[] = [
           description:
             "QL-871: the version's script profile (default static). `scripted` keeps inline classic " +
             "<script> + interactive controls and renders with scripts on the document's own origin; " +
-            "400 bad_request unless ALLOW_DOCUMENT_SCRIPTS is on (multi-origin only).",
+            "409 scripts_disabled unless ALLOW_DOCUMENT_SCRIPTS is on (multi-origin only).",
         },
       },
       required: ["content", "format"],
@@ -1947,7 +2473,7 @@ const ROUTES: Route[] = [
       err(400, "bad_json | bad_request | empty_body"),
       err(401, "unauthorized"),
       err(403, "csrf_failed"),
-      err(409, "slug_taken | slug_retired"),
+      err(409, "slug_taken | slug_retired | scripts_disabled"),
       err(413, "too_large | storage_cap_exceeded"),
       err(422, "invalid_slug | too_deep"),
     ],
@@ -1969,6 +2495,7 @@ const ROUTES: Route[] = [
       STATUS_FILTER_PARAM,
       VISIBILITY_FILTER_PARAM,
       PUBLICATION_FILTER_PARAM,
+      OPEN_NOTES_FILTER_PARAM,
       UPDATED_SINCE_PARAM,
       { name: "limit", in: "query", description: "Cap (default 50, max 200).", schema: { type: "integer", minimum: 1, maximum: 200 } },
       { name: "include_bodies", in: "query", description: "true → return a context pack (PackResponse) instead of bare hits.", schema: { type: "string", enum: ["true", "false"] } },
@@ -1976,7 +2503,7 @@ const ROUTES: Route[] = [
       { name: "max_documents", in: "query", description: "Pack body-count cap (default 8, max 25). Clamped, not rejected.", schema: { type: "integer" } },
       { name: "include_deprecated", in: "query", description: "true → deprecated docs join the pack fill instead of being omitted-and-reported.", schema: { type: "string", enum: ["true", "false"] } },
     ],
-    responses: [ok(SearchOrPackResponseSchema, "Hits (possibly empty), relevance-ranked — or, with include_bodies=true, the PackResponse envelope."), err(400, "bad_limit | bad_status | bad_request (bad `mode` / `visibility` / `publication`, or unparseable `updated_since`)"), err(401, "unauthorized"), err(403, "csrf_failed"), err(422, "bad_query (no leg could run)")],
+    responses: [ok(SearchOrPackResponseSchema, "Hits (possibly empty), relevance-ranked — or, with include_bodies=true, the PackResponse envelope."), err(400, "bad_limit | bad_status | bad_request (bad `mode` / `visibility` / `publication` / `open_notes`, or unparseable `updated_since`)"), err(401, "unauthorized"), err(403, "csrf_failed"), err(422, "bad_query (no leg could run)")],
   },
   {
     method: "get",
@@ -2024,7 +2551,7 @@ const ROUTES: Route[] = [
           enum: ["static", "scripted"],
           description:
             "QL-871: omit to INHERIT the current version's profile; an explicit value switches it " +
-            "(a content write). `scripted` → 400 bad_request unless ALLOW_DOCUMENT_SCRIPTS is on.",
+            "(a content write). `scripted`, sent or inherited, → 409 scripts_disabled unless ALLOW_DOCUMENT_SCRIPTS is on.",
         },
       },
       required: ["content", "format"],
@@ -2035,7 +2562,7 @@ const ROUTES: Route[] = [
       err(401, "unauthorized"),
       err(403, "csrf_failed"),
       err(404, "not_found"),
-      err(409, "slug_taken | slug_retired"),
+      err(409, "slug_taken | slug_retired | scripts_disabled"),
       err(412, "precondition_failed (If-Match version mismatch)"),
       err(413, "too_large | storage_cap_exceeded"),
       err(422, "invalid_slug | too_deep"),
@@ -2092,10 +2619,25 @@ const ROUTES: Route[] = [
     summary:
       "Set a live doc public/private (no version bump). Idempotent. Flipping to `public` also fills " +
       "`published_ver` from `current_ver` when it is still null, so a newly-public document always " +
-      "has bytes to serve; flipping back to private deliberately leaves the pointer standing.",
+      "has bytes to serve; flipping back to private deliberately leaves the pointer standing. Optional " +
+      "`expected_version` guards that fill: when nothing is published yet, the flip publishes exactly " +
+      "that version or fails `412`, so a write landing between review and flip is never what goes public. " +
+      "Omitting it publishes whatever is current at that moment, reviewed or not.",
     security: SEC.operator,
-    requestBody: jsonBody({ type: "object", properties: { visibility: { type: "string", enum: ["public", "private"] } }, required: ["visibility"] }),
-    responses: [ok(SetDocumentVisibilityResponseSchema, "Visibility set."), err(400, "bad_json | invalid_visibility"), err(401, "unauthorized"), err(403, "csrf_failed"), err(404, "not_found"), err(409, "scripted_version_requires_promote (going public with nothing published and a scripted current version — promote one first)")],
+    requestBody: jsonBody({
+      type: "object",
+      properties: {
+        visibility: { type: "string", enum: ["public", "private"] },
+        expected_version: {
+          type: "integer",
+          minimum: 1,
+          description:
+            "The current version the caller reviewed. Only consulted when going public with nothing published yet.",
+        },
+      },
+      required: ["visibility"],
+    }),
+    responses: [ok(SetDocumentVisibilityResponseSchema, "Visibility set."), err(400, "bad_json | invalid_visibility | bad_request (`expected_version` not a positive integer)"), err(401, "unauthorized"), err(403, "csrf_failed"), err(404, "not_found"), err(409, "scripted_version_requires_promote (going public with nothing published and a scripted current version — promote one first)"), err(412, "precondition_failed (`expected_version` sent, nothing published, and the current version has moved; carries `current_version` and `expected`)")],
   },
   {
     method: "post",
@@ -2417,6 +2959,7 @@ const ROUTES: Route[] = [
 const TAG_ORDER = [
   "Public",
   "Documents",
+  "Notes",
   "Slugs",
   "Versions",
   "Management",
@@ -2433,6 +2976,7 @@ const TAG_ORDER = [
 const TAG_DESCRIPTIONS: Record<string, string> = {
   Public: "Unauthenticated landing, health, static, and this spec.",
   Documents: "Publish/update/read/revoke documents by public_id.",
+  Notes: "Document notes: the credentialed return path from readers to the next agent or human.",
   Slugs: "Slug-addressed read surface (the /s/ namespace).",
   Versions: "Operator-only version-history views.",
   Management: "Operator browser management + form POSTs (HTML).",
@@ -2470,6 +3014,14 @@ function bodyToContent(body: Resp["body"]): Json | undefined {
       "application/json": { schema: refFor(body.markdownOrJson) },
     };
   }
+  if ("markdown" in body) return { "text/markdown": { schema: { type: "string" } } };
+  if ("htmlOrMarkdown" in body) {
+    return {
+      "text/html": { schema: { type: "string" } },
+      "text/markdown": { schema: { type: "string" } },
+    };
+  }
+  if ("plain" in body) return { "text/plain": { schema: { type: "string" } } };
   if ("javascript" in body) return { "text/javascript": { schema: { type: "string" } } };
   if ("ndjson" in body) {
     return {

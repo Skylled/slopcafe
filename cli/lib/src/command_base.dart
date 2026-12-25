@@ -9,9 +9,13 @@ import 'package:dio/dio.dart';
 
 import 'client.dart';
 import 'config.dart';
+import 'doc_ref.dart';
 import 'errors.dart';
+import 'markdown_twin.dart';
 import 'output.dart';
 import 'paths.dart';
+import 'read_envelope.dart';
+import 'script_profile.dart';
 
 /// Implemented by the runner so commands can reach the (injectable) process
 /// environment without a hard dependency on the runner type. Keeping it an
@@ -42,6 +46,10 @@ abstract class HasCommandIo {
 
   /// Where notes/warnings/errors go (`null` = the process `stderr`).
   IOSink? get stderrSink;
+
+  /// Whether [stdoutSink] stands for a terminal (`null` = ask the process
+  /// `stdout`, or "no" when a sink was supplied).
+  bool? get stdoutIsTerminal;
 }
 
 /// Shared base for every CLI command: exposes the parsed global options, an
@@ -56,6 +64,7 @@ abstract class SlopcafeCommand extends Command<int> {
         globals,
         stdoutSink: _io?.stdoutSink,
         stderrSink: _io?.stderrSink,
+        stdoutIsTerminal: _io?.stdoutIsTerminal,
       );
 
   /// The runner's IO seam, or null when the command is driven by something that
@@ -91,13 +100,27 @@ abstract class SlopcafeCommand extends Command<int> {
   /// The base URL is validated here rather than in [resolveConfig] on purpose:
   /// `slopcafe config list` / `config set` must keep working on a broken base,
   /// since fixing it is exactly what the operator is there to do.
-  SlopcafeClient buildClient() {
+  ///
+  /// [publicOrigin] builds a KEYLESS client for another host, for reading a
+  /// public link that isn't on the configured base. The key is dropped here, not
+  /// left to the caller to withhold.
+  SlopcafeClient buildClient({String? publicOrigin}) {
+    if (publicOrigin != null) {
+      out.detail('base: $publicOrigin (from the URL)  key: not sent');
+      return SlopcafeClient(
+        baseUrl: publicOrigin,
+        timeout: globals.timeout,
+        dio: _io?.dio,
+      );
+    }
     final c = resolveConfig();
     assertUsableBaseUrl(c.baseUrl);
-    out.detail('base: ${c.baseUrl}  profile: ${c.profile}  key: ${redactKey(c.key)}');
+    out.detail('base: ${c.baseUrl}  profile: ${c.profile}  '
+        'key: ${c.withheldKey == null ? redactKey(c.key) : 'not sent (${c.withheldKey!.reason})'}');
     return SlopcafeClient(
       baseUrl: c.baseUrl,
       key: c.key,
+      withheldKey: c.withheldKey,
       timeout: globals.timeout,
       // Null in production → the client opens its own transport.
       dio: _io?.dio,
@@ -127,11 +150,20 @@ abstract class SlopcafeCommand extends Command<int> {
     return File(guardInputPath(path, root: pathRoot)).readAsBytesSync();
   }
 
+  /// Warn that a read is going ahead keyless because the configured key belongs
+  /// to another origin. Without this, the caller would get the published version
+  /// where it expected the current one and not know why.
+  void warnIfKeyWithheld(SlopcafeClient client) {
+    final withheld = client.withheldKey;
+    if (withheld != null) out.warn('reading without a key: ${withheld.reason}');
+  }
+
   /// Write a read result to `-o <file>` if given, else to stdout. File paths
-  /// are confined to [pathRoot], like [readInput].
+  /// are confined to [pathRoot], like [readInput]. A file or a pipe gets the
+  /// exact bytes; a terminal gets them defused (see [Output.body]).
   void emitBody(List<int> body, String? outPath) {
     if (outPath == null) {
-      out.bytes(body);
+      out.body(body);
     } else {
       File(guardOutputPath(outPath, root: pathRoot)).writeAsBytesSync(body);
       out.note('wrote ${body.length} bytes to $outPath');
@@ -151,6 +183,102 @@ abstract class SlopcafeCommand extends Command<int> {
   /// the stdout form are byte-identical.
   void emitJson(Object? json, String? outPath) =>
       emitBody(utf8.encode('${Output.encodeJson(json)}\n'), outPath);
+
+  /// Emit a rendered read (`read --as text|html`, `get`): the raw bytes
+  /// normally, the read envelope under `--json` — both through the `-o`-aware
+  /// path. Shared so `get` stays `read --slug … --as html` by another name.
+  ///
+  /// A [followed] **slug** read omits `slug` from the envelope: the name we
+  /// asked for may be the *retired* one, so echoing it as the served document's
+  /// own slug would be a lie (and the target's `public_id` isn't on the wire to
+  /// use instead). An id read can't redirect, so its `public_id` always stands.
+  ///
+  /// Scripted HTML draws a stderr warning in both modes and even after an
+  /// explicit `--accept-scripted`: the flag says the caller wants the bytes,
+  /// not that whoever later opens the file knows what is in it.
+  ///
+  /// [keyless] marks a read that sent no key. `GET /s/:slug` answers such a
+  /// request as it answers a browser — with the viewer page, whose iframe loads
+  /// the document — so a keyless slug read is not the document at all.
+  ///
+  /// [versionKind] says which version a markdown read is of: `published` for the
+  /// public page, `current` for the credentialed working copy. HTML reads leave
+  /// it out, because the response doesn't say.
+  ///
+  /// [origin] is set when the document came from a host other than the
+  /// configured base; it labels the envelope.
+  void emitRendered(
+    ReadResult r, {
+    required String format,
+    String? id,
+    String? slug,
+    required bool followed,
+    bool keyless = false,
+    String? versionKind,
+    String? origin,
+    required String? outPath,
+  }) {
+    final front = versionKind == VersionKinds.published
+        ? twinFrontMatter(r.text)
+        : null;
+    out.detail(r.version != null ? 'version v${r.version}' : 'version unknown');
+    if (globals.json) {
+      emitJson(
+        renderedReadEnvelope(
+          content: r.text,
+          format: format,
+          origin: origin,
+          publicId: id,
+          slug: followed ? null : slug,
+          version: r.version,
+          sanitizerV: r.sanitizerVersion,
+          converterV: r.converterVersion,
+          contentType: r.contentType,
+          scriptProfile: r.scriptProfile,
+          currentScriptProfile: r.currentScriptProfile,
+          versionKind: versionKind,
+          frontMatter: front,
+        ),
+        outPath,
+      );
+    } else {
+      emitBody(r.body, outPath);
+    }
+    if (format == 'html') {
+      if (keyless && slug != null) {
+        out.warn(
+          'no key was sent, so the server returned the viewer page for '
+          '/s/$slug, not the document\'s own HTML — set --key or SLOPCAFE_KEY, or '
+          'read it as markdown (`slopcafe read`), which needs no key',
+        );
+      }
+      final warning = liveScriptWarning(r.scriptProfile, outPath: outPath);
+      if (warning != null) out.warn(warning);
+    }
+  }
+
+  /// Parse a document-version option (`3` or `v3`), or null when not passed.
+  /// [allowZero] also takes `0`, which a diff reads as the empty document.
+  int? versionOption(String name, {bool allowZero = false}) {
+    final raw = argResults![name] as String?;
+    if (raw == null) return null;
+    final m = RegExp(r'^v?(0|[1-9]\d{0,8})$').firstMatch(raw.trim());
+    if (m == null || (m[1] == '0' && !allowZero)) {
+      throw CliException.usage('--$name must be a version number (3 or v3)');
+    }
+    return int.parse(m[1]!);
+  }
+
+  /// Turn a pasted document URL into the id or slug it names, for a command
+  /// whose identifier is resolved by the server. Anything else passes through.
+  String localIdentifier(String identifier, SlopcafeClient client) {
+    final ref = parseDocUrl(identifier);
+    if (ref == null) return identifier;
+    if (!sameOrigin(ref.origin, client.baseUrl)) {
+      throw foreignUrl(ref, client.baseUrl);
+    }
+    return ref.id ?? ref.slug!;
+  }
 
   /// Parse an integer-valued option, or null when it wasn't passed. Shared so
   /// every numeric knob (`--limit`, `--budget`, `--max-docs`) reports the same

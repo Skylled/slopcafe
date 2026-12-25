@@ -64,21 +64,39 @@ export type Advisories = {
 export type AdvisoryOptions = {
   profile?: "static" | "scripted";
   /**
-   * Length of the text the version yields to the text channels (`/text`, FTS,
-   * embeddings, packs) — `htmlToMarkdown(cleaned)`, measured by the caller
-   * (this module is regex-only and never loads the WASM). Consulted only for a
-   * scripted version.
+   * Non-whitespace length of the text the version carries OUTSIDE its scripts:
+   * `htmlToMarkdown(withoutScripts(cleaned))`, measured by the caller (this
+   * module is regex-only and never loads the WASM). The full text channel can't
+   * be measured instead, because since awh-md-v4 it includes the code itself.
+   * Consulted only for a scripted version.
    */
-  extractedTextLength?: number;
+  staticTextLength?: number;
+  /**
+   * Whether a NEW write on this instance could ask for the scripted profile
+   * (`allowDocumentScripts`, decided by the caller — this module stays pure).
+   * When true, the "script stripped" entry of a static write says how. Set only
+   * by the write cores; a source read is not a moment at which anyone can opt in.
+   */
+  scriptsAvailable?: boolean;
 };
 
 /**
- * Below this many non-whitespace characters of extracted text a scripted
- * version is "sparse": its visible body is presumably built by script, which
- * the text channels never run. Accepted, not refused (design §11.2) — the
+ * Below this many non-whitespace characters of static text, a version that runs
+ * script and has no static controls is presumed to build its body at runtime,
+ * which no text channel sees. Accepted, not refused (design §11.2): the
  * advisory is the authoring nudge.
  */
 export const SPARSE_TEXT_CHARS = 80;
+
+/** `<script>` and `<style>` elements, matched in one left-to-right pass so a tag
+ *  name inside either one's raw text can't be taken for a real tag. */
+const RAW_TEXT_ELEMENTS = /<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+
+/** Sanitized HTML minus its scripts and stylesheets: what the document says
+ *  before anything runs. */
+export function withoutScripts(cleaned: string): string {
+  return cleaned.replace(RAW_TEXT_ELEMENTS, "");
+}
 
 export function detectAdvisories(
   input: string,
@@ -94,7 +112,8 @@ export function detectAdvisories(
     const outCount = countMatches(cleaned, rule.match);
     if (outCount >= inCount) continue; // not stripped (or matches text that survived)
     const removed = inCount - outCount;
-    stripped.push(rule.message(removed));
+    const hint = rule === SCRIPT_RULE && opts.scriptsAvailable && opts.profile !== "scripted";
+    stripped.push(rule.message(removed) + (hint ? SCRIPTED_OPT_IN_HINT : ""));
   }
 
   // Generic catch-all: any element present in the input but gone from the
@@ -112,18 +131,56 @@ export function detectAdvisories(
     if (outCount === 0) continue;
     will_not_render.push(rule.message(outCount));
   }
+  const math = unrenderedMath(withoutScripts(cleaned));
+  if (math) will_not_render.push(math);
 
   if (opts.profile === "scripted") {
-    scriptedAdvisories(input, cleaned, opts.extractedTextLength, stripped, will_not_render);
+    scriptedAdvisories(input, cleaned, opts.staticTextLength, stripped, will_not_render);
   }
 
   return { stripped, will_not_render };
 }
 
+// --- math --------------------------------------------------------------------
+
+/** The Markdown ingress's fallback for a formula it couldn't typeset. The exact
+ *  serialization `sanitizer/src/math.rs` emits, reason in `title`. */
+const UNRENDERED_MATH = /<code class="math-unrendered" title="math not typeset: ([^"]*)">/g;
+const MAX_MATH_REASONS = 3;
+
+function unrenderedMath(cleaned: string): string | null {
+  let n = 0;
+  const reasons = new Set<string>();
+  for (const m of cleaned.matchAll(UNRENDERED_MATH)) {
+    n++;
+    if (reasons.size < MAX_MATH_REASONS) {
+      reasons.add(
+        m[1]!
+          .replace(/&quot;/g, '"')
+          .replace(/&lt;/g, "<")
+          .replace(/&gt;/g, ">")
+          .replace(/&amp;/g, "&"),
+      );
+    }
+  }
+  if (n === 0) return null;
+  return `${n} formula${n === 1 ? "" : "s"} could not be typeset, shown as TeX source in <code> (${[...reasons].join("; ")}); if a dollar sign was meant literally, escape it as \\$`;
+}
+
 // --- scripted profile (QL-871 PR 3) -----------------------------------------
+
+/** Appended to the stripped-`<script>` entry when the instance runs scripts. */
+const SCRIPTED_OPT_IN_HINT =
+  " — to keep it, re-send as a scripted document: script_profile \"scripted\" (MCP) or " +
+  "the X-Doc-Script-Profile: scripted header (HTTP); see the publishing guide, §Scripted documents";
 
 /** A `<script …>` start tag carrying a `src` attribute. */
 const SCRIPT_SRC = /<script\b[^>]*\bsrc\s*=/gi;
+/** A `<script>` that runs. The scripted sanitizer drops `type` from exactly the
+ *  classic scripts, so one that kept a type is a data block. */
+const SCRIPT_CLASSIC = /<script\b(?![^>]*\stype=)[^>]*>\s*(?!<\/script|\s)/i;
+/** A control present before any script runs. */
+const STATIC_CONTROL = /<(?:button|input|select|textarea)[\s>]/i;
 /** A `<script>` start tag whose type is the inert `text/plain`. */
 const SCRIPT_TEXT_PLAIN = /<script\b[^>]*\btype\s*=\s*["']?\s*text\/plain\b/gi;
 
@@ -132,14 +189,18 @@ const SCRIPT_TEXT_PLAIN = /<script\b[^>]*\btype\s*=\s*["']?\s*text\/plain\b/gi;
  * any `type` other than classic JavaScript or a JSON/plain data block to the
  * inert `text/plain` (no modules, import maps or speculation rules). Both leave
  * the element in place — so the static `<script>` rule never fires — and both
- * change what runs, so each gets its own line. Sparse extracted text is a
- * `will_not_render` entry: it is the TEXT channels that will not see a body
- * built by script.
+ * change what runs, so each gets its own line.
+ *
+ * A body built by script is a `will_not_render` entry, since it renders for no
+ * reader that doesn't run script. All three conditions are needed to avoid a
+ * false positive: with no running script nothing is being built, and a small
+ * tool with controls in its static HTML (a counter, a timer) is legible as it
+ * stands, however few words it has.
  */
 function scriptedAdvisories(
   input: string,
   cleaned: string,
-  extractedTextLength: number | undefined,
+  staticTextLength: number | undefined,
   stripped: string[],
   will_not_render: string[],
 ): void {
@@ -156,11 +217,15 @@ function scriptedAdvisories(
       `${neutralized} <script type> rewritten to text/plain (no modules, import maps or speculation rules; it will not run)`,
     );
   }
-  if (extractedTextLength !== undefined && extractedTextLength < SPARSE_TEXT_CHARS) {
+  if (
+    staticTextLength !== undefined &&
+    staticTextLength < SPARSE_TEXT_CHARS &&
+    SCRIPT_CLASSIC.test(cleaned) &&
+    !STATIC_CONTROL.test(withoutScripts(cleaned))
+  ) {
+    const found = staticTextLength === 0 ? "NO static text" : `only ${staticTextLength} characters of static text`;
     will_not_render.push(
-      extractedTextLength === 0
-        ? "scripted version has NO extracted text: /text, search, context packs and embeddings never run script, so they see an empty document — put headings and prose in the static HTML and set a title/description"
-        : `scripted version has sparse extracted text (${extractedTextLength} chars): /text, search, context packs and embeddings never run script — put headings and prose in the static HTML and set a title/description`,
+      `body built by script (${found} outside <script>): agents reading /text or read_document, search, and any client that does not run script get the code but not the content it draws — put the real content (headings, prose, a data table, the controls) in static HTML and let the script enhance it`,
     );
   }
 }
@@ -184,7 +249,18 @@ function detectStrippedElements(input: string, cleaned: string): string[] {
   const inTags = countOpenTags(stripNoise(input));
   const outTags = countOpenTags(stripNoise(cleaned));
   const out: string[] = [];
+  const mathDropped = inTags.has("math") && !outTags.has("math");
+  if (mathDropped) {
+    out.push(
+      `${inTags.get("math")} <math> (removed with its content: a <math> may hold only the allowed MathML elements, with plain text in <mi>/<mn>/<mo>/<ms>/<mtext>/<annotation> — no HTML, SVG or nested <math>; one violation removes every formula)`,
+    );
+  }
   for (const [tag, inCount] of inTags) {
+    if (tag === "annotation-xml") {
+      out.push(`${inCount} <annotation-xml> (removed with its content; use <annotation encoding="application/x-tex">)`);
+      continue;
+    }
+    if (tag === "math" || (mathDropped && MATHML_TAGS.has(tag))) continue;
     if (
       SPECIFICALLY_COVERED.has(tag) ||
       UNWRAPPED_OK.has(tag) ||
@@ -194,6 +270,12 @@ function detectStrippedElements(input: string, cleaned: string): string[] {
     }
     const removed = inCount - (outTags.get(tag) ?? 0);
     if (removed <= 0) continue;
+    if (tag === "annotation") {
+      out.push(
+        `${removed} <annotation> (a TeX annotation is kept only on MathML that Slopcafe's own converter makes from that TeX; the formula is kept and reads as its visible content — write $…$ in Markdown to publish TeX)`,
+      );
+      continue;
+    }
     out.push(`${removed} <${tag}> (not in the allowlist; element removed, text kept)`);
   }
   return out;
@@ -223,6 +305,15 @@ function countOpenTags(s: string): Map<string, number> {
   }
   return counts;
 }
+
+/** The MathML elements the sanitizer admits (`MATHML_TAGS` in
+ *  `sanitizer/src/math.rs`). When a document's math is dropped as a whole, the
+ *  one `<math>` line covers them. */
+const MATHML_TAGS = new Set([
+  "math", "mrow", "mi", "mn", "mo", "mtext", "mspace", "ms", "mfrac", "msqrt", "mroot", "mstyle",
+  "merror", "mpadded", "mphantom", "msub", "msup", "msubsup", "munder", "mover", "munderover",
+  "mmultiscripts", "mprescripts", "mtable", "mtr", "mtd", "semantics", "annotation",
+]);
 
 /** Allowed-but-unwrapped by html5ever — losing the wrapper is intended, not a
  *  content strip, so the generic detector must not flag these. */
@@ -277,13 +368,16 @@ type Rule = {
 // "What gets stripped silently" table so an agent reading both gets a
 // consistent picture.
 // ---------------------------------------------------------------------------
+/** Named so `detectAdvisories` can append the opt-in hint to exactly this entry. */
+const SCRIPT_RULE: Rule = {
+  // The opening tag — closing tags survive as text in the regex sense
+  // because html5ever can normalize, so anchor on `<script` opener.
+  match: /<script[\s>/]/i,
+  message: (n) => `${n} <script> (no JavaScript executes; CSP also blocks)`,
+};
+
 const STRIPPED_RULES: Rule[] = [
-  {
-    // The opening tag — closing tags survive as text in the regex sense
-    // because html5ever can normalize, so anchor on `<script` opener.
-    match: /<script[\s>/]/i,
-    message: (n) => `${n} <script> (no JavaScript executes; CSP also blocks)`,
-  },
+  SCRIPT_RULE,
   {
     // <style> is allowed (sanitizer v1.4) — a class-based inline stylesheet
     // survives, so there is no stripped[] advisory for it. External CSS loads

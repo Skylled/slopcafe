@@ -8,6 +8,7 @@
  *   GET  /                              — public landing page (homepage doc, toolbar-less shell)
  *   GET  /healthz                       — health/smoke endpoint (bindings + migration check)
  *   GET  /openapi.json                  — public: generated OpenAPI 3.1 spec (assembled on demand)
+ *   GET  /llms.txt                      — public: static orientation for an agent that lands here (no DB)
  *   GET  /shell.js                      — public: toolbar enhancement script for the document shell
  *   GET  /.well-known/assetlinks.json   — public: Android App Links verification (issue #50; 404 unless APP_LINKS_ANDROID_* set)
  *   GET  /.well-known/apple-app-site-association — public: iOS Universal Links verification (404 unless APP_LINKS_APPLE_APP_ID set)
@@ -23,19 +24,28 @@
  *   PUT  /d/:public_id/status           — agent/operator-auth: set lifecycle status active|deprecated (JSON; no version bump)
  *   DELETE /d/:public_id                — operator-auth (Bearer, or session cookie + X-CSRF-Token): revoke + purge (JSON)
  *   GET  /d/:public_id                  — shell or raw; public only if visibility=public, else operator/agent only (404 to anon)
+ *   GET  /d/:public_id.md               — Markdown twin of the page: same visibility gate, same SERVED version (also Accept: text/markdown on /d/:public_id)
  *   GET  /d/:public_id/raw              — sanitized bytes (iframe src); same visibility gate as above (Bearer-only when CONTENT_ORIGIN is set)
  *   GET  /d/:public_id/v/:n             — operator-only: framed shell for historical version n
  *   GET  /d/:public_id/v/:n/raw         — operator-only: sanitized bytes of historical version n (iframe src; Bearer-only when CONTENT_ORIGIN is set)
  *   GET  /d/:public_id/text             — agent-auth: Markdown derivation (for agents reading as context)
  *   GET  /d/:public_id/source           — agent-auth: retained unsanitized source S (for read-source → edit → republish)
+ *   GET  /d/:public_id/notes            — agent/operator-auth: notes on a live doc (?state=open|all; cursor-paginated)
+ *   POST /d/:public_id/notes            — agent/operator-auth (cookie needs X-CSRF-Token): add a note, optionally resolving another
+ *   POST /d/:public_id/respond          — operator COOKIE session + X-CSRF-Token only: save a scripted doc's response as a note (called by /shell.js)
  *   GET  /d/:public_id/links            — agent/operator-auth: link-graph neighborhood — backlinks + outbound link health (issue #40)
+ *   GET  /d/:public_id/diff             — agent/operator-auth: unified diff between two versions (?from=&to=&representation=&format=)
  *   GET  /s/:slug                       — shell page direct (slug stays in the bar) or raw bytes — same content negotiation + visibility gate as /d/:public_id (private → 404 to anon, slug stays claimed)
+ *   GET  /s/:slug.md                    — Markdown twin by slug (also Accept: text/markdown on /s/:slug)
  *   GET  /s/:slug/text                  — agent-auth: Markdown derivation by slug (gated, same as /d/:public_id/text)
  *   GET  /d/:public_id/manage           — operator browser page: visibility toggle + slug editor + version history + revoke (cookie session required for the controls)
+ *   GET  /d/:public_id/manage/diff      — operator browser page: review the diff between two versions
+ *   GET  /d/:public_id/manage/source    — operator browser page: one version's source / sanitized HTML as escaped text
  *   POST /d/:public_id/visibility       — operator-auth via form field: set public/private (no version bump)
  *   POST /d/:public_id/slug             — operator-auth via form field: add/rename/clear the slug (no version bump; rename auto-forwards)
  *   POST /d/:public_id/status           — operator-auth via form field: set lifecycle status active|deprecated (no version bump)
  *   POST /d/:public_id/promote          — operator-auth via form field: publish version n (what a PUBLIC doc renders)
+ *   POST /d/:public_id/manage/notes     — operator-auth via form field: add / resolve / delete a note (the manage page's Notes panel)
  *   POST /d/:public_id/restore          — operator-auth via form field: restore historical version n as a new version
  *   GET  /d/:public_id/revoke           — operator-paste confirmation form (HTML)
  *   POST /d/:public_id/revoke           — operator-auth via form field: revoke + purge
@@ -46,8 +56,8 @@
  *                                          /d uses). Optional ?tools=a,b or
  *                                          ?toolset=reader|author|full narrows
  *                                          the toolset for that connection
- *                                          (absent = all eleven; bad or
- *                                          conflicting selector → 400). See
+ *                                          (absent = all but view_document; bad
+ *                                          or conflicting selector → 400). See
  *                                          src/mcp.ts + src/mcp-toolset.ts.
  *   GET|POST /authorize                 — consent UI for Door A (src/authorize.ts).
  *                                          /token and /.well-known/* are handled
@@ -81,6 +91,8 @@
  *   POST   /admin/documents/:public_id/slug    — operator adds/renames/clears a live doc's slug (rename auto-forwards)
  *   POST   /admin/documents/:public_id/tags    — operator replaces a live doc's tags (no version bump)
  *   POST   /admin/documents/:public_id/status  — operator sets a live doc's lifecycle status (active|deprecated; no version bump)
+ *   POST   /admin/documents/:public_id/notes/:note_id/resolve — operator dismisses a note without answering it
+ *   DELETE /admin/documents/:public_id/notes/:note_id — operator hard-deletes a note
  *   POST   /admin/vectors/backfill             — operator backfills/reconciles the Vectorize index
  *   POST   /admin/links/backfill               — operator backfills the link graph from stored renders (issue #40)
  *   POST   /admin/docs/seed                   — operator seeds the bundled platform docs into the corpus (issue #4)
@@ -184,12 +196,13 @@ import {
   serveConsoleMaintenance,
 } from "./console.js";
 import { handleAuthorize } from "./authorize.js";
-import { parseIfMatch } from "./conditional.js";
+import { ifMatchRefusal, parseIfMatch } from "./conditional.js";
 import type { ErrorCode, SourceFormat } from "./contract.js";
-import { allowDocumentScripts, contentOriginConfig } from "./content-origin.js";
+import { allowDocumentScripts, contentOriginConfig, SCRIPTS_DISABLED_MESSAGE } from "./content-origin.js";
 import { corsAllowedOrigins, normalizeOrigin, resolveAllowedOrigin, withCors } from "./cors.js";
 import { handleLogin, handleLogout } from "./login.js";
-import { requireOperator } from "./session.js";
+import { addNote, deleteNote, listNotes, resolveNote, respondFromDocument } from "./notes-http.js";
+import { MalformedFormError, requireOperator } from "./session.js";
 import { MAX_INPUT_BYTES, publishDocumentCore, updateDocumentCore } from "./document-write.js";
 import { revokeDocumentCore } from "./document-revoke.js";
 import { storageCapBytes } from "./document-storage.js";
@@ -201,12 +214,18 @@ import { handleMcp } from "./mcp.js";
 import { parseToolSelection } from "./mcp-toolset.js";
 import type { AwhProps } from "./mcp-auth.js";
 import { buildOpenApiDocument } from "./openapi.js";
-import { formatSlugReject, parseMetadataHeaders } from "./metadata.js";
+import {
+  formatSlugReject,
+  parseMetadataHeaders,
+  parseScriptProfileHeader,
+  RESERVED_DOCUMENT_MESSAGE,
+} from "./metadata.js";
 import { DCR_REGISTRATION_ENDPOINT, TOKEN_ENDPOINT, wrapWithOAuth } from "./oauth.js";
 import { sanitizerVersion } from "./sanitizer.js";
 import { toRevokeResponse, toWriteResponse } from "./wire.js";
 import {
   handleRevokeForm,
+  handleNotesForm,
   handlePromoteForm,
   handleRestoreForm,
   handleSlugForm,
@@ -216,8 +235,13 @@ import {
   serveManagePage,
   serveRevokeConfirm,
 } from "./manage.js";
+import { serveManageDiff, serveManageSource } from "./manage-diff.js";
+import { serveDiff } from "./serve-diff.js";
 import { API_DISCOVERY_HINT, coopHeaders, idShapeHint, SERVICE_DESC_LINK } from "./serve-policy.js";
 import { withContentOrigin } from "./serve-content.js";
+import { serveLlmsTxt } from "./llms-txt.js";
+import { markdownTarget } from "./markdown-twin.js";
+import { serveMarkdown, serveMarkdownBySlug, withNegotiatedVary } from "./serve-markdown.js";
 import { serveHomepage, serveShellScript, serveVersionShell } from "./serve-shell.js";
 import {
   serveBySlug,
@@ -270,6 +294,7 @@ const innerHandler: ExportedHandler<Env> = {
       // Toolbar enhancement script for the document shell. Static, public,
       // cacheable; loaded under the shell's `script-src 'self'`. See serve-shell.ts.
       if (method === "GET" && path === "/shell.js") return serveShellScript();
+      if (method === "GET" && path === "/llms.txt") return serveLlmsTxt(url.origin);
 
       // App Links / Universal Links verification (issue #50): lets the
       // operator's mobile app register as the in-app handler for /d/… and
@@ -358,7 +383,8 @@ const innerHandler: ExportedHandler<Env> = {
         maybeSeedPlatformDocs(env, url.origin, ctx.waitUntil.bind(ctx));
         // Optional toolset gating (issues #59/#65): `?tools=a,b` names an exact
         // subset, while `?toolset=reader|author|full` selects a stable preset;
-        // absent = all eleven. Combining the knobs or misspelling either is
+        // absent = DEFAULT_MCP_TOOLS (all but
+        // `view_document`). Combining the knobs or misspelling either is
         // rejected HERE, before the MCP transport, so a typo in a
         // host's configured URL fails at connect time with a message naming
         // the bad name — a silently narrowed toolset would surface months
@@ -525,6 +551,14 @@ const innerHandler: ExportedHandler<Env> = {
         const publicId = path.slice("/admin/documents/".length, -"/restore".length);
         return await restoreDocumentVersion(publicId, request, env, ctx);
       }
+      // Document notes, the operator half (migration 0023): dismiss or hard-delete
+      // one note. Agents close a note by answering it (POST /d/:id/notes).
+      const noteRoute = /^\/admin\/documents\/([^/]+)\/notes\/([^/]+)(\/resolve)?$/.exec(path);
+      if (noteRoute) {
+        const [, publicId, noteId, resolve] = noteRoute;
+        if (resolve && method === "POST") return await resolveNote(publicId!, noteId!, request, env);
+        if (!resolve && method === "DELETE") return await deleteNote(publicId!, noteId!, request, env, waitUntil);
+      }
       if (path.startsWith("/admin/agents/")) {
         const rest = path.slice("/admin/agents/".length);
         const slash = rest.indexOf("/");
@@ -672,7 +706,7 @@ const innerHandler: ExportedHandler<Env> = {
       //   GET /s/:slug/text  → Markdown derivation, twin of /d/:public_id/text;
       //                        agent-key-gated (both /text endpoints are — they're
       //                        agent ingestion channels, not public). On the slug
-      //                        surface only the no-auth shell at /s/:slug is public.
+      //                        surface the no-auth shell and its .md twin are public.
       // The slug is a deliberate, lower-entropy lookup handle — opt-in
       // discoverability and the cross-document link target (see
       // skills/publishing.md + SOLO spec §3-4), distinct from the unguessable
@@ -684,7 +718,12 @@ const innerHandler: ExportedHandler<Env> = {
         const tail = path.slice(3);
         const slash = tail.indexOf("/");
         if (slash === -1) {
-          if (method === "GET") return await serveBySlug(tail, request, env);
+          if (method === "GET") {
+            // The Markdown twin (`<slug>.md` or `Accept: text/markdown`), else the page.
+            const md = markdownTarget(tail, request.headers.get("accept"));
+            if (md !== null) return await serveMarkdownBySlug(md, request, env);
+            return withNegotiatedVary(await serveBySlug(tail, request, env));
+          }
         } else if (method === "GET" && tail.slice(slash) === "/text") {
           return await serveTextBySlug(tail.slice(0, slash), request, env);
         }
@@ -695,7 +734,13 @@ const innerHandler: ExportedHandler<Env> = {
         const tail = path.slice(3);
         const slash = tail.indexOf("/");
         if (slash === -1) {
-          if (method === "GET") return await serveDocument(tail, request, env);
+          if (method === "GET") {
+            // The Markdown twin (`<public_id>.md` or `Accept: text/markdown`),
+            // peeled off here so a `.md` never reaches the shell as part of an id.
+            const md = markdownTarget(tail, request.headers.get("accept"));
+            if (md !== null) return await serveMarkdown(md, request, env);
+            return withNegotiatedVary(await serveDocument(tail, request, env));
+          }
           if (method === "PUT") return await updateDocument(tail, request, env, ctx);
           if (method === "DELETE") return await revokeDocument(tail, request, env, ctx);
         } else if (method === "GET" && tail.slice(slash) === "/raw") {
@@ -722,6 +767,15 @@ const innerHandler: ExportedHandler<Env> = {
           // Link-graph neighborhood: backlinks + outbound link health
           // (migration 0016 / issue #40). Credentialed like /text + /source.
           return await serveLinks(tail.slice(0, slash), request, env);
+        } else if (method === "GET" && tail.slice(slash) === "/diff") {
+          return await serveDiff(tail.slice(0, slash), request, env);
+        } else if (tail.slice(slash) === "/notes" && (method === "GET" || method === "POST")) {
+          // Document notes (migration 0023). Credentialed both ways.
+          const id = tail.slice(0, slash);
+          return method === "GET" ? await listNotes(id, request, env) : await addNote(id, request, env);
+        } else if (method === "POST" && tail.slice(slash) === "/respond") {
+          // The scripted viewer's save, behind the operator's browser session.
+          return await respondFromDocument(tail.slice(0, slash), request, env);
         } else if (method === "PUT" && tail.slice(slash) === "/tags") {
           // The AGENT-reachable classification writes (JSON), deliberately PUT
           // rather than POST: POST on these two paths is already taken by the
@@ -736,6 +790,12 @@ const innerHandler: ExportedHandler<Env> = {
           // Operator-only document-management page (visibility toggle, slug
           // editor, revoke). Reached from the shell topbar's "Manage…" item.
           return await serveManagePage(tail.slice(0, slash), request, env);
+        } else if (method === "GET" && tail.slice(slash) === "/manage/diff") {
+          return await serveManageDiff(tail.slice(0, slash), request, env);
+        } else if (method === "GET" && tail.slice(slash) === "/manage/source") {
+          return await serveManageSource(tail.slice(0, slash), request, env);
+        } else if (method === "POST" && tail.slice(slash) === "/manage/notes") {
+          return await handleNotesForm(tail.slice(0, slash), request, env, waitUntil);
         } else if (method === "POST" && tail.slice(slash) === "/visibility") {
           return await handleVisibilityForm(tail.slice(0, slash), request, env, waitUntil);
         } else if (method === "POST" && tail.slice(slash) === "/slug") {
@@ -768,6 +828,11 @@ const innerHandler: ExportedHandler<Env> = {
       // jsonError.
       return jsonError(404, "not_found", `no such route${API_DISCOVERY_HINT}`);
     } catch (err) {
+      // A form route handed a body that is not a form (session.ts `readForm`):
+      // the caller's mistake, not ours, and nothing to log.
+      if (err instanceof MalformedFormError) {
+        return jsonError(400, "bad_request", "this route takes a submitted form (application/x-www-form-urlencoded or multipart/form-data)");
+      }
       // Top-level guard so an unexpected throw becomes a 500 we can grep
       // for in `wrangler tail` instead of a generic 1101.
       console.error("unhandled", route, err);
@@ -797,7 +862,7 @@ const innerHandler: ExportedHandler<Env> = {
  * its opener. Pure header addition on an HTML response; never touches status
  * or body, and a deployment without scripts gets no header at all.
  */
-const OPERATOR_PAGE_RE = /^\/d\/[A-Za-z0-9_-]{22}\/(?:manage|revoke|visibility|slug|tags|status|restore|promote)$/;
+const OPERATOR_PAGE_RE = /^\/d\/[A-Za-z0-9_-]{22}\/(?:manage(?:\/(?:diff|source|notes))?|revoke|visibility|slug|tags|status|restore|promote)$/;
 function withOperatorPageIsolation(inner: ExportedHandler<Env>): ExportedHandler<Env> {
   return {
     async fetch(
@@ -1102,7 +1167,7 @@ const QUICKSTART_PATH = "/docs/http-api-quickstart";
  * ALSO the API's in-band discovery document. `/healthz` is the path an agent
  * probes unprompted, and it used to answer with counts and nothing else — so an
  * agent holding a base URL and a key had no path to the routes at all (the root
- * is HTML, and the error bodies pointed nowhere). The three pointers below are
+ * is HTML, and the error bodies pointed nowhere). The pointers below are
  * absolute, built from the REQUEST origin rather than a baked host, so a
  * dev/staging deploy points at itself.
  *
@@ -1140,7 +1205,7 @@ async function hello(
   // the mode, a misconfiguration CODE, the two public origins (both already
   // visible in every rung-2 shell's CSP and iframe URL). Never the
   // ORIGIN_LABEL_KEY or anything derived from it. (Whether document scripts run
-  // is reported once they exist — implementation PR 4a.)
+  // is reported beside it, as `document_scripts`.)
   const contentConfig = contentOriginConfig(env);
 
   // Normalized through cors.ts's single reader, so a misconfigured
@@ -1166,6 +1231,7 @@ async function hello(
       openapi: `${origin}/openapi.json`,
       docs: `${origin}${QUICKSTART_PATH}`,
       mcp: `${origin}/mcp`,
+      llms: `${origin}/llms.txt`,
       // Cross-origin state — see the doc comment above for why this is here and
       // how to read it. Bearer-only by construction: credentials are never
       // allowed cross-origin, so there is no cookie mode to report.
@@ -1268,6 +1334,10 @@ function serveAppleAppSiteAssociation(env: Env): Response {
  * <img src>), so an agent gets a learnable signal instead of a silent
  * broken-image render.
  *
+ * `X-Doc-Script-Profile: static|scripted` (QL-871) picks the allowlist; absent →
+ * static. `scripted` → 409 scripts_disabled unless this instance runs scripts,
+ * and is always born private.
+ *
  * The response's `title`/`description`/`tags` reflect what was actually
  * stored — useful when title was derived, or when input was sanitized
  * (e.g. invalid tag chars stripped).
@@ -1291,6 +1361,8 @@ async function createDocument(req: Request, env: Env, ctx: ExecutionContext): Pr
   const body = verified.body;
   const origin = new URL(req.url).origin;
   const meta = parseMetadataHeaders(req);
+  const scriptProfile = parseScriptProfileHeader(req);
+  if (scriptProfile === null) return badScriptProfileHeader();
   const result = await publishDocumentCore(
     env,
     body,
@@ -1305,6 +1377,8 @@ async function createDocument(req: Request, env: Env, ctx: ExecutionContext): Pr
     meta,
     undefined, // visibilityOverride — agents never set birth visibility
     ctx.waitUntil.bind(ctx), // schedule the vector sync after the D1 batch commits
+    false, // allowReservedSlug
+    scriptProfile, // absent → static; a scripted create is born private (birthVisibility)
   );
   if (!result.ok) {
     switch (result.code) {
@@ -1318,7 +1392,7 @@ async function createDocument(req: Request, env: Env, ctx: ExecutionContext): Pr
         return jsonError(
           422,
           "too_deep",
-          `document nesting too deep (${result.depth} levels; limit ${result.limit}) — flatten the markup`,
+          `document nesting too deep (${result.depth} levels; limit ${result.limit}) — flatten the markup and close every element`,
           { limit: result.limit, depth: result.depth },
         );
       case "storage_cap_exceeded":
@@ -1343,6 +1417,8 @@ async function createDocument(req: Request, env: Env, ctx: ExecutionContext): Pr
           `slug "${result.slug}" was previously used and is retired; slugs are not reusable`,
           { slug: result.slug },
         );
+      case "scripts_disabled":
+        return jsonError(409, "scripts_disabled", SCRIPTS_DISABLED_MESSAGE);
     }
   }
 
@@ -1353,6 +1429,11 @@ async function createDocument(req: Request, env: Env, ctx: ExecutionContext): Pr
       ETag: `"v${result.version}"`,
     },
   });
+}
+
+/** 400 for an `X-Doc-Script-Profile` value outside the enum (both write routes). */
+function badScriptProfileHeader(): Response {
+  return jsonError(400, "bad_request", `X-Doc-Script-Profile must be "static" or "scripted"`);
 }
 
 /**
@@ -1380,6 +1461,9 @@ function parseInputFormat(contentTypeHeader: string | null): SourceFormat | null
  *     - HEADER EMPTY  → clear (description/tags/slug) or re-derive (title)
  *     - HEADER VALUE  → use after validation (tags charset-stripped; slug
  *                       rejected on invalid charset → 422, on collision → 409)
+ *   optional X-Doc-Script-Profile: static|scripted — ABSENT inherits the current
+ *     version's profile; unknown → 400; `scripted`, sent or inherited, with
+ *     scripts off → 409
  *
  * Thin HTTP wrapper around updateDocumentCore. The HTTP-specific bits
  * (auth, content-type, If-Match parsing, header parsing) live here; the
@@ -1399,11 +1483,14 @@ function parseInputFormat(contentTypeHeader: string | null): SourceFormat | null
  *
  * Status codes:
  *   200  new version stored
- *   400  empty body / bad If-Match / bad X-Content-SHA256 header
+ *   400  empty body / bad If-Match (a withheld read's tag included) / bad
+ *        X-Content-SHA256 header
  *   401  bad/missing agent auth
+ *   403  slug_locked / reserved_document (a document the deployment maintains)
  *   404  missing or revoked
  *   409  X-Doc-Slug requested a slug in use by another live doc (slug_taken),
- *        or one previously used and now retired (slug_retired — not reusable)
+ *        or one previously used and now retired (slug_retired — not reusable);
+ *        or scripts_disabled
  *   412  If-Match version doesn't match current_ver
  *   413  body too large / storage cap exceeded
  *   415  wrong content type
@@ -1436,8 +1523,8 @@ async function updateDocument(
     return jsonError(428, "precondition_required", `If-Match header required (e.g. "v1" or "*")`);
   }
   const ifMatch = parseIfMatch(ifMatchRaw);
-  if (ifMatch.kind === "invalid") {
-    return jsonError(400, "bad_request", `If-Match must be a version like "v3" (a bare v3 or 3 is also accepted) or "*"`);
+  if (ifMatch.kind === "invalid" || ifMatch.kind === "withheld") {
+    return jsonError(400, "bad_request", ifMatchRefusal(ifMatch.kind));
   }
   const expectedVersion = ifMatch.kind === "version" ? ifMatch.v : null;
 
@@ -1446,6 +1533,8 @@ async function updateDocument(
   const body = verified.body;
   const origin = new URL(req.url).origin;
   const meta = parseMetadataHeaders(req);
+  const scriptProfile = parseScriptProfileHeader(req);
+  if (scriptProfile === null) return badScriptProfileHeader();
   const result = await updateDocumentCore(
     env,
     publicId,
@@ -1456,6 +1545,8 @@ async function updateDocument(
     format,
     meta,
     ctx.waitUntil.bind(ctx), // re-embed after the D1 batch commits
+    false, // allowReservedSlug
+    scriptProfile, // absent → inherit the current version's
   );
   if (!result.ok) {
     switch (result.code) {
@@ -1478,7 +1569,7 @@ async function updateDocument(
         return jsonError(
           422,
           "too_deep",
-          `document nesting too deep (${result.depth} levels; limit ${result.limit}) — flatten the markup`,
+          `document nesting too deep (${result.depth} levels; limit ${result.limit}) — flatten the markup and close every element`,
           { limit: result.limit, depth: result.depth },
         );
       case "storage_cap_exceeded":
@@ -1492,7 +1583,10 @@ async function updateDocument(
         return jsonError(
           412,
           "precondition_failed",
-          `current version is v${result.current_version}`,
+          `current version is v${result.current_version}` +
+            (result.expected >= 1 && result.expected < result.current_version
+              ? `; GET /d/${publicId}/diff?from=${result.expected}&representation=source shows what changed since v${result.expected}`
+              : ""),
           { current_version: result.current_version, expected: result.expected },
         );
       case "invalid_slug":
@@ -1510,6 +1604,8 @@ async function updateDocument(
           `slug "${result.slug}" was previously used and is retired; slugs are not reusable`,
           { slug: result.slug },
         );
+      case "scripts_disabled":
+        return jsonError(409, "scripts_disabled", SCRIPTS_DISABLED_MESSAGE);
       // Migration 0018 / issue #43. This is the ONLY door where an agent can hit
       // the lock: the operator write door authors as `{kind:"operator"}`, and
       // setDocumentSlugCore is operator-gated. So the message has to tell the
@@ -1522,6 +1618,8 @@ async function updateDocument(
           "this document is public; a public document's slug can only be changed by the operator. " +
             "Re-send the update without a slug field to change the content, or ask the operator to rename it.",
         );
+      case "reserved_document":
+        return jsonError(403, "reserved_document", RESERVED_DOCUMENT_MESSAGE);
     }
   }
 

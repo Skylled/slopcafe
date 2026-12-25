@@ -21,7 +21,7 @@
  * runtime cycle.
  */
 
-import { detectAdvisories } from "./advisories.js";
+import { detectAdvisories, withoutScripts } from "./advisories.js";
 import { parseStoredTags } from "./document-listing.js";
 import type { Env } from "./env.js";
 import { PUBLIC_ID_RE } from "./ids.js";
@@ -70,6 +70,11 @@ export function computeAdvisories(
    * the pipeline that really produced the render.
    */
   profile: ScriptProfile = "static",
+  /**
+   * Live writes only: this instance accepts scripted writes, so a stripped
+   * `<script>` advisory should say how to opt in (AdvisoryOptions).
+   */
+  scriptsAvailable = false,
 ): {
   asHtml: string;
   cleanedHtml: string;
@@ -78,16 +83,16 @@ export function computeAdvisories(
 } {
   const asHtml = preconvertedHtml ?? (format === "markdown" ? markdownToHtml(body) : body);
   const cleanedHtml = sanitizeForProfile(asHtml, profile);
-  // The sparse-text advisory needs the text-channel view of a SCRIPTED render;
-  // static writes skip the extra conversion entirely (and their advisories stay
-  // byte-identical).
+  // The built-by-script advisory needs the text a SCRIPTED render carries
+  // outside its scripts; static writes skip the extra conversion entirely (and
+  // their advisories stay byte-identical).
   const advisories =
     profile === "scripted"
       ? detectAdvisories(asHtml, cleanedHtml, {
           profile,
-          extractedTextLength: htmlToMarkdown(cleanedHtml).replace(/\s+/g, "").length,
+          staticTextLength: htmlToMarkdown(withoutScripts(cleanedHtml)).replace(/\s+/g, "").length,
         })
-      : detectAdvisories(asHtml, cleanedHtml);
+      : detectAdvisories(asHtml, cleanedHtml, { scriptsAvailable });
   return {
     asHtml,
     cleanedHtml,
@@ -285,6 +290,26 @@ export async function readDocumentSourceCore(
   publicId: string,
   versionNo: number | null = null,
 ): Promise<ReadSourceOk | ReadSourceErr> {
+  const loaded = await loadRetainedSource(env, publicId, versionNo);
+  if (!loaded.ok) return loaded;
+  // Advisories re-derived under the version's OWN profile, so they describe the
+  // pipeline that actually produced its render (migration 0022).
+  const adv = computeAdvisories(loaded.source, loaded.source_format, undefined, loaded.script_profile);
+  return { ...loaded, stripped: adv.stripped, will_not_render: adv.will_not_render };
+}
+
+/**
+ * The fetch half of the source read: the retained S plus its metadata, WITHOUT
+ * the advisory pass (which converts and sanitizes the whole body). For callers
+ * that only need the bytes — the version diff loads two of these per request
+ * and reports no advisories. Same gating-agnostic contract, same hard-fail on a
+ * version with no retained source.
+ */
+export async function loadRetainedSource(
+  env: Env,
+  publicId: string,
+  versionNo: number | null = null,
+): Promise<Omit<ReadSourceOk, "stripped" | "will_not_render"> | ReadSourceErr> {
   if (!PUBLIC_ID_RE.test(publicId)) return { ok: false, code: "not_found" };
 
   // versionNo === null → current version (default). Explicit versionNo reads
@@ -334,9 +359,6 @@ export async function readDocumentSourceCore(
   const source = await obj.text();
   // version_no/sanitizer_v/source_format are NOT NULL in schema; the guards
   // above (version_no non-null, source_r2_key non-null) guarantee they're set.
-  // Advisories re-derived under the version's OWN profile, so they describe the
-  // pipeline that actually produced its render (migration 0022).
-  const adv = computeAdvisories(source, row.source_format!, undefined, row.script_profile!);
   return {
     ok: true,
     source,
@@ -350,8 +372,6 @@ export async function readDocumentSourceCore(
     // pre-0015 version (un-backfilled). Lets a source-read response double as
     // the currency token an agent caches for the cheap list-based check (#35).
     source_sha256: row.source_sha256,
-    stripped: adv.stripped,
-    will_not_render: adv.will_not_render,
     title: row.title,
     description: row.description,
     tags: parseStoredTags(row.tags),
