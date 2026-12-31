@@ -50,7 +50,7 @@ MD
 R=$(curl -sS -X POST "$B/d" "${A[@]}" -H 'content-type: text/markdown' --data-binary "$BODY")
 ID=$(echo "$R" | jq -r '.public_id')
 [ "$ID" != "null" ] || { echo "FATAL: publish failed: $R"; exit 1; }
-ck "write: sanitizer stamp" "ammonia-v1.9" "$(echo "$R" | jq -r '.sanitizer_v')"
+ck "write: sanitizer stamp" "ammonia-v1.10" "$(echo "$R" | jq -r '.sanitizer_v')"
 ck "write: math alone is not 'modified'" "false" "$(echo "$R" | jq -r '.modified')"
 ck "write: derived title carries the TeX once" 'Energy $E=mc^2$' "$(echo "$R" | jq -r '.title')"
 ck "write: the unsupported formula is reported" "true" \

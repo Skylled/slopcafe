@@ -717,7 +717,7 @@ script (contract `3.3.0`).
 - **`static`** — the allowlist this API has always enforced. Every existing
   version is `static` unless a writer asked for `scripted`.
 - **`scripted`** — a separate allowlist (sanitizer stamp
-  `ammonia-scripted-v1.1`): the static set plus **inline** `<script>` and the
+  `ammonia-scripted-v1.2`): the static set plus **inline** `<script>` and the
   interactive elements `button`, `input`, `select`/`option`/`optgroup`,
   `textarea`, `canvas`, `dialog`. `<script src>` is dropped (nothing external
   ever loads), and any `type` that isn't classic JavaScript or a data block
