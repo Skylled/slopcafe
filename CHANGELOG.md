@@ -156,6 +156,14 @@ at the same address, with notes going back the other way.
   before the exact check refused it. Those are refused early now. The check still
   counts an unclosed `<li>`, `<td>` or `<b>` as open, so write the end tags.
 
+### Security
+
+- **ammonia 4.1.9 → 4.1.11** (QL-813, RUSTSEC-2026-0716; our allowlist never
+  admitted the `<set>` element it needs). The URL-scheme filter now also covers
+  `cite` on `<blockquote>`, `<q>`, `<ins>` and `<del>`, so the sanitizer stamps
+  move to **`ammonia-v1.10`** and **`ammonia-scripted-v1.2`**. Stored versions
+  keep the bytes they were written with until they are next written.
+
 ## Before 4.0 (contract 2.x and 3.x)
 
 Released from `main` without a tagged project release.

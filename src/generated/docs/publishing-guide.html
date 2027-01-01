@@ -79,7 +79,7 @@ Content-Type: text/html
   "url": "https://.../d/S43jW1wfIqlzaeWsYYLlMw",
   "version": 1,
   "size_bytes": 228,
-  "sanitizer_v": "ammonia-v1.9",
+  "sanitizer_v": "ammonia-v1.10",
   "modified": false,
   "stripped": [],
   "will_not_render": [],
@@ -327,7 +327,7 @@ X-Doc-Slug: q2-metrics
   "version": 1,
   "unchanged": false,
   "size_bytes": 412,
-  "sanitizer_v": "ammonia-v1.9",
+  "sanitizer_v": "ammonia-v1.10",
   "source_sha256": "e3b0c4…b855",
   "modified": false,
   "stripped": [],
@@ -721,9 +721,9 @@ repeats itself, such as thousands of lines inside dozens of nested quotes.</p>
 <li><strong>On-platform links: <code>/d/&lt;public_id&gt;</code>, <code>/s/&lt;slug&gt;</code>, and the platform's own documentation at <code>/docs/&lt;name&gt;</code></strong> — same reason, mirror image: your document renders inside a frame, and this service's document pages refuse to be nested inside another page, so an in-frame click would blank the reader's view. The new tab is what makes cross-referencing work in a browser.</li>
 </ul>
 <p>In-page anchors (<code>href="#section"</code>) and every other relative link (<code>/other</code>, <code>page.html</code>) keep the default in-frame behavior, so a table-of-contents jump still scrolls in place. Any <code>target</code> you set yourself is ignored — the server decides new-tab vs. in-frame from the URL.</p>
-<h3>Permitted URL schemes for href / src</h3>
+<h3>Permitted URL schemes for href / src / cite</h3>
 <p><code>http</code>, <code>https</code>, <code>mailto</code>, <code>tel</code>, <code>sms</code>, <code>ftp</code>, <code>ftps</code>, <code>irc</code>, <code>magnet</code>, <code>news</code>, <code>nntp</code>, <code>xmpp</code>, <code>geo</code>, plus a few other rare ones.</p>
-<p><strong>Stripped: <code>javascript:</code>, <code>vbscript:</code>, <code>data:</code>, <code>file:</code>, <code>about:</code>, anything else not on the list.</strong> When a scheme is stripped, the <em>whole attribute is dropped</em> — so an <code>&lt;a&gt;</code> whose only <code>href</code> was <code>javascript:...</code> becomes <code>&lt;a rel="noopener noreferrer"&gt;link&lt;/a&gt;</code> (text-only).</p>
+<p><strong>Stripped: <code>javascript:</code>, <code>vbscript:</code>, <code>data:</code>, <code>file:</code>, <code>about:</code>, anything else not on the list.</strong> The same list applies to <code>cite</code> on <code>&lt;blockquote&gt;</code>, <code>&lt;q&gt;</code>, <code>&lt;ins&gt;</code> and <code>&lt;del&gt;</code>. When a scheme is stripped, the <em>whole attribute is dropped</em> — so an <code>&lt;a&gt;</code> whose only <code>href</code> was <code>javascript:...</code> becomes <code>&lt;a rel="noopener noreferrer"&gt;link&lt;/a&gt;</code> (text-only).</p>
 <hr>
 <h2>CSS rules</h2>
 <blockquote>

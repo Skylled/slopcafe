@@ -362,7 +362,13 @@ pub fn sanitizer_version() -> String {
     //        re-render differently from the same S. (c) A TeX annotation is kept
     //        only on MathML that converter produces from it
     //        (`math::drop_unproven_annotations`).
-    "ammonia-v1.9".to_string()
+    // v1.10 — dependency security upgrade (QL-813), allowlist unchanged:
+    //        ammonia 4.1.9 -> 4.1.11 (RUSTSEC-2026-0716, `<set href>` in
+    //        MathML, a tag we don't allow). One change reaches our bytes: the
+    //        URL-scheme filter now also covers `cite` on <blockquote>/<q>/
+    //        <ins>/<del>, so a `javascript:`, `data:` or other unlisted scheme
+    //        there is dropped.
+    "ammonia-v1.10".to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -503,7 +509,8 @@ pub fn scripted_sanitizer_version() -> String {
     //        (filtered `type`, no `src`) + button/input/select/option/optgroup/
     //        textarea/canvas/dialog; on*= and <form> still stripped.
     // v1.1 — MathML subset + Markdown math, as static v1.9.
-    "ammonia-scripted-v1.1".to_string()
+    // v1.2 — `cite` URL-scheme filtering, as static v1.10.
+    "ammonia-scripted-v1.2".to_string()
 }
 
 // ---------------------------------------------------------------------------
@@ -1597,6 +1604,37 @@ mod tests {
         }
     }
 
+    /// RUSTSEC-2026-0716. Our allowlist has no `<set>`, so `sanitize()` alone
+    /// would pass on a vulnerable ammonia too: the first half builds the
+    /// advisory's configuration to pin the dependency's fix.
+    #[test]
+    fn mathml_set_href_is_url_filtered() {
+        let input = "<math><set href=\"javascript:alert(1)\"><mi>x</mi></set></math>";
+        let exposed = ammonia::Builder::empty()
+            .add_tags(["math", "mi", "set"])
+            .add_tag_attributes("set", ["href"])
+            .clean(input)
+            .to_string();
+        assert!(!exposed.contains("javascript:"), "{exposed}");
+        for out in [super::sanitize(input), super::sanitize_scripted(input)] {
+            assert!(!out.contains("<set") && !out.contains("javascript:"), "{out}");
+        }
+    }
+
+    #[test]
+    fn contract_cite_is_url_filtered() {
+        for tag in ["blockquote", "q", "ins", "del"] {
+            for bad in ["javascript:alert(1)", "data:,x", "urn:isbn:1"] {
+                let out = super::sanitize(&format!("<{tag} cite=\"{bad}\">x</{tag}>"));
+                assert_eq!(out, format!("<{tag}>x</{tag}>"));
+            }
+            for good in ["https://example.com/a", "/d/x"] {
+                let html = format!("<{tag} cite=\"{good}\">x</{tag}>");
+                assert_eq!(super::sanitize(&html), html);
+            }
+        }
+    }
+
     #[test]
     fn contract_mathml_elements_survive() {
         // Pins the v1.9 list one by one, spelled out rather than read from
@@ -2216,8 +2254,8 @@ mod scripted_tests {
     fn static_stamp_is_unchanged_and_scripted_stamp_is_separate() {
         // The static stamp must NOT move with the scripted profile: a bump would
         // re-version every static document's next identical re-push.
-        assert_eq!(sanitizer_version(), "ammonia-v1.9");
-        assert_eq!(scripted_sanitizer_version(), "ammonia-scripted-v1.1");
+        assert_eq!(sanitizer_version(), "ammonia-v1.10");
+        assert_eq!(scripted_sanitizer_version(), "ammonia-scripted-v1.2");
         assert_eq!(converter_version(), "awh-md-v4");
     }
 

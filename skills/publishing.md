@@ -119,7 +119,7 @@ Content-Type: text/html
   "url": "https://.../d/S43jW1wfIqlzaeWsYYLlMw",
   "version": 1,
   "size_bytes": 228,
-  "sanitizer_v": "ammonia-v1.9",
+  "sanitizer_v": "ammonia-v1.10",
   "modified": false,
   "stripped": [],
   "will_not_render": [],
@@ -442,7 +442,7 @@ Both POST and PUT responses include the resolved metadata under top-level `title
   "version": 1,
   "unchanged": false,
   "size_bytes": 412,
-  "sanitizer_v": "ammonia-v1.9",
+  "sanitizer_v": "ammonia-v1.10",
   "source_sha256": "e3b0c4…b855",
   "modified": false,
   "stripped": [],
@@ -962,11 +962,11 @@ Use the semantic alternatives — `<nav>`, `<article>`, `<header>`, `<section>`,
 
 In-page anchors (`href="#section"`) and every other relative link (`/other`, `page.html`) keep the default in-frame behavior, so a table-of-contents jump still scrolls in place. Any `target` you set yourself is ignored — the server decides new-tab vs. in-frame from the URL.
 
-### Permitted URL schemes for href / src
+### Permitted URL schemes for href / src / cite
 
 `http`, `https`, `mailto`, `tel`, `sms`, `ftp`, `ftps`, `irc`, `magnet`, `news`, `nntp`, `xmpp`, `geo`, plus a few other rare ones.
 
-**Stripped: `javascript:`, `vbscript:`, `data:`, `file:`, `about:`, anything else not on the list.** When a scheme is stripped, the *whole attribute is dropped* — so an `<a>` whose only `href` was `javascript:...` becomes `<a rel="noopener noreferrer">link</a>` (text-only).
+**Stripped: `javascript:`, `vbscript:`, `data:`, `file:`, `about:`, anything else not on the list.** The same list applies to `cite` on `<blockquote>`, `<q>`, `<ins>` and `<del>`. When a scheme is stripped, the *whole attribute is dropped* — so an `<a>` whose only `href` was `javascript:...` becomes `<a rel="noopener noreferrer">link</a>` (text-only).
 
 ---
 

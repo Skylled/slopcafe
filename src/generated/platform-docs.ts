@@ -12,7 +12,7 @@
 // its own deployed build by construction (GitHub issue #4).
 
 /** Sanitizer version the bundled HTML was rendered with, for diagnostics. */
-export const DOCS_SANITIZER_VERSION = "ammonia-v1.9";
+export const DOCS_SANITIZER_VERSION = "ammonia-v1.10";
 
 export type PlatformDoc = {
   /** Route segment: `/docs/<name>`. Unique across the corpus. */
@@ -285,7 +285,7 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     seed: false,
     markdownBytes: 281160,
     htmlBytes: 373315,
-    sourceSha256: "97c6b83e24ad42748c129dc6f6d54d9c086c818f94810adccdfcd1043d3bb256",
+    sourceSha256: "fa2d72249f360481b49f553b76a6bd97f7c920d459873cb5ebc8123636c12372",
     markdown: md_http_api,
     html: html_http_api,
   },
@@ -348,9 +348,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: "The Slopcafe document authoring contract: what HTML/CSS/SVG survives sanitization (static-only, inline styles, inline SVG, the allowed tag/attribute list, the URL-scheme allowlist, and the table of what is silently stripped), plus the Markdown input path. Read before publishing anything with layout or visuals.",
     tags: ["slopcafe", "guide", "security", "publishing"],
     seed: true,
-    markdownBytes: 138321,
-    htmlBytes: 174083,
-    sourceSha256: "f73d9cb7e7ac6913b16fe528ff45c57a665325c8641422899e583598346354ff",
+    markdownBytes: 138409,
+    htmlBytes: 174250,
+    sourceSha256: "c21e984f0a13ee92e945656fad9e7efed859d1cf808ed2930b1c8d74d7b52023",
     markdown: md_publishing_guide,
     html: html_publishing_guide,
   },
@@ -361,9 +361,9 @@ export const PLATFORM_DOCS: readonly PlatformDoc[] = [
     description: null,
     tags: [],
     seed: false,
-    markdownBytes: 60472,
-    htmlBytes: 72927,
-    sourceSha256: "3206089dc9f27d03cdf0fc0a9ab36bce1ca50c983c7c01957a6c114c4822da34",
+    markdownBytes: 60473,
+    htmlBytes: 72928,
+    sourceSha256: "cb7828f4f48c4559d7f6d0e524365b07b81f2242a3bfb16b8b420a0f741e6f10",
     markdown: md_security_model,
     html: html_security_model,
   },
